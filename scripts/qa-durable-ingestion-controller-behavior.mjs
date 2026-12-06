@@ -10,6 +10,8 @@ process.env.CRON_SECRET = "qa-durable-controller-secret";
 const {
   queueRun,
   buildQueueBatch,
+  probeRun,
+  initializeRunProgress,
   executeNext,
   completeReceipt,
   releaseReceiptForRetry,
@@ -33,6 +35,7 @@ const { recordProcessingResult } = await import("../convex/scrapedPosts.ts");
 class MemoryDb {
   #tables = new Map();
   #sequence = 0;
+  reads = [];
 
   table(name) {
     if (!this.#tables.has(name)) this.#tables.set(name, new Map());
@@ -67,10 +70,14 @@ class MemoryDb {
   query(tableName) {
     const db = this;
     const conditions = [];
+    const equalities = {};
+    let index;
     const query = {
-      withIndex(_name, callback) {
+      withIndex(name, callback) {
+        index = name;
         const builder = {
           eq(field, value) {
+            equalities[field] = value;
             conditions.push((row) => row[field] === value);
             return builder;
           },
@@ -95,10 +102,20 @@ class MemoryDb {
         rows.sort((a, b) => String(a._id).localeCompare(String(b._id)) * (query.direction === "desc" ? -1 : 1));
         return rows.map((row) => structuredClone(row));
       },
-      async take(limit) { return query.rows().slice(0, limit); },
-      async first() { return query.rows()[0] ?? null; },
-      async collect() { return query.rows(); },
+      async take(limit) {
+        db.reads.push({ table: tableName, index, equalities, limit });
+        return query.rows().slice(0, limit);
+      },
+      async first() {
+        db.reads.push({ table: tableName, index, equalities, limit: 1 });
+        return query.rows()[0] ?? null;
+      },
+      async collect() {
+        db.reads.push({ table: tableName, index, equalities, limit: Infinity });
+        return query.rows();
+      },
       async unique() {
+        db.reads.push({ table: tableName, index, equalities, limit: 2 });
         const rows = query.rows();
         if (rows.length > 1) throw new Error(`Expected one ${tableName} row, received ${rows.length}.`);
         return rows[0] ?? null;
@@ -169,6 +186,33 @@ async function complete(db, runId, receiptId, workerId, outcome) {
     outcome,
     serviceSecret: process.env.CRON_SECRET,
   });
+}
+
+async function probe(db, runId) {
+  return probeRun._handler(ctx(db), { runId, serviceSecret: process.env.CRON_SECRET });
+}
+
+function terminalReceiptReads(db) {
+  return db.reads.filter(({ table, equalities }) =>
+    table === "ingestionRunHandleReceipts" &&
+    ["fetched", "no_post", "deferred", "failed"].includes(equalities.status),
+  );
+}
+
+function assertBoundedCounterRead(db, message) {
+  assert.deepEqual(terminalReceiptReads(db), [], message);
+  const progressReads = db.reads.filter(({ table }) => table === "ingestionRunProgress");
+  assert.ok(progressReads.length > 0, "The handler must read durable progress.");
+  assert.ok(
+    progressReads.every(({ index, equalities, limit }) => index && equalities.runId && limit <= 2),
+    "The progress lookup must stay isolated to the selected run.",
+  );
+  assert.ok(
+    db.reads.filter(({ table }) => table === "ingestionRunHandleReceipts").every(
+      ({ index, equalities, limit }) => index && equalities.runId && limit <= 7,
+    ),
+    "A warm counter lookup must never scan beyond the bounded active-receipt probes.",
+  );
 }
 
 async function claimProcessing(db, runId, workerId, workerSlot) {
@@ -522,6 +566,12 @@ for (const mode of ["daily", "catch_up"]) {
   assert.equal(await claimProcessing(db, runId, "unattested-consumer"), null);
   const attested = await linkPersistedPost(db, runId, fetched.receiptId, exactSavedPostId);
   assert.equal(attested.reopened, true);
+  const recoveredState = await probe(db, runId);
+  assert.equal(recoveredState.terminalReceiptCount, 0);
+  assert.equal(recoveredState.complete, false);
+  const duplicateAttestation = await linkPersistedPost(db, runId, fetched.receiptId, exactSavedPostId);
+  assert.equal(duplicateAttestation.reopened, false);
+  assert.equal((await probe(db, runId)).terminalReceiptCount, 0);
   const recovered = await claimProcessing(db, runId, "attested-consumer");
   assert.equal(recovered.scrapedPostId, exactSavedPostId);
   assert.equal(recovered.providerAttemptCount, 1);
@@ -554,6 +604,10 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal(terminal.status, boundary === "no_post" ? "no_post" : "deferred");
   assert.notEqual(terminal.status, "failed");
   assert.equal(terminal.providerAttemptCount, 1);
+  const completed = await probe(db, runId);
+  assert.equal(completed.terminalReceiptCount, 1);
+  assert.equal(completed.failedReceiptCount, 0);
+  assert.equal(completed.complete, true);
 }
 
 // A live receipt terminalized by the immediately preceding busy-AI patch must
@@ -562,6 +616,7 @@ for (const boundary of ["no_post", "unconfirmed"]) {
 {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", ["legacy_deferred_ai"]);
+  db.table("ingestionRunProgress").clear();
   const receipt = db.rows("ingestionRunHandleReceipts")[0];
   const savedPostId = await insertSavedPost(db, receipt.handle);
   await db.patch(receipt._id, {
@@ -583,6 +638,7 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal(recovered, null, "unlinked deferred work must not be reopened by timestamp inference");
   assert.equal((await db.get(receipt._id)).status, "deferred");
   await linkPersistedPost(db, runId, receipt._id, savedPostId);
+  assert.equal((await probe(db, runId)).terminalReceiptCount, 0, "Legacy recovery removes the terminal receipt from the count.");
   const exactRecovered = await claimProcessing(db, runId, "legacy-deferred-consumer");
   assert.ok(exactRecovered, "the exact-ID recovery must reopen deferred saved-post work");
   assert.equal(exactRecovered.scrapedPostId, savedPostId);
@@ -629,6 +685,7 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   );
   assert.equal((await db.get(completedFetch.receiptId)).status, "deferred");
   assert.equal((await db.get(completedRunId)).status, "completed");
+  const progressBeforeOverlap = db.rows("ingestionRunProgress");
   await assert.rejects(
     () => linkPersistedPost(
       db,
@@ -641,6 +698,8 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   );
   assert.equal((await db.get(completedFetch.receiptId)).status, "deferred");
   assert.equal((await db.get(completedRunId)).status, "completed");
+  assert.deepEqual(db.rows("ingestionRunProgress"), progressBeforeOverlap);
+  assert.equal((await probe(db, completedRunId)).terminalReceiptCount, 1);
 
   const activeFetch = await claim(db, activeRunId, "active-recovery-fetch");
   await startProviderAttempt(db, activeRunId, activeFetch.receiptId, "active-recovery-fetch");
@@ -662,6 +721,7 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal(queuedRecovery.reopened, false);
   assert.equal((await db.get(activeFetch.receiptId)).status, "processing_pending");
   assert.equal((await db.get(activeFetch.receiptId)).providerAttemptCount, 1);
+  assert.equal((await probe(db, activeRunId)).terminalReceiptCount, 0);
 }
 
 // The persistence marker is only accepted from the currently leased receipt.
@@ -983,11 +1043,14 @@ for (const boundary of ["no_post", "unconfirmed"]) {
 
   const first = await claimProcessing(db, runId, "multi-ai-0");
   assert.equal(first.scrapedPostId, postIds[0]);
+  db.reads.length = 0;
   const firstCompletion = await completeProcessingReceipt._handler(ctx(db), {
     runId, receiptId: fetched.receiptId, workerId: "multi-ai-0", serviceSecret: process.env.CRON_SECRET,
   });
   assert.equal(firstCompletion.status, "processing_pending");
   assert.equal(firstCompletion.complete, false);
+  assert.equal(firstCompletion.terminalReceiptCount, 0, "A child post is not a completed handle.");
+  assertBoundedCounterRead(db, "Finishing a child must not enumerate terminal handle receipts.");
   assert.equal((await db.get(runId)).status !== "completed", true);
   assert.equal((await db.get(fetched.receiptId)).processingPostIndex, 1);
 
@@ -1024,6 +1087,7 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.deepEqual((await db.get(fetched.receiptId)).failedSavedPosts,
     [{ scrapedPostId: postIds[1], reason: "child extraction failed" }]);
   assert.equal(lastCompletion.complete, true);
+  assert.equal(lastCompletion.terminalReceiptCount, 1);
   assert.equal((await db.get(fetched.receiptId)).providerAttemptCount, 1);
   assert.equal((await db.get(runId)).failedReceiptCount, 1);
 }
@@ -1294,7 +1358,7 @@ for (const boundary of ["no_post", "unconfirmed"]) {
     reason: "qa_abort",
     serviceSecret: process.env.CRON_SECRET,
   });
-  assert.equal(aborted.status, "failed");
+  assert.deepEqual(aborted, { status: "failed", terminalReceiptCount: 0, failedReceiptCount: 0 });
   assert.equal((await db.get(fetched.receiptId)).leaseOwner, undefined);
   const revokedPost = await db.get(scrapedPostId);
   assert.equal(revokedPost.processingStatus, "retryable_failure");
@@ -1405,6 +1469,97 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal(run.status, "completed");
   assert.equal(run.terminalReceiptCount, 16);
   assert.equal(db.rows("ingestionRunHandleReceipts").filter((row) => row.status === "no_post").length, 16);
+}
+
+// Count actual handle transitions under the real handler. The master row is
+// cold until terminal completion, and losing an acknowledgement cannot count
+// the same receipt twice, even as worker lanes finish in a different order.
+{
+  const db = new MemoryDb();
+  const runId = await queue(db, "daily", handles.slice(0, 4));
+  const outcomes = ["failed", "fetched", "deferred", "no_post"];
+  const workers = outcomes.map((_, index) => `progress-lane-${index}`);
+  const claims = [];
+  for (const worker of workers) claims.push(await claim(db, runId, worker));
+  assert.ok(claims.every(Boolean));
+  const inFlight = await probe(db, runId);
+  assert.equal(inFlight.inFlightCount, 4);
+  assert.equal(inFlight.terminalReceiptCount, 0);
+  const runBeforeTerminalization = await db.get(runId);
+  const order = [3, 0, 2, 1];
+  for (const [completionIndex, index] of order.entries()) {
+    db.reads.length = 0;
+    const result = await complete(db, runId, claims[index].receiptId, workers[index], outcomes[index]);
+    assert.equal(result.terminalReceiptCount, completionIndex + 1);
+    assert.equal(result.complete, completionIndex === order.length - 1);
+    assertBoundedCounterRead(db, "A terminal transition must not enumerate the completed receipts.");
+    if (!result.complete) {
+      assert.deepEqual(await db.get(runId), runBeforeTerminalization, "A partial completion must not write the master run.");
+    }
+    await assert.rejects(
+      complete(db, runId, claims[index].receiptId, workers[index], outcomes[index]),
+      /receipt lease mismatch/i,
+    );
+    db.reads.length = 0;
+    const state = await probe(db, runId);
+    assert.equal(state.terminalReceiptCount, completionIndex + 1);
+    assert.equal(state.failedReceiptCount, Number(completionIndex > 0));
+    assert.equal(state.inFlightCount, order.length - completionIndex - 1);
+    assert.equal(state.complete, result.complete);
+    assertBoundedCounterRead(db, "Polling a run must not enumerate its completed receipts.");
+  }
+  const finished = await db.get(runId);
+  assert.equal(finished.status, "completed");
+  assert.equal(finished.terminalReceiptCount, 4);
+  assert.equal(finished.failedReceiptCount, 1);
+}
+
+// Old fetch workers did not maintain chunk terminal counts. Until the old
+// workers are drained and progress is explicitly initialized, both readers
+// and writers still have to use the exact receipt state.
+{
+  const db = new MemoryDb();
+  const runId = await queue(db, "daily", handles.slice(0, 4));
+  const workers = [0, 1, 2, 3].map(index => `legacy-progress-${index}`);
+  const claims = [];
+  for (const worker of workers) claims.push(await claim(db, runId, worker));
+  assert.ok(claims.every(Boolean));
+  await complete(db, runId, claims[0].receiptId, workers[0], "no_post");
+  await complete(db, runId, claims[1].receiptId, workers[1], "failed");
+  db.table("ingestionRunProgress").clear();
+  const oldState = await probe(db, runId);
+  assert.equal(oldState.terminalReceiptCount, 2);
+  assert.equal(oldState.failedReceiptCount, 1);
+  assert.equal(oldState.complete, false);
+  assert.equal(db.rows("ingestionRunProgress").length, 0, "A legacy probe remains read-only.");
+  const duringHandover = await complete(db, runId, claims[2].receiptId, workers[2], "failed");
+  assert.equal(duringHandover.terminalReceiptCount, 3);
+  assert.equal(duringHandover.complete, false);
+  assert.equal(db.rows("ingestionRunProgress").length, 0, "Legacy workers must not enable counters implicitly.");
+  db.reads.length = 0;
+  await initializeRunProgress._handler(ctx(db), { runId });
+  const initializationReads = terminalReceiptReads(db);
+  assert.ok(initializationReads.length > 0);
+  assert.ok(initializationReads.every(
+    ({ index, equalities, limit }) => index && equalities.runId === runId && limit <= claims.length + 1,
+  ));
+  const progress = db.rows("ingestionRunProgress");
+  assert.equal(progress.length, 1);
+  assert.equal(progress[0].runId, runId);
+  assert.equal(progress[0].terminalReceiptCount, 3);
+  assert.equal(progress[0].failedReceiptCount, 2);
+  db.reads.length = 0;
+  await initializeRunProgress._handler(ctx(db), { runId });
+  assert.deepEqual(db.rows("ingestionRunProgress"), progress, "Replaying explicit initialization must be read-only.");
+  assertBoundedCounterRead(db, "Replaying initialization must not rescan terminal receipts.");
+  db.reads.length = 0;
+  const last = await complete(db, runId, claims[3].receiptId, workers[3], "deferred");
+  assert.equal(last.terminalReceiptCount, 4);
+  assert.equal(last.complete, true);
+  const state = await probe(db, runId);
+  assert.equal(state.failedReceiptCount, 2);
+  assert.equal(state.terminalReceiptCount, 4);
+  assertBoundedCounterRead(db, "After initialization, terminal accounting must use the warm counter.");
 }
 
 // The paid canary exposes a served, read-only receipt/token ledger so the

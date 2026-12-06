@@ -822,6 +822,15 @@ It never scrapes posts itself; the separate daily durable controller owns that.
 The runner's `flock` remains a final overlap guard, not a substitute for single
 scheduler ownership.
 
+New durable runs create an `ingestionRunProgress` row at admission. When
+deploying incremental receipt counts during a run created by older functions,
+leave the runner active. After the function push and any pre-push mutations
+have finished, call the internal `durableIngestionRuns:initializeRunProgress`
+with that run's ID. Initialization is transactional and safe to repeat. Check
+the progress row against the four terminal receipt statuses in one read
+transaction. If rolling back to functions that do not maintain progress,
+rebuild counters from receipts for any affected runs before re-enabling them.
+
 Use the same `CRON_SECRET` value in `/etc/ig_event/cron.env` and the web app
 runtime env. If a job returns `401`, check the header and secret first. The
 runner keeps the bearer token out of process arguments by writing a temporary

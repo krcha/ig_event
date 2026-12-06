@@ -937,6 +937,12 @@ export default defineSchema({
     .index("by_mode_createdAt", ["mode", "createdAt"])
     .index("by_mode_dailyDayKey", ["mode", "dailyDayKey"])
     .index("by_snapshot", ["sourceSnapshotKey"]),
+  // Keep frequent progress updates separate from the frozen run and its lease readers.
+  ingestionRunProgress: defineTable({
+    runId: v.id("ingestionRuns"),
+    terminalReceiptCount: v.number(),
+    failedReceiptCount: v.number(),
+  }).index("by_runId", ["runId"]),
   // The host timer freezes one active-source snapshot for each Belgrade day.
   // A pending row survives while an older durable run is resumed, so finishing
   // yesterday's work cannot silently consume today's only timer invocation.

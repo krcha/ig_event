@@ -18,7 +18,7 @@ import {
   type LegacyDefinitiveOutputRecoveryEntry,
 } from "./legacyDefinitiveOutputRecoveryAllowlist";
 import type { Doc } from "./_generated/dataModel";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { requireAdminOrServiceSecret } from "./authz";
 
 // A chunk is an accounting shard, not an execution batch. Keeping one receipt
@@ -333,25 +333,81 @@ const receiptStatuses = [
   ...terminalStatuses,
 ] as const;
 
-async function terminalCountsForRun(ctx: { db: any }, runId: string, selectedHandleCount: number) {
-  // A run is admitted only when every selected handle fits inside its frozen
-  // budget, which bounds newly admitted full runs to 1000 receipts. Query each
-  // indexed terminal state rather than maintaining a hot master counter.
-  const perState = await Promise.all(
-    terminalStatuses.map((status) =>
-      ctx.db
-        .query("ingestionRunHandleReceipts")
-        .withIndex("by_run_status", (q: any) => q.eq("runId", runId).eq("status", status))
-        .take(selectedHandleCount + 1),
-    ),
-  );
-  const terminalReceiptCount = perState.reduce((total, rows) => total + rows.length, 0);
-  const failedReceiptCount = perState[terminalStatuses.indexOf("failed")].length;
+type Run = Doc<"ingestionRuns">;
+type ReadDb = Pick<QueryCtx, "db">;
+type WriteDb = Pick<MutationCtx, "db">;
+type TerminalStatus = (typeof terminalStatuses)[number];
+
+function progressForRun(ctx: ReadDb, runId: Run["_id"]) {
+  return ctx.db.query("ingestionRunProgress")
+    .withIndex("by_runId", (q) => q.eq("runId", runId)).unique();
+}
+
+// Only runs created by older code can be missing their progress row. Read one
+// indexed group at a time when establishing their baseline.
+async function countLegacyReceipts(ctx: ReadDb, run: Run) {
+  let terminalReceiptCount = 0;
+  let failedReceiptCount = 0;
+  for (const status of terminalStatuses) {
+    const rows = await ctx.db.query("ingestionRunHandleReceipts")
+      .withIndex("by_run_status", (q) => q.eq("runId", run._id).eq("status", status))
+      .take(run.selectedHandleCount + 1);
+    terminalReceiptCount += rows.length;
+    if (status === "failed") failedReceiptCount = rows.length;
+  }
   return { terminalReceiptCount, failedReceiptCount };
 }
 
-async function finishRunIfTerminal(ctx: { db: any }, run: any, now: number) {
-  const counts = await terminalCountsForRun(ctx, run._id, run.selectedHandleCount);
+async function terminalCountsForRun(ctx: ReadDb, run: Run) {
+  const progress = await progressForRun(ctx, run._id);
+  if (!progress) return countLegacyReceipts(ctx, run);
+  return {
+    terminalReceiptCount: progress.terminalReceiptCount,
+    failedReceiptCount: progress.failedReceiptCount,
+  };
+}
+
+// The caller has already changed the receipt's status in this transaction.
+// Uninitialized runs therefore already include the transition in their scan.
+async function applyTerminalDelta(ctx: WriteDb, run: Run, status: TerminalStatus, delta: 1 | -1) {
+  const progress = await progressForRun(ctx, run._id);
+  if (!progress) return countLegacyReceipts(ctx, run);
+  const terminalReceiptCount = progress.terminalReceiptCount + delta;
+  const failedReceiptCount = progress.failedReceiptCount + (status === "failed" ? delta : 0);
+  if (
+    terminalReceiptCount > run.selectedHandleCount ||
+    failedReceiptCount < 0 ||
+    failedReceiptCount > terminalReceiptCount
+  ) {
+    throw new Error("Receipt progress is inconsistent with the frozen run.");
+  }
+  const counts = { terminalReceiptCount, failedReceiptCount };
+  await ctx.db.patch(progress._id, counts);
+  return counts;
+}
+
+// Activate an existing run after all workers are executing this version.
+// Its old master counts may be stale. Convex retries this snapshot if a
+// receipt changes before commit, and repeated initialization is a no-op.
+export const initializeRunProgress = internalMutation({
+  args: { runId: v.id("ingestionRuns") },
+  returns: v.null(),
+  handler: async (ctx, { runId }) => {
+    const run = await ctx.db.get(runId);
+    if (!run) throw new Error("Durable ingestion run not found.");
+    if (!(await progressForRun(ctx, runId))) {
+      const counts = await countLegacyReceipts(ctx, run);
+      if (counts.terminalReceiptCount > run.selectedHandleCount) {
+        throw new Error("Terminal receipts exceed the frozen run size.");
+      }
+      await ctx.db.insert("ingestionRunProgress", { runId, ...counts });
+    }
+    return null;
+  },
+});
+
+async function finishRunIfTerminal(ctx: WriteDb, run: Run, status: TerminalStatus, now: number) {
+  const counts = await applyTerminalDelta(ctx, run, status, 1);
   if (counts.terminalReceiptCount !== run.selectedHandleCount) return { complete: false, ...counts };
   // This is the only executor-path write to the master run. It happens once,
   // after all receipt rows are terminal, instead of on every one of 632 jobs.
@@ -395,7 +451,7 @@ async function settleReceiptAfterProviderBoundary(
       outcomeDetail: "persisted_provider_no_post",
       updatedAt: now,
     });
-    await finishRunIfTerminal(ctx, run, now);
+    await finishRunIfTerminal(ctx, run, "no_post", now);
     return true;
   }
   if (receipt.apifyAcquisition) return false; // Only the immutable accepted run may be read again.
@@ -409,7 +465,7 @@ async function settleReceiptAfterProviderBoundary(
       outcomeDetail: "provider_attempt_persistence_unconfirmed",
       updatedAt: now,
     });
-    await finishRunIfTerminal(ctx, run, now);
+    await finishRunIfTerminal(ctx, run, "deferred", now);
     return true;
   }
   return false;
@@ -565,7 +621,7 @@ async function insertDurableRun(
   },
 ) {
   const now = Date.now();
-  return ctx.db.insert("ingestionRuns", {
+  const runId = await ctx.db.insert("ingestionRuns", {
     mode: options.mode,
     status: "building",
     sourceSnapshotKey: options.sourceSnapshotKey,
@@ -583,6 +639,8 @@ async function insertDurableRun(
     createdAt: now,
     updatedAt: now,
   });
+  await ctx.db.insert("ingestionRunProgress", { runId, terminalReceiptCount: 0, failedReceiptCount: 0 });
+  return runId;
 }
 
 function dailyAdmission(
@@ -868,7 +926,7 @@ export const probeRun = query({
     await requireAdminOrServiceSecret(ctx, args.serviceSecret);
     const run = await ctx.db.get(args.runId);
     if (!run) return null;
-    const counts = await terminalCountsForRun(ctx, run._id, run.selectedHandleCount);
+    const counts = await terminalCountsForRun(ctx, run);
     const [fetchingReceipts, processingReceipts] = await Promise.all([
       ctx.db
         .query("ingestionRunHandleReceipts")
@@ -1078,7 +1136,7 @@ export const abortInactiveRun = mutation({
     }
     const now = Date.now();
     await fenceExpiredProcessingForAbort(ctx, run, now);
-    const counts = await terminalCountsForRun(ctx, run._id, run.selectedHandleCount);
+    const counts = await terminalCountsForRun(ctx, run);
     await ctx.db.patch(run._id, {
       status: "failed",
       terminalReceiptCount: counts.terminalReceiptCount,
@@ -1124,7 +1182,7 @@ export const abortOnlyInactiveCatchUpRun = mutation({
     const run = catchUps[0];
     const now = Date.now();
     await fenceExpiredProcessingForAbort(ctx, run, now);
-    const counts = await terminalCountsForRun(ctx, run._id, run.selectedHandleCount);
+    const counts = await terminalCountsForRun(ctx, run);
     await ctx.db.patch(run._id, {
       status: "failed",
       terminalReceiptCount: counts.terminalReceiptCount,
@@ -1204,7 +1262,7 @@ export const executeNext = mutation({
       }
       if (expired.attemptCount >= MAX_ATTEMPTS) {
         await ctx.db.patch(expired._id, { status: "failed", terminalAt: now, leaseOwner: undefined, leaseExpiresAt: undefined, outcomeDetail: "lease_expired_retry_limit", updatedAt: now });
-        await finishRunIfTerminal(ctx, run, now);
+        await finishRunIfTerminal(ctx, run, "failed", now);
       } else {
         await ctx.db.patch(expired._id, { status: "queued", leaseOwner: undefined, leaseExpiresAt: undefined, outcomeDetail: "lease_expired_requeued", updatedAt: now });
       }
@@ -1273,7 +1331,7 @@ export const executeNext = mutation({
     if (await settleReceiptAfterProviderBoundary(ctx, run, receipt, now)) return null;
     if (receipt.attemptCount >= MAX_ATTEMPTS) {
       await ctx.db.patch(receipt._id, { status: "failed", terminalAt: now, leaseOwner: undefined, leaseExpiresAt: undefined, outcomeDetail: "retry_limit", updatedAt: now });
-      await finishRunIfTerminal(ctx, run, now);
+      await finishRunIfTerminal(ctx, run, "failed", now);
       return null;
     }
     await ctx.db.patch(receipt._id, { status: "running", leaseOwner: args.workerId, leaseExpiresAt: now + LEASE_MS, retryNotBeforeAt: undefined, attemptCount: receipt.attemptCount + 1, updatedAt: now });
@@ -1386,7 +1444,7 @@ export const completeReceipt = mutation({
       validateAcquisitionIssues(args.acquisitionIssues, run.controls.resultsLimit);
     }
     await ctx.db.patch(receipt._id, { ...(args.acquisitionIssues?.length ? { acquisitionIssues: args.acquisitionIssues } : {}), status: args.outcome, outcomeDetail: args.detail?.slice(0, 256), terminalAt: now, leaseOwner: undefined, leaseExpiresAt: undefined, updatedAt: now });
-    const counts = await finishRunIfTerminal(ctx, run, now);
+    const counts = await finishRunIfTerminal(ctx, run, args.outcome, now);
     return { complete: counts.complete, terminalReceiptCount: counts.terminalReceiptCount, selectedHandleCount: run.selectedHandleCount };
   },
 });
@@ -1673,7 +1731,7 @@ export const claimNextProcessingReceipt = mutation({
             updatedAt: now,
           });
           await markReceiptChunkTerminal(ctx, expired, now);
-          await finishRunIfTerminal(ctx, run, now);
+          await finishRunIfTerminal(ctx, run, "failed", now);
         }
       } else {
         await ctx.db.patch(expired._id, {
@@ -1811,22 +1869,6 @@ export const claimNextProcessingReceipt = mutation({
     }
     if (!receipt || !scrapedPost) return null;
 
-    if (receipt.status === "deferred") {
-      const chunk = await ctx.db.get(receipt.chunkId);
-      if (!chunk) throw new Error("Receipt chunk not found.");
-      await ctx.db.patch(chunk._id, {
-        terminalReceiptCount: Math.max(0, chunk.terminalReceiptCount - 1),
-        status: "running",
-        updatedAt: now,
-      });
-      await ctx.db.patch(run._id, {
-        status: "running",
-        terminalReceiptCount: Math.max(0, run.terminalReceiptCount - 1),
-        finishedAt: undefined,
-        updatedAt: now,
-      });
-    }
-
     const scrapedPostSourceRevision = receipt.scrapedPostSourceRevision;
     if (scrapedPostSourceRevision === undefined) return null;
     const processingAttemptCount = (receipt.processingAttemptCount ?? 0) + 1;
@@ -1840,6 +1882,22 @@ export const claimNextProcessingReceipt = mutation({
       outcomeDetail: "saved_post_processing_claimed",
       updatedAt: now,
     });
+    if (receipt.status === "deferred") {
+      const chunk = await ctx.db.get(receipt.chunkId);
+      if (!chunk) throw new Error("Receipt chunk not found.");
+      await ctx.db.patch(chunk._id, {
+        terminalReceiptCount: Math.max(0, chunk.terminalReceiptCount - 1),
+        status: "running",
+        updatedAt: now,
+      });
+      const counts = await applyTerminalDelta(ctx, run, "deferred", -1);
+      await ctx.db.patch(run._id, {
+        status: "running",
+        ...counts,
+        finishedAt: undefined,
+        updatedAt: now,
+      });
+    }
     return {
       receiptId: receipt._id,
       handle: receipt.handle,
@@ -1919,7 +1977,7 @@ async function terminalizeDedicatedLegacyRecoveryReceipt(
     updatedAt: now,
   });
   await markReceiptChunkTerminal(ctx, receipt, now);
-  await finishRunIfTerminal(ctx, run, now);
+  await finishRunIfTerminal(ctx, run, status, now);
 }
 
 /**
@@ -2341,7 +2399,7 @@ export const releaseProcessingReceiptForRetry = mutation({
         updatedAt: now,
       });
       await markReceiptChunkTerminal(ctx, receipt, now);
-      await finishRunIfTerminal(ctx, run, now);
+      await finishRunIfTerminal(ctx, run, "failed", now);
       return { terminal: true, status: "failed" as const };
     }
     const retryAfterMs = Math.max(
@@ -2399,7 +2457,7 @@ export const completeProcessingReceipt = mutation({
       `saved_post:${scrapedPost._id};${scrapedPost.processingOutcome}`;
     const currentPostFailed = scrapedPost.processingOutcome === "terminal_permanent_failure";
     if (await advanceSavedPostQueue(ctx, receipt, now, currentPostFailed, detail)) {
-      const counts = await terminalCountsForRun(ctx, run._id, run.selectedHandleCount);
+      const counts = await terminalCountsForRun(ctx, run);
       return {
         complete: false,
         terminalReceiptCount: counts.terminalReceiptCount,
@@ -2427,7 +2485,7 @@ export const completeProcessingReceipt = mutation({
       updatedAt: now,
     });
     await markReceiptChunkTerminal(ctx, receipt, now);
-    const counts = await finishRunIfTerminal(ctx, run, now);
+    const counts = await finishRunIfTerminal(ctx, run, status, now);
     return {
       complete: counts.complete,
       terminalReceiptCount: counts.terminalReceiptCount,
@@ -2562,9 +2620,10 @@ async function linkPersistedReceiptPostForRecoveryHandler(
       status: "running",
       updatedAt: now,
     });
+    const counts = await applyTerminalDelta(ctx, run, "deferred", -1);
     await ctx.db.patch(run._id, {
       status: "queued",
-      terminalReceiptCount: Math.max(0, run.terminalReceiptCount - 1),
+      ...counts,
       finishedAt: undefined,
       updatedAt: now,
     });
@@ -2992,11 +3051,7 @@ export const requeueDefinitiveOutputFailure = mutation({
       status: "running",
       updatedAt: now,
     });
-    const countsAfterRequeue = await terminalCountsForRun(
-      ctx,
-      run._id,
-      run.selectedHandleCount,
-    );
+    const countsAfterRequeue = await applyTerminalDelta(ctx, run, "failed", -1);
     await ctx.db.patch(run._id, {
       status:
         run.status === "completed" || run.status === "failed"
