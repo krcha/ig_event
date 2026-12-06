@@ -1,7 +1,7 @@
 import type { PublicCalendarOverviewGroup, PublicCalendarOverviewVenue } from "./public-calendar-overview-types";
 import { EVENT_PRIMARY_CATEGORIES, type EventPrimaryCategory } from "../taxonomy/event-categories";
 
-export type CalendarOverviewOptions = { month: string; weekStart: string; q?: string; venue?: string };
+export type CalendarOverviewOptions = { month: string; weekStart: string; q?: string; venue?: string; scope?: "week" | "month" };
 export type CalendarOverviewData = {
   groups: PublicCalendarOverviewGroup[];
   venues: PublicCalendarOverviewVenue[];

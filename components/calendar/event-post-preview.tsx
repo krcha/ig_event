@@ -28,7 +28,7 @@ export default function EventPostPreview({ eventId, onClose, title, venueHoursLa
   const [post, setPost] = useState<PublicEventPostPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [imageReady, setImageReady] = useState(false);
+  const [loadedImageUrl, setLoadedImageUrl] = useState<string | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
   const [posterRatio, setPosterRatio] = useState(1);
   const [posterOpen, setPosterOpen] = useState(false);
@@ -38,7 +38,7 @@ export default function EventPostPreview({ eventId, onClose, title, venueHoursLa
     setPost(null);
     setError(null);
     if (imageFailed) {
-      setImageReady(false);
+      setLoadedImageUrl(null);
       setImageFailed(false);
     }
     setAttempt((value) => value + 1);
@@ -61,6 +61,7 @@ export default function EventPostPreview({ eventId, onClose, title, venueHoursLa
   // The first-party proxy independently checks public eligibility. Starting it
   // alongside caption loading avoids a second network round trip after a tap.
   const imageUrl = post ? post.imageUrl : `/api/discover/images/${encodeURIComponent(eventId)}`;
+  const imageReady = loadedImageUrl !== null;
   const actionClass = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-semibold text-foreground transition hover:bg-white/[0.07] focus-visible:outline-2 focus-visible:outline-primary";
 
   return (
@@ -69,7 +70,8 @@ export default function EventPostPreview({ eventId, onClose, title, venueHoursLa
       data-calendar-event-post={eventId}
       onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}
     >
-      {imageUrl && !imageFailed ? <div aria-hidden="true" className={styles.backdrop} style={{ backgroundImage: `url("/api/discover/images/${encodeURIComponent(eventId)}?w=192")` }} /> : null}
+      {/* Reuse the browser's selected poster instead of requesting a decorative derivative. */}
+      {imageUrl && loadedImageUrl && !imageFailed ? <div aria-hidden="true" className={styles.backdrop} style={{ backgroundImage: `url("${loadedImageUrl}")` }} /> : null}
       <div className="hidden min-w-0 items-center justify-between gap-2 px-3 py-2 md:flex" data-calendar-event-post-heading="true">
         <div className="flex min-w-0 items-center gap-2">
           <span className="flex h-7 w-7 flex-none items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.035] text-foreground">
@@ -100,7 +102,7 @@ export default function EventPostPreview({ eventId, onClose, title, venueHoursLa
                   onLoad={event => {
                     const size = event.currentTarget.getBoundingClientRect();
                     if (size.height > 0) setPosterRatio(size.width / size.height);
-                    setImageReady(true);
+                    setLoadedImageUrl(event.currentTarget.currentSrc || imageUrl);
                   }}
                   priority
                   sizes="(min-width: 1304px) 472px, (min-width: 1101px) calc((100vw - 360px) / 2), (min-width: 768px) calc((100vw - 86px) / 2), (max-width: 350px) calc(100vw - 36px), calc(100vw - 44px)"

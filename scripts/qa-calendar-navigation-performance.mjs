@@ -67,7 +67,7 @@ function compile(file, mocks) {
     if (name === "./calendar-discovery-state") return discoveryState;
     if (name === "lucide-react" || name.startsWith("@/components/") || name.startsWith("./calendar-") || name === "./event-kind-toggle-chips" || name === "./open-now-filter") return components;
     if (name === "next/image") return { __esModule: true, default: "image" };
-    if (name.endsWith(".png")) return { __esModule: true, default: {src:"/skyline.png",width:2170,height:725} };
+    if (name.endsWith(".webp")) return { __esModule: true, default: {src:`/skyline/${name.split("/").at(-1)}`} };
     if (name === "@/lib/events/agenda-sort-options") return agendaOptions;
     if (name === "@/lib/http/compressed-json") return compressedJson;
     if (name === "@/lib/events/agenda-sort") return agendaSort;
@@ -434,6 +434,11 @@ try {
   globalThis.fetch = async () => { calls++; return Response.json(data); };
   await fetchCalendarOverview(options);
   assert.equal(calls, 3, "A failed refresh must remain retryable.");
+  await fetchCalendarOverview({ ...options, scope: "week" });
+  await fetchCalendarOverview({ ...options, month: "2026-11", scope: "week" });
+  assert.equal(calls, 4, "One seven-day response must survive a selected date crossing into a new month.");
+  await fetchCalendarOverview({ ...options, month: "2026-11", scope: "month" });
+  assert.equal(calls, 5, "The month picker must request its own range.");
 } finally { globalThis.fetch = originalFetch; Date.now = originalNow; }
 
 const apiCalls = [];
@@ -451,6 +456,14 @@ for (const query of ["month=2026-13&weekStart=2026-10-30", "month=2026-10&weekSt
   assert.equal((await api.GET(new NextRequest(`https://eventzeka.com/api/calendar/overview?${query}`))).status, 400);
 }
 assert.equal(apiCalls.length, 2, "Invalid counter ranges must not dispatch backend reads.");
+apiCalls.length = 0;
+const weekOverview = await api.GET(new NextRequest("https://eventzeka.com/api/calendar/overview?scope=week&month=2026-10&weekStart=2026-10-30&q=jazz&venue=id%3Aa"));
+assert.equal(weekOverview.status, 200);
+assert.deepEqual(apiCalls, [{ fromDate: "2026-10-30", beforeDate: "2026-11-06", q: "jazz", venue: "id:a" }], "The initial strip reads exactly seven days with the current search and venue filters.");
+apiCalls.length = 0;
+const monthOverview = await api.GET(new NextRequest("https://eventzeka.com/api/calendar/overview?scope=month&month=2026-11&weekStart=2026-10-30"));
+assert.equal(monthOverview.status, 200);
+assert.deepEqual(apiCalls, [{ fromDate: "2026-11-01", beforeDate: "2026-12-01", q: undefined, venue: undefined }], "The opened picker only reads its displayed month.");
 const unavailableApi = compile("app/api/calendar/overview/route.ts", {
   "next/server": require("next/server.js"), "@/lib/events/nightlife-date": nightlife, "@/lib/events/mobile-week": week,
   "@/lib/events/public-calendar-overview": { loadPublicCalendarOverviewWindow: async () => ({ groups: [], venues: [], error: "Internal backend failure" }) },

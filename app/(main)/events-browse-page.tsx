@@ -1,8 +1,8 @@
 
 import { PublicText } from "@/components/i18n/public-text";
 import { LocalizedLink as Link } from "@/components/i18n/public-text";
-import Image from "next/image";
-import skyline from "@/public/images/belgrade-skyline.png";
+import skylineWide from "@/public/images/belgrade-skyline-1200.webp";
+import skylineCompact from "@/public/images/belgrade-skyline-720.webp";
 import {
   loadPublicCalendarEventsWindow,
   parseNormalizedEventDate,
@@ -13,6 +13,7 @@ import { normalizeAgendaSortMode, sortAgendaEvents } from "@/lib/events/agenda-s
 import { CalendarScrollRestoration } from "@/components/calendar/calendar-scroll-restoration";
 import { CalendarAgenda } from "@/components/calendar/calendar-agenda";
 import { CalendarOverviewProvider } from "@/components/calendar/calendar-overview";
+import type { CalendarDaySnapshot } from "@/lib/events/calendar-overview-data";
 import { projectCalendarAgendaEvents } from "@/lib/events/calendar-agenda-projection";
 import type { CalendarEventSummary } from "@/lib/events/calendar-agenda-types";
 import { resolveCalendarVenueSelection } from "@/lib/events/calendar-venue-selection";
@@ -64,10 +65,6 @@ type ConcreteDayCategory = EventCategoryKind;
 
 type DayCategoryCounts = Record<ConcreteDayCategory, number>;
 
-type CalendarDayBucket = {
-  categoryCounts: DayCategoryCounts;
-  eventCount: number;
-};
 
 function normalizeHiddenDayCategories(value: string | undefined): ConcreteDayCategory[] {
   return normalizeHiddenEventCategories(value?.split(",") ?? []);
@@ -124,14 +121,6 @@ function buildQueryString(params: Record<string, string | undefined>): string {
 
   const value = query.toString();
   return value ? `?${value}` : "";
-}
-
-function getMonthDays(monthStart: Date): Date[] {
-  const dayCount = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0).getDate();
-
-  return Array.from({ length: dayCount }, (_, index) => {
-    return new Date(monthStart.getFullYear(), monthStart.getMonth(), index + 1);
-  });
 }
 
 function isWeekendDate(date: Date): boolean {
@@ -225,23 +214,6 @@ function createEmptyDayCategoryCounts(): DayCategoryCounts {
   ) as DayCategoryCounts;
 }
 
-function getCalendarDayBucket(
-  buckets: Map<string, CalendarDayBucket>,
-  dayKey: string,
-): CalendarDayBucket {
-  const existingBucket = buckets.get(dayKey);
-  if (existingBucket) {
-    return existingBucket;
-  }
-
-  const bucket: CalendarDayBucket = {
-    categoryCounts: createEmptyDayCategoryCounts(),
-    eventCount: 0,
-  };
-  buckets.set(dayKey, bucket);
-  return bucket;
-}
-
 export default async function CalendarPage({ searchParams }: CalendarPageProps) {
   const locale = await getLocale();
   const resolvedSearchParams = await searchParams;
@@ -255,7 +227,6 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const nextMonthStart = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1);
   const monthStartKey = formatDateKey(monthStart);
   const weekDateKeys = getMobileWeekDateKeys(todayKey);
-  const weekBeforeDate = addDaysToDateKey(todayKey, 7);
   const selectedDayKey = openNowActive ? todayKey : getSelectedDay(
     monthStart,
     getSingleValue(resolvedSearchParams?.day),
@@ -289,30 +260,9 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const hiddenDayCategorySet = new Set(hiddenDayCategories);
   const selectedSortMode = normalizeAgendaSortMode(getSingleValue(resolvedSearchParams?.sort));
 
-  const monthDayBuckets = new Map<string, CalendarDayBucket>();
-
-  for (const event of events) {
-    if (!openNowActive && !event.date.startsWith(`${monthParam}-`)) {
-      continue;
-    }
-
-    if (!eventMatchesFilters(event, venueSelection.value, selectedSearchQuery)) {
-      continue;
-    }
-
-    const eventCategory = getDayCategory(event);
-    const bucketDate = openNowActive ? selectedDayKey : event.date;
-    const dayBucket = getCalendarDayBucket(monthDayBuckets, bucketDate);
-    dayBucket.categoryCounts[eventCategory] += 1;
-
-    if (hiddenDayCategorySet.has(eventCategory)) {
-      continue;
-    }
-
-    dayBucket.eventCount += 1;
-  }
-
   const selectedDayAgendaEvents: CalendarEventSummary[] = [];
+  const selectedDayCategoryCounts = createEmptyDayCategoryCounts();
+  const selectedDayGroups = new Map<string, CalendarDaySnapshot["groups"][number]>();
   let selectedDayEventCount = 0;
 
   for (const event of events) {
@@ -324,8 +274,19 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
     }
 
     const summary = toCalendarEventSummary(event);
-    if (!hiddenDayCategorySet.has(getDayCategory(summary))) {
-      selectedDayEventCount += 1;
+    const category = getDayCategory(summary);
+    selectedDayCategoryCounts[category] += 1;
+    if (!hiddenDayCategorySet.has(category)) selectedDayEventCount += 1;
+    if (!openNowActive) {
+      const venueValue = getPublicEventVenueFilterValue(summary);
+      const groupKey = `${category}:${venueValue}`;
+      const group = selectedDayGroups.get(groupKey);
+      if (group) {
+        group.count += 1;
+        group.legacyVenueMatchCount += 1;
+      } else {
+        selectedDayGroups.set(groupKey, { date: selectedDayKey, category, venueValue, count: 1, legacyVenueMatchCount: 1 });
+      }
     }
     selectedDayAgendaEvents.push(summary);
   }
@@ -333,7 +294,6 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const sortedDayAgendaEvents = sortAgendaEvents(selectedDayAgendaEvents, selectedSortMode);
 
   const selectedDate = parseNormalizedEventDate(selectedDayKey) ?? monthStart;
-  const monthDays = getMonthDays(monthStart);
   const hiddenCategoriesParam = formatHiddenDayCategories(hiddenDayCategories);
   const hiddenSort = selectedSortMode === "time" ? undefined : selectedSortMode;
 
@@ -354,41 +314,13 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
     day: openNowActive ? selectedDayKey : todayKey,
     open: openNowActive ? undefined : "now",
   })}`;
-  const mobileMonthDays = monthDays.map((day) => {
-    const dayKey = formatDateKey(day);
-    const dayBucket = monthDayBuckets.get(dayKey);
-
-    return {
-      dayKey,
-      href: `/${buildQueryString({
-        ...dateNavigationFilters,
-        month: monthParam,
-        day: dayKey,
-      })}`,
-      weekdayLabel: formatPublicDate(locale, day, { weekday: "short" }),
-      dayNumber: day.getDate(),
-      eventCount: dayBucket?.eventCount ?? 0,
-      categoryCounts: dayBucket?.categoryCounts ?? createEmptyDayCategoryCounts(),
-      isWeekend: isWeekendDate(day),
-      isUpcoming: dayKey >= todayKey,
-      isSelected: dayKey === selectedDayKey,
-      isToday: dayKey === todayKey,
-      isAnchor: dayKey === selectedDayKey,
-    };
-  });
-  const weekDayBuckets = new Map<string, CalendarDayBucket>();
-  if (!openNowActive && selectedDayKey >= todayKey && selectedDayKey < weekBeforeDate) {
-    // The active date uses the same detail snapshot as its list.
-    weekDayBuckets.set(selectedDayKey, monthDayBuckets.get(selectedDayKey) ?? {
-      categoryCounts: createEmptyDayCategoryCounts(), eventCount: 0,
-    });
-  }
+  const emptyCategoryCounts = createEmptyDayCategoryCounts();
   const mobileWeekDays = weekDateKeys.map((dayKey) => ({
     dayKey,
     href: `/${buildQueryString({ ...dateNavigationFilters, month: dayKey.slice(0, 7), day: dayKey })}`,
     label: publicDayLabel(locale, dayKey, todayKey),
-    eventCount: weekDayBuckets.get(dayKey)?.eventCount ?? 0,
-    categoryCounts: weekDayBuckets.get(dayKey)?.categoryCounts ?? createEmptyDayCategoryCounts(),
+    eventCount: !openNowActive && dayKey === selectedDayKey ? selectedDayEventCount : 0,
+    categoryCounts: !openNowActive && dayKey === selectedDayKey ? selectedDayCategoryCounts : emptyCategoryCounts,
     isWeekend: isWeekendDate(dateKeyToLocalNoonDate(dayKey)),
   }));
   const hasActiveFilters = Boolean(selectedSearchQuery || venueSelection.value || hiddenSort || openNowActive);
@@ -398,19 +330,23 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
     <CalendarOverviewProvider
       options={{ month: monthParam, weekStart: todayKey, q: selectedSearchQuery, venue: venueSelection.value }}
       openNow={openNowActive}
-      selectedDay={{ date: selectedDayKey, groups: selectedDayAgendaEvents.map(event => ({ date: selectedDayKey, category: getDayCategory(event), venueValue: getPublicEventVenueFilterValue(event), count: 1, legacyVenueMatchCount: 1 })) }}
+      selectedDay={{ date: selectedDayKey, groups: [...selectedDayGroups.values()] }}
     >
     <main className={cn("app-page", mobileStyles.home)} data-mobile-week-home="true">
       <JsonLd data={buildHomePageStructuredData(selectedDayAgendaEvents, locale)} />
       <CalendarScrollRestoration />
       <section className={mobileStyles.intro} aria-labelledby="events-heading">
-        <Image className={mobileStyles.panorama} src={skyline} alt="" fill priority sizes="(max-width: 767px) 100vw, 1240px" />
+        <picture>
+          <source media="(max-width: 767px)" srcSet={skylineCompact.src} />
+          <img alt="" className={mobileStyles.panorama} decoding="async" fetchPriority="low"
+            height={skylineWide.height} src={skylineWide.src} width={skylineWide.width} />
+        </picture>
         <div><h1 className={mobileStyles.heading} id="events-heading" lang={LOCALE_LANGUAGE_TAGS[locale]}>{publicDayHeading(locale, selectedDayKey, todayKey)}</h1>
           <p className={mobileStyles.total}><span data-calendar-mobile-day-count="true">{selectedDayEventCount}</span> {eventNoun(locale, selectedDayEventCount)}<PublicText text={" u gradu"} /></p>
         </div>
         <p className={mobileStyles.selectedDate}>{dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1)}</p>
       </section>
-      <MobileWeekCalendar days={mobileWeekDays} monthDays={mobileMonthDays.map(({ dayKey, eventCount }) => ({ dayKey, eventCount }))} selectedDayKey={selectedDayKey} todayKey={todayKey} />
+      <MobileWeekCalendar days={mobileWeekDays} selectedDayCount={openNowActive ? undefined : selectedDayEventCount} selectedDayKey={selectedDayKey} todayKey={todayKey} />
       <EventsToolbar query={selectedSearchQuery} sortMode={selectedSortMode} openNowActive={openNowActive} openNowHref={openNowHref} now={now} />
       {venueSelection.value ? <p className="mb-2 text-xs text-muted-foreground"><PublicText text={"Izabrano mesto: "} />{selectedVenueLabel} · <Link href={`/${buildQueryString({ ...baseFilters, month: monthParam, day: selectedDayKey, venue: undefined })}`} prefetch={false} scroll={false} data-calendar-client-navigation="true" className="text-primary underline underline-offset-4"><PublicText text={"Poništi"} /></Link></p> : null}
       {error ? <p className="py-4 text-sm text-destructive" role="alert"><PublicText text={error} /></p> : <CalendarAgenda

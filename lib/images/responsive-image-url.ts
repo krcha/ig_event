@@ -19,8 +19,8 @@ export function getResponsiveEventImageUrl(
   return `${pathname}?${params.toString()}`;
 }
 
-export function getResponsiveEventImageSrcSet(src: string, version?: string | number): string | undefined {
-  return RESPONSIVE_IMAGE_WIDTHS.map((width) => {
+export function getResponsiveEventImageSrcSet(src: string, version?: string | number, maxWidth?: ResponsiveImageWidth): string | undefined {
+  return RESPONSIVE_IMAGE_WIDTHS.filter((width) => maxWidth === undefined || width <= maxWidth).map((width) => {
     const url = getResponsiveEventImageUrl(src, width, version);
     return url ? `${url} ${width}w` : null;
   }).filter(Boolean).join(", ") || undefined;

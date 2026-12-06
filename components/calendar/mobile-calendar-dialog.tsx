@@ -1,11 +1,12 @@
 "use client";
-import { LocalizedElement, PublicWeekday } from "@/components/i18n/public-text";
+import { LocalizedElement, PublicText, PublicWeekday } from "@/components/i18n/public-text";
 import { useLocale } from "@/i18n/client";
 import { formatPublicDate } from "@/lib/i18n/display";
 
 
 import { useEffect, useId, useRef } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { useCalendarMonthOverview } from "./calendar-overview";
 import styles from "./mobile-week-calendar.module.css";
 
 type Props = {
@@ -21,6 +22,7 @@ type Props = {
 /** This module and its month grid are loaded only when the picker is opened. */
 export default function MobileCalendarDialog({ month, selectedDayKey, todayKey, counts, onMonthChange, onSelect, onClose }: Props) {
   const locale = useLocale();
+  const { days, failed } = useCalendarMonthOverview(month, todayKey);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -52,13 +54,15 @@ export default function MobileCalendarDialog({ month, selectedDayKey, todayKey, 
         <LocalizedElement as="button" aria-label="Zatvori kalendar" className={styles.iconButton} onClick={closeDialog} type="button"><X className="h-4 w-4" /></LocalizedElement>
       </div>
     </div>
-    <div className={styles.monthGrid}>
+    <div className={styles.monthGrid} aria-busy={!days && !failed ? true : undefined}>
       {[1, 2, 3, 4, 5, 6, 0].map(day => <span className={styles.weekday} key={day}><PublicWeekday day={day} /></span>)}
       {Array.from({ length: leadingEmptyDays }, (_, index) => <span aria-hidden="true" key={`empty-${index}`} />)}
       {Array.from({ length: monthLength }, (_, index) => {
         const dayKey = `${month}-${String(index + 1).padStart(2, "0")}`;
-        return <LocalizedElement as="button" aria-current={dayKey === selectedDayKey ? "date" : undefined} aria-label={dayKey} className={styles.monthDay} disabled={dayKey < todayKey} key={dayKey} onClick={() => { dialogRef.current?.close(); onSelect(dayKey); }} type="button"><span>{index + 1}</span>{countByDate.has(dayKey) ? <small>{countByDate.get(dayKey)}</small> : null}</LocalizedElement>;
+        const count = days ? days.get(dayKey)?.eventCount ?? 0 : countByDate.get(dayKey);
+        return <LocalizedElement as="button" aria-current={dayKey === selectedDayKey ? "date" : undefined} aria-label={dayKey} className={styles.monthDay} disabled={dayKey < todayKey} key={dayKey} onClick={() => { dialogRef.current?.close(); onSelect(dayKey); }} type="button"><span>{index + 1}</span>{count !== undefined ? <small>{count}</small> : null}</LocalizedElement>;
       })}
     </div>
+    {failed ? <p className="text-xs text-muted-foreground" role="status"><PublicText text={"Calendar counts are temporarily unavailable. Events are still available."} /></p> : null}
   </dialog>;
 }

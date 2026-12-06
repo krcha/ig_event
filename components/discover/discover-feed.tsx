@@ -16,8 +16,6 @@ import { SaveEventButton } from "@/components/events/save-event-button";
 import { resolveEventTimeDisplay, type EventDayPeriod } from "@/lib/events/event-time";
 import { getEventSessionLabel } from "@/lib/events/event-session";
 import type { VenueHoursCacheFields } from "@/lib/venues/venue-hours-cache";
-import { MobileDiscover } from "./mobile-discover";
-import type { MobileDiscoverEvent } from "@/lib/discover/mobile-event";
 import { EventZekaMark } from "@/components/brand/event-zeka-brand";
 import { ResponsiveEventImage } from "@/components/events/responsive-event-image";
 import { getDiscoverImageVersion } from "@/lib/discover/discover-image-source";
@@ -74,7 +72,6 @@ type DiscoverPagination = {
 };
 
 type DiscoverFeedProps = {
-  authEnabled: boolean;
   dateTabs: DiscoverDateTab[];
   error?: string;
   events: DiscoverFeedEvent[];
@@ -84,8 +81,6 @@ type DiscoverFeedProps = {
   revision: string;
   selectedDate: string;
   subline: string;
-  mobileEvents: MobileDiscoverEvent[];
-  today: string;
 };
 
 type DiscoverBatchResponse = {
@@ -161,7 +156,7 @@ function DiscoverPost({ event }: { event: DiscoverFeedEvent }) {
   return (
     <article className={styles.post} data-discover-post="true" aria-label={event.title} onFocus={()=>setInspected(true)} onPointerEnter={()=>setInspected(true)}>
       <Link aria-label={`Open details for ${event.title}`} className={styles.posterLink} href={`/events/${event._id}`} prefetch={false}>
-        {imageUrl && !imageFailed ? <ResponsiveEventImage alt={event.title} className={styles.poster} data-discover-image-source="event-proxy" fill loading="lazy" onError={() => setImageFailed(true)} sizes="(max-width: 1024px) 25vw, (max-width: 1536px) 24vw, 350px" src={imageUrl} version={getDiscoverImageVersion(event)} /> : <span className={styles.missingImage}><Sparkles aria-hidden="true" size={30} /><span>{event.title}</span><span><PublicText text={imageFailed ? "Poster unavailable." : "Image pending for this post."} /></span></span>}
+        {imageUrl && !imageFailed ? <ResponsiveEventImage alt={event.title} className={styles.poster} data-discover-image-source="event-proxy" fill loading="lazy" media="(min-width: 48rem)" onError={() => setImageFailed(true)} sizes="(max-width: 1024px) 25vw, (max-width: 1536px) 24vw, 350px" src={imageUrl} version={getDiscoverImageVersion(event)} /> : <span className={styles.missingImage}><Sparkles aria-hidden="true" size={30} /><span>{event.title}</span><span><PublicText text={imageFailed ? "Poster unavailable." : "Image pending for this post."} /></span></span>}
         <div className={styles.overlay} data-discover-hover-details="true">
           <div className={styles.eventInfo}>
             <span className={styles.eventTime}><PublicDate value={event.date} options={{ day: "numeric", month: "short", weekday: "short" }} /> · <PublicText text={time.label} /></span>
@@ -196,19 +191,7 @@ function EmptyDiscoverState({ error }: { error?: string }) {
   );
 }
 
-export function DiscoverFeed(props: DiscoverFeedProps) {
-  const [mobile, setMobile] = useState(false);
-  useEffect(() => {
-    const media = window.matchMedia("(max-width: 767px)");
-    const update = () => setMobile(media.matches);
-    update(); media.addEventListener("change",update);
-    return () => media.removeEventListener("change",update);
-  }, []);
-  if (mobile) return <MobileDiscover authEnabled={props.authEnabled} error={props.error} events={props.mobileEvents} selectedDate={props.selectedDate} today={props.today} />;
-  return <div className="hidden md:block"><DesktopDiscoverFeed {...props} /></div>;
-}
-
-function DesktopDiscoverFeed({
+export function DesktopDiscoverFeed({
   dateTabs,
   error,
   events,

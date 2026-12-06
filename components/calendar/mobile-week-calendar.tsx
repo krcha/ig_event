@@ -29,22 +29,25 @@ export type MobileWeekDay = {
 
 type Props = {
   days: MobileWeekDay[];
-  monthDays: Array<{ dayKey: string; eventCount: number }>;
+  selectedDayCount?: number;
   selectedDayKey: string;
   todayKey: string;
 };
 
-export function MobileWeekCalendar({ days: initialDays, monthDays: initialMonthDays, selectedDayKey, todayKey }: Props) {
+export function MobileWeekCalendar({ days: initialDays, selectedDayCount, selectedDayKey, todayKey }: Props) {
   const locale = useLocale();
   const searchParams = useSearchParams();
   const days = useCalendarOverviewDays(initialDays);
-  const monthDays = useCalendarOverviewDays(initialMonthDays);
   const router = useRouter();
   const [, startTransition] = useTransition();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [month, setMonth] = useState(selectedDayKey.slice(0, 7));
   const [isOpen, setIsOpen] = useState(false);
   const maxCount = Math.max(1, ...days.map((day) => day.eventCount));
+  const knownMonthCounts = isOpen ? [
+    ...(selectedDayCount === undefined ? [] : [{ dayKey: selectedDayKey, eventCount: selectedDayCount }]),
+    ...days.filter(day => !day.countsPending),
+  ] : [];
 
   useEffect(() => { setMonth(selectedDayKey.slice(0, 7)); }, [selectedDayKey]);
 
@@ -123,7 +126,7 @@ export function MobileWeekCalendar({ days: initialDays, monthDays: initialMonthD
       ><CalendarDays className="h-[17px] w-[17px]" /></LocalizedElement>
       {isOpen ? <Suspense fallback={<p className="text-xs text-muted-foreground" role="status"><PublicText text={"Učitavanje kalendara..."} /></p>}>
         <MobileCalendarDialog month={month} selectedDayKey={selectedDayKey} todayKey={todayKey}
-          counts={[...monthDays, ...days]} onMonthChange={setMonth}
+          counts={knownMonthCounts} onMonthChange={setMonth}
           onSelect={day => navigate(hrefForDate(day))} onClose={closeCalendar} />
       </Suspense> : null}
     </div>

@@ -4,12 +4,16 @@ import { formatPublicDate } from "@/lib/i18n/display";
 import { publicText } from "@/lib/i18n/public-messages";
 import { localizedMetadata } from "@/lib/i18n/seo";
 import type { Metadata } from "next";
+import { Suspense, type ComponentProps } from "react";
 import {
   type DiscoverDateTab,
-  DiscoverFeed,
+  DesktopDiscoverFeed,
 } from "@/components/discover/discover-feed";
+import { MobileDiscover } from "@/components/discover/mobile-discover";
 import { loadDiscoverEventsPage } from "@/lib/discover/feed-page";
 import { getDiscoverPageCopy } from "@/lib/discover/page-copy";
+import { DISCOVER_SCOPES, type DiscoverScope } from "@/lib/discover/swipe-session";
+import DiscoverLoading from "./loading";
 import {
   addDaysToDateKey,
   getNightlifeDefaultDateKey,
@@ -22,6 +26,7 @@ type DiscoverPageProps = {
   searchParams?: Promise<{
     date?: string | string[];
     page?: string | string[];
+    category?: string | string[];
   }>;
 };
 
@@ -75,6 +80,11 @@ function normalizeRequestedPage(value: string | string[] | undefined): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
 }
 
+function normalizeRequestedCategory(value: string | string[] | undefined): DiscoverScope {
+  const candidate = Array.isArray(value) ? value[0] : value;
+  return DISCOVER_SCOPES.find(category => category === candidate) ?? "all";
+}
+
 function buildDiscoverPageHref(options: {
   date: string;
   page: number;
@@ -122,8 +132,7 @@ export default async function DiscoverPage({ searchParams }: DiscoverPageProps) 
   const {
     currentPage,
     error,
-    events,
-    distanceEvents,
+    desktop,
     mobileEvents,
     firstEventNumber,
     lastEventNumber,
@@ -134,44 +143,50 @@ export default async function DiscoverPage({ searchParams }: DiscoverPageProps) 
   const authEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
   return (
-    <DiscoverFeed
-      authEnabled={authEnabled}
-      dateTabs={buildDateTabs(today, selectedDate, locale)}
-      error={error}
-      events={events}
-      distanceEvents={distanceEvents}
-      mobileEvents={mobileEvents}
-      today={today}
-      key={`${selectedDate}:${currentPage}:${revision}`}
-      revision={revision}
-      selectedDate={selectedDate}
-      introduction={getDiscoverPageCopy(selectedDate, today, locale).introduction}
-      pagination={{
-        currentPage,
-        firstEventNumber,
-        lastEventNumber,
-        ...(currentPage > 1
-          ? {
-              previousHref: buildDiscoverPageHref({
-                date: selectedDate,
-                page: currentPage - 1,
-                today,
-              }),
-            }
-          : {}),
-        ...(currentPage < totalPages
-          ? {
-              nextHref: buildDiscoverPageHref({
-                date: selectedDate,
-                page: currentPage + 1,
-                today,
-              }),
-            }
-          : {}),
-        totalEvents,
-        totalPages,
-      }}
-      subline={formatDiscoverSubline(selectedDate, locale)}
-    />
+    <>
+      <div className="md:hidden">
+        <MobileDiscover
+          authEnabled={authEnabled}
+          error={error}
+          events={mobileEvents}
+          initialScope={normalizeRequestedCategory(resolvedSearchParams?.category)}
+          key={`${selectedDate}:${currentPage}:${revision}`}
+          selectedDate={selectedDate}
+          today={today}
+        />
+      </div>
+      <div className="hidden md:block">
+        <Suspense fallback={<DiscoverLoading />} key={`${selectedDate}:${currentPage}:${revision}`}>
+          <DesktopDiscoverResults
+            desktop={desktop}
+            dateTabs={buildDateTabs(today, selectedDate, locale)}
+            error={error}
+            revision={revision}
+            selectedDate={selectedDate}
+            introduction={getDiscoverPageCopy(selectedDate, today, locale).introduction}
+            pagination={{
+              currentPage,
+              firstEventNumber,
+              lastEventNumber,
+              ...(currentPage > 1 ? {
+                previousHref: buildDiscoverPageHref({ date: selectedDate, page: currentPage - 1, today }),
+              } : {}),
+              ...(currentPage < totalPages ? {
+                nextHref: buildDiscoverPageHref({ date: selectedDate, page: currentPage + 1, today }),
+              } : {}),
+              totalEvents,
+              totalPages,
+            }}
+            subline={formatDiscoverSubline(selectedDate, locale)}
+          />
+        </Suspense>
+      </div>
+    </>
   );
+}
+
+async function DesktopDiscoverResults({ desktop, ...props }: Omit<ComponentProps<typeof DesktopDiscoverFeed>, "events" | "distanceEvents"> & {
+  desktop: Awaited<ReturnType<typeof loadDiscoverEventsPage>>["desktop"];
+}) {
+  return <DesktopDiscoverFeed {...props} {...await desktop} />;
 }
