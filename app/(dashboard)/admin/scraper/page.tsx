@@ -15,6 +15,7 @@ async function DailyRunHealth() {
   }[report.outcome];
   const diagnostics = [
     [report.privateProfiles, "private"], [report.missingProfiles, "not found"],
+    [report.restrictedProfiles, "restricted profiles"], [report.unverifiedRetries, "empty after request errors"],
     [report.renamedProfiles, "renamed"], [report.identityUnknown, "unconfirmed identity"],
     [report.temporaryFailures, "temporary provider failures"], [report.blocked, "provider blocked"],
     [report.unverified, "unverified empty results"],

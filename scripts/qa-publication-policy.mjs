@@ -1,7 +1,21 @@
 import assert from "node:assert/strict";
 
 import { apply, preview } from "../convex/approvedPublicationRepairs.ts";
-import { reviewedReceiptRepresentativeBinding } from "../convex/internal/eventRepairs/approvedPublicationRepairs.ts";
+import { reviewedProgrammeBinding, reviewedReceiptRepresentativeBinding } from "../convex/internal/eventRepairs/approvedPublicationRepairs.ts";
+import { ownerConfirmsPremises } from "../convex/internal/eventRepairs/upcomingVenueRepairs.ts";
+
+{
+  const location = "Karadjordjeva 2";
+  const name = "Money Belgrade RnB Night Club";
+  const proof = ["the_money_belgrade", ["Beton Hall"], name, location, "NY Stage - THE MONEY CLUB"];
+  assert.equal(ownerConfirmsPremises(...proof), true);
+  for (const [index, changed] of [[0, "other"], [1, ["Beton Hall", "Elsewhere"]], [1, []], [2, "Other Club"],
+    [3, "Karadjordjeva 22"], [4, "The Money Clubhouse"], [4, "The Money Club cancelled"]]) {
+    const values = [...proof];
+    values[index] = changed;
+    assert.equal(ownerConfirmsPremises(...values), false);
+  }
+}
 
 {
   const expected = { date: "2026-12-18", title: "Evening", artists: [], venue: "Studio", time: "19:00-20:00" };
@@ -664,6 +678,50 @@ function makeLegacyVenueRefreshContext() {
   const primary = expected("primary", "2026-11-10", "Upcoming QA play", 10);
   const missing = expected("missing", "2026-11-11", "Second QA play", 11);
   const donor = expected("donor", "2026-11-11", "Second QA play", 11, ["QA Performer"]);
+  {
+    const hall = { ...venue, name: "Teatar QA" };
+    const programme = { ...missing, venue: hall.name, canonicalEventJson: JSON.stringify({
+      ...JSON.parse(missing.canonicalEventJson), dateEvidenceIsRelative: false,
+    }) };
+    const listing = {
+      ...donor, time: "TBD", timeStatus: "unknown", timeEvidenceKind: "not_stated",
+      venueId: hall._id, venue: hall.name, eventType: "arts & culture", status: "approved",
+      dateEvidenceResolvedDate: donor.date, dateEvidenceText: "11 November", dateEvidenceIsRelative: false,
+      publicationState: "publishable", normalizedFieldsJson: JSON.stringify({
+        time: "TBD", normalizedDate: donor.date, title: donor.title, normalizedVenue: hall.name, artists: donor.artists,
+      }),
+    };
+    assert.equal(reviewedReceiptRepresentativeBinding(programme, listing), null);
+    const link = reviewedProgrammeBinding(programme, listing, hall);
+    assert.equal(link?.time, "TBD");
+    assert.equal(link?.factsJson, missing.factsJson);
+    assert.equal(link?.key, missing.key);
+    for (const change of [{ date: "2026-11-12" }, { time: "21:00" }, { timeEvidenceKind: "conflicting" },
+      { publicationState: "hidden" }, { status: "pending" }, { venueId: "other" }, { dateEvidenceIsRelative: true },
+      { sourceConflictFields: ["date"] }, { title: "Other show" }, { artists: [] }, { eventType: "live music" }]) {
+      assert.equal(reviewedProgrammeBinding(programme, { ...listing, ...change }, hall), null);
+    }
+    const club = { ...venue, name: "QA Club KST", instagramHandle: "qa_club" };
+    const clubCase = (title, printedTitle, time, cast) => {
+      const factsJson = JSON.stringify({ ...JSON.parse(programme.factsJson), titleClaim: title,
+        eventTypeClaim: "nightlife", artistClaims: cast, venueClaim: club.name });
+      const canonicalEventJson = JSON.stringify({ ...JSON.parse(programme.canonicalEventJson),
+        time: "TBD", timeStatus: "unknown", timeEvidenceKind: "not_stated" });
+      const row = { ...programme, title, time: "TBD", venue: club.name, artists: cast, factsJson, canonicalEventJson };
+      const page = {
+        ...listing, venue: club.name, venueInstagramHandle: club.instagramHandle, eventType: "nightlife",
+        artists: cast, title: printedTitle, time, timeStatus: time === "TBD" ? "unknown" : "confirmed",
+        normalizedFieldsJson: JSON.stringify({ normalizedVenue: club.name, normalizedDate: row.date,
+          title: printedTitle, artists: cast, time, sourceGroundingInstagramHandle: club.instagramHandle }),
+      };
+      return reviewedProgrammeBinding(row, page, club);
+    };
+    assert.ok(clubCase("Maskenbal", "51. KST Maskenbal", "22:30", []));
+    assert.equal(clubCase("Maskenbal", "51. ABC Maskenbal", "22:30", []), null);
+    assert.ok(clubCase("Sample night special", "Sample night", "TBD", ["Alice", "Bob"]));
+    assert.equal(clubCase("Sample night special", "Sample night", "TBD", ["Alice", "Alice"]), null);
+    assert.equal(clubCase("Sample night special", "Sample night", "22:30", ["Alice", "Bob"]), null);
+  }
   function makeSource(code, expectedRows, own, visible) {
     const caption = expectedRows.map((row) => JSON.parse(row.factsJson).sourceRowIdentity).join("\n");
     const sourceIdentity = `instagram-source-identity-v1:${code}`;

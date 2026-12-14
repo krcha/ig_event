@@ -4,8 +4,11 @@
 
 - Daily Instagram health distinguishes completion from coverage. Check account outcomes before replaying a failed job. Read retries reuse accepted runs. Avoid submitting another paid actor start on a timeout with unknown acceptance.
 - Convex reviews future approved events still waiting for venue, occurrence or canonical evidence at minute 37 each hour. Each hourly pass prioritizes today's events, recent event edits and unresolved venues after directory changes. Other rows rotate through twelve hourly runs. Pages contain at most eight rows. Each write checks the row revision and publication evidence again. Conflicts and ambiguous matches stay withheld. Use the existing editorial process for disputed, cancelled or rescheduled events.
-- Event details use up to four bound sources. A similar title alone cannot justify an automatic merge. Keep the original source evidence.
-- Manual and Google schedules stay valid until explicitly changed. Neither is selected for automatic refresh. Explicit closures take precedence. Promoters do not need schedules. For event-only spaces, Compass needs a confirmed programme interval. Keep the paid venue refresh timer disabled. Compass checks the arrival time and remaining visit duration.
+- Event details use up to four bound sources. Ticket sellers appear as text unless a specific supported ticket URL is present. Separate prices on a shared poster require complete, distinct session evidence. Instrument credits retain the original performer identities.
+- A verified owner can identify its own room in a shared complex only when the account, address, explicit venue claim and self-identification in the saved post agree. The name of the complex stays out of the global alias list.
+- For a programme with an incomplete receipt, use the service preview and review the returned rows before applying its digest. A unique performance can have a time omitted by one source. The service checks the original row, dated title, venue, performers and existing listing. The hourly job keeps the stricter time match. Conflicting times and competing sessions require review.
+- Use a reviewed postponement notice with the original listing and verified replacement date to withdraw an obsolete slot. The hold preserves its evidence and does not create the replacement event. Check the new listing independently.
+- Manual, Google and OpenStreetMap schedules stay valid until explicitly changed. Saved schedules are excluded from automatic refresh. Explicit closures take precedence. Promoters do not need schedules. For event-only spaces, Compass needs a confirmed programme interval. Keep the paid venue refresh timer disabled. Compass checks the arrival time and remaining visit duration.
 
 ## Self-hosted services
 

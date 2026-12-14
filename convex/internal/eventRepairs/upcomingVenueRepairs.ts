@@ -2,7 +2,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { ConvexError, v } from "convex/values";
 import { DomainError } from "../../../lib/domain/errors";
-import { normalizeHandle } from "../../../lib/domain/venues/normalization";
+import { normalizeHandle, toSearchableText } from "../../../lib/domain/venues/normalization";
 import { rowHasMultipleProgrammeRooms } from "../../../lib/domain/venues/shared-caption-venue";
 import {
   hasHumanReviewableStructuredSourceAttestation,
@@ -20,6 +20,26 @@ import { buildEventOccurrenceIndexPatch } from "../../sourceOccurrences";
 import { resolveVenueClaimsForWrite } from "../../venueResolver";
 import { diagnoseCompleteAutomaticUniqueSourceProof } from "../automaticUniqueSourceProof";
 import { markSourceOccurrenceTopologyMutation } from "../sourceOccurrenceTopologyEpoch";
+import { canRecheck } from "./publicationEligibility";
+
+// Complex names are shared by several venues and must never become global aliases.
+const premises = [
+  ["elizabeth.belgrade", "hotel the bristol", "elizabeth bristol", "elizabeth", "karadjordjeva 50 beograd 11000"],
+  ["beatricethebristol", "the bristol hotel", "beatrice", "beatrice", "karadjordjeva 50 hotel bristol"],
+  ["the_money_belgrade", "beton hall", "money belgrade rnb night club", "the money club", "karadjordjeva 2"],
+  ["freestylerbelgrade_official", "beton hala", "freestyler", "freestyler winter stage", "bulevar vojvode bojovica 30 beograd"],
+] as const;
+
+export function ownerConfirmsPremises(handle: string, claims: string[], venueName: string,
+  location: string, caption: string) {
+  if (!claims.length || !location || !caption) return false;
+  const folded = " " + toSearchableText(caption) + " ";
+  if (/ (?:otkazan\w*|otkazuj\w*|odlozen\w*|odlazemo|postponed|cancelled|canceled|moved|relocated) /.test(folded)) return false;
+  return premises.some(([account, complex, name, self, address]) =>
+    handle === account && claims.every(claim => toSearchableText(claim) === complex) &&
+    toSearchableText(venueName) === name && toSearchableText(location) === address &&
+    folded.includes(" " + self + " "));
+}
 
 export const upcomingVenueRepairPlan = v.object({
   id: v.id("events"),
@@ -149,11 +169,20 @@ export async function prepareUpcomingVenueRepair(
     sourceAccount?.active && sourceAccount.role === "venue" && sourceAccount.venueId &&
     accountResolution?.venueFields.venueId === sourceAccount.venueId &&
     normalizeHandle(accountResolution.venueFields.venueInstagramHandle ?? "") === sourceHandle;
-  const resolved = explicit[0] ?? (mappedVenueAccount ? accountResolution : undefined);
+  const ownerPremises = mappedVenueAccount && canRecheck(event) &&
+    event.dateEvidenceResolvedDate === event.date && event.dateEvidenceIsRelative === false &&
+    claims.length > 0 && explicit.every(item =>
+      item?.resolution.status === "unresolved" && !item.excludedVenueClaim && item.resolution.candidates.length === 0) &&
+    sourcePost.handle === sourceHandle && sourcePost.username === sourceHandle &&
+    event.sourceCaption === sourcePost.caption && event.instagramPostId === sourcePost.postId &&
+    text(fields.canonicalVenueLocation) === accountResolution.venueFields.venueLocation &&
+    ownerConfirmsPremises(sourceHandle, savedClaims, accountResolution.canonicalVenueName ?? "",
+      text(fields.canonicalVenueLocation), sourcePost.caption ?? "");
+  const resolved = ownerPremises ? accountResolution : explicit[0] ?? (mappedVenueAccount ? accountResolution : undefined);
   const venueId = resolved?.venueFields.venueId;
   if (!resolved || resolved.resolution.status !== "resolved" || !venueId ||
       (!claims.length && (!mappedVenueAccount || sourceAccount.venueId !== venueId)) ||
-      explicit.some((candidate) => candidate?.resolution.status !== "resolved" || candidate.venueFields.venueId !== venueId)) {
+      (!ownerPremises && explicit.some((candidate) => candidate?.resolution.status !== "resolved" || candidate.venueFields.venueId !== venueId))) {
     throw new ConvexError("The source venue or alias does not resolve to one exact venue.");
   }
   const venue = await ctx.db.get(venueId);

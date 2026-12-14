@@ -50,6 +50,9 @@ assert.equal(evaluate(manual).args, undefined);
 assert.ok(getOpeningThroughArrival(venue, at, at + 60000));
 const nextYear = at + 52 * 7 * 86400000;
 assert.ok(getOpeningThroughArrival(venue, nextYear, nextYear + 60000));
+const osm = { ...venue, hoursSource: "osm", hoursJson: JSON.stringify({ ...JSON.parse(venue.hoursJson), source: "osm" }) };
+assert.ok(getOpeningThroughArrival(osm, nextYear, nextYear + 60000));
+assert.equal(getOpeningThroughArrival(osm, nextYear, nextYear + 5 * 3600000), undefined);
 assert.equal(getOpeningThroughArrival(venue, at, Date.parse("2026-12-15T01:00:00Z")), undefined);
 const changed = { ...venue, hoursJson: JSON.stringify({ ...JSON.parse(venue.hoursJson),
   weekly: weekly.map(day => day.day === 1 ? { day: 1, closed: true, windows: [] } : day) }) };
@@ -58,6 +61,8 @@ for (const status of ["temporarily_closed", "permanently_closed"]) {
   const operatingStatus = { status, verified: true, checkedAt: new Date(old).toISOString(), sourceUrls: [url] };
   const closed = { ...venue, hoursJson: JSON.stringify({ ...JSON.parse(venue.hoursJson), raw: { operatingStatus } }) };
   assert.equal(getOpeningThroughArrival(closed, at, at + 60000), undefined);
+  const closedOsm = { ...osm, hoursJson: JSON.stringify({ ...JSON.parse(osm.hoursJson), raw: { operatingStatus } }) };
+  assert.equal(getOpeningThroughArrival(closedOsm, nextYear, nextYear + 60000), undefined);
 }
 assert.ok(getOpeningThroughArrival(plan.patch,at,at+60000));
 assert.equal(getOpeningThroughArrival(plan.patch,at,Date.parse("2026-12-15T01:00:00Z")),undefined);
@@ -85,8 +90,8 @@ const now = Date.now();
 const rotationDays = Array.from({ length: 6 }, (_, i) => now - i * 86400000);
 for (const day of rotationDays) {
   const result = await refresh({ paid: true, now: day, record: () => {},
-    db: async name => { assert.equal(name, "listVenues"); return [venue, manual]; },
-    api: () => assert.fail("Stored Google and manual schedules must never trigger a provider call.") });
+    db: async name => { assert.equal(name, "listVenues"); return [venue, manual, osm]; },
+    api: () => assert.fail("Stored schedules must never trigger a provider call.") });
   assert.equal(result.selected, 0);
 }
 const sample = rotationDays.filter(t => selectBatch([blank], t).length);

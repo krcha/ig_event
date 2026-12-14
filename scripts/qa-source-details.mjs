@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { classifyOccurrenceRelationshipInvariant } from "../lib/domain/reconciliation/occurrence-relation.ts";
 import { PUBLICATION_POLICY_VERSION } from "../lib/domain/publication/policy.ts";
 import { isExactServiceMerge } from "../lib/events/exact-service-merge.ts";
-import { readSourceDetails } from "../lib/events/source-details.ts";
+import { isBoundDetailSource, readSourceDetails, readSplitSessionPrice } from "../lib/events/source-details.ts";
 import { loadSourceDetails } from "../convex/eventDomain/publicReads.ts";
 
 const caption = "Koncert Aurora\nProgram: 22:00–01:00\nUlaz: 900 RSD\nUlaznice: https://tickets.rs/event/aurora_132\nŽanr: jazz";
@@ -88,6 +88,92 @@ assert.equal(readSourceDetails({ ...primary, timeStatus: "inferred" }).confirmed
 assert.equal(readSourceDetails(fixture("alpha", { sourceCaption: "Vrata: 22:00–22:15" })).confirmedSchedule, undefined);
 assert.equal(readSourceDetails(fixture("alpha", { sourceCaption: "Program: 22:00–21:00" })).confirmedSchedule, undefined);
 assert.equal(readSourceDetails(primary, [fixture("beta", { sourceCaption: "Genre: techno" })]).genre, undefined);
+
+const fromCaption = (sourceCaption, overrides = {}) => readSourceDetails(fixture("alpha", { sourceCaption, ...overrides }));
+assert.deepEqual(fromCaption("⏰ Program: 22h–02h\n🎟️ Cena karte: 1.500 RSD\n🎵 Music genre: blues"), {
+  confirmedSchedule: "22:00–02:00", ticketPrice: "1500 RSD", genre: "jazz-blues",
+});
+assert.deepEqual(fromCaption("Vrata: 21h\nProgram: 22h–02h\nUlaz: 2.50 RSD"), {});
+assert.deepEqual(fromCaption("🎫 Ulaznice: Tickets.rs"), { ticketSeller: "Tickets.rs" });
+assert.deepEqual(fromCaption("Ulaznice su u prodaji na mtsdvorana.rs i na blagajni mts Dvorane."), { ticketSeller: "mts Dvorana" });
+assert.deepEqual(fromCaption("Ulaznice:\nwww.efinity.rs ili eFinity app"), { ticketSeller: "eFinity" });
+const sale = "Ulaznice su već dostupne on-line preko bilet.rs servisa.";
+const showUrl = "https://app.bilet.rs/show/125";
+assert.deepEqual(fromCaption(sale + "\n" + showUrl), { ticketUrl: showUrl });
+assert.deepEqual(readSourceDetails(fixture("alpha", { sourceCaption: sale }), [fixture("beta", { sourceCaption: showUrl })]), {});
+for (const text of [
+  "Ulaznice: Tickets.rs.evil.test", "Ulaznice: @tickets.rs.fake", "Ulaznice: Tickets.rs\nNe kupujte!",
+  "👉 Tickets.rs", "Tickets: https://tickets.rs/homepage", "Ulaznice: Tickets.rs\nUlaznice:\nwww.efinity.rs",
+  "Photo: " + showUrl, sale + "\n" + showUrl + "?redirect=elsewhere", sale + "\n" + showUrl + "/extra",
+  "Karte: https://app.bilet.rs.evil.test/show/125", sale + "\n" + showUrl + "\nRefund",
+  "Koncert je otkazan\nUlaznice: Tickets.rs", "Ulaznice: Tickets.rs\nhttps://example.invalid",
+]) assert.deepEqual(fromCaption(text), {}, text);
+const band = { artists: ["Aurora", "Mika", "Lena"] };
+assert.deepEqual(fromCaption("Aurora čine Mika (klavir) i Lena (bubnjevi).", band), {
+  artistDisplayCredits: ["Aurora", "Mika (klavir)", "Lena (bubnjevi)"],
+});
+assert.deepEqual(fromCaption("• Mika: vokal i gitara (član drugog benda).\nLena — bubnjevi\nNevena — bas", band), {
+  artistDisplayCredits: ["Aurora", "Mika (vokal i gitara)", "Lena (bubnjevi)"],
+});
+assert.deepEqual(fromCaption("A concert. Conducted by Mika.", band).artistDisplayCredits, ["Aurora", "Mika (dirigent)", "Lena"]);
+for (const text of ["Mika: foto", "Mika — vokal\nMika — bas", "Foto: Mika (bas)", "Mika — vokal i prijatelji", "Lena — bubnjevi\nCancelled"]) {
+  assert.equal(fromCaption(text, band).artistDisplayCredits, undefined);
+}
+
+const matinee = "🥂 MATINE\n📅 21. februar | 16h–20h\n🎧 DJ A\n🎟️ Ulaz BESPLATAN!";
+const evening = "🎆 NOĆNI PROGRAM\n📅 21. februar | od 21h\n🎧 DJ B\n🎟️ Cena karte: 2.500 RSD";
+const doubleBill = matinee + "\n\n" + evening;
+const makeSession = (index, sourceCaption = doubleBill, overrides = {}, proof = {}) => {
+  const title = index === 1 ? "MATINE" : "NOĆNI PROGRAM";
+  const artist = index === 1 ? "DJ A" : "DJ B";
+  const timeEvidenceText = index === 1 ? "16h–20h" : "od 21h";
+  const row = [title, "21. februar", timeEvidenceText, artist].join(" | ");
+  return fixture("slot" + index, {
+    title, sourceCaption, artists: [artist], time: index === 1 ? "16:00-20:00" : "21:00",
+    dateEvidenceSource: "caption", dateEvidenceText: "21. februar", timeSource: "schedule_entry", timeEvidenceText, ...overrides,
+  }, {
+    multiEventSplitDetected: true, splitSource: "poster_schedule", splitEventIndex: index,
+    multiEventSplitCount: 2, splitEventTotal: 2, rowSourceText: row, splitSourceLine: row, ...proof,
+  });
+};
+const first = makeSession(1);
+const second = makeSession(2);
+assert.equal(readSplitSessionPrice(first), "Free");
+assert.equal(readSplitSessionPrice(second), "2500 RSD");
+assert.equal(isBoundDetailSource(first), false);
+assert.deepEqual(readSourceDetails(first), {});
+assert.equal(isExactServiceMerge([first, second]), false);
+for (const row of [
+  makeSession(1, evening + "\n\n" + matinee), makeSession(1, matinee), makeSession(1, doubleBill.replace("DJ A", "DJ B")),
+  makeSession(1, doubleBill.replace("BESPLATAN!", "besplatan do 17h")), makeSession(1, doubleBill + "\n\nVIP 4500 RSD"),
+  makeSession(1, doubleBill + "\n\nOtkazano"), makeSession(1, doubleBill, { ticketPrice: "2000 RSD" }),
+  makeSession(1, doubleBill, { time: "16:00-19:00" }), makeSession(1, doubleBill, { timeStatus: "inferred" }),
+  makeSession(2, doubleBill, {}, { splitSourceLine: "wrong" }), makeSession(2, doubleBill, {}, { materialSourceConflictCount: 1 }),
+  makeSession(2, doubleBill, {}, { identityEvidenceVerified: false }),
+]) assert.equal(readSplitSessionPrice(row), undefined);
+const sessionBinding = {
+  ...sources[0], sourceDocumentId: first._id, sourceOccurrenceKey: first.sourceOccurrenceKey,
+  sourceIdentity: first.instagramPostId, canonicalSourceUrl: first.instagramPostUrl,
+  canonicalEventJson: JSON.stringify({ ...first, requestedStatus: "approved", sourceConflictFields: [] }),
+};
+const sessionRows = [sessionBinding];
+const sessionCtx = { db: {
+  query: () => ({ withIndex: () => ({ take: () => sessionRows }) }),
+  get: () => ({ caption: first.sourceCaption, postId: first.instagramPostId, canonicalSourceUrl: first.instagramPostUrl,
+    processingStatus: "completed", sourceRevision: 2 }),
+} };
+assert.deepEqual(await loadSourceDetails(sessionCtx, first), { ticketPrice: "Free" });
+sessionRows.push(sources[1]);
+assert.deepEqual(await loadSourceDetails(sessionCtx, first), {});
+sessionRows.pop();
+const sessionSnapshot = sessionBinding.canonicalEventJson;
+sessionBinding.canonicalEventJson = JSON.stringify({ ...JSON.parse(sessionSnapshot), ticketPrice: "4000 RSD" });
+assert.deepEqual(await loadSourceDetails(sessionCtx, first), {});
+sessionBinding.canonicalEventJson = sessionSnapshot;
+assert.deepEqual(await loadSourceDetails(sessionCtx, { ...first, reviewedBy: "editor" }), {});
+sessionBinding.sourceRevision = 1;
+assert.deepEqual(await loadSourceDetails(sessionCtx, first), {});
+
 assert.equal(isExactServiceMerge([primary, other]), true);
 for (const override of [
   { _id: primary._id }, { instagramPostId: primary.instagramPostId }, { sourceOccurrenceKey: primary.sourceOccurrenceKey },

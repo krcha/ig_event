@@ -3,15 +3,15 @@ import { internalAction, internalMutation, internalQuery } from "../_generated/s
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { getBelgradeDayKey } from "../../lib/pipeline/belgrade-day-key";
-import { getEventTimeSortMinutes } from "../../lib/events/event-time";
-import { isCrossPostCampaignLineageEvent } from "../../lib/events/cross-post-campaign-aggregate-attestation";
 import { prepareUpcomingVenueRepair, persistUpcomingVenueRepair } from "./eventRepairs/upcomingVenueRepairs";
 import { recheckPublicationReceipt } from "./eventRepairs/approvedPublicationRepairs";
 import { withNovember2026ReadCache } from "./eventRepairs/reviewedNovember2026Repairs";
+import { canRecheck } from "./eventRepairs/publicationEligibility";
+
+export { canRecheck };
 
 const options = { id: v.id("events"), version: v.number() };
 const pageArgs = { day: v.string(), cursor: v.union(v.null(), v.string()), startedAt: v.optional(v.number()) };
-const allowed = new Set(["venue_unresolved", "occurrence_incomplete", "canonical_source_grounding_missing"]);
 const HOUR = 3_600_000;
 const LOOKBACK = 90 * 60_000;
 
@@ -22,22 +22,6 @@ export function dueForReview(event: Doc<"events">, startedAt: number, directoryC
   let hash = 0;
   for (const ch of event._id) hash = (Math.imul(hash, 31) + ch.charCodeAt(0)) >>> 0;
   return hash % 12 === Math.floor(startedAt / HOUR) % 12;
-}
-
-export function canRecheck(event: Doc<"events">, now = Date.now()) {
-  if (event.status !== "approved" || event.publicationState !== "pending_verification" ||
-    !allowed.has(event.publicationReason ?? "") || event.sourceConflictFields?.length ||
-    isCrossPostCampaignLineageEvent(event) || !/^\d{4}-\d{2}-\d{2}$/.test(event.date)) return false;
-  const date = new Date(event.date + "T12:00:00Z");
-  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== event.date) return false;
-  const day = getBelgradeDayKey(now);
-  if (event.date !== day) return event.date > day;
-  const start = getEventTimeSortMinutes(event.time);
-  const local = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Belgrade", hourCycle: "h23", hour: "2-digit", minute: "2-digit",
-  }).format(now);
-  const [hour, minute] = local.split(":").map(Number);
-  return start !== null && start > hour * 60 + minute;
 }
 
 export const candidates = internalQuery({

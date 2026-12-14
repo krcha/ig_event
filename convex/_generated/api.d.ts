@@ -64,6 +64,7 @@ import type * as internal_eventRepairs_evidencePolicy from "../internal/eventRep
 import type * as internal_eventRepairs_namedPendingVenue from "../internal/eventRepairs/namedPendingVenue.js";
 import type * as internal_eventRepairs_pendingBenignSourceConflicts from "../internal/eventRepairs/pendingBenignSourceConflicts.js";
 import type * as internal_eventRepairs_pendingSourceConflictReclassification from "../internal/eventRepairs/pendingSourceConflictReclassification.js";
+import type * as internal_eventRepairs_publicationEligibility from "../internal/eventRepairs/publicationEligibility.js";
 import type * as internal_eventRepairs_revertFalseCinemaAutomaticApproval from "../internal/eventRepairs/revertFalseCinemaAutomaticApproval.js";
 import type * as internal_eventRepairs_reviewedCaptionEvidence from "../internal/eventRepairs/reviewedCaptionEvidence.js";
 import type * as internal_eventRepairs_reviewedContinuationFold from "../internal/eventRepairs/reviewedContinuationFold.js";
@@ -241,6 +242,7 @@ declare const fullApi: ApiFromModules<{
   "internal/eventRepairs/namedPendingVenue": typeof internal_eventRepairs_namedPendingVenue;
   "internal/eventRepairs/pendingBenignSourceConflicts": typeof internal_eventRepairs_pendingBenignSourceConflicts;
   "internal/eventRepairs/pendingSourceConflictReclassification": typeof internal_eventRepairs_pendingSourceConflictReclassification;
+  "internal/eventRepairs/publicationEligibility": typeof internal_eventRepairs_publicationEligibility;
   "internal/eventRepairs/revertFalseCinemaAutomaticApproval": typeof internal_eventRepairs_revertFalseCinemaAutomaticApproval;
   "internal/eventRepairs/reviewedCaptionEvidence": typeof internal_eventRepairs_reviewedCaptionEvidence;
   "internal/eventRepairs/reviewedContinuationFold": typeof internal_eventRepairs_reviewedContinuationFold;

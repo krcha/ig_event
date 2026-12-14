@@ -934,6 +934,7 @@ export const dailyRunHealth = query({
     outcome: v.union(v.literal("in_progress"), v.literal("paused"), v.literal("failed"), v.literal("partial"), v.literal("success")),
     selected: v.number(), fetched: v.number(), noPost: v.number(), failed: v.number(), deferred: v.number(),
     privateProfiles: v.number(), missingProfiles: v.number(), renamedProfiles: v.number(),
+    restrictedProfiles: v.number(), unverifiedRetries: v.number(),
     identityUnknown: v.number(), temporaryFailures: v.number(), unverified: v.number(), blocked: v.number(),
   })),
   handler: async (ctx, args) => {
@@ -944,7 +945,8 @@ export const dailyRunHealth = query({
     const receipts = await ctx.db.query("ingestionRunHandleReceipts")
       .withIndex("by_run_handle", q => q.eq("runId", run._id)).take(MAX_HANDLES_PER_RUN + 1);
     const counts = { fetched: 0, noPost: 0, failed: 0, deferred: 0, privateProfiles: 0,
-      missingProfiles: 0, renamedProfiles: 0, identityUnknown: 0, temporaryFailures: 0, unverified: 0, blocked: 0 };
+      missingProfiles: 0, renamedProfiles: 0, restrictedProfiles: 0, unverifiedRetries: 0,
+      identityUnknown: 0, temporaryFailures: 0, unverified: 0, blocked: 0 };
     for (const row of receipts) {
       if (row.status === "fetched") counts.fetched++;
       if (row.status === "no_post") counts.noPost++;
@@ -952,6 +954,8 @@ export const dailyRunHealth = query({
       counts[row.status]++;
       switch (row.outcomeDetail) {
         case "profile_private": counts.privateProfiles++; break;
+        case "profile_restricted": counts.restrictedProfiles++; break;
+        case "provider_retry_unverified": counts.unverifiedRetries++; break;
         case "profile_not_found": counts.missingProfiles++; break;
         case "profile_renamed": counts.renamedProfiles++; break;
         case "profile_identity_unconfirmed": counts.identityUnknown++; break;

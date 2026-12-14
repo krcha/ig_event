@@ -1048,6 +1048,13 @@ watermark narrows the request. Older `CRON_DAYS_BACK`, manual `daysBack`,
 widen this paid boundary. Existing dataset imports and saved-source replay are
 the way to process historical data without starting another paid actor.
 
+Daily Instagram results distinguish an explicitly restricted profile from a
+private profile. When the actor omits the requested URL for a missing account,
+the username and returned profile URL must both match. An empty result with
+request errors remains unverified, even when the actor finishes successfully.
+These outcomes do not advance coverage or trigger another paid request.
+Historical receipts keep their original labels.
+
 Details are requested only for fresh owner-verified rows missing required
 fields or complete carousel children. The logical scrape ceiling defaults to
 $0.01 and covers both phases. A settled basic-run receipt must establish the

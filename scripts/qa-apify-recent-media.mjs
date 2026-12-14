@@ -248,6 +248,33 @@ try {
   assert.equal(confirmedEmptyProfileLog(proof, OWNER), true);
   assert.equal(buildApifyInstagramScrapeRequest({ actorUsernameInput: OWNER, maxTotalChargeUsd: 8 }).runOptions.maxTotalChargeUsd, 0.04);
   const candidate = { ...noItems, url: profileUrl, inputUrl: profileUrl, requestErrorMessages: [] };
+  const missing = { error: "not_found", errorDescription: "Profile does not exist", username: OWNER, url: profileUrl };
+  const restricted = { ...candidate, username: OWNER, url: profileUrl.slice(0, -1),
+    error: "Restricted profile", isRestrictedProfile: true };
+  for (const [row, expected] of [
+    [missing, "profile_not_found"],
+    [{ ...missing, username: "different" }, null],
+    [{ ...missing, url: "https://www.instagram.com/different/" }, null],
+    [{ ...missing, inputUrl: "https://www.instagram.com/different/" }, null],
+    [restricted, "profile_restricted"],
+    [{ ...restricted, isRestrictedProfile: false }, null],
+    [{ ...restricted, username: "different" }, "profile_identity_unconfirmed"],
+    [{ ...candidate, username: "different" }, "profile_identity_unconfirmed"],
+    [{ ...candidate, requestErrorMessages: ["Error: Request got blocked. Will retry with different session"] },
+      "provider_retry_unverified"],
+  ]) {
+    const signals = [];
+    const issues = [];
+    const result = await scenario([row], [], {
+      onProviderSignal: signal => signals.push(signal),
+      onVerifiedEmptyWindow: () => assert.fail("An error row must not prove an empty period."),
+      onAcquisitionIssue: issue => issues.push(issue),
+    }, undefined, proof);
+    assert.deepEqual(signals, expected ? [expected] : []);
+    assert.deepEqual(issues, [{ reason: "provider_error_row" }]);
+    assert.equal(result.posts.length, 0);
+    assert.equal(result.calls.length, 1);
+  }
   for (const [row, signal] of [
     [{ ...candidate, error: "private_profile" }, "profile_private"],
     [{ ...candidate, errorDescription: "This account is private." }, "profile_private"],

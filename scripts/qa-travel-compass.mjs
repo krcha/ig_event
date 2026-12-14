@@ -73,6 +73,7 @@ assert.equal(eventEndedBeforeArrival({ ...source.event, time: "20:00–04:00" },
 const far = place("far", ["techno"], "party", { latitude: 44.82, longitude: 20.49 });
 const closed = { ...techno, id: "closed", hours: undefined };
 const expired = { ...techno, id: "expired", hours: { ...hours, hoursSource: "osm", hoursJson: hours.hoursJson.replace('"manual"', '"osm"'), hoursExpiresAt: now - 1 } };
+assert.deepEqual(compassCandidates([expired], source, origin, "same", now)[0].afterArrival, { minutes: 418, until: "venueCloses" });
 const google = { ...techno, hours: { ...hours, hoursSource: "google", hoursJson: hours.hoursJson.replace('"manual"', '"google"'), hoursExpiresAt: now - 1 } };
 assert.deepEqual(compassCandidates([google], source, origin, "same", now)[0].afterArrival, { minutes: 418, until: "venueCloses" });
 const trusted = { ...techno, hours: { ...hours, hoursExpiresAt: now - 1 } };
@@ -96,7 +97,7 @@ assert.equal(choices("same", { ...preferences, savedEventIds: new Set() })[0].pr
 assert.deepEqual(choices("nearby").map(row => row.id), ["techno", "rock", "saved"]);
 assert.ok(choices("nearby").every(row => !row.preference));
 assert.equal(compassCandidates([far, techno], source, origin, "same", now, undefined, { ...preferences, favoriteVenueIds: new Set(["far"]) })[0].id, "techno");
-assert.deepEqual(compassCandidates([far, source, closed, expired, rock, techno], source, origin, "same", now).map(x => x.id), ["techno", "far"]);
+assert.deepEqual(compassCandidates([far, source, closed, rock, techno], source, origin, "same", now).map(x => x.id), ["techno", "far"]);
 assert.deepEqual(compassCandidates([far, source, closed, rock, techno], source, origin, "different", now).map(x => x.id), ["rock"]);
 assert.deepEqual(compassCandidates([techno], source, origin, "same", Date.parse("2026-11-18T08:00:00Z")), []);
 

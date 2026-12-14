@@ -349,16 +349,17 @@ export function getVenueHoursWindowForDate(
 
 // Existing review receipts include a deadline even when the schedule remains in use.
 export function keepsLastKnownHours(source: VenueHoursSource | null | undefined): boolean {
-  return source === "manual" || source === "google";
+  return source === "manual" || source === "google" || source === "osm";
 }
 
 export function shouldRefreshVenueHoursCache(
   venueHours: VenueHoursCacheFields,
   now = Date.now(),
 ): boolean {
-  if (venueHours.hoursJson && (keepsLastKnownHours(venueHours.hoursSource) ||
-    keepsLastKnownHours(parseVenueHoursJson(venueHours.hoursJson)?.source))) {
-    return false;
+  if (venueHours.hoursJson) {
+    if (keepsLastKnownHours(venueHours.hoursSource)) return false;
+    const saved = parseVenueHoursJson(venueHours.hoursJson);
+    if (keepsLastKnownHours(saved?.source) || saved?.raw?.operatingStatus) return false;
   }
 
   return !venueHours.hoursExpiresAt || venueHours.hoursExpiresAt < now;

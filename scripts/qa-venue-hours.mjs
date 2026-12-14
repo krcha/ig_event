@@ -934,11 +934,18 @@ assert.equal(osmHours.weekly.every(day => day.windows.length === 1), true, "Ordi
       windows: [{ day: 3, end: "02:00", spansNextDay: true, start: "18:00" }],
     }).replace('"manual"', '"google"'),
   };
-  const unexpectedFetch = () => assert.fail("Stored Google hours must not trigger a lookup.");
-  assert.deepEqual(selectVenuesForHoursRefresh([storedGoogle], 10, NOW), []);
-  assert.equal(await fetchVenueHoursPatch(storedGoogle, {
-    now: NOW, googleApiKey: "test-key", googleFetch: unexpectedFetch, nominatimFetch: unexpectedFetch,
-  }), null);
+  const storedOsm = { ...storedGoogle, _id: "osm-venue", hoursSource: "osm",
+    hoursJson: storedGoogle.hoursJson.replace('"google"', '"osm"') };
+  const closure = { ...storedGoogle, _id: "closed", hoursSource: "none",
+    hoursJson: JSON.stringify({ ...JSON.parse(storedGoogle.hoursJson), source: "none", weekly: [],
+      raw: { operatingStatus: { verified: true, status: "permanently_closed", checkedAt: new Date(NOW - 1).toISOString(),
+        sourceUrls: ["https://example.com/closure"] } } }) };
+  const unexpectedFetch = () => assert.fail("Stored schedules and reviewed closures must not trigger a lookup.");
+  const noFetch = { now: NOW, googleApiKey: "test-key", googleFetch: unexpectedFetch, nominatimFetch: unexpectedFetch };
+  const protectedVenues = [storedGoogle, storedOsm, { ...storedOsm, hoursSource: undefined }, closure];
+  assert.deepEqual(selectVenuesForHoursRefresh(protectedVenues, 10, NOW), []);
+  for (const venue of protectedVenues) assert.equal(await fetchVenueHoursPatch(venue, noFetch), null);
+  assert.equal(await fetchVenueHoursPatch(closure, { ...noFetch, force: true }), null);
   const patch = await fetchVenueHoursPatch(
     storedGoogle,
     {

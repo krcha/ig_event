@@ -23,13 +23,18 @@ const confirmation = {
   version: v.literal(1), officialUrl: v.string(), checkedAt: v.number(), evidence: v.string(),
 };
 const notice = v.object({
-  ...confirmation, kind: v.union(v.literal("cancelled"), v.literal("duplicate")),
+  ...confirmation, kind: v.union(v.literal("cancelled"), v.literal("duplicate"), v.literal("postponed")),
+  replacementDate: v.optional(v.string()),
   target: listing, primary: v.optional(listing),
 });
 const proof = {
   targetFingerprint: v.string(), primaryFingerprint: v.optional(v.string()), digest: v.string(),
 };
 type Notice = Infer<typeof notice>;
+function noticeReason(kind: Notice["kind"]): ReviewedVenueNoticeReason {
+  if (kind === "postponed") return "reviewed_venue_postponement";
+  return kind === "cancelled" ? "reviewed_venue_cancellation" : "reviewed_venue_duplicate";
+}
 type Event = Doc<"events">;
 type Context = QueryCtx | MutationCtx;
 
@@ -123,7 +128,15 @@ async function lastAudit(ctx: Context, id: Event["_id"]) {
 async function inspect(ctx: Context, input: Notice) {
   requireProof((input.kind === "duplicate") === !!input.primary, "duplicates alone require a primary");
   checkConfirmation(input, input.primary ?? input.target);
-  if (input.kind === "cancelled") {
+  if (input.kind === "postponed") {
+    const next = input.replacementDate;
+    requireProof(next && /^\d{4}-\d{2}-\d{2}$/.test(next) && next > input.target.date &&
+      Number.isFinite(Date.parse(next)) && new Date(next).toISOString().slice(0, 10) === next &&
+      input.evidence.includes("postponed to " + next) &&
+      !denial.test(input.evidence.replace("postponed to " + next, "")) &&
+      !cancellation.test(input.evidence) && !/reinstat|resum|restor|održava|одржава/iu.test(input.evidence),
+      "postponement requires the confirmed replacement date");
+  } else if (input.kind === "cancelled") {
     requireProof(cancellation.test(input.evidence) && !denial.test(input.evidence) &&
       !/reinstat|resum|restor|održava|одржава/iu.test(input.evidence),
       "explicit venue cancellation confirmation required");
@@ -173,7 +186,7 @@ export const apply = internalMutation({
   handler: async (ctx, { notice, ...expected }) => {
     const { target, previousAuditId, proof } = await inspect(ctx, notice);
     requireProof(exactJsonValue(proof, expected), "stale or incomplete preview");
-    const reason = notice.kind === "cancelled" ? "reviewed_venue_cancellation" : "reviewed_venue_duplicate";
+    const reason = noticeReason(notice.kind);
     const heldFingerprint = await publishDecision(ctx, target, reason);
     const auditLogId = await ctx.db.insert("eventAuditLog", {
       eventId: target._id, action: appliedAction, actor, createdAt: Date.now(), note: notice.evidence,
@@ -212,7 +225,7 @@ export const rollback = internalMutation({
     requireProof(original.version === 1 && original.target.id === held._id && receipt.heldFingerprint === args.heldFingerprint &&
       digest === fingerprint({ input: original, ...fingerprints, previousAuditId: receipt.previousAuditId }) &&
       receipt.reason === held.publicationReason && original.evidence === audit.note &&
-      receipt.reason === (original.kind === "duplicate" ? "reviewed_venue_duplicate" : "reviewed_venue_cancellation"),
+      receipt.reason === noticeReason(original.kind),
       "incorrect hold receipt");
     checkConfirmation(args, original.primary ?? original.target);
     const attestation = original.kind === "duplicate" ? "confirmed separate performance" : "confirmed reinstated";

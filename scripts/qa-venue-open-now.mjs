@@ -185,7 +185,7 @@ assert.equal(getOpenNowEventState({ date: "2026-10-17", venueHours: venue([day(6
 assert.equal(isVenueOpenNow({ ...alwaysOpen, hoursSource: "manual", hoursExpiresAt: 1 }, saturdayEvening), true,
   "Manual schedules remain nonexpiring under the existing refresh policy.");
 assert.equal(isVenueOpenNow({ ...clippedGoogleWindows, hoursSource: "google", hoursExpiresAt: 1 }, saturday02), true,
-  "Provider expiry schedules refresh rather than silently removing stored hours.");
+  "The original import deadline does not remove a stored schedule.");
 assert.equal(isVenueOpenNow({ ...alwaysOpen, hoursSource: undefined }, saturdayEvening), true,
   "Legacy caches without duplicate metadata retain valid JSON hours.");
 for (const date of [undefined, "not-a-date", "2026-02-30"]) {

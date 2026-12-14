@@ -237,7 +237,10 @@ function runSelfTests() {
   assert.equal(google.expiredCache, false);
   assert.equal(google.hoursExpiresAt, "");
   assert.equal(google.hoursCacheStatus, "Nema roka");
-  assert.equal(classifyPublicVenue({ ...venue, hoursJson: schedule([openDay], "osm"), hoursExpiresAt: now - 1 }, now).expiredCache, true);
+  const osm = classifyPublicVenue({ ...venue, hoursJson: schedule([openDay], "osm"), hoursExpiresAt: now - 1 }, now);
+  assert.equal(osm.expiredCache, false);
+  assert.equal(osm.hoursCacheStatus, "Nema roka");
+  assert.equal(osm.partialOpeningHours, true);
   assert.equal(partial.knownDays, "Subota");
   assert.equal(partial.missingDays.includes("Subota"), false);
   assert.equal(classifyPublicVenue({ ...venue, hoursJson: schedule([{ day: 0, closed: true, windows: [] }]) }, now).missingOpeningHours, false);

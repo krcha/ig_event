@@ -108,6 +108,7 @@ type EventRecord = {
   updatedAt?: number;
   ticketPrice?: string;
   ticketUrl?: string;
+  ticketSeller?: string;
   confirmedSchedule?: string;
   attendance?: number | string;
   attendanceCount?: number | string;
@@ -414,6 +415,10 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                       className="app-chip gap-1 text-xs hover:text-primary">
                       <PublicText text={"Tickets"} /><ExternalLink className="h-3 w-3" aria-hidden />
                     </a>
+                  ) : event.ticketSeller ? (
+                    <span className="app-chip gap-1 text-xs">
+                      <PublicText text={"Tickets"} /> · {event.ticketSeller}
+                    </span>
                   ) : null}
                 </div>
 

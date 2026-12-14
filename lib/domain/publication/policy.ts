@@ -1,9 +1,10 @@
 export const PUBLICATION_POLICY_VERSION = 1 as const;
 
-export type ReviewedVenueNoticeReason = "reviewed_venue_cancellation" | "reviewed_venue_duplicate";
+export type ReviewedVenueNoticeReason = "reviewed_venue_cancellation" | "reviewed_venue_duplicate" | "reviewed_venue_postponement";
 
 export function isReviewedVenueNotice(reason: string | undefined): reason is ReviewedVenueNoticeReason {
-  return reason === "reviewed_venue_cancellation" || reason === "reviewed_venue_duplicate";
+  return reason === "reviewed_venue_cancellation" || reason === "reviewed_venue_duplicate" ||
+    reason === "reviewed_venue_postponement";
 }
 
 export type PublicationState =

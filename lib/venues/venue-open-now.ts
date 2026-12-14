@@ -71,7 +71,7 @@ function spansMidnight(window: VenueHoursWindow): boolean {
 
 function readOpeningHours(venueHours: VenueHoursCacheFields | null | undefined) {
   const hours = parseVenueHoursJson(venueHours?.hoursJson);
-  if (!hours || hours.source === "none" ||
+  if (!hours || !keepsLastKnownHours(hours.source) ||
     (venueHours?.hoursSource && venueHours.hoursSource !== hours.source) ||
     hours.timezone !== BELGRADE_TIMEZONE ||
     (venueHours?.hoursTimezone && venueHours.hoursTimezone !== BELGRADE_TIMEZONE)) {
@@ -299,10 +299,8 @@ export function getOpeningThroughArrival(
   programme?: { date: string; time?: string },
 ): { closingTime?: string; closingAt?: number } | undefined {
   if (!Number.isFinite(now) || !Number.isFinite(arrival) || arrival < now) return;
-  const expires = venueHours?.hoursExpiresAt;
   const hours = readOpeningHours(venueHours);
   if (!hours || getVenueOperatingStatus(hours, now) || getVenueOperatingStatus(hours, arrival)) return;
-  if (!keepsLastKnownHours(hours.source) && expires != null && (!Number.isFinite(expires) || expires <= arrival)) return;
   if (hours.eventOnly) {
     const interval = programme && getProgrammeInterval(programme);
     if (!interval?.end || interval.start > now || interval.end <= arrival) return;

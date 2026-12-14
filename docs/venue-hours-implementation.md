@@ -16,11 +16,11 @@ refreshing `venues.hoursJson`.
 - `CRON_SECRET` for script and cron access to Convex venue mutations
 - `GOOGLE_MAPS_API_KEY` only for Google place ID resolution and Google fallback
 
-Manual and Google schedules remain usable for display, Open now and Compass
-until replaced or the venue closes. Existing review receipts retain the fetch
-time and original deadline. That deadline only gates import of new evidence.
-It does not limit subsequent use of an accepted Google or manual schedule.
-OSM schedules retain their existing refresh rules.
+Manual, Google and OpenStreetMap schedules remain usable for display, Open now
+and Compass until replaced or the venue closes. An unknown weekday remains
+unknown. Existing review receipts retain the fetch time and original deadline
+for validating new imports. The deadline does not change the availability of
+accepted schedules.
 
 ## OSM-First Backfill
 
@@ -30,9 +30,10 @@ OSM schedules retain their existing refresh rules.
    `npm run repair:venue-hours -- --overpass --apply`
 3. Re-run `npm run qa:venue-hours`.
 
-Use `--force` to refetch all active venues, `--limit N` for batches, and
-`--delay-ms N` to throttle provider calls. Dry run is the default unless
-`--apply` is present.
+Use `--limit N` for batches and `--delay-ms N` to throttle provider calls.
+Dry run is the default unless `--apply` is present. An explicit `--force`
+can recheck provider data during a one-off run. It skips manual hours and
+reviewed closures.
 
 Before using Google, close venue-name gaps through
 `data/venue-name-overrides.csv` and, when needed, run
@@ -63,8 +64,9 @@ OSM-only.
 
 Leave both the Vercel schedule and VPS timer disabled. The legacy authenticated
 `GET /api/cron/refresh-venue-hours` route and the VPS batch selector skip saved
-Google and manual schedules. The legacy route defaults to OSM-only and checks
-the stored schedule before writing. Use reviewed edits to replace stored hours.
+Google, OpenStreetMap and manual schedules and recorded closures. The legacy
+route defaults to OSM-only and checks the stored schedule before writing.
+Use reviewed edits to replace stored hours.
 
 ### One-off VPS checks
 

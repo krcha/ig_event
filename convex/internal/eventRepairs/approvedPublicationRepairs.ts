@@ -20,6 +20,7 @@ import { sourceOccurrenceProvenanceRepository } from "../../repositories/sourceO
 import { isSupportedExtractionModel } from "../extractionModel";
 import { assertExistingSourceOccurrenceReceiptWithinBounds, assertSourceOccurrencePlanMatchesSourceDocument, recordSourceOccurrenceSatisfaction, type SourceOccurrencePlan } from "../sourceOccurrenceReceipts";
 import { withNovember2026ReadCache } from "./reviewedNovember2026Repairs";
+import { canRecheck } from "./publicationEligibility";
 
 type ReadCtx = QueryCtx | MutationCtx;
 type Expected = SourceOccurrencePlan["expectedOccurrences"][number];
@@ -113,17 +114,69 @@ export function reviewedReceiptRepresentativeBinding(expected: Expected, event: 
   };
 }
 
+// Only the service preview + digest-confirmed apply path may reconcile a missing
+// time. Both records still need independent dated evidence and a unique session.
+export function reviewedProgrammeBinding(
+  expected: Expected, event: Doc<"events">, venue: Doc<"venues">,
+): Expected | null {
+  const binding = readPersistedSourceOccurrenceBinding(jsonObject(event.normalizedFieldsJson));
+  const facts = parseStructuredFactsJson(expected.factsJson);
+  const payload = parseCanonicalEventPayload(expected.canonicalEventJson);
+  if (!binding || !facts || !payload || !facts.policy.structuredEvidenceVerified ||
+      event.publicationState !== "publishable" || event.status !== "approved" ||
+      event.venueId !== venue._id || event.venue !== venue.name || binding.venue !== venue.name ||
+      !hasExactVenueClaim(venue, expected.venue) || binding.date !== expected.date ||
+      event.date !== expected.date || event.dateEvidenceResolvedDate !== expected.date ||
+      event.dateEvidenceIsRelative !== false || !text(event.dateEvidenceText) ||
+      !timeMatches(binding.time, event.time) || words(binding.title) !== words(event.title) ||
+      !equalArtists(binding.artists, event.artists) || event.sourceConflictFields?.length ||
+      payload.sourceConflictFields.length || payload.dateEvidenceResolvedDate !== expected.date ||
+      payload.dateEvidenceIsRelative !== false || facts.localDate !== expected.date ||
+      words(facts.titleClaim) !== words(expected.title) || !equalArtists(facts.artistClaims, expected.artists)) return null;
+  const kind = canonicalizeEventType(event.eventType);
+  if (canonicalizeEventType(facts.eventTypeClaim) !== kind) return null;
+  const known = (time: string | undefined, status: string | undefined) =>
+    status === "confirmed" && getEventTimeSortMinutes(time) !== null;
+  const unstated = (time: string | undefined, status: string | undefined, evidence: string | undefined) =>
+    time === "TBD" && status === "unknown" && evidence === "not_stated";
+  const left = words(expected.title);
+  const right = words(binding.title);
+  const programmeHasTime = known(expected.time, payload.timeStatus) &&
+    unstated(event.time, event.timeStatus, event.timeEvidenceKind);
+  const listingHasTime = known(event.time, event.timeStatus) &&
+    unstated(expected.time, payload.timeStatus, payload.timeEvidenceKind);
+  const play = kind === "arts & culture" && programmeHasTime && left === right &&
+    left.split(" ").length >= 2 && !expected.artists.length &&
+    /(?:^| )(?:teatar|pozoriste|akademija)(?: |$)/.test(words(venue.name));
+  const venueTokens = words(venue.name).split(" ");
+  const namedEdition = /^(?:[1-9]\d{0,2}) ([a-z]{3,8}) (.+)$/.exec(right);
+  const account = normalizeHandle(venue.instagramHandle ?? "");
+  const sameAccount = !!account && normalizeHandle(event.venueInstagramHandle ?? "") === account &&
+    normalizeHandle(text(jsonObject(event.normalizedFieldsJson)?.sourceGroundingInstagramHandle)) === account;
+  const sameLineup = new Set(expected.artists.map(words).filter(Boolean)).size >= 2 &&
+    equalArtists(binding.artists, expected.artists);
+  const edition = listingHasTime && namedEdition && venueTokens.includes(namedEdition[1]!) &&
+    namedEdition[2] === left && equalArtists(binding.artists, expected.artists);
+  const namedRoom = listingHasTime && sameLineup &&
+    venueTokens.some(token => token.length >= 4 && right === left + " at " + token);
+  const special = sameLineup && right.length >= 8 && left === right + " special" &&
+    unstated(event.time, event.timeStatus, event.timeEvidenceKind) &&
+    unstated(expected.time, payload.timeStatus, payload.timeEvidenceKind);
+  const clubEdition = kind === "nightlife" && sameAccount && left.length >= 8 && (edition || namedRoom || special);
+  if (!play && !clubEdition) return null;
+  return { ...expected, ...binding, time: binding.time };
+}
+
 async function requireService(ctx: ReadCtx, secret: string) {
   const auth = await requireAdminOrServiceSecret(ctx, secret);
   if (auth.kind !== "service") throw new Error("Approved publication repair requires service authentication.");
   return auth.actor;
 }
 
-async function loadRepair(ctx: ReadCtx, args: Pick<Target, "id" | "sourceIdentity">) {
+async function loadRepair(ctx: ReadCtx, args: Pick<Target, "id" | "sourceIdentity">, reviewed = false) {
   const day = getBelgradeDayKey();
   const event = await ctx.db.get(args.id);
-  if (!event || event.status !== "approved" || event.date < day || !event.venueId ||
-      event.publicationState === "publishable" || isCrossPostCampaignLineageEvent(event)) {
+  if (!event || !event.venueId || !canRecheck(event)) {
     throw new Error("Choose an upcoming hidden approved event with a canonical venue.");
   }
   const venue = await ctx.db.get(event.venueId);
@@ -180,7 +233,10 @@ async function loadRepair(ctx: ReadCtx, args: Pick<Target, "id" | "sourceIdentit
     const matches = cohort.flatMap((candidate) => {
       if (candidate.instagramPostId === source.postId || isCrossPostCampaignLineageEvent(candidate) ||
           (candidate.sourceConflictFields?.length ?? 0) > 0 || !hasExactVenueClaim(venue, candidate.venue)) return [];
-      const binding = reviewedReceiptRepresentativeBinding(expected, candidate);
+      const binding = reviewedReceiptRepresentativeBinding(expected, candidate) ??
+        (reviewed && cohort.length === 1 && source.handle === venue.instagramHandle && source.username === source.handle &&
+          receipt.expectedOccurrences!.filter(row => row.date === expected.date).length === 1
+          ? reviewedProgrammeBinding(expected, candidate, venue) : null);
       return binding && hasExactVenueClaim(venue, binding.venue) ? [{ representative: candidate, nextExpected: binding }] : [];
     });
     const match = cohort.length <= 16 && matches.length === 1 && !used.has(matches[0]!.representative._id) ? matches[0] : null;
@@ -211,7 +267,7 @@ function describe(plan: Awaited<ReturnType<typeof loadRepair>>) {
 
 export async function previewApprovedPublicationRepair(ctx: QueryCtx, args: Target) {
   await requireService(ctx, args.serviceSecret);
-  return describe(await loadRepair(withNovember2026ReadCache(ctx), args));
+  return describe(await loadRepair(withNovember2026ReadCache(ctx), args, true));
 }
 
 async function refreshRepairedRepresentatives(ctx: MutationCtx, affected: Set<Id<"events">>, automatic?: (event: Doc<"events">) => boolean) {
@@ -220,6 +276,7 @@ async function refreshRepairedRepresentatives(ctx: MutationCtx, affected: Set<Id
   for (const id of affected) {
     const event = await readCtx.db.get(id);
     if (!event) throw new Error("A receipt representative disappeared during repair.");
+    if (event.publicationState !== "publishable" && !canRecheck(event)) continue;
     const patch = toPublicationPatch(await evaluateEventPublication(readCtx, event), event);
     if (event.publicationState === "publishable" && patch.publicationState !== "publishable") {
       throw new Error("Receipt repair would hide an already published event.");
@@ -228,10 +285,8 @@ async function refreshRepairedRepresentatives(ctx: MutationCtx, affected: Set<Id
   }
   for (const { event, patch } of decisions.values()) {
     if (event.publicationState === "publishable" || patch.publicationState !== "publishable" || !event.venueId) continue;
-    if (automatic) {
-      if (!automatic(event)) throw new Error("A related occurrence requires individual review.");
-      await assertApprovalCandidatePolicy(readCtx, event, [event._id]);
-    }
+    if (automatic && !automatic(event)) throw new Error("A related occurrence requires individual review.");
+    await assertApprovalCandidatePolicy(readCtx, event, [event._id]);
     const cohort = await readCtx.db.query("events").withIndex("by_venueId_status_date", (q) =>
       q.eq("venueId", event.venueId).eq("status", "approved").eq("date", event.date)).take(17);
     if (cohort.length > 16 || cohort.some((other) => other._id !== event._id &&
@@ -252,7 +307,7 @@ export async function applyApprovedPublicationRepair(ctx: MutationCtx, args: Tar
   const actor = await requireService(ctx, args.serviceSecret);
   const note = args.moderationNote.trim();
   if (note.length < 20 || note.length > 1_000) throw new Error("A substantive repair note is required.");
-  const plan = await loadRepair(withNovember2026ReadCache(ctx), args);
+  const plan = await loadRepair(withNovember2026ReadCache(ctx), args, true);
   const review = describe(plan);
   if (!review.ready || review.reviewDigest !== args.reviewDigest) throw new Error("The reviewed repair changed or remains blocked. Preview it again.");
   return commitRepair(ctx, plan, review, actor, note);

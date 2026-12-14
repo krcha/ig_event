@@ -1100,7 +1100,8 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal(health.outcome, "failed");
 }
 
-for (const detail of ["provider_error_row", "provider_no_items_unverified", "profile_private", "provider_log_unavailable"]) {
+for (const detail of ["provider_error_row", "provider_no_items_unverified", "profile_private", "provider_log_unavailable",
+  "profile_not_found", "profile_restricted", "provider_retry_unverified"]) {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", ["replay_venue"]);
   const workerId = "replay-worker";
@@ -1142,6 +1143,11 @@ for (const detail of ["provider_error_row", "provider_no_items_unverified", "pro
   assert.equal((await db.get(runId)).apifyFailureStreak, detail === "provider_log_unavailable" ? 1 : undefined);
   const health = await dailyRunHealth._handler(ctx(db), { serviceSecret: process.env.CRON_SECRET });
   assert.equal(health.privateProfiles, Number(detail === "profile_private"));
+  assert.equal(health.missingProfiles, Number(detail === "profile_not_found"));
+  assert.equal(health.restrictedProfiles, Number(detail === "profile_restricted"));
+  assert.equal(health.unverifiedRetries, Number(detail === "provider_retry_unverified"));
+  assert.equal(health.noPost, 0);
+  assert.equal(health.failed, 1);
   assert.equal(health.unverified, Number(detail === "provider_no_items_unverified"));
 }
 

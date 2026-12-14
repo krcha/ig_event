@@ -82,9 +82,11 @@ export type InstagramAcquisitionIssue = {
 
 export type InstagramProviderSignal =
   | "profile_private"
+  | "profile_restricted"
   | "profile_not_found"
   | "profile_renamed"
   | "profile_identity_unconfirmed"
+  | "provider_retry_unverified"
   | "provider_temporarily_unavailable"
   | "provider_access_blocked"
   | "provider_log_unavailable";
@@ -160,6 +162,7 @@ type ApifyInstagramImage =
 
 type ApifyInstagramItem = {
   inputUrl?: string;
+  isRestrictedProfile?: boolean;
   requestErrorMessages?: unknown;
   error?: unknown;
   errorDescription?: string;
@@ -1182,20 +1185,33 @@ async function readProfileLog(response: Response): Promise<string> {
   }
 }
 
-function profileSignal(item: ApifyInstagramItem, profileUrl: string): InstagramProviderSignal | undefined {
-  if (item.inputUrl !== profileUrl) return;
+function profileSignal(item: ApifyInstagramItem, handle: string): InstagramProviderSignal | undefined {
+  const profileUrl = buildProfileUrl(handle);
   const code = typeof item.error === "string" ? item.error.trim().toLowerCase() : "";
+  const exactUrl = item.url === profileUrl || item.url === profileUrl.slice(0, -1);
+  const exactUsername = typeof item.username === "string" && item.username.toLowerCase() === handle;
+  // Missing-profile rows can omit inputUrl. Require both remaining identifiers.
+  if (code === "not_found" && item.inputUrl === undefined && exactUsername && exactUrl &&
+      item.errorDescription === "Profile does not exist") return "profile_not_found";
+  if (item.inputUrl !== profileUrl) return;
   if (["rate_limit", "rate_limited", "too_many_requests", "temporarily_unavailable", "timeout"].includes(code)) {
     return "provider_temporarily_unavailable";
   }
   if (["profile_renamed", "username_changed"].includes(code)) return "profile_renamed";
-  if (item.url && item.url !== profileUrl) return "profile_identity_unconfirmed";
+  if ((item.url && !exactUrl) || (item.username !== undefined && !exactUsername)) return "profile_identity_unconfirmed";
+  if (code === "restricted profile" && item.isRestrictedProfile === true && exactUrl && exactUsername) {
+    return "profile_restricted";
+  }
   if (["profile_private", "private_profile", "private_account"].includes(code)) return "profile_private";
   if (["profile_not_found", "user_not_found", "account_not_found"].includes(code)) return "profile_not_found";
   // A generic no_items or "empty or private" message is not proof of a private profile.
   if (code === "no_items" && typeof item.errorDescription === "string") {
     if (/^(?:this |the )?(?:profile|account) is private[.!]?$/i.test(item.errorDescription.trim())) return "profile_private";
     if (/^(?:this |the )?(?:profile|user|account) (?:was )?not found[.!]?$/i.test(item.errorDescription.trim())) return "profile_not_found";
+  }
+  if (code === "no_items" && exactUrl && Array.isArray(item.requestErrorMessages) &&
+      item.requestErrorMessages.some(message => typeof message === "string" && message.trim())) {
+    return "provider_retry_unverified";
   }
 }
 
@@ -1403,7 +1419,7 @@ export async function scrapeInstagramAccount(
       const entry = basic.items[0];
       const handle = normalizeHandle(target.fallbackUsername);
       const url = `https://www.instagram.com/${handle}/`;
-      const signal = basic.items.length === 1 && entry ? profileSignal(entry, url) : undefined;
+      const signal = basic.items.length === 1 && entry ? profileSignal(entry, handle) : undefined;
       if (signal) options.onProviderSignal?.(signal);
       let verified = false;
       if (!signal && options.onVerifiedEmptyWindow && actorIdForPath === normalizeApifyActorIdForPath(DEFAULT_APIFY_ACTOR_ID) &&

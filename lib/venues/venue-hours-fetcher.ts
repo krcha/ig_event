@@ -762,7 +762,8 @@ export async function fetchVenueHoursPatch(
 ): Promise<VenueHoursPatch | null> {
   if (!venueRequiresPhysicalDetails(venue.category)) return null;
   const now = options.now ?? Date.now();
-  if (venue.hoursJson && (venue.hoursSource === "manual" || parseVenueHoursJson(venue.hoursJson)?.source === "manual")) {
+  const stored = parseVenueHoursJson(venue.hoursJson);
+  if (stored?.raw?.operatingStatus || (venue.hoursJson && (venue.hoursSource === "manual" || stored?.source === "manual"))) {
     return null;
   }
   if (!options.force && !shouldRefreshVenueHoursCache(venue, now)) {

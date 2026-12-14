@@ -203,6 +203,26 @@ for (const contradiction of [
   checks++;
 }
 
+for (const [replacementDate, claim] of [
+  ["2026-12-22", "postponed to 2026-12-22"], ["2026-12-14", "postponed to 2026-12-14"],
+  ["2026-12-22", "not postponed to 2026-12-22"], ["2026-12-22", "postponed to 2026-12-23"],
+  ["2027-02-30", "postponed to 2027-02-30"], [undefined, "postponed to 2026-12-22"],
+]) {
+  const test = fixture({ duplicate: false, date: "2026-12-14" });
+  Object.assign(test.notice, { kind: "postponed", replacementDate,
+    evidence: test.notice.evidence.replace("has been cancelled", claim) });
+  if (replacementDate === "2026-12-22" && claim === "postponed to 2026-12-22") {
+    const result = await hold(test, await inspect(test));
+    assert.equal(test.tables.events[0].publicationReason, "reviewed_venue_postponement");
+    assert.equal(test.tables.events[0].date, "2026-12-14");
+    await rollback._handler(test.ctx, release(test, result));
+    assert.equal(test.tables.events[0].publicationState, "publishable");
+  } else {
+    await assert.rejects(inspect(test), /refused/);
+    assert.equal(test.writes.length, 0);
+  }
+  checks++;
+}
 for (const denial of ["not cancelled", "nije otkazana", "није отказана", "cancelled?", "wasn't cancelled"]) {
   const test = fixture({ duplicate: false });
   test.notice.evidence = test.notice.evidence.replace("has been cancelled", denial);

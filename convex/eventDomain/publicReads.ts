@@ -25,7 +25,7 @@ import {
 } from "../publicationCutover";
 import { PUBLICATION_POLICY_VERSION } from "../../lib/domain/publication/policy";
 import { getConfirmedEventSchemaFacts } from "../../lib/events/confirmed-event-schema-facts";
-import { isBoundDetailSource, readSourceDetails } from "../../lib/events/source-details";
+import { isBoundDetailSource, readSourceDetails, readSplitSessionPrice } from "../../lib/events/source-details";
 import { parseCanonicalEventPayload } from "../../lib/domain/occurrences/canonical-event-payload";
 import { getEventArtistDisplayCredits } from "../../lib/events/event-artist-display-credits";
 import { loadPublicEventDiscoveryLabels } from "../eventDiscovery";
@@ -432,10 +432,12 @@ export async function loadSourceDetails(ctx: QueryCtx, event: Doc<"events">) {
     event.moderationNote || event.reviewedBy || event.reviewedAt ||
     event.publicationReason !== "canonical_source_grounding_verified" ||
     event.publicationPolicyVersion !== PUBLICATION_POLICY_VERSION ||
-    event.publicationState !== "publishable" || !isBoundDetailSource(event)) return {};
+    event.publicationState !== "publishable") return {};
+  const sessionPrice = readSplitSessionPrice(event);
+  if (!sessionPrice && !isBoundDetailSource(event)) return {};
   const rows = await ctx.db.query("sourceOccurrences")
     .withIndex("by_canonical_event", (q) => q.eq("canonicalEventId", event._id)).take(5);
-  if (!rows.length || rows.length > 4 ||
+  if (!rows.length || rows.length > 4 || (sessionPrice && rows.length !== 1) ||
     new Set(rows.map((row) => row.sourceIdentity)).size !== rows.length ||
     rows.filter((row) => row.sourceOccurrenceKey === event.sourceOccurrenceKey).length !== 1) return {};
   const others = [];
@@ -443,7 +445,8 @@ export async function loadSourceDetails(ctx: QueryCtx, event: Doc<"events">) {
     if (row.state !== "satisfied" || row.venueResolutionStatus !== "resolved" ||
         row.venueId !== event.venueId || row.occurrenceDateKey !== event.date) return {};
     const payload = parseCanonicalEventPayload(row.canonicalEventJson);
-    if (!payload || payload.requestedStatus !== "approved" || payload.sourceConflictFields.length) return {};
+    if (!payload || payload.requestedStatus !== "approved" || payload.sourceConflictFields.length ||
+        (sessionPrice && payload.ticketPrice)) return {};
     const post = await ctx.db.get(row.sourceDocumentId);
     if (!post?.caption || post.processingStatus !== "completed" ||
       post.sourceRevision !== row.sourceRevision || post.canonicalSourceUrl !== row.canonicalSourceUrl) return {};
@@ -458,7 +461,7 @@ export async function loadSourceDetails(ctx: QueryCtx, event: Doc<"events">) {
       });
     }
   }
-  return readSourceDetails(event, others);
+  return sessionPrice ? { ticketPrice: sessionPrice } : readSourceDetails(event, others);
 }
 
 export async function getPublicApprovedEventHandler(
