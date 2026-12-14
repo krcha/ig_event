@@ -345,7 +345,16 @@ try {
   });
   const promoterEvent = event("promoter-event", organizer);
   const promoterNamedEvent = event("promoter-named-event", organizer, { venue: organizer.name });
-  const physicalEvent = event("physical-event", physical);
+  const physicalEvent = event("physical-event", physical, {
+    venueLocation: "Belgrade", venueLatitude: 44.5, venueLongitude: 20.1,
+  });
+  const withoutLocation = projectPublicEvent(physicalEvent, true, {
+    ...physical, location: undefined, latitude: undefined, longitude: undefined,
+  });
+  for (const key of ["venueLocation", "venueLatitude", "venueLongitude"]) {
+    assert.equal(withoutLocation[key], undefined, "Removed location details must not reappear from the original event");
+    assert.equal(projectPublicEvent(physicalEvent, false, physical)[key], undefined, "Private locations stay hidden");
+  }
   const hiddenEvent = event("hidden-event", hiddenOrganizer);
   const moderationResolver = buildPendingModerationVenueResolver(venues, identities);
   for (const claim of [organizer.name, organizer.aliases[0], `@${organizer.instagramHandle}`]) {
@@ -405,7 +414,12 @@ try {
   for (const field of ["venue", "title", "time", "instagramPostId", "instagramPostUrl"]) {
     assert.equal(sanitized[field], promoterEvent[field], `Physical metadata exclusion must preserve ${field}`);
   }
-  assert.equal(calendar.page.find((row) => row._id === physicalEvent._id).venueLatitude, physical.latitude);
+  const current = calendar.page.find((row) => row._id === physicalEvent._id);
+  assert.equal(current.venueLatitude, physical.latitude);
+  assert.equal(current.venueLongitude, physical.longitude);
+  assert.equal(current.venueLocation, physical.location);
+  assert.equal(current.venue, physicalEvent.venue, "A location correction must preserve the source venue name");
+  assert.equal(physicalEvent.venueLocation, "Belgrade");
   assert.equal(calendar.page.find((row) => row._id === promoterNamedEvent._id).venue, "Venue to be announced",
     "A linked promoter name must not appear as an event location");
   for (const candidate of [physical, organizer, hiddenOrganizer]) {

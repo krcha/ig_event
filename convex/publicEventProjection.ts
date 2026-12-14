@@ -1,5 +1,5 @@
 import type { Doc } from "./_generated/dataModel";
-import { sanitizeVenueLinkedPublicEventFields } from "../lib/events/public-event-venue-fields";
+import { projectPublicEventVenueDisplay, sanitizeVenueLinkedPublicEventFields } from "../lib/events/public-event-venue-fields";
 import { normalizeVenueComparableText } from "../lib/domain/venues/normalization";
 import { venueRequiresPhysicalDetails } from "../lib/taxonomy/venue-types";
 
@@ -26,6 +26,9 @@ export function projectPublicEvent(
     event,
     hasPublicLinkedVenue && !isLinkedPromoter,
   );
+  const display = publicEvent.venueId && publicEvent.venueId === linkedVenue?._id
+    ? projectPublicEventVenueDisplay({ venue: publicEvent.venue, venueId: publicEvent.venueId }, linkedVenue)
+    : publicEvent;
   const venueClaim = normalizeVenueComparableText(event.venue);
   const claimsLinkedPromoter = linkedVenue && isLinkedPromoter &&
     Boolean(venueClaim) &&
@@ -64,8 +67,8 @@ export function projectPublicEvent(
     venueCategory: publicEvent.venueCategory,
     venueId: publicEvent.venueId,
     venueInstagramHandle: publicEvent.venueInstagramHandle,
-    venueLatitude: publicEvent.venueLatitude,
-    venueLocation: publicEvent.venueLocation,
-    venueLongitude: publicEvent.venueLongitude,
+    venueLatitude: display.venueLatitude,
+    venueLocation: display.venueLocation,
+    venueLongitude: display.venueLongitude,
   };
 }
