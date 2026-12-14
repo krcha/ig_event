@@ -33,6 +33,46 @@ assert.ok(inputs.images.every((image) => image.checksumSha256 === sha(original))
 assert.ok(inputs.imageDataUrls.every((dataUrl) => sha(Buffer.from(dataUrl.split(",")[1], "base64")) === sha(converted)));
 assert.equal(buildInstagramCarouselImageCoverage(post, inputs.images).complete, true);
 
+const oneUrlPerSlide = { imageSlides: urls.map((url, index) => ({ index, imageUrls: [url] })), imageSlideCount: 2 };
+async function simulateFailure(error, { failAgain = false, elapsed = 0 } = {}) {
+  let clock = 0;
+  const attempts = [];
+  const saved = [];
+  const result = await prepareInstagramCarouselInputs({
+    post: oneUrlPerSlide,
+    now: () => clock,
+    dependencies: { ...dependencies, downloadImage: async (url, options) => {
+      if (url === urls[0]) {
+        attempts.push(options);
+        clock = elapsed;
+        if (attempts.length === 1 || failAgain) throw error;
+      }
+      return { imageBuffer: original, contentType: "image/jpeg", sourceUrl: url };
+    } },
+    retain: async image => { saved.push(image.slideIndex); return retain(image); },
+  });
+  return { result, attempts, saved };
+}
+const aborted = new Error("Failed to download image after 1 attempts: This operation was aborted");
+const recovered = await simulateFailure(aborted, { elapsed: 56000 });
+assert.deepEqual(recovered.attempts, [{ maxAttempts: 1, timeoutMs: 5000 }, { maxAttempts: 1, timeoutMs: 4000 }]);
+assert.deepEqual(recovered.saved.sort(), [0, 1]);
+assert.deepEqual(recovered.result.images.map(image => image.slideIndex), [0, 1]);
+assert.deepEqual(recovered.result.failedSlides, []);
+const unavailable = await simulateFailure(new Error("fetch failed"), { failAgain: true });
+assert.equal(unavailable.attempts.length, 2);
+assert.equal(unavailable.result.failedSlides[0].errors.length, 2);
+assert.equal((await simulateFailure(aborted, { elapsed: 60000 })).attempts.length, 1);
+for (const status of [403, 404, 429, 503]) {
+  const error = Object.assign(new Error("Image download failed with status " + status), { status });
+  assert.equal((await simulateFailure(error)).attempts.length, 1);
+}
+assert.equal((await simulateFailure(new Error("Image exceeds byte limit"))).attempts.length, 1);
+let claims = 0;
+await prepareInstagramCarouselInputs({ post: oneUrlPerSlide, dependencies,
+  retain: async () => { claims++; throw aborted; } });
+assert.equal(claims, 2);
+
 const duplicated = { imageSlides: [{ index: 0, imageUrls: [urls[0]] }, { index: 1, imageUrls: [urls[0]] }], imageSlideCount: 2 };
 const repeated = await prepareInstagramCarouselInputs({ post: duplicated, dependencies, retain });
 assert.equal(repeated.images.length, 2);

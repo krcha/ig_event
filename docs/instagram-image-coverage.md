@@ -59,7 +59,10 @@ can support facts visible in that still, but cannot certify unseen video content
 The caller downloads and normalizes each usable slide, hashes its original
 bytes, and independently retains the matching raster before sending it to Luna.
 Preparation has three concurrent workers, a 60-second candidate deadline, and
-a 24-MiB aggregate normalized-image budget. Failed, inaccessible or over-budget
+a 24-MiB aggregate normalized-image budget. If a slide has just one URL and the
+first download is interrupted, the worker can retry that GET once for up to
+nine seconds within the same deadline. HTTP errors, content validation, storage
+operations and paid calls are excluded from this retry. Failed, inaccessible or over-budget
 slides are excluded from the request and remain partial. A model cannot claim
 to have read them. `_carouselMedia` and `_imageCoverage` are caller-owned;
 provider output cannot supply storage IDs, checksums or completion claims.

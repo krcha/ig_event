@@ -15,6 +15,12 @@ export function hasExplicitInstagramCarousel(post: InstagramScrapedPost): boolea
     Math.max(post.imageSlideCount ?? 0, post.imageSlides.length) > 1);
 }
 
+function isInterruptedDownload(error: unknown): boolean {
+  return error instanceof Error && !("status" in error) &&
+    (error.name === "AbortError" || error.name === "TimeoutError" ||
+      /(?:fetch failed|operation was aborted|timed out|ECONNRESET|ETIMEDOUT)\b/i.test(error.message));
+}
+
 export async function prepareInstagramCarouselInputs(options: {
   post: InstagramScrapedPost;
   dependencies: Pick<ProcessIngestionPostDependencies, "downloadImage" | "normalizeToJpeg">;
@@ -38,13 +44,22 @@ export async function prepareInstagramCarouselInputs(options: {
       const position = next++;
       const slide = slides[position];
       const errors: unknown[] = [];
-      for (const sourceUrl of [...new Set(slide.imageUrls)].slice(0, 8)) {
+      const candidates = [...new Set(slide.imageUrls)].slice(0, 8);
+      for (const sourceUrl of candidates) {
         if (now() >= deadline) break;
         let reserved = 0;
         let reservationHeld = false;
         try {
-          const downloaded = await options.dependencies.downloadImage(sourceUrl,
-            { maxAttempts: 1, timeoutMs: Math.min(5_000, Math.max(1, deadline - now())) });
+          const download = (limit: number) => options.dependencies.downloadImage(sourceUrl,
+            { maxAttempts: 1, timeoutMs: Math.min(limit, Math.max(1, deadline - now())) });
+          let downloaded;
+          try {
+            downloaded = await download(5_000);
+          } catch (error) {
+            if (candidates.length !== 1 || !isInterruptedDownload(error) || now() >= deadline) throw error;
+            errors.push(error);
+            downloaded = await download(9_000);
+          }
           const normalized = await options.dependencies.normalizeToJpeg(
             downloaded.imageBuffer, downloaded.contentType ?? sourceUrl);
           reserved = normalized.imageBuffer.byteLength;
