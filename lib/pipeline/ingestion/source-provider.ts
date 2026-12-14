@@ -90,7 +90,12 @@ export async function fetchInstagramSourceDocuments(
   request: Parameters<typeof scrapeInstagramAccount>[0],
   dependencies: InstagramSourceProviderDependencies = DEFAULT_INSTAGRAM_SOURCE_PROVIDER_DEPENDENCIES,
 ): Promise<SourceProviderFetchBatch> {
-  const providerRows = await dependencies.fetchProviderRows(request);
+  let unhandledIssue = false;
+  const providerRows = await dependencies.fetchProviderRows({
+    ...request,
+    onAcquisitionIssue: request.onAcquisitionIssue ?? (() => { unhandledIssue = true; }),
+  });
+  if (unhandledIssue) throw new Error("Unverified Instagram acquisition. The source checkpoint cannot advance.");
   const capturedAt = dependencies.now();
   return {
     documents: providerRows.map((providerRow) =>

@@ -76,7 +76,7 @@ export async function GET(request: Request) {
     const serviceSecret = requireServiceSecret();
     const venues = (await convex.query(listVenuesQuery, {
       serviceSecret,
-    })) as VenueForHoursRefresh[];
+    })) as Array<VenueForHoursRefresh & { updatedAt: number }>;
     const refreshLimit = parseRefreshLimit(process.env.VENUE_HOURS_REFRESH_LIMIT);
     const refreshDelayMs = parseRefreshDelayMs(process.env.VENUE_HOURS_REFRESH_DELAY_MS);
     const googleFallbackRequested = isGoogleFallbackEnabled();
@@ -127,7 +127,11 @@ export async function GET(request: Request) {
 
         await convex.mutation(patchVenueHoursMutation, {
           id: venue._id,
-          patch,
+          expectedRefresh: { updatedAt: venue.updatedAt, hoursJson: venue.hoursJson ?? null,
+            googlePlaceId: venue.googlePlaceId ?? null, osmElementId: venue.osmElementId ?? null,
+            osmElementType: venue.osmElementType ?? null },
+          patch: Object.fromEntries(Object.entries(patch).filter(([field, value]) =>
+            !["osmElementId", "osmElementType", "googlePlaceId"].includes(field) || Boolean(value))),
           serviceSecret,
         });
         summary.refreshed += 1;

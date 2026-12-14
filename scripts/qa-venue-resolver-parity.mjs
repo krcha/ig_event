@@ -450,6 +450,28 @@ function makeIndexedResolverDb({ identities, migrationReady = true, venueRows, s
 }
 
 {
+  const address = "Dunavska 57";
+  const first = { _id: "first", name: "North Bank", isActive: true, location: "Ulica Dunavska 57, Beograd" };
+  const second = { _id: "second", name: "South Bank", isActive: true, location: "Druga 28" };
+  const alias = { active: true, kind: "alias", _id: "alias", normalizedValue: "dunavska 57",
+    rawValue: address, venueId: second._id };
+  for (const migrationReady of [false, true]) {
+    for (const [other, identities, status] of [
+      [second, [], "resolved"], [{ ...second, location: address }, [], "ambiguous"], [second, [alias], "ambiguous"],
+    ]) {
+      const run = makeIndexedResolverDb({ migrationReady, venueRows: [first, other], identities });
+      const one = await resolveVenueForWrite({ db: run.db }, address);
+      assert.equal(one.resolution.status, status);
+      const group = await resolveVenueClaimsForWrite({ db: run.db }, [address, "Dunavska 58", address]);
+      assert.equal(group.get(address).resolution.status, status);
+      assert.equal(group.get("Dunavska 58").resolution.status, "unresolved");
+      if (status === "resolved") assert.equal(group.get(address).venueFields.venueId, first._id);
+      assert.equal(run.queryCounts.venues, 2);
+    }
+  }
+}
+
+{
   const venueRows = [
     {
       _id: "venue-partial-a",

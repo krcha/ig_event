@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   buildApifyInstagramScrapeRequest,
+  confirmedEmptyProfileLog,
   getInstagramScrapeRawItemCount,
   loadRecentApifyRunPosts,
   scrapeInstagramAccount,
@@ -38,7 +39,7 @@ const CHILDREN = [
 ];
 const DETAILED_CAROUSEL = { ...BASIC_CAROUSEL, childPosts: CHILDREN };
 
-async function scenario(basicRows, detailedRows, options = {}, onCall) {
+async function scenario(basicRows, detailedRows, options = {}, onCall, log) {
   const calls = [];
   const receipts = new Map();
   const datasets = new Map();
@@ -48,6 +49,9 @@ async function scenario(basicRows, detailedRows, options = {}, onCall) {
     const parsed = new URL(String(url));
     assert.equal(parsed.hostname, "api.apify.com");
     if (init?.method !== "POST") {
+      if (parsed.pathname === "/v2/logs/qa-run-1" && log !== undefined) {
+        return log === null ? new Response("", { status: 503 }) : new Response(log);
+      }
       const receipt = receipts.get(parsed.pathname);
       if (receipt) return Response.json({ data: receipt });
       const dataset = datasets.get(parsed.pathname);
@@ -235,6 +239,32 @@ try {
   await scenario([], [], { onAcquisitionIssue: () => assert.fail("A genuine empty dataset has no error.") });
 
   const noItems = { error: "no_items", errorDescription: "Empty or private profile. Private provider text." };
+  const proof = [
+    `INFO  Resolved profile ID from route definition {"username":"${OWNER}","profileId":"123"}`,
+    `INFO  NO RESULTS: zero public posts for ${profileUrl} within the given requirements`,
+    'INFO  CheerioCrawler: Finished! Total 3 requests: 3 succeeded, 0 failed. {"terminal":true}',
+    "INFO  [Status message]: Scraper finished",
+  ].map(line => "2026-10-17T12:00:00.000Z " + line).join("\n");
+  assert.equal(confirmedEmptyProfileLog(proof, OWNER), true);
+  assert.equal(buildApifyInstagramScrapeRequest({ actorUsernameInput: OWNER, maxTotalChargeUsd: 8 }).runOptions.maxTotalChargeUsd, 0.04);
+  const candidate = { ...noItems, url: profileUrl, inputUrl: profileUrl, requestErrorMessages: [] };
+  for (const [row, log, expected] of [
+    [candidate, proof, true], [candidate, null, false], [candidate, proof.slice(0, -4), false],
+    [candidate, proof.replace(OWNER, "other_profile"), false], [candidate, proof + "\nWARN  Request got blocked", false],
+    [candidate, proof.replace("0 failed", "1 failed"), false], [candidate, proof + "\nProfile is restricted", false],
+    [candidate, proof + "\n" + proof, false], [{ ...candidate, requestErrorMessages: ["failure"] }, proof, false],
+    [{ ...candidate, inputUrl: "https://www.instagram.com/other/" }, proof, false],
+  ]) {
+    let empty = 0;
+    const issues = [];
+    const result = await scenario([row], [], {
+      onVerifiedEmptyWindow: () => { empty++; }, onAcquisitionIssue: issue => issues.push(issue),
+    }, undefined, log);
+    assert.equal(result.posts.length, 0);
+    assert.equal(result.calls.length, 1);
+    assert.equal(empty, Number(expected));
+    assert.equal(issues.length, Number(!expected));
+  }
   for (const [rows, expectedCode] of [
     [[noItems], "no_items"],
     [[noItems, { error: "no_items" }], "no_items"],
@@ -253,6 +283,32 @@ try {
     assert.equal(result.calls.length, 1);
     assert.equal(result.markerCount, 1);
     assert.deepEqual(result.posts.map(post => post.postId), rows.includes(SINGLE) ? [SINGLE.id] : []);
+  }
+
+  {
+    const readProvider = globalThis.fetch;
+    const recorded = { basic: { runId: "run", datasetId: "accepted" }, onlyPostsNewerThan: CUTOFF };
+    let reads = 0;
+    try {
+      Date.now = () => NOW + 3600000;
+      globalThis.fetch = async (url, init) => {
+        assert.notEqual(init?.method, "POST");
+        reads++;
+        return String(url).includes("/actor-runs/")
+          ? Response.json({ data: { id: "run", status: "SUCCEEDED", defaultDatasetId: "accepted" } })
+          : Response.json([fixture(101, { timestamp: new Date(Date.parse(CUTOFF) + 1000).toISOString() }),
+            fixture(102, { timestamp: new Date(Date.parse(CUTOFF) - 1).toISOString() })]);
+      };
+      const options = { handle: OWNER, resumeApify: recorded, selectAllEligiblePosts: true };
+      assert.deepEqual((await scrapeInstagramAccount(options)).map(x => x.postId), ["101"]);
+      assert.equal(reads, 2);
+      await assert.rejects(scrapeInstagramAccount({ ...options,
+        resumeApify: { ...recorded, onlyPostsNewerThan: "invalid" } }), /cutoff/);
+      assert.equal(reads, 2);
+    } finally {
+      globalThis.fetch = readProvider;
+      Date.now = () => NOW;
+    }
   }
 
   for (const failingPhase of ["basic", "details"]) {

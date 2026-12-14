@@ -1024,4 +1024,10 @@ assert.equal(osmHours.weekly.every(day => day.windows.length === 1), true, "Ordi
   );
 }
 
+{
+  const stalled = Array.from({ length: 31 }, (_, i) => ({ _id: String(i), name: "Place " + i, isActive: true }));
+  const attempted = Array.from({ length: 4 }, (_, day) =>
+    selectVenuesForHoursRefresh(stalled, 10, NOW + day * 86400000)).flat();
+  assert.equal(new Set(attempted.map(v => v._id)).size, 31);
+}
 console.log("QA passed: venue hours fallback, cache, and provider behavior.");

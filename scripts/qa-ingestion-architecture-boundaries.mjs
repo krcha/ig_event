@@ -148,6 +148,13 @@ const acquiredBatch = await fetchInstagramSourceDocuments(
   },
 );
 assert.equal(providerFetchCalls, 1);
+await assert.rejects(fetchInstagramSourceDocuments({ handle: "qa_venue" }, {
+  fetchProviderRows: async request => {
+    request.onAcquisitionIssue({ reason: "provider_error_row" }, "no_items");
+    return [];
+  },
+  now: () => 457,
+}), /checkpoint cannot advance/);
 assert.equal(acquiredBatch.documents.length, 1);
 assert.equal(acquiredBatch.rawDocumentCount, 1);
 assert.equal(acquiredBatch.documents[0].capturedAt, 456);

@@ -60,8 +60,9 @@ OSM-only.
 
 ## Scheduled Refresh
 
-This repo already has `GET /api/cron/refresh-venue-hours` in `vercel.json`.
-The cron is protected by `CRON_SECRET` and defaults to OSM-only. To allow
+There is no Vercel schedule. The legacy `GET /api/cron/refresh-venue-hours`
+route rotates due batches by UTC day, checks the stored schedule before writing
+and preserves existing provider IDs on a miss. It uses `CRON_SECRET` and defaults to OSM-only. To allow
 scheduled Google fallback, set both:
 
 ```bash
@@ -72,6 +73,32 @@ VENUE_HOURS_GOOGLE_FALLBACK=true
 The cron response includes `googleFallbackRequested`, `googleFallback`, and
 `googleFallbackMissingKey` so production logs show whether Google was actually
 available.
+
+### Reviewed VPS refresh
+
+Run `docker exec eventzeka-web node --experimental-strip-types scripts/run-verified-venue-hours.mjs`
+to see today's eligible count without contacting a provider or writing.
+The separate systemd timer in `ops/systemd/ig-event-venue-hours.timer`
+runs at 05:15 Belgrade time. The service calls `/usr/local/sbin/ig-event-venue-hours`.
+Install the matching executable and units from the same release. Enable only
+with an agreed recurring budget. Keep the legacy route unscheduled.
+
+The paid runner uses the web container's existing Apify credentials. It sends
+public place IDs or a public name and address to the Google Maps actor.
+Each day selects one of six stable groups, up to 100 listings in one run
+with a USD 0.65 charge ceiling. It skips paused venues, closure evidence,
+ambiguous branches, partial results and conflicting hours. A complete listing
+may confirm an existing schedule only if every weekly minute agrees.
+Manual schedules retain their provenance and original windows. A new
+schedule requires a matching street number, name and coordinates.
+The seven-day cache starts at provider completion. Check the audit entry
+and use the existing reviewed rollback procedure if a branch changes.
+
+One exclusive daily file in `/var/lib/ig-event-venue-hours` records the
+accepted run, successful audit references and final counters. If it is
+incomplete, inspect the provider receipt and venue audit log before recovery.
+The runner refuses a second start that day. Never print private receipts
+or environment values in public logs.
 
 ## UI
 

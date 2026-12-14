@@ -381,6 +381,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ claimed: true, handle: claimed.handle, outcome: "deferred" });
       }
     }
+    let verifiedEmptyWindow = false;
     if (!alreadyFetched || claimed.apifyAcquisition) {
       const receiptId = claimed.receiptId;
       const issues: InstagramAcquisitionIssue[] = [];
@@ -402,6 +403,7 @@ export async function POST(request: Request) {
         onFollowerObservation: (observation) => { followerObservations.push(observation); },
         ...(claimed.apifyAcquisition ? { resumeApify: claimed.apifyAcquisition, finalApifyReadAttempt: claimed.finalApifyReadAttempt } : {}),
         ...(claimed.supportsApifyRecovery ? {
+          onVerifiedEmptyWindow: () => { verifiedEmptyWindow = true; },
           onApifyRunAccepted: async (phase, accepted, onlyPostsNewerThan) => {
             await convex.mutation(checkpointApify, { runId, receiptId, workerId, phase, accepted, onlyPostsNewerThan, serviceSecret });
             hasAcceptedApifyRun = true;
@@ -488,7 +490,8 @@ export async function POST(request: Request) {
         processingPending: true,
       }, { status: 202 });
     }
-    const result = { outcome: "no_post" as const, detail: "provider_completed_without_post" };
+    const result = { outcome: "no_post" as const, detail: verifiedEmptyWindow
+      ? "verified_no_public_posts_in_window" : "provider_completed_without_post" };
     const completion = await convex.mutation(complete, {
       runId,
       receiptId: claimed.receiptId,

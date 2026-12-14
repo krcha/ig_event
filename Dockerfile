@@ -48,6 +48,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/runtime ./runtime
 COPY --from=builder --chown=nextjs:nodejs /app/next.config.mjs ./next.config.mjs
 COPY --from=builder --chown=nextjs:nodejs /app/lib/security ./lib/security
 COPY --from=builder --chown=nextjs:nodejs /app/scripts/check-web-readiness.mjs ./scripts/check-web-readiness.mjs
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/run-verified-venue-hours.mjs /app/scripts/verified-venue-hours.mjs /app/scripts/verified-venue-hours-job.mjs ./scripts/
+COPY --from=builder --chown=nextjs:nodejs /app/lib/domain/venues/normalization.ts ./lib/domain/venues/
+COPY --from=builder --chown=nextjs:nodejs /app/lib/venues/venue-hours-cache.ts /app/lib/venues/venue-hours-requirement.ts /app/lib/venues/venue-lifecycle.ts ./lib/venues/
+COPY --from=builder --chown=nextjs:nodejs /app/lib/taxonomy/venue-types.ts ./lib/taxonomy/venue-types.ts
 
 RUN chmod a+x /app/runtime \
   && if [ -d /app/runtime/geodata ]; then \

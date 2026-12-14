@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+exec 8>/run/lock/eventzeka-backup.lock
+exec 7>/run/lock/eventzeka-reviewed-release.lock
+exec 6>/run/lock/eventzeka-karmakoma-release.lock
+exec 5>/run/lock/ig-event-discover-following.lock
+exec 9>/run/lock/ig-event-durable-daily.lock
+for fd in 8 7 6 5 9; do
+  flock -n "$fd" || { echo "Conflicting workload, skipping verification." >&2; exit 75; }
+done
+test "$(docker inspect -f '{{.State.Health.Status}}' eventzeka-web)" = healthy
+test "$(docker inspect -f '{{.State.Health.Status}}' eventzeka-convex-backend)" = healthy
+dir=/var/lib/ig-event-venue-hours
+install -d -m700 "$dir"
+receipt="$dir/$(date -u +%F).jsonl"
+if [[ -e "$receipt" ]]; then
+  grep -q '"complete":true,"paid":true' "$receipt" || { echo "Check incomplete private receipt." >&2; exit 1; }
+  echo "Today's batch already ran."
+  exit 0
+fi
+set -o noclobber
+: > "$receipt"
+docker exec eventzeka-web node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
+  scripts/run-verified-venue-hours.mjs --paid-apply >> "$receipt"
+grep -q '"complete":true,"paid":true' "$receipt"
+tail -1 "$receipt"

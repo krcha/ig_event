@@ -1,6 +1,22 @@
 import assert from "node:assert/strict";
 
 import { apply, preview } from "../convex/approvedPublicationRepairs.ts";
+import { reviewedReceiptRepresentativeBinding } from "../convex/internal/eventRepairs/approvedPublicationRepairs.ts";
+
+{
+  const expected = { date: "2026-12-18", title: "Evening", artists: [], venue: "Studio", time: "19:00-20:00" };
+  const event = (time, stored = time) => ({
+    ...expected, time, dateRangeExpanded: true,
+    normalizedFieldsJson: JSON.stringify({ ...expected, normalizedVenue: expected.venue, normalizedDate: expected.date,
+      dateRangeExpanded: true, time: stored }),
+  });
+  assert.ok(reviewedReceiptRepresentativeBinding(expected, event(expected.time)));
+  for (const other of ["19:00-23:30", "20:00", "TBD"]) {
+    assert.equal(reviewedReceiptRepresentativeBinding(expected, event(other)), null);
+    assert.equal(reviewedReceiptRepresentativeBinding(expected, event(expected.time, other)), null);
+  }
+  assert.equal(reviewedReceiptRepresentativeBinding({ ...expected, time: "TBD" }, event("19:00")), null);
+}
 import { buildInstagramSourceOccurrenceFingerprint } from "../lib/domain/occurrences/source-fingerprint.ts";
 import { evaluatePublicationEligibility, firstPublicationPatch } from "../lib/domain/publication/policy.ts";
 import {

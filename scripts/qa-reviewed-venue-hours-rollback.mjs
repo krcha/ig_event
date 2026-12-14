@@ -193,6 +193,10 @@ await rejects(await imported({ ...base, ...previous, hoursExpiresAt: issuedAt + 
 await rejects(await imported({ ...base, ...previous }, { ...patch, location: "Unrelated address" }), /changed/);
 await rejects(await imported({ ...base, ...previous }, { hoursError: "only an error" }), /complete/);
 const collision = await imported();
+await assert.rejects(collision.call(patchVenueHours, {
+  id: base._id, serviceSecret, patch: { hoursSource: "none" },
+  expectedRefresh: { updatedAt: base.updatedAt, hoursJson: null, googlePlaceId: null, osmElementId: null, osmElementType: null },
+}), /requires reviewed hours/);
 await collision.call(patchVenueHours, { id: base._id, patch: { hoursError: "corrected independently" }, serviceSecret });
 assert.equal(collision.state.venue.updatedAt, collision.args.expectedAfter.updatedAt);
 await rejects(collision, /changed/);

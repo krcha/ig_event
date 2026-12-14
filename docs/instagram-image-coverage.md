@@ -18,6 +18,15 @@ remain age-unrestricted, but skip incomplete basic rows before deduplication so
 an older complete carousel can supply all its slides. The optional Instaloader
 collector retains its prior behavior.
 
+The durable runner treats a single `no_items` row as a verified empty
+window only when both URLs match the requested owner, the error list is
+empty and the accepted run log confirms that exact profile, zero qualifying
+public posts, successful requests and a completed scrape. Warnings, retries,
+restricted profiles or missing proof remain failures. This does not establish
+absence of older posts. Reading an accepted run uses its frozen cutoff.
+The manual adapter rejects unhandled provider errors before a checkpoint
+can advance.
+
 Basic rows with the caption field, post type, primary image and complete
 explicit carousel children need no detailed request. An ordered basic `images`
 array also suffices when an independent declared count matches every image.

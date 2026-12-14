@@ -100,8 +100,11 @@ export function selectVenuesForHoursRefresh<T extends VenueHoursRefreshTarget>(
   now = Date.now(),
 ): Array<T & ActiveVenueHoursRefreshTarget> {
   const safeLimit = Math.max(0, Math.trunc(limit));
-  return sortVenueHoursRefreshTargets(
+  const due = sortVenueHoursRefreshTargets(
     getDueVenueHoursRefreshTargets(venues, now),
     now,
-  ).slice(0, safeLimit) as Array<T & ActiveVenueHoursRefreshTarget>;
+  );
+  if (due.length <= safeLimit || !safeLimit) return due.slice(0, safeLimit);
+  const start = (Math.floor(now / 86400000) * safeLimit) % due.length;
+  return due.slice(start).concat(due.slice(0, start)).slice(0, safeLimit);
 }

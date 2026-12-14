@@ -99,6 +99,7 @@ type ScrapeInstagramAccountOptions = {
   finalApifyReadAttempt?: boolean;
   onApifyRunAccepted?: (phase: "basic" | "details", receipt: ApifyPhaseReceipt, cutoff: string) => Promise<void>;
   onAcquisitionIssue?: (issue: InstagramAcquisitionIssue, datasetError?: "no_items") => void;
+  onVerifiedEmptyWindow?: () => void;
   onFollowerObservation?: (observation: InstagramFollowerObservation) => void;
 };
 
@@ -148,6 +149,8 @@ type ApifyInstagramImage =
     };
 
 type ApifyInstagramItem = {
+  inputUrl?: string;
+  requestErrorMessages?: unknown;
   error?: unknown;
   errorDescription?: string;
   type?: string;
@@ -370,7 +373,7 @@ export function buildApifyInstagramScrapeRequest(options: {
     runOptions: {
       maxItems: resultsLimit,
       maxTotalChargeUsd: Number.isFinite(options.maxTotalChargeUsd) && (options.maxTotalChargeUsd as number) > 0
-        ? options.maxTotalChargeUsd as number
+        ? Math.min(options.maxTotalChargeUsd as number, MAX_APIFY_MAX_TOTAL_CHARGE_USD_PER_RUN)
         : normalizeApifyMaxTotalChargeUsdPerRun(
         env.APIFY_MAX_TOTAL_CHARGE_USD_PER_RUN,
         resultsLimit,
@@ -1133,6 +1136,41 @@ export async function loadRecentApifyRunPosts(
   };
 }
 
+async function readProfileLog(response: Response): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let bytes = 0;
+  let log = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return log + decoder.decode();
+      bytes += value.byteLength;
+      if (bytes > 65_536) return "";
+      log += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    await reader.cancel();
+  }
+}
+
+export function confirmedEmptyProfileLog(log: string, handle: string): boolean {
+  if (!/^[a-z0-9_.]{1,30}$/.test(handle) || log.length > 65_536 ||
+    /\b(?:WARN|ERROR|FATAL)\s|\b(?:private|restricted|blocked|forbidden|unavailable)\b|not found|access denied|login required|rate limit|NO_DATA/i.test(log)) return false;
+  const lines = log.split(/\r?\n/).map(line => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z\s+/, "").trim());
+  const owners = lines.filter(line => line.includes("Resolved profile ID"));
+  const results = lines.filter(line => line.includes("NO RESULTS:"));
+  const finished = lines.filter(line => line.includes("Finished! Total"));
+  const owner = owners[0]?.match(/^INFO\s+Resolved profile ID from route definition \{"username":"([\w.]+)","profileId":"\d+"\}$/);
+  const stats = finished[0]?.match(/^INFO\s+[\w:.-]+\s+Finished! Total ([1-9]\d*) requests: (\d+) succeeded, 0 failed\. \{"terminal":true\}$/);
+  return owners.length === 1 && owner?.[1]?.toLowerCase() === handle &&
+    results.length === 1 && results[0]!.replace(/^INFO\s+/, "") ===
+      `NO RESULTS: zero public posts for https://www.instagram.com/${handle}/ within the given requirements` &&
+    finished.length === 1 && Boolean(stats && stats[1] === stats[2]) &&
+    lines.some(line => /^INFO\s+\[Status message\]: Scraper finished$/.test(line));
+}
+
 export async function scrapeInstagramAccount(
   options: ScrapeInstagramAccountOptions,
 ): Promise<InstagramScrapedPost[]> {
@@ -1188,6 +1226,11 @@ export async function scrapeInstagramAccount(
     maxTotalChargeUsd: options.maxTotalChargeUsd,
   });
   const { input, runOptions } = requestSettings;
+  const boundary = options.resumeApify?.onlyPostsNewerThan ?? input.onlyPostsNewerThan;
+  const cutoffMs = Date.parse(boundary);
+  if (!Number.isFinite(cutoffMs) || new Date(cutoffMs).toISOString() !== boundary) {
+    throw new Error("Invalid Apify receipt cutoff.");
+  }
   if (runOptions.maxTotalChargeUsd < MIN_APIFY_PAID_RUN_CHARGE_USD) {
     throw new Error("Apify logical scrape budget is below the provider's $0.005 minimum run cap.");
   }
@@ -1288,10 +1331,30 @@ export async function scrapeInstagramAccount(
       return { run, items };
     };
     const basic = await runPhase(input, runOptions.maxTotalChargeUsd);
-    const cutoffMs = Date.parse(options.resumeApify?.onlyPostsNewerThan ?? input.onlyPostsNewerThan);
     if (basic.items.some((item) => item && typeof item === "object" && item.error != null)) {
       const noItemsOnly = basic.items.every((item) => item?.error === "no_items");
-      options.onAcquisitionIssue?.({ reason: "provider_error_row" }, noItemsOnly ? "no_items" : undefined);
+      const entry = basic.items[0];
+      const handle = normalizeHandle(target.fallbackUsername);
+      const url = `https://www.instagram.com/${handle}/`;
+      let verified = false;
+      if (options.onVerifiedEmptyWindow && actorIdForPath === normalizeApifyActorIdForPath(DEFAULT_APIFY_ACTOR_ID) &&
+          noItemsOnly && basic.items.length === 1 && entry?.inputUrl === url && entry.url === url &&
+          Array.isArray(entry.requestErrorMessages) && entry.requestErrorMessages.length === 0 && basic.run.id &&
+          !options.resumeApify?.details && deadlineMs - Date.now() > 5_000) {
+        try {
+          const response = await fetch(`${APIFY_API_BASE_URL}/logs/${encodeURIComponent(basic.run.id)}`, {
+            headers: getApifyHeaders(apiToken), cache: "no-store", redirect: "error",
+            signal: AbortSignal.any([abortController.signal, AbortSignal.timeout(4_000)]),
+          });
+          if (response.ok && Number(response.headers.get("content-length") ?? 0) <= 65_536) {
+            verified = confirmedEmptyProfileLog(await readProfileLog(response), handle);
+          } else await response.body?.cancel();
+        } catch {
+          verified = false;
+        }
+      }
+      if (verified) options.onVerifiedEmptyWindow?.();
+      else options.onAcquisitionIssue?.({ reason: "provider_error_row" }, noItemsOnly ? "no_items" : undefined);
     }
     const freshItems = basic.items.filter((item) => {
       if (!item || typeof item !== "object") return false;
@@ -1301,7 +1364,7 @@ export async function scrapeInstagramAccount(
         normalizeHandle(readUsername(item, "") ?? "") === normalizeHandle(target.fallbackUsername);
     });
     const apifyOptions = { ...options, noAgeCutoff: false };
-    const selected = normalizeInstagramCollection(freshItems, target, apifyOptions, requestSettings, cutoffMs);
+    const selected = normalizeInstagramCollection(freshItems, target, apifyOptions, requestSettings, cutoffMs, basic.items.length, true);
     const selectedKeys = new Set(selected.map((post) => `${post.postId}::${post.instagramPostUrl}`));
     const candidates = freshItems.filter((item) => selectedKeys.has(`${buildPostId(item)}::${buildPostUrl(item)}`));
     const uniqueCandidates = [...new Map(candidates.map((item) => [`${buildPostId(item)}::${buildPostUrl(item)}`, item])).values()];
@@ -1378,7 +1441,7 @@ export async function scrapeInstagramAccount(
       if (details) followerObservation ??= readFollowerObservation(details.items.filter((item) => item && hydratedIds.has(buildPostId(item))), details.run);
     }
     if (followerObservation) options.onFollowerObservation?.(followerObservation);
-    return normalizeInstagramCollection(completeItems, target, apifyOptions, requestSettings, cutoffMs, basic.items.length);
+    return normalizeInstagramCollection(completeItems, target, apifyOptions, requestSettings, cutoffMs, basic.items.length, true);
   } finally {
     clearTimeout(abortTimer);
   }
@@ -1391,10 +1454,11 @@ function normalizeInstagramCollection(
   requestSettings: ApifyInstagramScrapeRequest,
   transportBoundaryMs = Number.NEGATIVE_INFINITY,
   rawItemCount = rawItems.length,
+  frozenWindow = false,
 ): InstagramScrapedPost[] {
   const resultsLimit = requestSettings.input.resultsLimit;
   const cutoff = options.noAgeCutoff ? Number.NEGATIVE_INFINITY
-    : Math.max(Date.now() - requestSettings.daysBack * 86_400_000, transportBoundaryMs);
+    : frozenWindow ? transportBoundaryMs : Math.max(Date.now() - requestSettings.daysBack * 86_400_000, transportBoundaryMs);
   const expectedProfileOwner = normalizeHandle(target.fallbackUsername);
   const scrapedPosts = rawItems
     .map((item) => mapApifyItemToInstagramPost(item, target.fallbackUsername || target.label))
@@ -1425,7 +1489,7 @@ function normalizeInstagramCollection(
       parsePostedAtTimestamp(right.postedAt) - parsePostedAtTimestamp(left.postedAt),
   );
 
-  const selectionTime = options.resumeApify ? Date.parse(options.resumeApify.onlyPostsNewerThan) + APIFY_RECENT_WINDOW_MS : undefined;
+  const selectionTime = frozenWindow ? cutoff + APIFY_RECENT_WINDOW_MS : undefined;
   const result = options.selectAllEligiblePosts
     ? selectRecentOriginalNonPinnedPosts(normalizedTopLevelPosts, {
         pinnedPostPolicy: options.pinnedPostPolicy,

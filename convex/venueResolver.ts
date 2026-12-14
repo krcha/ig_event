@@ -13,6 +13,7 @@ import { buildNormalizedEventVenueIdentity } from "../lib/events/event-venue-ide
 import {
   normalizeHandle,
   normalizeVenueComparableText,
+  normalizeVenueStreetAddress,
 } from "../lib/domain/venues/normalization";
 import {
   getEffectiveVenueLifecycle,
@@ -190,6 +191,7 @@ function excludePromoterVenueIdentities(
 
 export async function loadBoundedPublicVenueResolverRows(
   ctx: QueryCtx | MutationCtx,
+  options: { includePending?: boolean } = {},
 ): Promise<BoundedPublicVenueResolverRows> {
   const venueRows = await ctx.db
     .query("venues")
@@ -230,7 +232,8 @@ export async function loadBoundedPublicVenueResolverRows(
   const roleAwareRows = excludePromoterVenueIdentities(
     venueRows, identityRows, await loadExplicitPromoterHandles(ctx),
   );
-  const venues = roleAwareRows.venues.filter(isVenuePublic);
+  const venues = roleAwareRows.venues.filter(venue => isVenuePublic(venue) ||
+    (options.includePending && getEffectiveVenueLifecycle(venue).publicStatus === "pending"));
   const publicVenueIds = new Set(venues.map((venue) => venue._id));
   const identities = roleAwareRows.identities
     .filter((identity) => identity.active && publicVenueIds.has(identity.venueId));
@@ -298,12 +301,14 @@ export function resolveVenueFromSnapshot(
 
 export async function loadPublicVenueSnapshot(
   ctx: QueryCtx | MutationCtx,
+  options: { includePending?: boolean } = {},
 ): Promise<ConvexVenueSnapshot> {
-  const rows = await loadBoundedPublicVenueResolverRows(ctx);
+  const rows = await loadBoundedPublicVenueResolverRows(ctx, options);
   if (rows.truncated) {
     throw new Error("Venue resolver snapshot exceeds the safe bounded load.");
   }
   return buildConvexVenueSnapshot(rows.venues, rows.identities, {
+    ...options,
     excludedVenueClaims: rows.excludedVenueClaims,
   });
 }
@@ -417,9 +422,9 @@ export async function resolveVenueForWrite(
   const rawVenueName = venueName?.trim() ?? "";
   if (!rawVenueName) return resolveVenueFromSnapshot(buildConvexVenueSnapshot([]), rawVenueName);
 
-  if (!(await venueIdentityMigrationReady(ctx))) {
+  if (normalizeVenueStreetAddress(rawVenueName) || !(await venueIdentityMigrationReady(ctx))) {
     return {
-      ...resolveVenueFromSnapshot(await loadPublicVenueSnapshot(ctx), rawVenueName),
+      ...resolveVenueFromSnapshot(await loadPublicVenueSnapshot(ctx, options), rawVenueName),
       lookupMode: "legacy_snapshot",
     };
   }
@@ -460,7 +465,7 @@ export async function resolveVenueClaimsForWrite(
   if (claims.length > 64) {
     throw new Error("Venue claim batch exceeds the safe occurrence-plan bound.");
   }
-  if (!(await venueIdentityMigrationReady(ctx))) {
+  if (claims.some(normalizeVenueStreetAddress) || !(await venueIdentityMigrationReady(ctx))) {
     const compatibilitySnapshot = await loadPublicVenueSnapshot(ctx);
     return new Map(
       claims.map((claim) => [

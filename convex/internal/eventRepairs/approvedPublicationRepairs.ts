@@ -4,7 +4,7 @@ import { parseCanonicalEventPayload } from "../../../lib/domain/occurrences/cano
 import { parseStructuredFactsJson } from "../../../lib/domain/occurrences/facts";
 import { sha256Hex } from "../../../lib/domain/reconciliation/evidence-digest";
 import { isCrossPostCampaignLineageEvent } from "../../../lib/events/cross-post-campaign-aggregate-attestation";
-import { getEventTimeSortMinutes } from "../../../lib/events/event-time";
+import { getEventTimeSortMinutes, normalizeEventTime } from "../../../lib/events/event-time";
 import { readPersistedSourceOccurrenceBinding, sourceOccurrenceRepresentativeMatchesExpected } from "../../../lib/events/source-occurrence-representation";
 import { getBelgradeDayKey } from "../../../lib/pipeline/belgrade-day-key";
 import { normalizeHandle, normalizeVenueComparableText, toSearchableText } from "../../../lib/pipeline/venue-normalization";
@@ -48,9 +48,12 @@ function equalArtists(left: unknown, right: readonly string[]) {
 }
 
 function timeMatches(expected: string | undefined, actual: string | undefined) {
-  const expectedMinutes = getEventTimeSortMinutes(expected);
-  return expectedMinutes === null ? !expected || expected.toUpperCase() === "TBD" :
-    expectedMinutes === getEventTimeSortMinutes(actual);
+  const a = normalizeEventTime(expected);
+  const b = normalizeEventTime(actual);
+  if (a.allDay || b.allDay) {
+    return a.allDay && b.allDay && [expected, actual].every(value => !value || value.trim().toUpperCase() === "TBD");
+  }
+  return Boolean(a.startLabel && a.startLabel === b.startLabel && (!a.endLabel || !b.endLabel || a.endLabel === b.endLabel));
 }
 
 function hasExactVenueClaim(venue: Doc<"venues">, claim: string) {
@@ -82,10 +85,11 @@ function verifiedSavedRow(expected: Expected, entries: Record<string, unknown>[]
 }
 
 export function reviewedReceiptRepresentativeBinding(expected: Expected, event: Doc<"events">): Expected | null {
-  if (sourceOccurrenceRepresentativeMatchesExpected(event, expected)) return expected;
   const binding = readPersistedSourceOccurrenceBinding(jsonObject(event.normalizedFieldsJson));
   if (!binding || binding.date !== expected.date ||
-      !timeMatches(expected.time, binding.time) || !timeMatches(expected.time, event.time)) return null;
+      !timeMatches(expected.time, binding.time) || !timeMatches(expected.time, event.time) ||
+      !timeMatches(binding.time, event.time)) return null;
+  if (sourceOccurrenceRepresentativeMatchesExpected(event, expected)) return expected;
   const expectedTitle = words(expected.title);
   const existingTitle = words(binding.title);
   const expectedType = canonicalizeEventType(parseStructuredFactsJson(expected.factsJson)?.eventTypeClaim);

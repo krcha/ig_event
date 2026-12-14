@@ -769,7 +769,7 @@ for (const state of [
   assert.equal(releases, 1);
 }
 
-for (const outcome of ["error", "no_items", "mixed_errors", "empty", "partial"]) {
+for (const outcome of ["error", "no_items", "mixed_errors", "verified_empty", "empty", "partial"]) {
   const savedReceipt = { basic: { runId: "accepted", datasetId: "known" }, onlyPostsNewerThan: "2026-10-16T12:00:00.000Z" };
   const issue = { reason: "provider_error_row" };
   const submitted = [];
@@ -789,6 +789,7 @@ for (const outcome of ["error", "no_items", "mixed_errors", "empty", "partial"])
     },
     scrape: async (options) => {
       assert.deepEqual(options.resumeApify, savedReceipt);
+      if (outcome === "verified_empty") options.onVerifiedEmptyWindow();
       if (outcome === "no_items" || outcome === "mixed_errors") options.onAcquisitionIssue(issue, "no_items");
       if (outcome === "mixed_errors") options.onAcquisitionIssue({ reason: "details_unavailable" });
       if (outcome === "error" || outcome === "partial") options.onAcquisitionIssue(issue);
@@ -797,7 +798,8 @@ for (const outcome of ["error", "no_items", "mixed_errors", "empty", "partial"])
     persist: async (_client, _handle, posts) => posts.map((p) => ({ ...p, scrapedPostId: "saved", sourceRevision: 1 })),
   });
   const response = await (await executeRequest(POST)).json();
-  if (outcome === "empty") {
+  if (outcome === "empty" || outcome === "verified_empty") {
+    if (outcome === "verified_empty") assert.equal(submitted.at(-1).args.detail, "verified_no_public_posts_in_window");
     assert.equal(response.outcome, "no_post");
     assert.equal(submitted.at(-1).args.outcome, "no_post");
   } else if (outcome !== "partial") {

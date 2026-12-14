@@ -2003,10 +2003,25 @@ export const patchVenueHours = mutation({
   args: {
     id: v.id("venues"),
     patch: v.object(venueHoursPatch),
+    expectedRefresh: v.optional(v.object({
+      updatedAt: v.number(), hoursJson: v.union(v.string(), v.null()),
+      googlePlaceId: v.union(v.string(), v.null()), osmElementId: v.union(v.string(), v.null()),
+      osmElementType: v.union(v.string(), v.null()),
+    })),
     serviceSecret: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     await requireAdminOrServiceSecret(ctx, args.serviceSecret);
+    if (args.expectedRefresh) {
+      const current = await ctx.db.get(args.id);
+      if (!current || !isVenueScrapeActive(current) || current.hoursSource === "manual" ||
+        Object.entries(args.expectedRefresh).some(([key, value]) => (current[key as keyof Doc<"venues">] ?? null) !== value) ||
+        (current.hoursJson && (current.hoursSource === "none" || args.patch.hoursSource === "none")) ||
+        (current.osmElementId && args.patch.osmElementId && (current.osmElementId !== args.patch.osmElementId ||
+          current.osmElementType !== args.patch.osmElementType))) {
+        throw new Error("Venue changed or requires reviewed hours.");
+      }
+    }
     await ctx.db.patch(args.id, args.patch);
   },
 });
