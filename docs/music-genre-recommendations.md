@@ -42,8 +42,13 @@ The initial page reads only the current outing's events. After a venue is
 confirmed, the first-party music-profile endpoint reads stored labels for that
 venue through the additive `venues:getPublicVenueMusicEvents` query. It reuses
 the existing public-grounding path, restricts canonical venue IDs, returns an
-explicit public-field allowlist and reads at most twenty-four historical and
-twelve upcoming cards. No schema change, migration or AI request is involved.
+explicit public-field allowlist and returns at most twenty-four historical and
+twelve upcoming cards. Two canonical date ranges exclude legacy name matches.
+A 25th history row detects truncation. Exclude any date split at that boundary
+and withhold truncated history unless twelve complete music dates remain.
+A current programme needs confirmed timing with a known source. A doors-only,
+unreadable or unstated time cannot supply a start, even after a clock change.
+The query needs no schema change, migration or AI request.
 
 The Node caller supplies explicit Belgrade outing and next-civil-date arguments,
 so the query cache cannot hold yesterday's window merely because no document

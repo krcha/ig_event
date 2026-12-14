@@ -1,3 +1,4 @@
+import type { WithoutSystemFields } from "convex/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { ConvexError, v } from "convex/values";
@@ -106,6 +107,7 @@ export function assertSourceOccurrencePlanWithinBounds(
     !Number.isInteger(plan.deferredChildCount) ||
     plan.deferredChildCount < 0 ||
     plan.deferredChildCount > MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE ||
+    plan.deferredChildCount !== plan.deferredChildKeys.length ||
     !sourceOccurrenceSerializedPayloadWithinBounds(plan)
   ) {
     throw new Error("Source occurrence receipt plan exceeds its hard bounds.");
@@ -177,6 +179,16 @@ export function assertExistingSourceOccurrenceReceiptWithinBounds(
   }
 }
 
+async function insertValidatedReceipt(
+  ctx: MutationCtx,
+  receipt: WithoutSystemFields<Doc<"instagramSourceOccurrenceReceipts">>,
+): Promise<void> {
+  const id = await ctx.db.insert("instagramSourceOccurrenceReceipts", receipt);
+  const stored = await ctx.db.get(id);
+  if (!stored) throw new Error("New source occurrence receipt is missing.");
+  assertExistingSourceOccurrenceReceiptWithinBounds(stored);
+}
+
 function assertSourceOccurrencePlan(plan: SourceOccurrencePlan, satisfiedKey: string): void {
   assertSourceOccurrencePlanWithinBounds(plan);
   if (
@@ -190,9 +202,6 @@ function assertSourceOccurrencePlan(plan: SourceOccurrencePlan, satisfiedKey: st
         !plan.expectedKeys.includes(item.key),
     ) ||
     !plan.expectedKeys.includes(satisfiedKey) ||
-    !Number.isInteger(plan.deferredChildCount) ||
-    plan.deferredChildCount < 0 ||
-    plan.deferredChildCount !== plan.deferredChildKeys.length ||
     new Set(plan.deferredChildKeys).size !== plan.deferredChildKeys.length ||
     new Set(plan.observedChildKeys).size !== plan.observedChildKeys.length ||
     plan.deferredChildKeys.some((key) => !plan.observedChildKeys.includes(key)) ||
@@ -351,7 +360,7 @@ export async function prepareSourceOccurrencePlanForReconciliation(
   const existing = existingRows[0] ?? null;
   const now = Date.now();
   if (!existing) {
-    await ctx.db.insert("instagramSourceOccurrenceReceipts", {
+    await insertValidatedReceipt(ctx, {
       createdAt: now,
       deferredChildCount: plan.deferredChildCount,
       deferredChildKeys: plan.deferredChildKeys,
@@ -410,10 +419,9 @@ export async function prepareSourceOccurrencePlanForReconciliation(
       JSON.stringify(existing.expectedOccurrences ?? []) !==
       JSON.stringify(expectedOccurrences)
     ) {
-      await ctx.db.patch(existing._id, {
-        expectedOccurrences,
-        updatedAt: now,
-      });
+      const patch = { expectedOccurrences, updatedAt: now };
+      assertExistingSourceOccurrenceReceiptWithinBounds({ ...existing, ...patch });
+      await ctx.db.patch(existing._id, patch);
     }
   }
 
@@ -662,7 +670,7 @@ export async function recordSourceOccurrenceSatisfaction(
     if (supersededKey) {
       throw new Error("A source occurrence key cannot be superseded without an existing receipt.");
     }
-    await ctx.db.insert("instagramSourceOccurrenceReceipts", {
+    await insertValidatedReceipt(ctx, {
       sourceIdentity: plan.sourceIdentity,
       sourceFingerprint: plan.sourceFingerprint,
       expectedKeys: plan.expectedKeys,
@@ -842,6 +850,9 @@ export async function recordSourceOccurrenceSatisfaction(
       "Campaign occurrence receipts may only change through a dedicated re-attestation operation.",
     );
   }
+  if (receiptNeedsPatch) {
+    assertExistingSourceOccurrenceReceiptWithinBounds({ ...existing, ...receiptPatch, updatedAt: now });
+  }
   const retiredBindings = await validateRetiredOccurrenceBindings(ctx, existing, [
     ...confirmedPastKeys,
     ...(supersededKey ? [supersededKey] : []),
@@ -923,7 +934,6 @@ export async function reconcileExistingSourceOccurrenceReceipt(
   if (
     plan.expectedKeys.length !== 0 ||
     plan.expectedOccurrences.length !== 0 ||
-    plan.deferredChildCount !== plan.deferredChildKeys.length ||
     new Set(plan.deferredChildKeys).size !== plan.deferredChildKeys.length ||
     new Set(plan.observedChildKeys).size !== plan.observedChildKeys.length ||
     plan.deferredChildKeys.some((key) => !plan.observedChildKeys.includes(key))
@@ -936,7 +946,7 @@ export async function reconcileExistingSourceOccurrenceReceipt(
     .unique();
   if (!existing) {
     const now = Date.now();
-    await ctx.db.insert("instagramSourceOccurrenceReceipts", {
+    await insertValidatedReceipt(ctx, {
       sourceIdentity: plan.sourceIdentity,
       sourceFingerprint: plan.sourceFingerprint,
       expectedKeys: [],
@@ -999,8 +1009,7 @@ export async function reconcileExistingSourceOccurrenceReceipt(
   if (affectedRepresentativeEventIds.length > MAX_RECONCILED_RECEIPT_REPRESENTATIVES) {
     throw new Error("Source occurrence representative refresh set exceeds the safe bound.");
   }
-  await deleteValidatedRetiredOccurrenceLinks(ctx, retiredBindings);
-  await ctx.db.patch(existing._id, {
+  const patch = {
     sourceFingerprint: plan.sourceFingerprint,
     expectedKeys: [],
     expectedOccurrences: [],
@@ -1009,7 +1018,10 @@ export async function reconcileExistingSourceOccurrenceReceipt(
     deferredChildCount: deferredChildKeys.length,
     deferredChildKeys,
     updatedAt: Date.now(),
-  });
+  };
+  assertExistingSourceOccurrenceReceiptWithinBounds({ ...existing, ...patch });
+  await deleteValidatedRetiredOccurrenceLinks(ctx, retiredBindings);
+  await ctx.db.patch(existing._id, patch);
   await markSourceOccurrenceTopologyMutation(ctx, {
     verified: topologyEpochVerified,
   });

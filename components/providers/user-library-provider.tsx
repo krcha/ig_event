@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { getPublicTodayKey } from "@/lib/events/public-date";
+import { claimGuestDiscoverSessions } from "@/lib/discover/swipe-session";
 import { useRequireAuth } from "@/lib/auth/use-require-auth";
 import {
   failedSavedEventResult,
@@ -21,6 +22,7 @@ import {
 import {
   claimGuestSavedEvents,
   GUEST_SAVED_EVENT_PREFIX,
+  MAX_GUEST_SAVED_EVENTS,
   readGuestSavedEvents,
   removeGuestSavedEventForOwner,
   syncGuestSavedEvents,
@@ -223,6 +225,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
   const [guestVersion, setGuestVersion] = useState(0);
   const syncingOwners = useRef(new Set<string>());
   const syncAgain = useRef(new Set<string>());
+  const libraryRequest = useRef(0);
   const editClock = useRef(0);
   const confirmedEdits = useRef(new Map<string, { owner: string; saved: boolean; event: LibraryEvent | null; clock: number }>());
   const confirmedFavorites = useRef(new Map<string, { favorite: boolean; venue: LibraryVenue | null; clock: number }>());
@@ -239,6 +242,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
   const refreshLibrary = useCallback(async () => {
     const owner = authRef.current;
     if (!isLoaded || owner.userId !== userId || owner.isSignedIn !== isSignedIn) return;
+    const request = ++libraryRequest.current;
     if (!isSignedIn || !userId) {
       const guest = readGuestSavedEvents(window.localStorage);
       setSavedEventIds(new Set(guest.map(record => record.event._id)));
@@ -256,15 +260,22 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
     setIsLibraryLoaded(false);
     setError(null);
     const startedAt = editClock.current;
+    try { claimGuestDiscoverSessions(window.localStorage, userId); } catch {}
     try { claimGuestSavedEvents(window.localStorage, userId); } catch {}
 
-    const response = await fetch("/api/user/library", { cache: "no-store" });
-    if (!response.ok) {
-      throw new Error(await readErrorMessage(response, "Could not load your saved items."));
+    const isCurrent = () => authRef.current === owner && libraryRequest.current === request;
+    let body: UserLibraryPayload;
+    try {
+      const response = await fetch("/api/user/library", { cache: "no-store" });
+      if (!response.ok) {
+        throw new Error(await readErrorMessage(response, "Could not load your saved items."));
+      }
+      body = (await response.json()) as UserLibraryPayload;
+    } catch (error) {
+      if (!isCurrent()) return;
+      throw error;
     }
-
-    const body = (await response.json()) as UserLibraryPayload;
-    if (authRef.current !== owner) return;
+    if (!isCurrent()) return;
     let guest: ReturnType<typeof readGuestSavedEvents> = [];
     try { guest = readGuestSavedEvents(window.localStorage, userId); } catch {}
     let nextIds = idsFromPayload(body.savedEventIds);
@@ -421,6 +432,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
     void Promise.resolve().then(() => syncGuestSavedEvents(window.localStorage, owner, id => setSavedEvent(id, true), currentOwner,
       id => explicitIntent.current.get(`${owner}:${id}`) !== false,
     )).then(result => {
+      if (currentOwner() && result.savedEventIds.length === MAX_GUEST_SAVED_EVENTS) syncAgain.current.add(owner);
       if (currentOwner() && result.failedEventIds.length) setError("Some device saves could not sync. Your local copies are kept. Try again.");
     }).catch(() => {
       if (currentOwner()) setError("Device saves could not sync. Your local copies are kept. Try again.");

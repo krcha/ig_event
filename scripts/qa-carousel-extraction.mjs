@@ -62,6 +62,29 @@ function assertApproved(result, count) {
   }))));
 }
 
+const jazz = "Jazz Night 21.10.2026 at 19:00";
+const jazzRow = { title: "Jazz Night", date: "2026-10-21", dateText: "21.10.2026", time: "19:00", source: "caption", sourceText: jazz };
+const blues = "Blues Night 22.10.2026 at 20:00";
+const bluesRow = row({ title: "Blues Night", date: "2026-10-22", dateText: "22.10.2026", time: "20:00", sourceText: blues, slide: 1 });
+for (const [caption, fields, blocker] of [
+  [jazz, {}, null],
+  [jazz, { date: "2026-10-01", dateText: "1.10.2026" }, "invalid_date_evidence"],
+  [jazz, { time: "9:00" }, "invalid_time_evidence"],
+  ["Jazz Night 21.10.2026 doors open at 19:00, concert at 20:00", { sourceText: "Jazz Night 21.10.2026" }, "invalid_time_evidence"],
+  [jazz + " CANCELLED", {}, "non_event_cancellation_notice"],
+  [jazz + " CANCELLED", { source: "poster" }, "non_event_cancellation_notice"],
+  ["", { source: "poster", posterEvidence: [{ slide_index: 0, text: jazz + " ОТКАЗАНО" }] }, "non_event_cancellation_notice"],
+  [jazz, { time: "20:00" }, "invalid_time_evidence"],
+  ["", { source: "poster", date: "2026-10-01", dateText: "1.10.2026" }, "invalid_date_evidence"],
+  ["", { source: "poster", time: "9:00" }, "invalid_time_evidence"],
+  ["", { source: "poster", time: "20:00" }, "invalid_time_evidence"],
+  ["", { source: "poster", sourceText: "Jazz Night 21.10.2026 doors open at 19:00, concert at 20:00" }, "invalid_time_evidence"],
+]) {
+  const result = prepare([row({ ...jazzRow, ...fields }), bluesRow], post(caption + "\n" + blues));
+  assert.deepEqual(events(result).map((event) => event.status), [blocker ? "pending" : "approved", "approved"], JSON.stringify(fields));
+  if (blocker) assert.ok(result.results[0].normalizedFields.moderationPendingReasons.includes(blocker), blocker);
+}
+
 const repeated = prepare([
   row({ title: "Joint Party", artists: ["DJ One"], slide: 0 }),
   row({ title: "Joint Party", artists: ["DJ Two"], slide: 1 }),

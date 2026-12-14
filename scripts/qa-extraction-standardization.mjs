@@ -9956,6 +9956,7 @@ async function runDistinctOccurrencePersistenceQa() {
         missingAtomicEventIds.has(id)
           ? null
           : atomicEvents.find((event) => event._id === id) ??
+            atomicReceipts.find((receipt) => receipt._id === id) ??
             atomicScrapedPosts.find((source) => source._id === id) ??
             null,
       delete: async (id) => {
@@ -9992,6 +9993,7 @@ async function runDistinctOccurrencePersistenceQa() {
         if (table === "instagramSourceOccurrenceReceipts") {
           const receipt = {
             _id: `qa-atomic-receipt-${atomicReceipts.length + 1}`,
+            _creationTime: value.createdAt,
             ...value,
           };
           atomicReceipts.push(receipt);

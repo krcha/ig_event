@@ -2954,6 +2954,7 @@ try {
         return (
           missingVenueState.posts.find((item) => item._id === id) ??
           missingVenueState.events.find((item) => item._id === id) ??
+          missingVenueState.receipts.find((item) => item._id === id) ??
           null
         );
       },
@@ -2982,7 +2983,7 @@ try {
         const target = targets[table];
         if (!target) throw new Error(`Unexpected missing-venue insert ${table}`);
         const id = `${table}-${target.length + 1}`;
-        target.push({ _id: id, ...structuredClone(value) });
+        target.push({ _id: id, _creationTime: now, ...structuredClone(value) });
         return id;
       },
       query(table) {
@@ -3075,51 +3076,24 @@ try {
     "The Convex write boundary must reject a poster event displaying an unrelated asset.",
   );
 
-  let missingVenueCreatedEvent = null;
-  try {
-    const createResult = await createEvent._handler(missingVenueCtx, {
-      ...firstMissingVenue.eventArgs,
-      sourceOccurrenceKey: firstMissingVenue.sourceOccurrenceKey,
-      sourceOccurrencePlan: firstMissingVenue.sourceOccurrencePlan,
-      processingFence: firstMissingVenue.processingFence,
-      returnCreateDisposition: true,
-      serviceSecret: process.env.CRON_SECRET,
-    });
-    missingVenueCreatedEvent = missingVenueState.events.find(
-      (event) => event._id === createResult.eventId,
-    );
-    assert.equal(createResult.status, "pending", "Ingestion must count the actual held status.");
-    if (!missingVenueCreatedEvent) {
-      unresolvedBoundaryDefects.push(
-        "missing-venue create returned without a persisted event",
-      );
-    }
-    if (
-      missingVenueState.receipts.length !== 1 ||
-      missingVenueState.receipts[0].satisfiedKeys[0] !==
-        firstMissingVenue.sourceOccurrenceKey
-    ) {
-      unresolvedBoundaryDefects.push(
-        "missing-venue create did not atomically persist its occurrence receipt",
-      );
-    }
-  } catch (error) {
-    unresolvedBoundaryDefects.push(
-      `missing-venue create/receipt rejected: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-
-  if (!missingVenueCreatedEvent) {
-    missingVenueCreatedEvent = {
-      _id: "seed-missing-venue-event",
-      _creationTime: now,
-      ...firstMissingVenue.eventArgs,
-      sourceOccurrenceKey: firstMissingVenue.sourceOccurrenceKey,
-      createdAt: now,
-      updatedAt: now,
-    };
-    missingVenueState.events.push(missingVenueCreatedEvent);
-  }
+  const createResult = await createEvent._handler(missingVenueCtx, {
+    ...firstMissingVenue.eventArgs,
+    sourceOccurrenceKey: firstMissingVenue.sourceOccurrenceKey,
+    sourceOccurrencePlan: firstMissingVenue.sourceOccurrencePlan,
+    processingFence: firstMissingVenue.processingFence,
+    returnCreateDisposition: true,
+    serviceSecret: process.env.CRON_SECRET,
+  });
+  assert.equal(createResult.status, "pending", "Ingestion must count the actual held status.");
+  const missingVenueCreatedEvent = missingVenueState.events.find(
+    (event) => event._id === createResult.eventId,
+  );
+  assert.ok(missingVenueCreatedEvent, "Missing-venue creation must persist the event.");
+  assert.equal(missingVenueState.receipts.length, 1);
+  assert.deepEqual(missingVenueState.receipts[0].satisfiedKeys, [firstMissingVenue.sourceOccurrenceKey]);
+  assert.deepEqual(missingVenueState.receipts[0].satisfiedOccurrences, [
+    { key: firstMissingVenue.sourceOccurrenceKey, eventId: createResult.eventId },
+  ]);
   assert.equal(missingVenueCreatedEvent.status, "pending",
     "Source-grounded creation must hold the event until a physical venue is bound.");
   assert.equal(await isCanonicallyGroundedApprovedEvent(missingVenueCtx, missingVenueCreatedEvent), false);
@@ -3263,6 +3237,7 @@ try {
       async get(id) {
         if (id === sourceFenceRecord._id) return sourceFenceRecord;
         if (id === representativeEvent._id) return representativeEvent;
+        if (id === receipt._id) return receipt;
         if (id === occurrenceTopologyEpoch._id) return occurrenceTopologyEpoch;
         return null;
       },

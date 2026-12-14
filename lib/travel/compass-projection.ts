@@ -4,7 +4,7 @@ import { compareMusicGenres } from "../taxonomy/music-genre-relations";
 import { getNightlifeDefaultDateKey, addDaysToDateKey } from "../events/nightlife-date";
 import type { PublicVenue } from "../venues/public-venue-pages";
 import { isCoordinates } from "./location";
-import { currentProgramme, type CompassMusicProfile, type CompassPlace, type CompassProgramme } from "./compass";
+import { currentProgramme, hasProgrammeStart, type CompassMusicProfile, type CompassPlace, type CompassProgramme } from "./compass";
 
 export const COMPASS_HISTORY_DAYS = 30;
 const musical = (event: PublicEvent) => getEventDiscoveryTaxonomy(event).categories.some(category => category === "party" || category === "live");
@@ -15,7 +15,7 @@ function projectProgramme(event: PublicEvent): CompassProgramme {
   return { id: event._id, title: event.title, date: event.date, time: event.time, taxonomy, evidence };
 }
 
-export function buildRecentVenueMusicProfile(events: readonly PublicEvent[], now: number): CompassMusicProfile | undefined {
+export function buildRecentVenueMusicProfile(events: readonly PublicEvent[], now: number, historyTruncated = false): CompassMusicProfile | undefined {
   const today = getNightlifeDefaultDateKey(new Date(now));
   const since = addDaysToDateKey(today, -COMPASS_HISTORY_DAYS);
   const byDate = new Map<string, PublicEvent[]>();
@@ -26,7 +26,7 @@ export function buildRecentVenueMusicProfile(events: readonly PublicEvent[], now
     byDate.set(event.date, rows);
   }
   const dates = [...byDate.keys()].sort().reverse().slice(0, 12);
-  if (dates.length < 3) return;
+  if (dates.length < 3 || (historyTruncated && dates.length < 12)) return;
   const samples = dates.map(date => ({ date, rows: byDate.get(date)!, genres: [...new Set(byDate.get(date)!.flatMap(row => getEventDiscoveryTaxonomy(row).genres))] }));
   const seeds = [...new Set(samples.flatMap(sample => sample.genres))];
   const candidates = seeds.map(seed => ({ seed, support: samples.filter(sample => {
@@ -49,7 +49,7 @@ export function buildRecentVenueMusicProfile(events: readonly PublicEvent[], now
 
 export const selectCompassProgramme = currentProgramme;
 
-export function projectCompassMusicContext(rows: readonly PublicEvent[], now: number, outing = getNightlifeDefaultDateKey(new Date(now))): { musicProfile: CompassMusicProfile; event?: CompassPlace["event"] } {
+export function projectCompassMusicContext(rows: readonly PublicEvent[], now: number, outing = getNightlifeDefaultDateKey(new Date(now)), historyTruncated = false): { musicProfile: CompassMusicProfile; event?: CompassPlace["event"] } {
   const selected = currentProgramme(rows, now, outing);
   const event = selected && projectProgramme(selected);
   const direct: CompassMusicProfile | undefined = event && {
@@ -57,7 +57,7 @@ export function projectCompassMusicContext(rows: readonly PublicEvent[], now: nu
     fromDate: event.date, toDate: event.date, sources: [{ eventId: event.id, date: event.date }],
   };
   const recent = !direct?.genres.length && (!selected || musical(selected)) && rows.length >= 3
-    ? buildRecentVenueMusicProfile(rows, now) : undefined;
+    ? buildRecentVenueMusicProfile(rows, now, historyTruncated) : undefined;
   const musicProfile: CompassMusicProfile = direct?.genres.length ? direct : recent ?? direct ?? { genres: [], basis: "programme", evidence: "unknown", eventCount: 0 };
   return { musicProfile, ...(event ? { event } : {}) };
 }
@@ -76,7 +76,7 @@ export function projectCompassPlaces(venues: readonly PublicVenue[], events: rea
     const rows = byVenue.get(venue._id) ?? [];
     const context = projectCompassMusicContext(rows, now, outing);
     const others = rows.filter(row => row._id !== context.event?.id && row.date >= outing &&
-      row.time && row.timeStatus !== "unknown" && row.timeStatus !== "inferred").map(projectProgramme);
+      hasProgrammeStart(row)).map(projectProgramme);
     return [{ ...point, id: venue._id, name: venue.name,
       ...(venue.location ? { address: venue.location } : {}),
       hours: { hoursJson: venue.hoursJson, hoursSource: venue.hoursSource, hoursTimezone: venue.hoursTimezone, hoursExpiresAt: venue.hoursExpiresAt },

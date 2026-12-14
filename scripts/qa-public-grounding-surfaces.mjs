@@ -214,6 +214,63 @@ for (const group of Object.values(discover)) {
   assert.deepEqual(group, []);
 }
 
+{
+  const today = "2026-08-06";
+  const event = (id, fields) => ({ ...ungrounded, _id: id, title: id, date: today, promotionTier: undefined, ...fields });
+  const promo = (id, fields) => event(id, { promotionTier: "promoted", ...fields });
+  const prices = ["0", " Free ", "Besplatno", "Slobodan   ulaz", "Slobodne donacije", "DONACIJE"];
+  const rows = [
+    ...prices.map((ticketPrice, index) => event("free-" + index, { ticketPrice })),
+    event("unspecified", {}), event("blank", { ticketPrice: "  " }), event("paid", { ticketPrice: "500 RSD" }),
+    event("rejected", { ticketPrice: "0", status: "rejected" }),
+    { ...materializedPendingLegacy, ticketPrice: "Free" },
+    event("past-featured", { promotionTier: "featured", promotionPriority: 0, date: "2026-08-05" }),
+    event("today-featured", { promotionTier: "featured", promotionEnd: today, ticketPrice: "0" }),
+    promo("past-promoted", { date: "2026-08-05", promotionPriority: 0 }),
+    promo("expired-window", { promotionEnd: "2026-08-05" }),
+    promo("future-window", { promotionStart: "2026-08-07" }),
+    promo("tomorrow", { date: "2026-08-07", title: "A" }),
+    promo("z-title", { title: "Z" }),
+    promo("tie-b", { title: "B" }),
+    promo("tie-a", { title: "B" }),
+    promo("second", { promotionPriority: 2, date: "2026-08-07" }),
+    promo("first", { promotionPriority: 1, promotionStart: today }),
+  ];
+  for (const ordered of [rows, [...rows].reverse()]) {
+    const ctx = { db: {
+      async get(id) { return id === venue._id ? venue : null; },
+      query(table) {
+        if (table !== "events") return discoverCtx.db.query(table);
+        return {
+          withIndex(index, configure) {
+            assert.ok(["by_status_promotionTier", "by_status_date"].includes(index));
+            const filters = [];
+            const q = {
+              eq(field, value) { filters.push(row => row[field] === value); return q; },
+              gte(field, value) { filters.push(row => row[field] >= value); return q; },
+              lte(field, value) { filters.push(row => row[field] <= value); return q; },
+            };
+            configure(q);
+            return {
+              async take(limit) {
+                assert.ok(limit > 0 && limit <= 121);
+                return ordered.filter(row => filters.every(matches => matches(row))).slice(0, limit);
+              },
+            };
+          },
+        };
+      },
+    } };
+    const feed = await getDiscoverFeed._handler(ctx, { today });
+    const ids = group => feed[group].map(row => row._id);
+    assert.deepEqual(ids("free"), prices.map((_, index) => "free-" + index), "Only explicit free and donation prices qualify.");
+    assert.deepEqual(ids("featured"), ["today-featured"]);
+    assert.deepEqual(ids("promoted"), ["first", "second", "tie-a", "tie-b", "z-title", "tomorrow"]);
+    assert.ok(ids("tonight").includes("unspecified"), "An unknown price must not hide an otherwise visible event.");
+    assert.ok(!ids("tonight").includes("today-featured"));
+  }
+}
+
 let storageRead = false;
 const mediaCtx = {
   db: {

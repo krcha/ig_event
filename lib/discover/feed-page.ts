@@ -17,6 +17,7 @@ function mapPublicEvent(event: PublicEvent): DiscoverFeedEvent {
   const imageUrl = getDiscoverDisplayImageUrl(event, null);
   return {
     _id: event._id,
+    updatedAt: event.updatedAt,
     artists: event.artists,
     date: event.date,
     ...(event.description ? { description: event.description } : {}),
@@ -81,7 +82,7 @@ async function enrichBatch(events: PublicEvent[]): Promise<DiscoverFeedEvent[]> 
 function getDayRevision(events: PublicEvent[]): string {
   const hash = createHash("sha256");
   for (const event of events) {
-    hash.update(event._id);
+    hash.update(JSON.stringify([event._id, event.updatedAt]));
     hash.update("\n");
   }
   return hash.digest("hex");

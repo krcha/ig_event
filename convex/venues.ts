@@ -4,6 +4,7 @@ import { paginationOptsValidator } from "convex/server";
 import { v, type Infer } from "convex/values";
 import { eventDiscoveryTaxonomy } from "./eventDiscoveryValues";
 import { loadPublicEventDiscoveryLabels } from "./eventDiscovery";
+import { resolveEventTimeProvenance } from "../lib/events/event-time";
 import { addDaysToDateKey } from "../lib/events/nightlife-date";
 import {
   MAX_VENUE_ALIASES,
@@ -848,7 +849,7 @@ export const getPublicVenuePage = query({
     const [upcomingEvents, historyEvents] = await Promise.all([
       loadBoundedVenueEventCards(ctx, venue, {
         direction: "upcoming",
-        limit: upcomingLimit,
+        limit: Math.max(upcomingLimit, DEFAULT_PUBLIC_VENUE_EVENT_LIMIT),
         today: args.today,
       }),
       loadBoundedVenueEventCards(ctx, venue, {
@@ -860,7 +861,7 @@ export const getPublicVenuePage = query({
 
     return {
       venue: toPublicVenue(venue),
-      upcomingEvents: upcomingEvents.map(toPublicEvent),
+      upcomingEvents: upcomingEvents.slice(0, upcomingLimit).map(toPublicEvent),
       historyEvents: historyEvents.map(toPublicEvent),
       stats: null,
     };
@@ -871,6 +872,7 @@ export const getPublicVenueMusicEvents = query({
   args: { id: v.id("venues"), today: v.string(), beforeDate: v.string() },
   returns: v.union(v.null(), v.object({
     asOf: v.number(),
+    historyTruncated: v.optional(v.literal(true)),
     events: v.array(v.object({
       _id: v.id("events"), title: v.string(), date: v.string(),
       time: v.optional(v.string()),
@@ -895,22 +897,35 @@ export const getPublicVenueMusicEvents = query({
     const now = Date.now();
     const since = addDaysToDateKey(today, -30);
     const [history, upcoming] = await Promise.all([
-      loadBoundedVenueEventCards(ctx, venue, { direction: "history", limit: 24, today }),
-      loadBoundedVenueEventCards(ctx, venue, { direction: "upcoming", limit: 12, today }),
+      ctx.db.query("events").withIndex("by_venueId_status_date", q =>
+        q.eq("venueId", id).eq("status", "approved").gte("date", since).lt("date", today),
+      ).order("desc").take(25),
+      ctx.db.query("events").withIndex("by_venueId_status_date", q =>
+        q.eq("venueId", id).eq("status", "approved").gte("date", today).lt("date", beforeDate),
+      ).order("asc").take(12),
     ]);
-    const events = await Promise.all([...history, ...upcoming]
-      .filter(event => event.venueId === id && event.date >= since && event.date < beforeDate)
+    const cutoff = history[24]?.date;
+    const candidates = [
+      ...history.filter(event => !cutoff || event.date > cutoff).sort(compareVenueEventsDesc),
+      ...upcoming.sort(compareVenueEvents),
+    ];
+    const visible = await Promise.all(candidates.map(event => isEventPubliclyVisible(ctx, event)));
+    const events = await Promise.all(candidates
+      .filter((_, index) => visible[index])
       .map(async event => {
         const discovery = await loadPublicEventDiscoveryLabels(ctx, event, true);
+        const provenance = resolveEventTimeProvenance(event);
+        const timeStatus = event.timeEvidenceKind && event.timeEvidenceKind !== "start_time_stated"
+          ? "unknown" as const : provenance.status;
         return {
           _id: event._id, title: event.title, date: event.date,
-          ...(event.time && event.timeStatus !== "unknown" ? { time: event.time } : {}),
-          ...(event.timeStatus ? { timeStatus: event.timeStatus } : {}),
+          ...(event.time && timeStatus === "confirmed" ? { time: event.time } : {}),
+          timeStatus,
           venueId: id, venue: venue.name, eventType: event.eventType, artists: event.artists.slice(0, 20),
           updatedAt: event.updatedAt, ...discovery,
         };
       }));
-    return { asOf: now, events };
+    return { asOf: now, events, ...(cutoff ? { historyTruncated: true as const } : {}) };
   },
 });
 

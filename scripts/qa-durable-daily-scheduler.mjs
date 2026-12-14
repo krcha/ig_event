@@ -300,14 +300,21 @@ function runLauncherFixture(mode) {
       'if [[ "$FAKE_DAILY_MODE" == "drain" && "$count" == "1" ]]; then',
       '  printf \'{"runId":"prior_run","runMode":"catch_up","runStatus":"running","runDayKey":null,"currentDayKey":"2026-08-11","executeRequired":true,"followUpRequired":true}\' > "$body_file"',
       "else",
-      '  execute=true; status=queued; run_day=2026-08-11; mode=daily',
+      '  building=false; execute=true; status=queued; run_day=2026-08-11; mode=daily',
       '  case "$FAKE_DAILY_MODE" in',
       '    satisfied) execute=false; status=completed ;;',
       '    failed) execute=false; status=failed ;;',
+      '    unknown) status=other ;;',
+      '    contradiction) status=completed ;;',
+      '    malformed) execute=trueX ;;',
+      '    building) status=building; building=true ;;',
+      '    bad-date) run_day=2026-02-30 ;;',
+      '    unavailable) exit 22 ;;',
       '    older) run_day=2026-08-10 ;;',
       '    catch-up) mode=catch_up ;;',
       '  esac',
-      '  printf \'{"runId":"today_run","runMode":"%s","runStatus":"%s","runDayKey":"%s","currentDayKey":"2026-08-11","executeRequired":%s,"followUpRequired":false}\' "$mode" "$status" "$run_day" "$execute" > "$body_file"',
+      '  printf \'{"building":%s,"runId":"today_run","runMode":"%s","runStatus":"%s","runDayKey":"%s","currentDayKey":"2026-08-11","executeRequired":%s,"followUpRequired":false}\' "$building" "$mode" "$status" "$run_day" "$execute" > "$body_file"',
+      '  if [[ "$FAKE_DAILY_MODE" == "truncated" ]]; then body="$(<"$body_file")"; printf "%s" "${body%?}" > "$body_file"; fi',
       "fi",
       "",
     ].join("\n"),
@@ -343,7 +350,7 @@ function runLauncherFixture(mode) {
       },
       timeout: 10_000,
     });
-    assert.equal(result.status, mode === "runner-failed" ? 1 : mode === "exhausted" ? 75 : 0, `${mode}: stdout=${result.stdout}; stderr=${result.stderr}`);
+    assert.equal(result.status, mode === "runner-failed" ? 1 : (mode === "exhausted" || rejectedModes.includes(mode)) ? 75 : 0, `${mode}: stdout=${result.stdout}; stderr=${result.stderr}`);
     assert.equal(readFileSync(secretLeakLog, "utf8"), "", "curl must not inherit the secret");
     assert.deepEqual(readdirSync(runtimeDir), [], "sensitive curl files must be cleaned");
     if (["discovery-failed", "stalled"].includes(mode)) {
@@ -359,6 +366,7 @@ function runLauncherFixture(mode) {
   }
 }
 
+const rejectedModes = ["failed", "building", "unknown", "contradiction", "malformed", "bad-date", "truncated", "unavailable"];
 const discoveryUrl = "https://scheduler.invalid/api/cron/event-discovery?runId=today_run";
 const discoveryNextUrl = `${discoveryUrl}&cursor=opaque%2Bcursor%2F%3D%20%26`;
 assert.deepEqual(runLauncherFixture("drain"), {
@@ -371,7 +379,10 @@ assert.deepEqual(runLauncherFixture("satisfied"), {
   runs: [],
   discovery: [discoveryUrl],
 });
-for (const mode of ["failed", "runner-failed", "exhausted", "older", "catch-up"]) {
+for (const mode of rejectedModes) {
+  assert.deepEqual(runLauncherFixture(mode), { requests: 1, runs: [], discovery: [] }, mode);
+}
+for (const mode of ["runner-failed", "exhausted", "older", "catch-up"]) {
   assert.deepEqual(runLauncherFixture(mode).discovery, [], `${mode} cannot trigger daily genre discovery.`);
 }
 assert.deepEqual(runLauncherFixture("discovery-failed").discovery, [discoveryUrl], "A discovery failure preserves the completed ingestion result.");

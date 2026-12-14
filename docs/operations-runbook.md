@@ -687,6 +687,14 @@ again, and then runs the persisted daily snapshot; a restart repeats the same
 run IDs instead of creating another paid run. The global active-run guard,
 receipt leases, provider lease, and daily provider budgets remain authoritative.
 
+### Identity and public read compatibility
+
+Keep the alias seeds and CSV loader available to reviewed repair tools until
+`venue-identities-v1` and its production CSV equivalence audit both pass.
+Check the indexed public window and its compatibility path against the same
+clock and data. Require identical visible IDs, ordering and cursor progress
+before changing or rolling back the publication read mode.
+
 ### Durable completion and recovery
 
 Use the dedicated host inventory and [backup procedure](server-backups.md) before
@@ -704,6 +712,18 @@ unit together. For rollback restore the previous runner and unit together,
 then the previous web and renderer. Keep compatible validators until all new
 callers have drained. Never bypass a lease, clear a provider attempt, or create
 a fresh paid run to resolve completion cleanup.
+
+A failed, incomplete or contradictory daily admission exits 75 before worker
+dispatch or discovery. Check the admission and queue build before resuming.
+Only a consistent completed daily or catch-up run may trigger global cleanup.
+Saved-post processing requires the original revision and an active receipt
+belonging to that worker. A longer post lease cannot extend a receipt lease.
+
+Validate the complete stored occurrence receipt including generated fields.
+The limit is 512,000 UTF-8 bytes and 64 distinct child keys across all states.
+Keep blocked evidence intact. A blocked reverse audit at the same topology
+epoch needs investigation and a reviewed correction before another pass.
+Never trim canonical evidence or bypass the reverse audit to unblock expiry.
 
 The two approved duplicate passes use the Belgrade calendar day and the
 status/date index. A non-advancing cursor or an exhausted scan budget blocks

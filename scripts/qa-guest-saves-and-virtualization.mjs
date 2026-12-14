@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { Virtualizer } from "@tanstack/virtual-core";
+import * as swipe from "../lib/discover/swipe-session.ts";
 import * as dates from "../lib/events/public-date.ts";
 import * as guests from "../lib/user-library/guest-saved-events.ts";
 import * as requests from "../lib/user-library/saved-events-client.ts";
@@ -81,8 +82,8 @@ const deferred = () => { let resolve; const promise = new Promise(r => { resolve
   assert.equal(guests.readGuestSavedEvents(storage, "A").length, 1, "An account switch fences a late response and retains an idempotent retry.");
 }
 
-function providerHarness(storage, transport, initial = { isLoaded: true, isSignedIn: false, userId: null }) {
-  let identity = initial, slots = [], cursor = 0, dirty = true, effects = [], snapshot;
+function providerHarness(storage, transport, initial = { isLoaded: true, isSignedIn: false, userId: null }, discoverEvents) {
+  let identity = initial, slots = [], cursor = 0, dirty = true, effects = [], snapshot, selections;
   const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
   const hooks = {
     createContext: () => ({ Provider: "provider" }), useContext: () => snapshot,
@@ -98,26 +99,44 @@ function providerHarness(storage, transport, initial = { isLoaded: true, isSigne
   const jsx = (_type, props) => { if (props.value) snapshot = props.value; return { props }; };
   const mod = { exports: {} }, listeners = new Set();
   const compiled = ts.transpileModule(readFileSync("components/providers/user-library-provider.tsx", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
-  runInNewContext(compiled + "\nexports.TestProvider = LibraryStateProvider;", {
-    exports: mod.exports, window: { setInterval: () => 1, clearInterval() {}, localStorage: storage, addEventListener: (_name, fn) => listeners.add(fn), removeEventListener: (_name, fn) => listeners.delete(fn) },
+  const context = {
+    localStorage: storage, window: { setInterval: () => 1, clearInterval() {}, localStorage: storage, addEventListener: (_name, fn) => listeners.add(fn), removeEventListener: (_name, fn) => listeners.delete(fn) },
     Set, Map, Date, Promise, fetch: transport,
     require(name) {
       if (name === "react") return hooks;
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
       if (name.endsWith("public-date")) return dates;
+      if (name.endsWith("swipe-session")) return swipe;
+      if (name.endsWith("user-library-provider")) return { useUserLibrary: () => snapshot };
       if (name.endsWith("guest-saved-events")) return guests;
       if (name.endsWith("saved-events-client")) return { ...requests, requestSavedEventState: (id, saved) => requests.requestSavedEventState(id, saved, transport) };
       if (name.endsWith("use-require-auth")) return { useRequireAuth: () => identity };
       throw Error(`Unexpected provider import ${name}`);
     },
-  });
+  };
+  runInNewContext(compiled + "\nexports.TestProvider = LibraryStateProvider;", { ...context, exports: mod.exports });
+  const discover = {};
+  if (discoverEvents) {
+    const source = readFileSync("components/discover/use-discover-selections.ts", "utf8");
+    const hook = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
+    runInNewContext(hook.outputText, { ...context, exports: discover });
+  }
+  const renderSelections = discover.useDiscoverSelections;
   return {
     get value() { return snapshot; },
+    get selections() { return selections; },
     identity(value) { identity = value; dirty = true; },
     async settle() {
       let quiet = 0;
       for (let turn = 0; turn < 100; turn++) {
-        if (dirty) { dirty = false; cursor = 0; mod.exports.TestProvider({ children: null, identity: { ...identity, requireAuth: () => { if (identity.isSignedIn) return true; throw Error("Guest save redirected to sign-in"); } } }); for (const effect of effects.splice(0)) effect(); quiet = 0; }
+        if (dirty) {
+          dirty = false;
+          cursor = 0;
+          mod.exports.TestProvider({ children: null, identity: { ...identity, requireAuth: () => { if (identity.isSignedIn) return true; throw Error("Guest save redirected to sign-in"); } } });
+          if (renderSelections) selections = renderSelections(identity, discoverEvents);
+          for (const effect of effects.splice(0)) effect();
+          quiet = 0;
+        }
         await new Promise(resolve => setImmediate(resolve));
         if (!dirty && ++quiet >= 3) return snapshot;
       }
@@ -125,8 +144,98 @@ function providerHarness(storage, transport, initial = { isLoaded: true, isSigne
     },
   };
 }
+{
+  const storage = new MemoryStorage();
+  for (const owner of ["A", "B"]) {
+    guests.writeGuestSavedEvent(storage, "shared", true, { ...event("shared"), title: owner });
+    await guests.syncGuestSavedEvents(storage, owner, async id => requests.failedSavedEventResult(id, "offline"), () => true);
+  }
+  guests.writeGuestSavedEvent(storage, "shared", true, event("shared"));
+  guests.writeGuestSavedEvent(storage, "shared", false);
+  assert.equal(guests.readGuestSavedEvents(storage).length, 0);
+  for (const owner of ["A", "B"]) {
+    assert.deepEqual(guests.readGuestSavedEvents(storage, owner).map(row => row.event.title), [owner]);
+    const result = await guests.syncGuestSavedEvents(storage, owner, async id => success(id), () => true);
+    assert.deepEqual(result.savedEventIds, ["shared"]);
+  }
+  assert.equal(storage.length, 0);
+}
+{
+  const storage = new MemoryStorage();
+  const key = guests.GUEST_SAVED_EVENT_PREFIX + "legacy";
+  storage.setItem(key, JSON.stringify({ version: 1, ownerId: "A", event: event("legacy"), revision: "v1" }));
+  guests.writeGuestSavedEvent(storage, "legacy", false);
+  assert.equal(guests.readGuestSavedEvents(storage, "A").length, 1);
+  guests.writeGuestSavedEvent(storage, "legacy", true, { ...event("legacy"), title: "fresh guest" });
+  guests.removeGuestSavedEventForOwner(storage, "legacy", "A");
+  assert.equal(guests.readGuestSavedEvents(storage)[0].event.title, "fresh guest");
+}
+{
+  const storage = new MemoryStorage();
+  for (let index = 0; index < guests.MAX_GUEST_SAVED_EVENTS; index++) {
+    const id = String(index);
+    storage.setItem(guests.GUEST_SAVED_EVENT_PREFIX + id, JSON.stringify({ version: 1, ownerId: "A", event: event(id), revision: id }));
+  }
+  guests.writeGuestSavedEvent(storage, "fresh", true, event("fresh"));
+  const claimed = guests.claimGuestSavedEvents(storage, "A");
+  assert.equal(claimed.claimed.length, guests.MAX_GUEST_SAVED_EVENTS);
+  assert.equal(guests.readGuestSavedEvents(storage, "B").length, 0, "Older retries cannot crowd a fresh guest save out of the account claim.");
+}
 const account = id => ({ isLoaded: true, isSignedIn: true, userId: id });
 const library = events => Response.json({ savedEventIds: events.map(e => e._id), savedEvents: events, favoriteVenueIds: [], favoriteVenues: [] });
+{
+  const storage = new MemoryStorage();
+  const id = "1".repeat(32);
+  const day = event(id).date;
+  const session = { [day]: { choices: [{ eventId: id, category: "club", decision: "like" }], completedScopes: ["all"], acknowledgedIds: [id] } };
+  const guestKey = swipe.discoverSessionStorageKey(null);
+  storage.setItem(guestKey, JSON.stringify(session));
+  guests.writeGuestSavedEvent(storage, id, true, event(id));
+  const posts = [];
+  const transport = owner => async (_url, options) => {
+    if (!options?.method) return library([]);
+    posts.push(owner);
+    return Response.json({ saved: true, event: event(id) });
+  };
+  const first = providerHarness(storage, transport("A"), account("A"));
+  await first.settle();
+  assert.equal(storage.getItem(guestKey), null, "The first signed-in provider owns swipes even when Discover is unmounted.");
+  const claimed = swipe.readDiscoverSessions(storage.getItem(swipe.discoverSessionStorageKey("A")));
+  assert.deepEqual(swipe.discoverLikedIds(claimed), [id]);
+  assert.deepEqual(swipe.pendingDiscoverSaveIds(claimed, new Set(), new Set()), [], "A guest save already synced by the library must not replay.");
+  const second = providerHarness(storage, transport("B"), account("B"), [event(id)]);
+  await second.settle();
+  assert.deepEqual(swipe.discoverLikedIds(second.selections.sessions), []);
+  assert.equal(second.value.savedEventIds.size, 0);
+  assert.equal(swipe.claimGuestDiscoverSessions(storage, "B"), undefined);
+  assert.equal(storage.getItem(swipe.discoverSessionStorageKey("B")), null);
+  assert.deepEqual(posts, ["A"]);
+}
+{
+  const storage = new MemoryStorage();
+  const id = "2".repeat(32);
+  const session = { [event(id).date]: { choices: [{ eventId: id, category: "club", decision: "like" }], completedScopes: [] } };
+  storage.setItem(swipe.discoverSessionStorageKey("A"), JSON.stringify(session));
+  let writes = 0;
+  const test = providerHarness(storage, async (_url, options) => {
+    if (options?.method) writes++;
+    return library([event(id)]);
+  }, account("A"), [event(id)]);
+  await test.settle();
+  assert.equal(test.selections.areConfirmed([id]), true);
+  assert.equal(writes, 0, "A pending swipe already saved in the library must not trigger another POST.");
+}
+for (const success of [true, false]) {
+  const first = deferred();
+  let reads = 0;
+  const test = providerHarness(new MemoryStorage(), async () => ++reads === 1 ? first.promise : library([event("recent")]), account("A"));
+  await test.settle();
+  await test.value.refreshLibrary();
+  first.resolve(success ? library([event("stale")]) : Response.json({ error: "obsolete" }, { status: 503 }));
+  await test.settle();
+  assert.deepEqual([...test.value.savedEventIds], ["recent"], "A late initial GET must not replace a newer refresh.");
+  assert.equal(test.value.error, null);
+}
 {
   const storage = new MemoryStorage();
   const ids = Array.from({ length: 6 }, (_, i) => `pending-${i}`);

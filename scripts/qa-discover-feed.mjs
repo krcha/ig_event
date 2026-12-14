@@ -1,4 +1,12 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import ts from "typescript";
+import * as dates from "../lib/events/nightlife-date.ts";
+import * as discoverImages from "../lib/discover/discover-image-source.ts";
+import * as mobileEvent from "../lib/discover/mobile-event.ts";
+import * as categories from "../lib/taxonomy/event-categories.ts";
+import * as sessions from "../lib/events/event-session.ts";
+import * as presentation from "../lib/events/event-time-presentation.ts";
 import { readFileSync } from "node:fs";
 
 import {
@@ -33,6 +41,37 @@ function assertDoesNotInclude(source, value, message) {
 
 const discoverPageSource = read("app/(main)/discover/page.tsx");
 const discoverPageLoaderSource = read("lib/discover/feed-page.ts");
+{
+  const date = "2026-11-17";
+  const rows = Array.from({ length: 25 }, (_, i) => ({
+    _id: String(i).padStart(32, "0"), artists: [], date, eventType: "live", title: "Show " + i,
+    time: "20:00", venue: "Hall", updatedAt: 1, instagramPostId: "post-" + i,
+  }));
+  const imports = {
+    "server-only": {}, "node:crypto": { createHash },
+    "@/lib/discover/apify-posts": { enrichDiscoverEventsWithApifyPosts: async events => events },
+    "@/lib/discover/discover-image-source": discoverImages, "@/lib/events/nightlife-date": dates,
+    "@/lib/events/public-events": { loadPublicCalendarEventsWindow: async () => ({ events: rows }) },
+    "@/lib/discover/mobile-event": mobileEvent, "@/lib/taxonomy/event-categories": categories,
+    "@/lib/events/event-session": sessions, "@/lib/events/event-time-presentation": presentation,
+  };
+  const api = {};
+  const code = ts.transpileModule(discoverPageLoaderSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  new Function("require", "exports", code)(name => imports[name], api);
+  const first = await api.loadDiscoverEventsPage(date, 1);
+  const cursor = first.events.at(-1)._id;
+  const second = await api.loadDiscoverEventsAfter(date, cursor, first.revision);
+  const final = await api.loadDiscoverEventsAfter(date, second.nextCursor, first.revision);
+  assert.deepEqual([...first.events, ...second.events, ...final.events].map(row => row._id), rows.map(row => row._id));
+  assert.equal(final.hasMore, false);
+  Object.assign(rows[0], { time: "23:00", updatedAt: 2 });
+  const fresh = await api.loadDiscoverEventsPage(date, 1);
+  assert.notEqual(first.revision, fresh.revision);
+  assert.equal((await api.loadDiscoverEventsAfter(date, cursor, first.revision)).feedChanged, true);
+  assert.equal(discoverImages.getDiscoverImageVersion(fresh.events[0]), 2);
+  assert.equal(discoverImages.getDiscoverImageVersion(fresh.distanceEvents[0]), 2);
+  assert.equal(fresh.mobileEvents[0].imageVersion, 2);
+}
 const discoverPostsRouteSource = read("app/api/discover/posts/route.ts");
 const discoverErrorSource = read("app/(main)/discover/error.tsx");
 const discoverFeedSource = read("components/discover/discover-feed.tsx");

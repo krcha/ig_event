@@ -1231,6 +1231,8 @@ try {
       ],
     ],
   ]);
+  let reassignmentClaims = [];
+  let reassignedVenue = null;
   const targetedContextDb = {
     query(table) {
       return {
@@ -1251,6 +1253,12 @@ try {
                 : null;
             },
             async take(limit) {
+              if (table === "venueIdentities") {
+                assert.equal(indexName, "by_provider_normalized");
+                assert.equal(matchedValue, "conflicting.source");
+                assert.equal(limit, 51);
+                return reassignmentClaims.slice(0, limit);
+              }
               assert.equal(limit, 2);
               const venue = targetedVenues.get(matchedValue);
               if (
@@ -1284,7 +1292,8 @@ try {
         },
       };
     },
-    async get() {
+    async get(id) {
+      if (reassignedVenue && id === reassignedVenue._id) return reassignedVenue;
       assert.fail("the indexed venue match should avoid a linked-venue fallback read");
     },
   };
@@ -1335,6 +1344,47 @@ try {
     ),
     "one ingestion step should resolve only its requested sources and venues",
   );
+  const conflictingSource = targetedSources.get("conflicting.source");
+  for (const [role, venueId, expectedRole, expectedName] of [
+    ["venue", "different-venue", "unknown", undefined],
+    ["promoter", "different-venue", "promoter", undefined],
+    ["venue", "venue-context-conflict", "venue", "Conflicting Venue"],
+  ]) {
+    targetedSources.set("conflicting.source", { ...conflictingSource, role, venueId });
+    const [context] = await getIngestionContextsByHandles._handler(
+      { auth: { getUserIdentity: async () => null }, db: targetedContextDb },
+      { handles: ["conflicting.source"], serviceSecret: "qa-cooldown-secret" },
+    );
+    assert.equal(context.role, expectedRole);
+    assert.equal(context.canonicalVenueName, expectedName);
+  }
+  const retired = targetedVenues.get("conflicting.source");
+  targetedVenues.set("conflicting.source", [...retired, { publicStatus: "hidden", scrapeActive: false }]);
+  targetedSources.set("conflicting.source", { ...conflictingSource, role: "venue" });
+  const owner = { kind: "provider_account", active: true, venueId: "different-venue" };
+  const stale = { ...owner, active: false, venueId: retired[0] };
+  for (const [claims, publicStatus, category, expected] of [
+    [[stale, owner], "published", "club", "venue"],
+    [[stale], "published", "club", "unknown"],
+    [[owner], "published", "club", "unknown"],
+    [[stale, owner, { ...stale, active: true }], "published", "club", "unknown"],
+    [[stale, owner], "hidden", "club", "unknown"],
+    [[stale, owner], "published", "promoter", "unknown"],
+    [[...Array(50).fill(stale), owner], "published", "club", "unknown"],
+  ]) {
+    reassignmentClaims = claims;
+    reassignedVenue = { _id: owner.venueId, name: "New Location", instagramHandle: "new.location", publicStatus, category };
+    const [result] = await getIngestionContextsByHandles._handler(
+      { auth: { getUserIdentity: async () => null }, db: targetedContextDb },
+      { handles: ["conflicting.source"], serviceSecret: "qa-cooldown-secret" },
+    );
+    assert.equal(result.role, expected);
+    assert.equal(result.canonicalVenueName, expected === "venue" ? "New Location" : undefined);
+  }
+  targetedVenues.set("conflicting.source", retired);
+  reassignedVenue = null;
+  reassignmentClaims = [];
+  targetedSources.set("conflicting.source", conflictingSource);
   await assert.rejects(
     getIngestionContextsByHandles._handler(
       { auth: { getUserIdentity: async () => null }, db: targetedContextDb },

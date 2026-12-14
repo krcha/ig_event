@@ -29,6 +29,12 @@ globalThis.fetch = async (url, init) => {
   assert.deepEqual(Object.keys(args[0]).sort(), ["beforeDate", "id", "today"]);
   requests.push({ args: args[0], signal: init.signal });
   if (stalled) return new Promise(() => {});
+  if (args[0].id.startsWith("g")) {
+    return Response.json({ status: "success", value: {
+      historyTruncated: true,
+      events: [14, 15, 16].map(day => ({ ...event("20:00", "house"), date: `2026-11-${day}` })),
+    } });
+  }
   return Response.json({ status: "success", value: { events: [
     event("20:00-22:00", "house"), event("22:00-00:00", "rock"),
   ] } });
@@ -65,4 +71,8 @@ assert.equal(deadlines.size, 0);
 stalled = false;
 assert.equal((await get("b")).status, 200, "The retry must use a free slot after four transport failures.");
 assert.equal((await get("f")).status, 200);
+for (let attempt = 0; attempt < 2; attempt++) {
+  assert.deepEqual((await (await get("g")).json()).musicProfile.genres, []);
+}
+assert.equal(requests.filter(r => r.args.id.startsWith("g")).length, 1);
 console.log("Venue music cache QA passed, including concurrent joins, rollover, timeouts and recovery.");

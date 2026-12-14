@@ -84,27 +84,56 @@ PY
 }
 
 for ((drained_run_count = 0; drained_run_count < MAX_DRAINED_RUNS; drained_run_count += 1)); do
-  post_cron /api/cron/durable-ingestion/daily 120
-  response="$(<"$body_file")"
+  post_cron /api/cron/durable-ingestion/daily 120 || exit 75
+  if ! admission="$(python3 - "$body_file" <<'PYTHON'
+import datetime
+import json
+import re
+import sys
 
-  run_id="$(printf '%s' "$response" | sed -nE 's/.*"runId":"([^"]+)".*/\1/p')"
-  run_mode="$(printf '%s' "$response" | sed -nE 's/.*"runMode":"([^"]+)".*/\1/p')"
-  run_status="$(printf '%s' "$response" | sed -nE 's/.*"runStatus":"([^"]+)".*/\1/p')"
-  run_day="$(printf '%s' "$response" | sed -nE 's/.*"runDayKey":"([^"]+)".*/\1/p')"
-  current_day="$(printf '%s' "$response" | sed -nE 's/.*"currentDayKey":"([^"]+)".*/\1/p')"
-  execute_required="$(printf '%s' "$response" | sed -nE 's/.*"executeRequired":(true|false).*/\1/p')"
-  follow_up_required="$(printf '%s' "$response" | sed -nE 's/.*"followUpRequired":(true|false).*/\1/p')"
+def day(value):
+    return (isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value)
+            and datetime.date.fromisoformat(value).isoformat() == value)
+
+def unique_fields(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError()
+    return data
+
+try:
+    with open(sys.argv[1]) as response_file:
+        data = json.load(response_file, object_pairs_hook=unique_fields)
+    run_id, mode, status = data["runId"], data["runMode"], data["runStatus"]
+    run_day, today = data["runDayKey"], data["currentDayKey"]
+    execute, follow = data["executeRequired"], data["followUpRequired"]
+    if (not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}", run_id)
+            or mode not in ("daily", "catch_up", "canary")
+            or status not in ("building", "queued", "running", "completed")
+            or data.get("building", False) is not False
+            or execute is not (status != "completed") or type(follow) is not bool
+            or not day(today) or ((mode == "daily" or run_day is not None) and not day(run_day))):
+        sys.exit(1)
+    print("|".join([run_id, mode, status, run_day or "", today, str(execute).lower(), str(follow).lower()]))
+except (OSError, KeyError, TypeError, ValueError):
+    sys.exit(1)
+PYTHON
+  )"; then
+    echo "daily durable queue unavailable, incomplete or invalid" >&2
+    exit 75
+  fi
+  IFS='|' read -r run_id run_mode run_status run_day current_day execute_required follow_up_required <<< "$admission"
   [[ "$run_id" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ ]] || {
     echo "daily durable queue did not return a valid run id" >&2
-    exit 1
+    exit 75
   }
   [[ "$execute_required" == "true" || "$execute_required" == "false" ]] || {
     echo "daily durable queue returned an invalid execution decision" >&2
-    exit 1
+    exit 75
   }
   [[ "$follow_up_required" == "true" || "$follow_up_required" == "false" ]] || {
     echo "daily durable queue returned an invalid follow-up decision" >&2
-    exit 1
+    exit 75
   }
 
   cleanup_sensitive_files

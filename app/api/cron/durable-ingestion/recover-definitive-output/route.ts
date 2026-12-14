@@ -287,6 +287,7 @@ export async function POST(request: Request) {
       processingResult = await processSavedScrapedPostForDurableReceipt({
         handle: claim.handle,
         scrapedPostId: claim.scrapedPostId,
+        durableReceiptId: claim.receiptId,
         expectedSourceRevision: claim.scrapedPostSourceRevision,
         workOwner: workerId,
         serviceSecret,
@@ -362,7 +363,7 @@ export async function POST(request: Request) {
           if (cleanupDeferred) return cleanupDeferred;
         }
         continue;
-      } catch (completionError) {
+      } catch {
         try {
           const released = (await convex.mutation(releaseProcessing, {
             runId: claim.runId,
@@ -426,7 +427,7 @@ export async function POST(request: Request) {
         ...(preserveAttempt ? { preserveAttempt: true } : {}),
         serviceSecret,
       })) as ReleaseResult;
-    } catch (firstReleaseError) {
+    } catch {
       try {
         released = (await convex.mutation(releaseProcessing, {
           runId: claim.runId,

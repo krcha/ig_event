@@ -8,14 +8,18 @@ import { serializeStructuredFacts } from "../lib/domain/occurrences/facts.ts";
 import {
   assertExistingSourceOccurrenceReceiptWithinBounds,
   assertSourceOccurrencePlanMatchesSourceDocument,
+  assertSourceOccurrencePlanWithinBounds,
   MAX_SOURCE_OCCURRENCE_ARTISTS,
   MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE,
+  MAX_SOURCE_OCCURRENCE_SERIALIZED_PAYLOAD_LENGTH,
   MAX_SOURCE_OCCURRENCE_STRING_LENGTH,
   MAX_STRUCTURED_FACTS_JSON_LENGTH,
+  prepareSourceOccurrencePlanForReconciliation,
   recordSourceOccurrenceSatisfaction,
   reconcileExistingSourceOccurrenceReceipt,
 } from "../convex/internal/sourceOccurrenceReceipts.ts";
 import { buildInstagramSourceOccurrenceFingerprint } from "../lib/domain/occurrences/source-fingerprint.ts";
+import { adaptInstagramScrapedPostToSourceDocument } from "../lib/domain/source-documents.ts";
 import { receiptExpectedMatchesOccurrenceFacts } from "../convex/internal/reconciliationReceiptFacts.ts";
 
 const syncSourceOccurrencePlan = (options) =>
@@ -170,13 +174,16 @@ function makeDb({ identities, venues } = {}) {
   };
 }
 
-function makeReceiptDb({ event, link, receipt }) {
+function makeReceiptDb({ event, link, receipt } = {}) {
   const tables = {
-    events: new Map([[event._id, structuredClone(event)]]),
-    instagramEventSources: new Map([[link._id, structuredClone(link)]]),
-    instagramSourceOccurrenceReceipts: new Map([
-      [receipt._id, structuredClone(receipt)],
-    ]),
+    events: new Map(event ? [[event._id, structuredClone(event)]] : []),
+    instagramEventSources: new Map(link ? [[link._id, structuredClone(link)]] : []),
+    instagramSourceOccurrenceReceipts: new Map(receipt ? [[receipt._id, structuredClone(receipt)]] : []),
+    sourceOccurrences: new Map(),
+    eventDomainMigrationState: new Map(),
+    venueIdentities: new Map(),
+    venues: new Map(),
+    instagramSources: new Map(),
     sourceOccurrenceTopologyEpoch: new Map(),
   };
   let nextId = 1;
@@ -198,7 +205,7 @@ function makeReceiptDb({ event, link, receipt }) {
       },
       async insert(table, value) {
         const id = `${table}_${nextId++}`;
-        tables[table].set(id, { _id: id, ...structuredClone(value) });
+        tables[table].set(id, { _id: id, _creationTime: nextId, ...structuredClone(value) });
         return id;
       },
       async patch(id, patch) {
@@ -872,6 +879,120 @@ const canonicalRepresentativeA = {
     );
     assert.equal(receiptReads, 0, "Campaign rejection must precede receipt reads.");
     assert.equal(writes, 0, "Campaign rejection must precede all writes.");
+  }
+}
+
+{
+  const identity = {
+    sourceIdentity: adaptInstagramScrapedPostToSourceDocument(sourceDocument).sourceIdentity,
+    sourceFingerprint: buildInstagramSourceOccurrenceFingerprint(sourceDocument),
+  };
+  const binding = { key: "fresh", title: "Programme", date: "2026-12-20", venue: "", artists: [] };
+  const incoming = {
+    ...identity, expectedKeys: [binding.key], expectedOccurrences: [binding],
+    observedChildKeys: [binding.key], deferredChildKeys: [], deferredChildCount: 0,
+  };
+  const state = makeReceiptDb();
+  await assert.rejects(
+    prepareSourceOccurrencePlanForReconciliation(state, { ...incoming, deferredChildCount: 1 }, sourceDocument),
+    /bounds|inconsistent/i,
+  );
+  assert.equal(state.tables.instagramSourceOccurrenceReceipts.size, 0);
+  assert.equal(state.tables.sourceOccurrences.size, 0);
+  const ids = await prepareSourceOccurrencePlanForReconciliation(state, incoming, sourceDocument);
+  assert.equal(ids.length, 1);
+  assertExistingSourceOccurrenceReceiptWithinBounds([...state.tables.instagramSourceOccurrenceReceipts.values()][0]);
+
+  const canonicalPayload = (description) => JSON.stringify({
+    normalizedFieldsJson: "{}", requestedStatus: "approved", sourceConflictFields: [],
+    timeStatus: "confirmed", time: "21:00", timeSource: "poster", timeConfidence: 1, description,
+  });
+  const scheduleKeys = Array.from({ length: 29 }, (_, i) => i.toString(36));
+  const schedule = {
+    ...incoming, expectedKeys: scheduleKeys, observedChildKeys: scheduleKeys,
+    expectedOccurrences: scheduleKeys.map((key, i) => {
+      const row = {
+        ...binding, key, date: `2026-12-${String(i + 1).padStart(2, "0")}`, time: "21:00", venue: "Venue Account",
+      };
+      return {
+        ...row,
+        factsJson: serializeStructuredFacts(makeStructuredFacts(row)),
+        canonicalEventJson: canonicalPayload("ж".repeat(8_000)),
+      };
+    }),
+  };
+  const storedBytes = async () => {
+    const context = makeReceiptDb();
+    const created = await prepareSourceOccurrencePlanForReconciliation(context, schedule, sourceDocument);
+    assert.equal(created.length, scheduleKeys.length);
+    const [stored] = context.tables.instagramSourceOccurrenceReceipts.values();
+    assertExistingSourceOccurrenceReceiptWithinBounds(stored);
+    return Buffer.byteLength(JSON.stringify(stored));
+  };
+  const padding = MAX_SOURCE_OCCURRENCE_SERIALIZED_PAYLOAD_LENGTH - await storedBytes();
+  const description = "ж".repeat(8_000) + "x".repeat(padding);
+  schedule.expectedOccurrences[0].canonicalEventJson = canonicalPayload(description);
+  assert.equal(await storedBytes(), MAX_SOURCE_OCCURRENCE_SERIALIZED_PAYLOAD_LENGTH);
+  schedule.expectedOccurrences[0].canonicalEventJson = canonicalPayload(description + "x");
+  assertSourceOccurrencePlanWithinBounds(schedule);
+  const transaction = makeReceiptDb();
+  await assert.rejects(
+    prepareSourceOccurrencePlanForReconciliation(transaction, schedule, sourceDocument),
+    /receipt exceeds its hard bounds/i,
+    "An accepted plan can exceed the byte limit once the server adds receipt metadata.",
+  );
+  assert.equal(transaction.tables.sourceOccurrences.size, 0);
+  assert.equal(transaction.tables.sourceOccurrenceTopologyEpoch.size, 0);
+
+  const canonicalEventJson = canonicalPayload("x".repeat(90_000));
+  const keys = Array.from({ length: 6 }, (_, i) => `key-${i}`);
+  const bindings = (parity) => keys.map((key, i) =>
+    i % 2 === parity ? { ...binding, key, canonicalEventJson } : { ...binding, key },
+  );
+  const partial = {
+    ...identity, _id: "partial", _creationTime: 1, createdAt: 1, updatedAt: 1,
+    expectedKeys: keys, expectedOccurrences: bindings(0), satisfiedKeys: [], satisfiedOccurrences: [],
+    deferredChildCount: 0, deferredChildKeys: [],
+  };
+  const enrichment = { ...incoming, expectedKeys: keys, expectedOccurrences: bindings(1), observedChildKeys: keys };
+  assertExistingSourceOccurrenceReceiptWithinBounds(partial);
+  assertSourceOccurrencePlanWithinBounds(enrichment);
+  const enrichmentState = makeReceiptDb({ receipt: partial });
+  await assert.rejects(
+    prepareSourceOccurrencePlanForReconciliation(enrichmentState, enrichment, sourceDocument),
+    /receipt exceeds its hard bounds/i,
+  );
+  assert.deepEqual(enrichmentState.tables.instagramSourceOccurrenceReceipts.get(partial._id), partial);
+
+  for (const previousCount of [MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE - 1, MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE]) {
+    const receipt = {
+      ...identity, _id: "previous", _creationTime: 1, createdAt: 1, updatedAt: 1,
+      expectedKeys: [], expectedOccurrences: [], satisfiedKeys: [], satisfiedOccurrences: [],
+      deferredChildCount: previousCount,
+      deferredChildKeys: Array.from({ length: previousCount }, (_, i) => `old-${i}`),
+    };
+    const defer = {
+      ...incoming, expectedKeys: [], expectedOccurrences: [], deferredChildKeys: [binding.key], deferredChildCount: 1,
+    };
+    assertExistingSourceOccurrenceReceiptWithinBounds(receipt);
+    assertSourceOccurrencePlanWithinBounds(defer);
+    const event = { ...binding, _id: "event-fresh", status: "approved" };
+    for (const write of [
+      (ctx) => reconcileExistingSourceOccurrenceReceipt(ctx, defer, true),
+      (ctx) => recordSourceOccurrenceSatisfaction(ctx, incoming, binding.key, event._id, sourceDocument),
+    ]) {
+      const context = makeReceiptDb({ receipt, event });
+      const before = structuredClone(context.tables);
+      if (previousCount === MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE) {
+        await assert.rejects(write(context), /receipt (?:exceeds|is internally inconsistent)/i);
+        assert.deepEqual(context.tables, before, "No receipt, link, occurrence or epoch may change on overflow.");
+      } else {
+        await write(context);
+        const saved = context.tables.instagramSourceOccurrenceReceipts.get(receipt._id);
+        assertExistingSourceOccurrenceReceiptWithinBounds(saved);
+        assert.equal(saved.deferredChildCount + saved.expectedKeys.length, MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE);
+      }
+    }
   }
 }
 

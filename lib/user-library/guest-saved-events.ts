@@ -51,45 +51,68 @@ export function guestEventSnapshot(value: unknown): GuestSavedEvent | null {
   return event;
 }
 
-function readRecord(storage: GuestSavedStorage, eventId: string): GuestSavedRecord | null {
-  const raw = storage.getItem(GUEST_SAVED_EVENT_PREFIX + eventId);
+function savedKey(eventId: string, ownerId?: string): string {
+  return ownerId
+    ? GUEST_SAVED_EVENT_PREFIX + "owner:" + encodeURIComponent(ownerId) + ":" + eventId
+    : GUEST_SAVED_EVENT_PREFIX + eventId;
+}
+
+function readRecord(storage: GuestSavedStorage, eventId: string, ownerId?: string): GuestSavedRecord | null {
+  const raw = storage.getItem(savedKey(eventId, ownerId));
   if (!raw) return null;
   try {
     const value = JSON.parse(raw);
     const event = guestEventSnapshot(value?.event);
     if (value?.version !== 1 || !event || event._id !== eventId || typeof value.revision !== "string" ||
-      (value.ownerId !== undefined && typeof value.ownerId !== "string")) return null;
+      (value.ownerId !== undefined && typeof value.ownerId !== "string") ||
+      (ownerId && value.ownerId !== ownerId)) return null;
     return { version: 1, event, revision: value.revision, ...(value.ownerId ? { ownerId: value.ownerId } : {}) };
   } catch { return null; }
 }
 
 export function readGuestSavedEvents(storage: GuestSavedStorage, ownerId: string | null = null): GuestSavedRecord[] {
-  const records: GuestSavedRecord[] = [];
-  for (let i = 0; i < storage.length && records.length < MAX_GUEST_SAVED_EVENTS; i++) {
+  const records = new Map<string, GuestSavedRecord>();
+  const retries = new Map<string, GuestSavedRecord>();
+  const ownerPrefix = ownerId ? savedKey("", ownerId) : null;
+  for (let i = 0; i < storage.length && records.size < MAX_GUEST_SAVED_EVENTS; i++) {
     const key = storage.key(i);
     if (!key?.startsWith(GUEST_SAVED_EVENT_PREFIX)) continue;
-    const record = readRecord(storage, key.slice(GUEST_SAVED_EVENT_PREFIX.length));
-    if (record && (!record.ownerId || record.ownerId === ownerId)) records.push(record);
+    const prefix = ownerPrefix && key.startsWith(ownerPrefix) ? ownerPrefix : GUEST_SAVED_EVENT_PREFIX;
+    const id = key.slice(prefix.length);
+    if (!validId(id)) continue;
+    const record = readRecord(storage, id, ownerId && prefix === ownerPrefix ? ownerId : undefined);
+    if (!record) continue;
+    if (!record.ownerId) records.set(id, record);
+    else if (record.ownerId === ownerId && retries.size < MAX_GUEST_SAVED_EVENTS) retries.set(id, record);
   }
-  return records;
+  for (const [id, record] of retries) {
+    if (records.size >= MAX_GUEST_SAVED_EVENTS) break;
+    if (!records.has(id)) records.set(id, record);
+  }
+  return [...records.values()];
 }
 
 export function writeGuestSavedEvent(storage: GuestSavedStorage, eventId: string, saved: boolean, value?: unknown): GuestSavedEvent | null {
   if (!validId(eventId)) throw new Error("This event could not be saved.");
-  if (!saved) { storage.removeItem(GUEST_SAVED_EVENT_PREFIX + eventId); return null; }
+  const previous = readRecord(storage, eventId);
+  if (!saved) {
+    if (!previous?.ownerId) storage.removeItem(savedKey(eventId));
+    return null;
+  }
   const event = guestEventSnapshot(value);
   if (!event || event._id !== eventId) throw new Error("Open this event and try saving it again.");
-  if (!storage.getItem(GUEST_SAVED_EVENT_PREFIX + eventId) && readGuestSavedEvents(storage).length >= MAX_GUEST_SAVED_EVENTS) {
+  if ((!previous || previous.ownerId) && readGuestSavedEvents(storage).length >= MAX_GUEST_SAVED_EVENTS) {
     throw new Error("Saved is full on this device. Remove an event and try again.");
   }
+  if (previous?.ownerId) storage.setItem(savedKey(eventId, previous.ownerId), JSON.stringify(previous));
   const record: GuestSavedRecord = { version: 1, event, revision: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}` };
-  storage.setItem(GUEST_SAVED_EVENT_PREFIX + eventId, JSON.stringify(record));
+  storage.setItem(savedKey(eventId), JSON.stringify(record));
   return event;
 }
 
 export function removeGuestSavedEventForOwner(storage: GuestSavedStorage, eventId: string, ownerId: string) {
-  const record = readRecord(storage, eventId);
-  if (record && (!record.ownerId || record.ownerId === ownerId)) storage.removeItem(GUEST_SAVED_EVENT_PREFIX + eventId);
+  storage.removeItem(savedKey(eventId, ownerId));
+  if (readRecord(storage, eventId)?.ownerId === ownerId) storage.removeItem(savedKey(eventId));
 }
 
 export function claimGuestSavedEvents(storage: GuestSavedStorage, ownerId: string) {
@@ -98,10 +121,16 @@ export function claimGuestSavedEvents(storage: GuestSavedStorage, ownerId: strin
   for (const record of readGuestSavedEvents(storage, ownerId)) {
     const id = record.event._id;
     try {
-      const latest = readRecord(storage, id);
-      if (!latest || latest.revision !== record.revision || (latest.ownerId && latest.ownerId !== ownerId)) continue;
-      if (!latest.ownerId) storage.setItem(GUEST_SAVED_EVENT_PREFIX + id, JSON.stringify({ ...latest, ownerId }));
-      claimed.push({ ...latest, ownerId });
+      const guest = readRecord(storage, id);
+      if (guest?.revision === record.revision && (!guest.ownerId || guest.ownerId === ownerId)) {
+        const serialized = JSON.stringify({ ...guest, ownerId });
+        if (!guest.ownerId) storage.setItem(savedKey(id), serialized);
+        storage.setItem(savedKey(id, ownerId), serialized);
+        const current = readRecord(storage, id);
+        if (current?.ownerId === ownerId && current.revision === record.revision) storage.removeItem(savedKey(id));
+      }
+      const owned = readRecord(storage, id, ownerId);
+      if (owned?.revision === record.revision) claimed.push(owned);
     } catch { failedEventIds.push(id); }
   }
   return { claimed, failedEventIds };
@@ -124,14 +153,14 @@ export async function syncGuestSavedEvents(
       const id = record.event._id;
       try {
         if (!shouldSync(id)) continue;
-        const latest = readRecord(storage, id);
+        const latest = readRecord(storage, id, ownerId);
         if (!latest || latest.revision !== record.revision || latest.ownerId !== ownerId) continue;
         if (!isCurrentOwner()) break;
         const result = await save(id);
         if (!isCurrentOwner()) break;
         if (result.success && result.saved === true) {
-          const current = readRecord(storage, id);
-          if (current?.revision === record.revision && current.ownerId === ownerId) storage.removeItem(GUEST_SAVED_EVENT_PREFIX + id);
+          const current = readRecord(storage, id, ownerId);
+          if (current?.revision === record.revision && current.ownerId === ownerId) storage.removeItem(savedKey(id, ownerId));
           savedEventIds.push(id);
         } else failedEventIds.push(id);
       } catch { failedEventIds.push(id); }

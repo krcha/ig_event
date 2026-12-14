@@ -47,11 +47,20 @@ export function extractionEvidenceAppearsInPersistedSource(options: {
   source: EventDateEvidenceSource;
   post: InstagramScrapedPost;
   hasPoster: boolean;
+  posterQuotes?: readonly string[];
   calendarValue?: "start_time" | { date: string };
 }): boolean {
   const needle = toSearchableText(options.evidenceText);
   if (!needle) return false;
-  if (options.source === "poster") return options.hasPoster;
+  if (options.source === "poster") {
+    if (!options.hasPoster) return false;
+    const expected = options.calendarValue;
+    if (!expected || !/\d/u.test(needle)) return true;
+    const quote = normalizeCalendarQuote(options.evidenceText);
+    const containing = options.posterQuotes?.filter((line) => normalizeCalendarQuote(line).includes(quote));
+    return !containing?.length || containing.some((line) =>
+      calendarQuoteMatchesSource(options.evidenceText, line, expected));
+  }
   const sourceText =
     options.source === "caption"
       ? options.post.caption
@@ -70,12 +79,24 @@ export function isVerifiedDateEvidence(options: {
   resolvedDate: string | null;
   post: InstagramScrapedPost;
   hasPoster: boolean;
+  posterQuotes?: readonly string[];
   enforceCalendarConsistency?: boolean;
   calendarContext?: string | null;
+  sourceRow?: string | null;
   allowBareDayWithMonthHeading?: boolean;
 }): boolean {
   const evidenceText = normalizeString(options.evidence.exact_text);
   const evidenceResolvedDate = normalizeString(options.evidence.resolved_date);
+  if (options.enforceCalendarConsistency && options.sourceRow && options.resolvedDate) {
+    const printedDates = options.sourceRow.match(/\b(?:20\d{2}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]20\d{2})\b/gu);
+    if (printedDates?.length === 1 && !evidenceText.includes(printedDates[0]) &&
+      !sourceCalendarSupportsDate({
+        exactText: options.sourceRow,
+        context: options.calendarContext,
+        postedAt: options.post.postedAt,
+        resolvedDate: options.resolvedDate,
+      })) return false;
+  }
   const independentlyResolved = normalizeEventDate(
     evidenceText,
     null,
@@ -113,6 +134,7 @@ export function isVerifiedDateEvidence(options: {
       source: options.evidence.source,
       post: options.post,
       hasPoster: options.hasPoster,
+      posterQuotes: options.posterQuotes,
       calendarValue: options.enforceCalendarConsistency && options.resolvedDate
         ? { date: options.resolvedDate } : undefined,
     })
@@ -129,10 +151,7 @@ function readSourceClockEvidence(value: string, allowBareHourRange: boolean): Re
     return normalizeEventTime(`${start}:00-${end}:00`);
   }
 
-  const withoutDoors = stripDoorOpeningClockValues(value).replace(
-    /(^|[;\n])\s*ulaz(?:\s+(?:je\s+)?omogu[cć]en)?\s+(?:od|u)\s+(?:[01]?\d|2[0-3])(?::[0-5]\d|\s*h)\s*(?=$|[;\n])/giu,
-    "$1",
-  );
+  const withoutDoors = stripDoorOpeningClockValues(value);
   const extracted = extractEventTimeEvidenceFromText(withoutDoors);
   if (!extracted) return null;
 
@@ -148,8 +167,11 @@ export function isVerifiedTimeEvidence(options: {
   resolvedStartTime: string | null;
   post: InstagramScrapedPost;
   hasPoster: boolean;
+  posterQuotes?: readonly string[];
   verifiedDateEvidence?: ExtractedEventData["date_evidence"];
   enforceSourceContext?: boolean;
+  sourceRow?: string | null;
+  title?: string;
   allowSessionClockList?: boolean;
 }): boolean {
   const evidenceText = normalizeString(options.evidence.exact_text);
@@ -160,6 +182,7 @@ export function isVerifiedTimeEvidence(options: {
       source: options.evidence.source,
       post: options.post,
       hasPoster: options.hasPoster,
+      posterQuotes: options.posterQuotes,
       calendarValue: options.enforceSourceContext && options.evidence.status === "start_time_stated"
         ? "start_time" : undefined,
     });
@@ -190,6 +213,21 @@ export function isVerifiedTimeEvidence(options: {
   );
   const normalizedEvidenceTime = readSourceClockEvidence(evidenceText, allowBareHourRange);
   const normalizedResolvedTime = normalizeEventTime(options.resolvedStartTime);
+  if (options.enforceSourceContext && normalizedResolvedTime.startLabel) {
+    const source = options.evidence.source === "caption" ? options.post.caption :
+      options.evidence.source === "alt_text" ? options.post.altText : options.posterQuotes?.join("\n");
+    const rowClocks = new Set<string>();
+    for (const line of source?.split(/\r?\n|[;|]/u) ?? []) {
+      const matchesRow = options.sourceRow && containsNormalizedTokenSequence(line, options.sourceRow);
+      const matchesTitleAndDate = options.title && verifiedDate?.exact_text &&
+        containsNormalizedTokenSequence(line, options.title) &&
+        containsNormalizedTokenSequence(line, verifiedDate.exact_text);
+      if (!matchesRow && !matchesTitleAndDate) continue;
+      const clock = readSourceClockEvidence(line, false)?.startLabel;
+      if (clock) rowClocks.add(clock);
+    }
+    if (rowClocks.size === 1 && !rowClocks.has(normalizedResolvedTime.startLabel)) return false;
+  }
   const sessionList = options.allowSessionClockList && evidenceIsBound &&
     evidenceText.match(/(?:^|[^\p{L}\p{N}])(?:u|at)\s+((?:[01]?\d|2[0-3])(?::[0-5]\d)?(?:\s*(?:i|and|,)\s*(?:[01]?\d|2[0-3])(?::[0-5]\d)?)+)\s*(?:sati|h|hours?)\b/iu);
   const sessionClocks = sessionList

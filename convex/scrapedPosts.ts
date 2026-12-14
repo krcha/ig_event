@@ -905,6 +905,7 @@ export const upsertManyByHandle = mutation({
       const effectiveHandle = existing?.handle ?? args.handle;
       const nextRecord = {
         ...postWithoutPrimaryImage,
+        instagramPostUrl: existing?.instagramPostUrl ?? post.instagramPostUrl,
         ...mergeInstagramImageSlideObservations(existing, post),
         ...(effectivePostedAt && effectivePostedAtMs !== undefined
           ? { postedAt: effectivePostedAt, postedAtMs: effectivePostedAtMs }
@@ -1203,6 +1204,7 @@ export const claimProcessing = mutation({
   args: {
     handle: v.string(),
     scrapedPostId: v.optional(v.id("scrapedPosts")),
+    durableReceiptId: v.optional(v.id("ingestionRunHandleReceipts")),
     postId: v.optional(v.string()),
     instagramPostUrl: v.optional(v.string()),
     owner: v.string(),
@@ -1226,6 +1228,22 @@ export const claimProcessing = mutation({
     }
     if (args.expectedSourceRevision !== undefined && sourceRevision !== args.expectedSourceRevision) {
       return { claimed: false, reason: "source_revision_mismatch" as const, sourceRevision };
+    }
+    let receiptExpiresAt: number | undefined;
+    if (args.durableReceiptId !== undefined) {
+      const receipt = await ctx.db.get(args.durableReceiptId);
+      const run = receipt && await ctx.db.get(receipt.runId);
+      if (
+        !run || (run.status !== "queued" && run.status !== "running") ||
+        !receipt || receipt.status !== "processing" || receipt.leaseOwner !== args.owner ||
+        !receipt.leaseExpiresAt || receipt.leaseExpiresAt <= now ||
+        receipt.handle !== existing.handle || receipt.scrapedPostId !== existing._id ||
+        args.scrapedPostId !== existing._id || args.expectedSourceRevision !== sourceRevision ||
+        receipt.scrapedPostSourceRevision !== sourceRevision
+      ) {
+        throw new Error("Durable processing receipt fence mismatch.");
+      }
+      receiptExpiresAt = receipt.leaseExpiresAt;
     }
     if (existing.processingStatus === "processing" && (existing.processingLeaseExpiresAt ?? 0) > now) {
       return { claimed: false, reason: "busy" as const };
@@ -1309,7 +1327,7 @@ export const claimProcessing = mutation({
       blocksPaidFetch: true,
       processingAttempts: (existing.processingAttempts ?? 0) + 1,
       processingLeaseOwner: args.owner.slice(0, 200),
-      processingLeaseExpiresAt: now + leaseMs,
+      processingLeaseExpiresAt: Math.min(now + leaseMs, receiptExpiresAt ?? Infinity),
       processingOutcome: "processing",
       processingError: undefined,
       processingRetryAt: undefined,

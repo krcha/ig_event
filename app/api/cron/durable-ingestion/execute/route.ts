@@ -93,12 +93,13 @@ export async function POST(request: Request) {
     try {
       const completionState =
         typeof (completion as { mode?: unknown }).mode === "string"
-          ? (completion as { complete: true; mode: string })
+          ? (completion as { complete: true; mode: string; status?: string })
           : (await convex.query(probe, { runId, serviceSecret })) as {
                 complete?: boolean;
                 mode?: string;
+                status?: string;
               } | null;
-      if (!completionState || completionState.complete !== true) {
+      if (completionState?.complete !== true || completionState.status !== "completed") {
         throw new Error("Completed durable run could not be re-probed before cleanup.");
       }
       if (completionState.mode === "canary") return null;
@@ -153,6 +154,7 @@ export async function POST(request: Request) {
     try {
       const processingResult = await processSavedScrapedPostForDurableReceipt({
         handle: processingClaim.handle,
+        durableReceiptId: processingClaim.receiptId,
         scrapedPostId: processingClaim.scrapedPostId,
         expectedSourceRevision: processingClaim.scrapedPostSourceRevision,
         workOwner: workerId,
@@ -270,7 +272,11 @@ export async function POST(request: Request) {
     } catch (error) {
       return deferredExecutorResponse(error, { runId, workerSlot, workerId, claimed: false });
     }
-    if (typeof state?.complete !== "boolean" || typeof state.status !== "string" || !state.status) {
+    if (
+      typeof state?.complete !== "boolean" ||
+      typeof state.status !== "string" ||
+      (state.complete ? state.status !== "completed" : !["building", "queued", "running"].includes(state.status))
+    ) {
       return deferredExecutorResponse(new Error("Durable run status unavailable."), {
         runId, workerSlot, workerId, claimed: false,
       });

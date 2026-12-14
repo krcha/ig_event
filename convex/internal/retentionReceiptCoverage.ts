@@ -216,7 +216,9 @@ export const auditRetentionReceiptCoverageBatch = internalMutation({
     }
     const isDone = phase === "retention_reference_complete" || phase === "retention_reference_blocked";
     const ready = phase === "retention_reference_complete" && mismatchCount === 0;
-    if (restarted || !existing || !stateIsReady(existing, topologyEpoch)) {
+    const alreadyBlocked = existing?.phase === "retention_reference_blocked" &&
+      existing.isDone && existing.completedAt !== undefined && existing.mismatchCount > 0;
+    if (restarted || !existing || (!alreadyBlocked && !stateIsReady(existing, topologyEpoch))) {
       const patch = {
         phase, cursor: cursor ?? undefined, topologyEpoch, isDone, scannedCount, unchangedCount,
         mismatchCount, updatedCount: 0, errorCount: 0, auditDetailsJson: JSON.stringify(details),

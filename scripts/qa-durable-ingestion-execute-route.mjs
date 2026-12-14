@@ -291,11 +291,10 @@ function loadRouteWithMocks({
       }
       throw new Error(`Unexpected mutation in completed-run cleanup test: ${reference}`);
     },
-    processSavedPost: async () => ({
-      state: "terminal",
-      outcome: "receipt_complete",
-      transportAttempted: false,
-    }),
+    processSavedPost: async (options) => {
+      assert.equal(options.durableReceiptId, processingClaimFixture.receiptId);
+      return { state: "terminal", outcome: "receipt_complete", transportAttempted: false };
+    },
     query: async () => ({ complete: true, status: "completed", mode: "daily" }),
     cleanup: async () => {
       cleanupCalls += 1;
@@ -441,7 +440,36 @@ function loadRouteWithMocks({
   assert.equal(cleanupCalls, 0, "a non-complete probe must not launch cleanup");
 }
 
-for (const state of [null, {}, { complete: "false", status: "running" }, { complete: true }]) {
+{
+  const writes = [];
+  let cleanupCalls = 0;
+  const POST = loadRouteWithMocks({
+    mutation: async (reference) => {
+      writes.push(reference);
+      if (reference === claimProcessingReference) return processingClaimFixture;
+      if (reference === completeProcessingReference) {
+        return { complete: true, status: "fetched", processingOutcome: "receipt_complete" };
+      }
+      assert.fail("A committed receipt cannot be released.");
+    },
+    processSavedPost: async () => ({ state: "terminal", outcome: "receipt_complete", transportAttempted: false }),
+    query: async () => ({ complete: true, status: "failed", mode: "daily" }),
+    cleanup: async () => { cleanupCalls += 1; return successfulCleanupSummary; },
+  });
+  const response = await executeRequest(POST);
+  assert.equal(response.status, 202);
+  assert.equal((await response.json()).error, "approved_duplicate_cleanup_deferred");
+  assert.equal(cleanupCalls, 0);
+  assert.deepEqual(writes, [claimProcessingReference, completeProcessingReference]);
+}
+
+for (const state of [
+  null, {}, { complete: "false", status: "running" }, { complete: true },
+  { complete: false, status: "failed" }, { complete: false, status: "completed" },
+  { complete: true, status: "running", mode: "daily" },
+  { complete: true, status: "failed", mode: "daily" },
+  { complete: false, status: "other" },
+]) {
   const POST = loadRouteWithMocks({
     mutation: async () => null,
     query: async () => state,

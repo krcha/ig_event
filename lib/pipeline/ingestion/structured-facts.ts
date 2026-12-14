@@ -142,7 +142,8 @@ export function produceStructuredFactsForInsert(
     const rawExtractionJson = options.rawExtractionJson ?? JSON.stringify(extracted);
     return produceCarouselStructuredFacts({ post, extracted, prepare: (scopedPost, scopedExtracted, scopedImageUrl) =>
       produceStructuredFactsForScope(scopedPost, scopedExtracted, scopedImageUrl,
-        args[3], args[4], args[5], { ...options, rawExtractionJson }) });
+        args[3], args[4], args[5], { ...options, rawExtractionJson,
+          carouselSource: { post, rowCount: extracted.schedule_entries.length } }) });
   }
   return produceStructuredFactsForScope(...args);
 }
@@ -162,6 +163,7 @@ function produceStructuredFactsForScope(
     canonicalVenueLocationsByHandle?: Record<string, string>;
     venueResolverSnapshot?: IngestionVenueResolverSnapshotInput;
     rawExtractionJson?: string;
+    carouselSource?: { post: InstagramScrapedPost; rowCount: number };
   } = {},
 ): StructuredFactExtractionResult[] {
   const extractionContractVersion = normalizeString(extracted.extraction_contract_version);
@@ -697,6 +699,7 @@ function produceStructuredFactsForScope(
 
   return finalizeStructuredFactVariants({
     allowMissingImageForModeration,
+    carouselSource: options.carouselSource,
     candidateDates,
     canonicalVenueEvidenceSource,
     confidence,

@@ -11,10 +11,11 @@ import { getBelgradeNow } from "../venues/venue-open-now";
 
 export type VenueMusicContext = { musicProfile: CompassMusicProfile; event?: CompassPlace["event"] };
 const query = "venues:getPublicVenueMusicEvents" as unknown as FunctionReference<"query">;
-const cache = new Map<string, { until: number; value: Promise<PublicEvent[]> }>();
+type MusicWindow = { events: PublicEvent[]; historyTruncated?: boolean };
+const cache = new Map<string, { until: number; value: Promise<MusicWindow> }>();
 let activeQueries = 0;
 
-async function loadVenueMusicRows(venueId: string): Promise<PublicEvent[]> {
+async function loadVenueMusicRows(venueId: string): Promise<MusicWindow> {
   const requestedAt = Date.now();
   const today = getNightlifeDefaultDateKey(new Date(requestedAt));
   const beforeDate = addDaysToDateKey(getBelgradeNow(requestedAt).date, 1);
@@ -37,7 +38,7 @@ async function loadVenueMusicRows(venueId: string): Promise<PublicEvent[]> {
     }, 6000);
   });
   const pending = Promise.race([client.query(query, { id: venueId, today, beforeDate }), deadline])
-    .then((result: { events: PublicEvent[] } | null) => result?.events ?? [])
+    .then((result: MusicWindow | null) => result ?? { events: [] })
     .finally(() => { clearTimeout(timer); activeQueries--; });
   cache.delete(key);
   cache.set(key, { until: requestedAt + 60_000, value: pending });
@@ -47,6 +48,6 @@ async function loadVenueMusicRows(venueId: string): Promise<PublicEvent[]> {
 }
 
 export async function loadVenueMusicContext(venueId: string): Promise<VenueMusicContext> {
-  const rows = await loadVenueMusicRows(venueId);
-  return projectCompassMusicContext(rows, Date.now());
+  const { events, historyTruncated } = await loadVenueMusicRows(venueId);
+  return projectCompassMusicContext(events, Date.now(), undefined, historyTruncated);
 }

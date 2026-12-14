@@ -20,7 +20,7 @@ const queryArgs = { id: venue._id, today, beforeDate: before };
 const party = genres => ({ primaryCategory: "party", categories: ["party"], formats: ["dj-set"], genres });
 
 function event(id, overrides = {}, grounded = true) {
-  const value = { _id: id, _creationTime: 1, title: `Music programme ${id}`, date: today, time: "22:00", timeStatus: "confirmed",
+  const value = { _id: id, _creationTime: 1, title: `Music programme ${id}`, date: today, time: "22:00", timeStatus: "confirmed", timeSource: "caption",
     venue: "Original Source Club Name", venueId: venue._id, venueInstagramHandle: venue.instagramHandle,
     normalizedVenueInstagramHandle: venue.instagramHandle, normalizedVenueIdentity: "current physical club",
     artists: ["Actual Artist"], eventType: "nightlife", updatedAt: 42, createdAt: 1,
@@ -117,6 +117,33 @@ try {
   assert.deepEqual(await getPublicVenueMusicEvents._handler(leap.ctx, { id: venue._id, today: "2028-02-29", beforeDate: "2028-03-01" }),
     { asOf: now, events: [] }, "Valid leap dates must be accepted without a timezone runtime.");
 
+  const clocks = [
+    event("start", { timeEvidenceKind: "start_time_stated" }),
+    event("no-status", { timeStatus: undefined }), event("no-source", { timeSource: undefined }),
+    event("unknown-source", { timeSource: "unknown" }), event("inferred", { timeStatus: "inferred" }),
+    ...["doors_open_only", "unreadable", "not_stated"].map(timeEvidenceKind => event(timeEvidenceKind, { timeEvidenceKind })),
+  ];
+  const clockData = fixture({ events: clocks, scrapedPosts: withSources(clocks) });
+  const clockRows = await getPublicVenueMusicEvents._handler(clockData.ctx, queryArgs);
+  assert.equal(clockRows.events.length, clocks.length);
+  assert.deepEqual(clockRows.events.filter(e => e.time).map(e => e._id), ["start"]);
+  assert.deepEqual(clockRows.events.filter(e => e.timeStatus === "confirmed").map(e => e._id), ["start"]);
+
+  for (const first of [event("late", { time: "23:00" }), event("held", { publicationState: "pending_verification" })]) {
+    const rows = [first, event("early", { time: "18:00" })];
+    const saved = fixture({ events: rows, scrapedPosts: withSources(rows) });
+    const page = await getPublicVenuePage._handler(saved.ctx, { id: venue._id, today, upcomingLimit: 1 });
+    assert.deepEqual(page.upcomingEvents.map(e => e._id), ["early"]);
+  }
+
+  const legacyRows = [
+    ...Array.from({ length: 24 }, (_, i) => event(`unbound-${i}`, { venueId: undefined, date: addDaysToDateKey(today, -1) })),
+    event("canonical", { date: addDaysToDateKey(today, -2) }),
+  ];
+  const mixed = fixture({ events: legacyRows, scrapedPosts: withSources(legacyRows) });
+  const bound = await getPublicVenueMusicEvents._handler(mixed.ctx, queryArgs);
+  assert.deepEqual(bound.events.map(e => e._id), ["canonical"]);
+
   const events = [
     event("boundary", { date: since }), event("recent", { date: addDaysToDateKey(today, -1) }),
     event("announced"), event("performer", { artists: Array.from({ length: 25 }, (_, i) => `Artist ${i}`) }),
@@ -166,14 +193,17 @@ try {
   assert.equal(projected.get("missing-label").eventTaxonomy, undefined);
   assert.equal(projected.get("stale-label").eventTaxonomy, undefined, "Outdated classifier evidence must remain absent.");
   const eventReads = f.reads.filter(read => read.table === "events");
-  assert.equal(eventReads.length, 6);
-  for (const index of ["by_venueId_status_date", "by_normalizedVenueHandle_status_date", "by_normalizedVenueIdentity_status_date"]) {
-    for (const [direction, operation, limit] of [["desc", "lt", 24], ["asc", "gte", 12]]) {
-      const read = eventReads.find(r => r.index === index && r.order === direction);
-      assert.equal(read?.limit, limit);
-      assert.ok(read.criteria.some(c => c.operation === "eq" && c.field === "status" && c.value === "approved"));
-      assert.ok(read.criteria.some(c => c.operation === operation && c.field === "date" && c.value === today));
-    }
+  assert.equal(eventReads.length, 2);
+  for (const [direction, low, high, limit] of [["desc", since, today, 25], ["asc", today, before, 12]]) {
+    const read = eventReads.find(r => r.order === direction);
+    assert.equal(read?.limit, limit);
+    assert.equal(read.index, "by_venueId_status_date");
+    assert.deepEqual(read.criteria, [
+      { operation: "eq", field: "venueId", value: venue._id },
+      { operation: "eq", field: "status", value: "approved" },
+      { operation: "gte", field: "date", value: low },
+      { operation: "lt", field: "date", value: high },
+    ]);
   }
   const discoveryIds = f.reads.filter(read => ["eventDiscoveryLabels", "eventPerformerGenreResearch"].includes(read.table))
     .flatMap(read => read.criteria.filter(c => c.field === "eventId").map(c => c.value));
@@ -216,7 +246,14 @@ try {
   assert.equal(bounded.events.filter(e => e.date < today).length, 24, "A busy venue must return at most 24 recent historical cards.");
   assert.equal(bounded.events.filter(e => e.date >= today).length, 12, "A busy venue must return at most 12 current/upcoming cards.");
   assert.equal(bounded.events.length, 36);
+  assert.equal(bounded.historyTruncated, true);
   dense.assertUnchanged();
+  const split = Array.from({ length: 25 }, (_, i) => event(`split-${i}`, { date: addDaysToDateKey(today, i < 20 ? -1 : -2) }));
+  const partial = fixture({ events: split, scrapedPosts: withSources(split) });
+  const completeDates = await getPublicVenueMusicEvents._handler(partial.ctx, queryArgs);
+  assert.equal(completeDates.historyTruncated, true);
+  assert.equal(completeDates.events.length, 20);
+  assert.ok(completeDates.events.every(row => row.date === addDaysToDateKey(today, -1)));
   const oldPage = await getPublicVenuePage._handler(f.ctx, { id: venue._id, today, historyLimit: 24, upcomingLimit: 12 });
   assert.deepEqual(Object.keys(oldPage).sort(), ["historyEvents", "stats", "upcomingEvents", "venue"]);
   assert.ok(oldPage.upcomingEvents.some(e => e._id === "legacy-unbound"), "Existing venue-page legacy compatibility must remain unchanged.");

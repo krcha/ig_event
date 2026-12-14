@@ -79,13 +79,29 @@ export function eventEndedBeforeArrival(event: Pick<CompassProgramme, "date" | "
   return end !== undefined && arrival >= end;
 }
 
-export function currentProgramme<T extends { date: string; time?: string; timeStatus?: string }>(
+type ProgrammeClock = {
+  date: string;
+  time?: string;
+  timeStatus?: string;
+  timeSource?: string;
+  timeEvidenceKind?: string;
+};
+
+export function hasProgrammeStart(event: ProgrammeClock): boolean {
+  return Boolean(event.time && event.timeStatus === "confirmed" && event.timeSource !== "unknown" &&
+    (!event.timeEvidenceKind || event.timeEvidenceKind === "start_time_stated"));
+}
+
+export function currentProgramme<T extends ProgrammeClock>(
   events: readonly T[], now: number, outing = getNightlifeDefaultDateKey(new Date(now)),
 ): T | undefined {
+  return activeProgramme(events.filter(hasProgrammeStart), now, outing);
+}
+
+function activeProgramme<T extends ProgrammeClock>(events: readonly T[], now: number, outing: string): T | undefined {
   let latest = -Infinity;
   let selected: T | undefined;
   for (const event of events) {
-    if (event.timeStatus === "unknown" || event.timeStatus === "inferred") continue;
     const range = getProgrammeInterval(event);
     if (!range || range.outing !== outing || range.start > now || range.start <= latest ||
       (range.end !== undefined && now >= range.end)) continue;
@@ -97,7 +113,7 @@ export function currentProgramme<T extends { date: string; time?: string; timeSt
 
 export function compassPlaceAt(place: CompassPlace, now: number, outing = getNightlifeDefaultDateKey(new Date(now))): CompassPlace {
   const programmes = place.event ? [place.event, ...(place.otherProgrammes ?? [])] : place.otherProgrammes ?? [];
-  const event = currentProgramme(programmes, now, outing);
+  const event = activeProgramme(programmes, now, outing);
   if (event === place.event) return place;
   return {
     ...place, event, otherProgrammes: programmes.filter(row => row !== event),

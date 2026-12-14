@@ -22,7 +22,8 @@ import type {
 } from "@/lib/pipeline/ingestion/contracts";
 import { buildExtractionScorecard, buildSkippedExtractionScorecard } from "@/lib/pipeline/ingestion/extraction-scorecard";
 import type { getEventDateFilterContext } from "@/lib/pipeline/ingestion/parsing-date";
-import { evaluateCoreEventSourceGrounding, getNonEventAutoApprovalBlockers, hasCancellationNotice } from "@/lib/pipeline/ingestion/parsing-source-evidence";
+import { evaluateCoreEventSourceGrounding, getNonEventAutoApprovalBlockers } from "@/lib/pipeline/ingestion/parsing-source-evidence";
+import { getOccurrenceSourceNotices } from "@/lib/pipeline/ingestion/occurrence-source-context";
 import type { StructuredFactExtractionResult } from "@/lib/pipeline/ingestion/structured-fact-contracts";
 import { isVerifiedDateEvidence, isVerifiedEventIdentityEvidence, isVerifiedEventVenueEvidence, isVerifiedTimeEvidence } from "@/lib/pipeline/ingestion/structured-fact-verification";
 import { normalizeString } from "@/lib/pipeline/ingestion/values";
@@ -32,6 +33,7 @@ import type { InstagramScrapedPost } from "@/lib/scraper/instagram-scraper";
 
 type FinalizeStructuredFactVariantsInput = {
   allowMissingImageForModeration: boolean;
+  carouselSource?: { post: InstagramScrapedPost; rowCount: number };
   candidateDates: readonly string[];
   canonicalVenueEvidenceSource: "evidence_handle" | "evidence_name" | null;
   confidence: number | null;
@@ -65,6 +67,7 @@ type FinalizeStructuredFactVariantsInput = {
 
 export function finalizeStructuredFactVariants({
   allowMissingImageForModeration,
+  carouselSource,
   candidateDates,
   canonicalVenueEvidenceSource,
   confidence,
@@ -96,6 +99,8 @@ export function finalizeStructuredFactVariants({
   verifiedSharedVenue,
 }: FinalizeStructuredFactVariantsInput): StructuredFactExtractionResult[] {
   const structuredResults: StructuredFactExtractionResult[] = [];
+  const originalPost = carouselSource?.post ?? post;
+  const currentPolicy = extracted._extractionPolicyVersion === "event_quality_v1";
   const exactSingleOccurrenceSource =
     eventVariants.length === 1 &&
     (!usesStructuredEvidence ||
@@ -207,10 +212,17 @@ export function finalizeStructuredFactVariants({
       : [];
     const calendarContext = variant.splitSourceLine ??
       (variant.dateEvidence.source === "caption" ? post.caption : null);
+    const posterQuotes = [
+      ...(variant.dateEvidence.source === "poster" && variant.splitSourceLine ? [variant.splitSourceLine] : []),
+      ...(extracted.schedule_entries.length === 1
+        ? (extracted.schedule_entries[0].poster_evidence ?? []).map((item) => item.text) : []),
+    ];
     const dateEvidenceVerified = isVerifiedDateEvidence({
       evidence: variant.dateEvidence,
       resolvedDate: date,
-      post,
+      sourceRow: variant.splitSourceLine,
+      posterQuotes,
+      post: currentPolicy ? originalPost : post,
       hasPoster: Boolean(selectedImageUrl),
       enforceCalendarConsistency: extracted._extractionPolicyVersion === "event_quality_v1",
       calendarContext: carouselMonthHeadings.length
@@ -247,9 +259,12 @@ export function finalizeStructuredFactVariants({
     });
     const extractedTimeEvidenceVerified = isVerifiedTimeEvidence({
       evidence: variant.timeEvidence,
-      enforceSourceContext: extracted._extractionPolicyVersion === "event_quality_v1",
+      enforceSourceContext: currentPolicy,
       resolvedStartTime: eventConsistency.sanitizedTime ?? null,
-      post,
+      posterQuotes,
+      post: currentPolicy ? originalPost : post,
+      sourceRow: variant.splitSourceLine,
+      title: variant.title,
       hasPoster: Boolean(selectedImageUrl),
       verifiedDateEvidence: dateEvidenceVerified ? variant.dateEvidence : undefined,
       allowSessionClockList: extracted._extractionPolicyVersion === "event_quality_v1" &&
@@ -321,11 +336,21 @@ export function finalizeStructuredFactVariants({
           .filter(Boolean),
       ),
     ];
-    const cancellationNotice = extracted._extractionPolicyVersion === "event_quality_v1" &&
-      hasCancellationNotice(post, variant.splitSourceLine, exactSingleOccurrenceSource);
+    const notices = currentPolicy && getOccurrenceSourceNotices({
+      post: originalPost,
+      sourceRow: variant.splitSourceLine,
+      title: variant.title,
+      date,
+      venue: variant.venue,
+      city: extracted.city,
+      country: extracted.country,
+      configuredVenueLocation,
+      singleOccurrence: exactSingleOccurrenceSource && (carouselSource?.rowCount ?? 1) === 1,
+      posterQuotes,
+    });
     const structuredEvidenceVerified =
       usesStructuredEvidence &&
-      !cancellationNotice &&
+      !(notices && (notices.cancelled || notices.outsideArea)) &&
       extracted.is_event === true &&
       !normalizeString(extracted.non_event_reason) &&
       dateEvidenceVerified &&
@@ -334,7 +359,8 @@ export function finalizeStructuredFactVariants({
       venueEvidenceVerified &&
       sourceConflictFields.length === 0;
     const autoApprovalBlockers = [
-      ...(cancellationNotice ? ["non_event_cancellation_notice"] : []),
+      ...(notices && notices.cancelled ? ["non_event_cancellation_notice"] : []),
+      ...(notices && notices.outsideArea ? ["non_event_outside_calendar_area"] : []),
       ...(!usesStructuredEvidence ? sourceGrounding.blockers : []),
       ...(variant.occurrencePlanUnverified ? ["unverified_occurrence_plan"] : []),
       ...(!approvalTitleSensible ? ["unusable_event_title"] : []),

@@ -194,7 +194,14 @@ export const SOURCE_GROUNDING_LABELED_CLOCK_PATTERN =
   String.raw`(?:${SOURCE_GROUNDING_CLOCK_PATTERN}|(?:[01]?\d|2[0-3]))`;
 
 export function stripDoorOpeningClockValues(value: string): string {
-  return value.replace(
+  const withoutAdmission = value.replace(
+    new RegExp(
+      String.raw`(?<![\p{L}\p{N}])(?:(?:ulaz|улаз)(?:\s+(?:je\s+)?(?:omogu[cć]en|otvoren|омогућен|отворен))?\s+(?:od|u|од|у)|врата(?:\s+се)?\s+отварају(?:\s+(?:од|у))?)\s*[:–-]?\s*${SOURCE_GROUNDING_CLOCK_PATTERN}(?!\d)`,
+      "giu",
+    ),
+    " ",
+  );
+  return withoutAdmission.replace(
     new RegExp(
       String.raw`\b(?:vrata(?:\s+se)?\s+otvaraju|doors?(?:\s+open(?:s)?)?)\s*(?::|[-–—])?[^\n.!?]{0,24}?(?:u|at)?\s*${SOURCE_GROUNDING_LABELED_CLOCK_PATTERN}\b`,
       "giu",
@@ -646,23 +653,6 @@ export function getPosterScheduleAutoApprovalBlockers(options: {
     venue: options.venue,
     instagramHandle: options.instagramHandle,
   }).blockers;
-}
-
-export function hasCancellationNotice(
-  post: Pick<InstagramScrapedPost, "caption" | "altText">,
-  sourceRow: string | null,
-  singleOccurrence: boolean,
-): boolean {
-  const isCancelled = (text: string) =>
-    /(?<!\bnot )(?<!\bnije )(?<!\bnisu )(?<!\bne )\b(?:cancelled|canceled|otkazan[aoie]?|otkazujemo|otkazuje se)\b/u.test(text);
-  const row = toSearchableText(sourceRow ?? "");
-  const sources = [post.caption, post.altText].filter((text): text is string => Boolean(text));
-  if (singleOccurrence) return sources.some((text) => isCancelled(toSearchableText(text))) || isCancelled(row);
-  if (!row) return false;
-  return isCancelled(row) || sources.some((source) => source.split(/\r?\n|;/u).some((line) => {
-    const text = toSearchableText(line);
-    return text.includes(row) && isCancelled(text);
-  }));
 }
 
 export function isNonEventClosureNotice(value: string | null | undefined): boolean {

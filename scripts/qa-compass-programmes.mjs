@@ -11,13 +11,23 @@ const hoursJson = JSON.stringify({ version: 1, timezone: "Europe/Belgrade", sour
 const venue = (id, latitude = 44.815) => ({ _id: id, name: id, instagramHandle: id, latitude, longitude: 20.46, hoursJson, hoursSource: "manual", hoursTimezone: "Europe/Belgrade" });
 const event = (id, genres, { date = "2026-11-17", time = "20:00", venueId = "source", category = "party", ...rest } = {}) => ({
   _id: id, title: id, date, time, venueId, venue: venueId, artists: ["Actual billed artist"], eventType: "party",
-  status: "approved", createdAt: now - 1, updatedAt: now - 1,
+  timeStatus: "confirmed", timeSource: "caption", status: "approved", createdAt: now - 1, updatedAt: now - 1,
   eventTaxonomy: { primaryCategory: category, categories: [category], genres, formats: [] }, ...rest,
 });
 const sourceEvent = event("House now", ["house"], { time: "20:00–22:00" });
 const lateEvent = event("Rock later", ["rock"], { time: "23:00–04:00" });
 const endedEvent = event("Jazz ended", ["jazz-blues"], { time: "17:00–19:00" });
 assert.equal(selectCompassProgramme([lateEvent, endedEvent, sourceEvent], now)._id, sourceEvent._id);
+for (const metadata of [{ timeSource: "unknown" }, { timeStatus: undefined }, { timeEvidenceKind: "doors_open_only" },
+  { timeEvidenceKind: "unreadable" }, { timeEvidenceKind: "not_stated" }]) {
+  const current = { ...sourceEvent, ...metadata };
+  const later = { ...lateEvent, ...metadata };
+  assert.equal(selectCompassProgramme([current], now), undefined);
+  const rejected = projectCompassPlaces([venue("source")], [current, later], now)[0];
+  assert.equal(rejected.event, undefined);
+  assert.equal(rejected.otherProgrammes, undefined);
+  assert.equal(compassPlaceAt(rejected, now + 135 * 60_000).event, undefined);
+}
 const original = JSON.stringify([sourceEvent, lateEvent, endedEvent]);
 let places = projectCompassPlaces([venue("source")], [lateEvent, endedEvent, sourceEvent], now);
 assert.deepEqual(getCompassGenres(places[0]), ["house"], "A later lineup must not pollute the current programme.");
@@ -141,6 +151,9 @@ for (const [length, minimum] of [[3, 2], [4, 3], [11, 8], [12, 8], [13, 8]]) {
   assert.equal(buildRecentVenueMusicProfile(sample(length, minimum - 1), now), undefined);
   assert.equal(buildRecentVenueMusicProfile(sample(length, minimum), now)?.eventCount, minimum);
 }
+assert.equal(buildRecentVenueMusicProfile(sample(3, 3), now, true), undefined);
+assert.equal(buildRecentVenueMusicProfile(sample(11, 11), now, true), undefined);
+assert.equal(buildRecentVenueMusicProfile(sample(12, 8), now, true)?.eventCount, 8);
 const boundary = sample(3, 2);
 boundary[2].date = "2026-10-18";
 const emptySameNight = { ...boundary[2], date: boundary[0].date };

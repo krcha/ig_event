@@ -28,6 +28,7 @@ export async function processSavedScrapedPostForDurableReceipt(options: {
   handle: string;
   scrapedPostId: string;
   expectedSourceRevision: number;
+  durableReceiptId?: string;
   workOwner: string;
   serviceSecret?: string;
   onOpenAiTransportStarted?: () => void;
@@ -88,6 +89,7 @@ export async function processSavedScrapedPostForDurableReceipt(options: {
       workOwner: options.workOwner,
       scrapedPostId: options.scrapedPostId,
       expectedSourceRevision: options.expectedSourceRevision,
+      durableReceiptId: options.durableReceiptId,
       requireCachedCanonicalApprovedDuplicate:
         options.requireCachedCanonicalApprovedDuplicate,
       requireCachedAnalysisOnly: options.requireCachedAnalysisOnly,

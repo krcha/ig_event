@@ -5,7 +5,7 @@ import { resolveEventTimePresentation } from "../lib/events/event-time-presentat
 import {
   choicesForScope, completedDiscoverLikes, getDiscoverCategory, markDiscoverCompletion,
   pendingDiscoverSaveIds, readDiscoverSessions, recordDiscoverChoice, restartDiscoverScope, undoDiscoverChoice,
-  acknowledgeDiscoverSaves, discoverSessionStorageKey, mergeGuestDiscoverSessions,
+  acknowledgeDiscoverSaves, claimGuestDiscoverSessions, discoverSessionStorageKey, mergeGuestDiscoverSessions,
   getDiscoverGestureAction,
 } from "../lib/discover/swipe-session.ts";
 
@@ -41,6 +41,25 @@ assert.notEqual(discoverSessionStorageKey(null),discoverSessionStorageKey("user_
 const claimed=mergeGuestDiscoverSessions({},sessions);
 assert.deepEqual(completedDiscoverLikes(claimed),[id(1),id(2)],"The first account may claim completed guest likes.");
 assert.deepEqual(mergeGuestDiscoverSessions({},{}),{},"After guest choices are cleared, another account has nothing to replay.");
+{
+  const guestKey = discoverSessionStorageKey(null);
+  const values = new Map([[guestKey, JSON.stringify(sessions)]]);
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem(key, value) {
+      if (key === discoverSessionStorageKey("A")) throw Error("Storage quota");
+      values.set(key, value);
+    },
+    removeItem: key => values.delete(key),
+  };
+  assert.throws(() => claimGuestDiscoverSessions(storage, "A"), /quota/);
+  assert.deepEqual(readDiscoverSessions(storage.getItem(guestKey)), {});
+  assert.equal(claimGuestDiscoverSessions(storage, "B"), undefined, "A failed storage write must not leave a replayable guest selection.");
+  storage.setItem = (key, value) => values.set(key, value);
+  const recovered = claimGuestDiscoverSessions(storage, "A");
+  assert.deepEqual(pendingDiscoverSaveIds(recovered, new Set(), new Set()), [id(1), id(2)]);
+  assert.equal(storage.getItem(guestKey), null);
+}
 const lateAccountA=acknowledgeDiscoverSaves(claimed,[id(1),id(2)]),accountB={};
 assert.deepEqual(pendingDiscoverSaveIds(lateAccountA,new Set(),new Set()),[],"A late confirmed response can acknowledge the originating account without replay after reload.");
 assert.deepEqual(accountB,{},"Late acknowledgements never modify another account partition.");

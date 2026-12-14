@@ -618,6 +618,7 @@ export type ProcessLoadedPostsForHandleOptions = {
   workOwner: string;
   scrapedPostId?: string;
   expectedSourceRevision?: number;
+  durableReceiptId?: string;
   onOpenAiTransportStarted?: () => void;
   requireCachedCanonicalApprovedDuplicate?: boolean;
   requireCachedAnalysisOnly?: boolean;

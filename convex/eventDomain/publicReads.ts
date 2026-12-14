@@ -585,10 +585,11 @@ export async function listApprovedUpcomingByDatePaginatedHandler(
 }
 
 function isPromotionActive(
-  event: { promotionEnd?: string; promotionStart?: string },
+  event: { date: string; promotionEnd?: string; promotionStart?: string },
   today: string,
 ): boolean {
   return Boolean(
+    event.date >= today &&
     event.promotionStart &&
     event.promotionEnd &&
     event.promotionStart <= today &&
@@ -610,10 +611,9 @@ function comparePromotionEvents(
     title: string;
   },
 ): number {
-  const priorityDelta =
-    (left.promotionPriority ?? Number.POSITIVE_INFINITY) -
-    (right.promotionPriority ?? Number.POSITIVE_INFINITY);
-  if (priorityDelta !== 0) return priorityDelta;
+  const leftPriority = left.promotionPriority ?? Number.POSITIVE_INFINITY;
+  const rightPriority = right.promotionPriority ?? Number.POSITIVE_INFINITY;
+  if (leftPriority !== rightPriority) return leftPriority - rightPriority;
   const dateResult = left.date.localeCompare(right.date);
   if (dateResult !== 0) return dateResult;
   const titleResult = left.title.localeCompare(right.title, undefined, {
@@ -646,7 +646,6 @@ function hasFreeTicketPrice(value: string | undefined): boolean {
     .replace(/\s+/g, " ")
     .trim();
   return (
-    !normalized ||
     normalized === "0" ||
     normalized === "free" ||
     normalized === "besplatno" ||

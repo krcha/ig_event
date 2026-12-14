@@ -24,6 +24,7 @@ const sourceRoleValidator = v.union(
   v.literal("promoter"),
   v.literal("unknown"),
 );
+const MAX_ACCOUNT_IDENTITY_CLAIMS = 50;
 const MAX_FOLLOWING_SNAPSHOT_ACCOUNTS = 2_000;
 const MAX_FOLLOWING_ACTIVE_SOURCE_SWEEP = 2_000;
 const MAX_INSTAGRAM_SOURCE_QUERY_PAGE_SIZE = 200;
@@ -406,16 +407,38 @@ export const getIngestionContextsByHandles = query({
             source?.venueId !== undefined &&
             source.venueId !== indexedVenue._id,
         );
+        let reassignedVenue: Doc<"venues"> | null = null;
+        if (
+          sourceLinkConflictsWithIndexedVenue && source?.active && source.role === "venue" &&
+          source.venueId && indexedVenue && !isVenuePublic(indexedVenue) && !isVenueScrapeActive(indexedVenue)
+        ) {
+          const claims = await ctx.db.query("venueIdentities")
+            .withIndex("by_provider_normalized", q =>
+              q.eq("provider", "instagram").eq("normalizedValue", handle),
+            )
+            .take(MAX_ACCOUNT_IDENTITY_CLAIMS + 1);
+          const active = claims.filter(claim => claim.kind === "provider_account" && claim.active);
+          if (
+            claims.length <= MAX_ACCOUNT_IDENTITY_CLAIMS &&
+            active.length === 1 && active[0].venueId === source.venueId &&
+            claims.some(claim => claim.kind === "provider_account" && !claim.active && claim.venueId === indexedVenue._id)
+          ) {
+            const target = await ctx.db.get(source.venueId);
+            if (target && roleForLegacyVenue(target) === "venue") reassignedVenue = target;
+          }
+        }
         const handleVenue =
           source && !source.active
             ? null
             : sourceLinkConflictsWithIndexedVenue
-              ? null
+              ? reassignedVenue
               : indexedVenue ??
                 (linkedVenue && normalizeInstagramHandle(linkedVenue.instagramHandle) === handle
                   ? linkedVenue
                   : null);
-        const role = effectiveIngestionRole(source, handleVenue);
+        const role = sourceLinkConflictsWithIndexedVenue && !reassignedVenue && source?.role === "venue"
+          ? "unknown"
+          : effectiveIngestionRole(source, handleVenue);
         return {
           handle,
           role,

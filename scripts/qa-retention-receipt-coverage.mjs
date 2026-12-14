@@ -156,14 +156,30 @@ for (const invalid of ["shape", "duplicate_identity"]) {
   const second = receipt("b");
   if (invalid === "shape") first.satisfiedKeys = [];
   else second.sourceIdentity = first.sourceIdentity;
-  const ctx = database({ instagramSourceOccurrenceReceipts: [first, second] });
+  const ctx = database({ instagramSourceOccurrenceReceipts: [
+    first, second, ...Array.from({ length: 9 }, (_, i) => receipt(`later-${i}`)),
+  ] });
   const result = await finish(ctx);
   assert.equal(result.ready, false);
   assert.equal(result.phase, "retention_reference_blocked");
-  assert.ok(result.mismatchCount > 0);
+  assert.equal(result.scannedCount, 11);
+  assert.equal(result.mismatchCount, invalid === "shape" ? 1 : 2);
+  assert.equal(result.indexedReferenceCount, 11 - result.mismatchCount);
   const details = JSON.parse(ctx.table("eventDomainMigrationState")[0].auditDetailsJson);
   assert.ok(details.mismatchExamples.length > 0);
   await assert.rejects(assertCompleteRetentionReceiptCoverage(ctx), /waiting/);
+  const writes = ctx.writes.length;
+  assert.deepEqual(await audit(ctx), result);
+  assert.equal(ctx.writes.length, writes, "Blocked ticks preserve the first diagnosis and completion time.");
+  first.satisfiedKeys = ["child-0"];
+  second.sourceIdentity = "source-b";
+  ctx.table("instagramSourceOccurrenceReceipts").splice(0, 2, first, second);
+  ctx.table("sourceOccurrenceTopologyEpoch")[0].currentEpoch++;
+  const restart = await audit(ctx);
+  assert.equal(restart.restarted, true);
+  assert.equal(restart.ready, false);
+  assert.ok(restart.auditGeneration > result.auditGeneration);
+  assert.equal((await finish(ctx)).ready, true);
 }
 
 {

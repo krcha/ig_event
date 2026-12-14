@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useUserLibrary } from "@/components/providers/user-library-provider";
 import {
-  acknowledgeDiscoverSaves, discoverLikedIds, discoverSessionStorageKey, mergeGuestDiscoverSessions, readDiscoverSessions, markDiscoverCompletion, pendingDiscoverSaveIds,
+  acknowledgeDiscoverSaves, claimGuestDiscoverSessions, discoverLikedIds, discoverSessionStorageKey, mergeGuestDiscoverSessions, readDiscoverSessions, markDiscoverCompletion, pendingDiscoverSaveIds,
   recordDiscoverChoice, restartDiscoverScope, undoDiscoverChoice,
   type DiscoverChoice, type DiscoverDayChoices, type DiscoverScope, type DiscoverSessions,
 } from "@/lib/discover/swipe-session";
@@ -25,19 +25,22 @@ export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:bo
   const {isLibraryLoaded,savedEventIds,saveEvents,setSavedEvent,isEventPending} = useUserLibrary();
 
   useEffect(()=>{
+    if (!isLoaded) return;
     activeKey.current=storageKey; attempted.current.clear(); setFailedIds([]); unpersisted.current={};
     let next=partitions.current.get(storageKey) ?? {};
     try { next=readDiscoverSessions(localStorage.getItem(storageKey)); } catch {}
     if(isSignedIn && userId){
-      const guestKey=discoverSessionStorageKey(null);
-      let guest=partitions.current.get(guestKey) ?? {};
-      try { guest=readDiscoverSessions(localStorage.getItem(guestKey)); } catch {}
-      if(Object.keys(guest).length){
-        next=mergeGuestDiscoverSessions(next,guest);
-        try { localStorage.setItem(storageKey,JSON.stringify(next)); } catch { unpersisted.current=next; }
-        partitions.current.delete(guestKey);
-        try { localStorage.removeItem(guestKey); } catch {}
+      const guestKey = discoverSessionStorageKey(null);
+      try {
+        next = claimGuestDiscoverSessions(localStorage, userId) ?? next;
+      } catch {
+        const guest = partitions.current.get(guestKey);
+        if (guest) {
+          next = mergeGuestDiscoverSessions(next, guest);
+          unpersisted.current = next;
+        }
       }
+      partitions.current.delete(guestKey);
     }
     memory.current=next; partitions.current.set(storageKey,next); setSessions(next); setLoadedKey(storageKey); setHydrated(true);
     const onStorage=(event:StorageEvent)=>{
@@ -65,25 +68,28 @@ export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:bo
   const complete=useCallback((date:string,scope:DiscoverScope)=>commit(date,day=>({...day,choices:day?.choices ?? [],completedScopes:[...new Set([...(day?.completedScopes ?? []),scope])]})),[commit]);
 
   useEffect(()=>{
-    if(!hydrated || loadedKey!==storageKey || !isLibraryLoaded || savingRef.current || activeKey.current!==storageKey)return;
+    if(!isLoaded || !hydrated || loadedKey!==storageKey || !isLibraryLoaded || savingRef.current || activeKey.current!==storageKey)return;
     const pending=pendingDiscoverSaveIds(sessions,new Set(),attempted.current);
     if(!pending.length)return;
+    const confirmed = pending.filter(id => savedEventIds.has(id));
+    const missing = pending.filter(id => !savedEventIds.has(id));
     const key=storageKey; pending.forEach(id=>attempted.current.add(id));savingRef.current=true;setSaving(true);
-    void saveEvents(pending, events).then(result=>{
-      if(result.savedEventIds.length){
+    void saveEvents(missing, events).then(result=>{
+      const saved = [...confirmed, ...result.savedEventIds];
+      if(saved.length){
         let source=partitions.current.get(key) ?? {};
         try{source=readDiscoverSessions(localStorage.getItem(key));}catch{ }
         if(activeKey.current===key)source={...source,...unpersisted.current};
-        const next=acknowledgeDiscoverSaves(source,result.savedEventIds);
+        const next=acknowledgeDiscoverSaves(source,saved);
         partitions.current.set(key,next);
         try{localStorage.setItem(key,JSON.stringify(next));if(activeKey.current===key)unpersisted.current={};}catch{if(activeKey.current===key)unpersisted.current=next;}
         if(activeKey.current===key){memory.current=next;setSessions(next);}
       }
       if(activeKey.current!==key)return;
-      setFailedIds(previous=>[...new Set([...previous.filter(id=>!result.savedEventIds.includes(id)),...result.failedEventIds])]);
-    }).catch(()=>{if(activeKey.current===key)setFailedIds(previous=>[...new Set([...previous,...pending])]);})
+      setFailedIds(previous=>[...new Set([...previous.filter(id=>!saved.includes(id)),...result.failedEventIds])]);
+    }).catch(()=>{if(activeKey.current===key)setFailedIds(previous=>[...new Set([...previous,...missing])]);})
       .finally(()=>{savingRef.current=false;setSaving(false);});
-  },[events,hydrated,loadedKey,isSignedIn,isLibraryLoaded,retry,saveEvents,sessions,storageKey,userId,saving]);
+  },[events,hydrated,isLoaded,loadedKey,isSignedIn,isLibraryLoaded,retry,saveEvents,savedEventIds,sessions,storageKey,userId,saving]);
 
   const retrySave=useCallback(()=>{attempted.current.clear();setFailedIds([]);setRetry(value=>value+1);},[]);
   const undo=useCallback((date:string,scope:DiscoverScope)=>commit(date,day=>undoDiscoverChoice(day,scope)),[commit]);
@@ -100,7 +106,7 @@ export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:bo
   },[commit,savedEventIds,setSavedEvent]);
   const acknowledged=new Set(Object.values(sessions).flatMap(day=>day.acknowledgedIds ?? []));
   const likedIds=new Set(discoverLikedIds(sessions));
-  const ready=hydrated && loadedKey===storageKey && activeKey.current===storageKey;
+  const ready=isLoaded && hydrated && loadedKey===storageKey && activeKey.current===storageKey;
   return {sessions:ready?sessions:{},hydrated:ready,saving,failedIds:ready?failedIds.filter(id=>likedIds.has(id)):[],retrySave,decide,complete,undo,restart,removeLike,isEventPending,
     areConfirmed:(ids:readonly string[])=>ids.every(id=>acknowledged.has(id)),
     areSaved:(ids:readonly string[])=>isLibraryLoaded && ids.every(id=>savedEventIds.has(id))};

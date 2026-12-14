@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { canonicalizeSourceUrlOrEmpty } from "../lib/domain/source-url";
 import { getBelgradeDayKey } from "../lib/pipeline/belgrade-day-key";
 import { ownsActiveFetchReceipt } from "../lib/pipeline/durable-ingestion-controller";
 import {
@@ -159,6 +160,12 @@ function isDedicatedLegacyDefinitiveOutputRecoveryReceipt(
   );
 }
 
+function matchesSavedPostUrl(expected: string, actual: string): boolean {
+  if (expected === actual) return true;
+  const canonical = canonicalizeSourceUrlOrEmpty("instagram", expected);
+  return Boolean(canonical) && canonical === canonicalizeSourceUrlOrEmpty("instagram", actual);
+}
+
 async function getLinkedReceiptScrapedPost(ctx: QueryCtx, receipt: RunReceipt) {
   if (!receipt.scrapedPostId) return null;
   const linked = await ctx.db.get(receipt.scrapedPostId);
@@ -171,7 +178,7 @@ async function getLinkedReceiptScrapedPost(ctx: QueryCtx, receipt: RunReceipt) {
       expected.scrapedPostId !== linked._id ||
       expected.sourceRevision !== receipt.scrapedPostSourceRevision ||
       expected.postId !== linked.postId ||
-      expected.instagramPostUrl !== linked.instagramPostUrl
+      !matchesSavedPostUrl(expected.instagramPostUrl, linked.instagramPostUrl)
     ) return null;
   }
   return linked;
@@ -375,6 +382,7 @@ async function settleReceiptAfterProviderBoundary(
       outcomeDetail: "persisted_provider_no_post",
       updatedAt: now,
     });
+    await markReceiptChunkTerminal(ctx, receipt, now);
     await finishRunIfTerminal(ctx, run, now);
     return true;
   }
@@ -388,6 +396,7 @@ async function settleReceiptAfterProviderBoundary(
       outcomeDetail: "provider_attempt_persistence_unconfirmed",
       updatedAt: now,
     });
+    await markReceiptChunkTerminal(ctx, receipt, now);
     await finishRunIfTerminal(ctx, run, now);
     return true;
   }
@@ -1114,6 +1123,7 @@ export const executeNext = mutation({
       }
       if (expired.attemptCount >= MAX_ATTEMPTS) {
         await ctx.db.patch(expired._id, { status: "failed", terminalAt: now, leaseOwner: undefined, leaseExpiresAt: undefined, outcomeDetail: "lease_expired_retry_limit", updatedAt: now });
+        await markReceiptChunkTerminal(ctx, expired, now);
         await finishRunIfTerminal(ctx, run, now);
       } else {
         await ctx.db.patch(expired._id, { status: "queued", leaseOwner: undefined, leaseExpiresAt: undefined, outcomeDetail: "lease_expired_requeued", updatedAt: now });
@@ -1173,6 +1183,7 @@ export const executeNext = mutation({
     if (await settleReceiptAfterProviderBoundary(ctx, run, receipt, now)) return null;
     if (receipt.attemptCount >= MAX_ATTEMPTS) {
       await ctx.db.patch(receipt._id, { status: "failed", terminalAt: now, leaseOwner: undefined, leaseExpiresAt: undefined, outcomeDetail: "retry_limit", updatedAt: now });
+      await markReceiptChunkTerminal(ctx, receipt, now);
       await finishRunIfTerminal(ctx, run, now);
       return null;
     }
@@ -1235,6 +1246,7 @@ export const completeReceipt = mutation({
       throw new Error("Receipt outcome conflicts with the recorded provider result.");
     }
     await ctx.db.patch(receipt._id, { status: args.outcome, outcomeDetail: args.detail?.slice(0, 256), terminalAt: now, leaseOwner: undefined, leaseExpiresAt: undefined, updatedAt: now });
+    await markReceiptChunkTerminal(ctx, receipt, now);
     const complete = await finishRunIfTerminal(ctx, run, now);
     const counts = await terminalCountsForRun(ctx, run._id, run.selectedHandleCount);
     return { complete, terminalReceiptCount: counts.terminalReceiptCount, selectedHandleCount: run.selectedHandleCount };
@@ -1302,7 +1314,7 @@ export const markReceiptPostsPersisted = mutation({
           !savedPost ||
           savedPost.handle !== receipt.handle ||
           savedPost.postId !== link.postId ||
-          savedPost.instagramPostUrl !== link.instagramPostUrl ||
+          !matchesSavedPostUrl(link.instagramPostUrl, savedPost.instagramPostUrl) ||
           (savedPost.sourceRevision ?? 1) !== link.sourceRevision ||
           !Number.isSafeInteger(link.sourceRevision) ||
           link.sourceRevision < 1
@@ -1333,7 +1345,7 @@ export const markReceiptPostsPersisted = mutation({
         (!exactPost ||
           exactPost.handle !== receipt.handle ||
           (args.postId && exactPost.postId !== args.postId) ||
-          (args.instagramPostUrl && exactPost.instagramPostUrl !== args.instagramPostUrl) ||
+          (args.instagramPostUrl && !matchesSavedPostUrl(args.instagramPostUrl, exactPost.instagramPostUrl)) ||
           (args.scrapedPostSourceRevision !== undefined &&
             getScrapedPostSourceRevision(exactPost) !== args.scrapedPostSourceRevision))
       ) {

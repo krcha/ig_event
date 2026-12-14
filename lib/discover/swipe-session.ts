@@ -17,11 +17,12 @@ export function getDiscoverCategory(event: Partial<EventCategoryInput> & {primar
   return normalizeEventCategoryKey(event.primaryCategory) ?? getEventPrimaryCategory({...event,eventType:event.eventType ?? "event"});
 }
 
-export function readDiscoverSessions(raw: string | null): DiscoverSessions {
+export function readDiscoverSessions(raw: string | null, claimOwner?: string): DiscoverSessions {
   if (!raw || raw.length > 1_000_000) return {};
   try {
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+    if ("claimOwner" in value && value.claimOwner !== claimOwner) return {};
     const result: DiscoverSessions = {};
     for (const [date, day] of Object.entries(value).slice(-32)) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !day || typeof day !== "object") continue;
@@ -112,8 +113,32 @@ export function mergeGuestDiscoverSessions(account:DiscoverSessions,guest:Discov
   const merged = {...account};
   for (const [date,day] of Object.entries(guest)) {
     const own = merged[date], guestIds = new Set(day.choices.map(choice=>choice.eventId));
-    merged[date] = {choices:[...(own?.choices ?? []).filter(choice=>!guestIds.has(choice.eventId)),...day.choices],completedScopes:[...new Set([...(own?.completedScopes ?? []),...day.completedScopes])],acknowledgedIds:(own?.acknowledgedIds ?? []).filter(id=>!guestIds.has(id))};
+    merged[date] = {
+      choices: [...(own?.choices ?? []).filter(choice => !guestIds.has(choice.eventId)), ...day.choices],
+      completedScopes: [...new Set([...(own?.completedScopes ?? []), ...day.completedScopes])],
+      acknowledgedIds: [
+        ...(own?.acknowledgedIds ?? []).filter(id => !guestIds.has(id)),
+        ...(day.acknowledgedIds ?? []).filter(id => guestIds.has(id)),
+      ],
+    };
   }
+  return merged;
+}
+
+export function claimGuestDiscoverSessions(
+  storage: Pick<Storage, "getItem" | "setItem" | "removeItem">,
+  ownerId: string,
+): DiscoverSessions | undefined {
+  const guestKey = discoverSessionStorageKey(null);
+  const guest = readDiscoverSessions(storage.getItem(guestKey), ownerId);
+  if (!Object.keys(guest).length) return;
+  const accountKey = discoverSessionStorageKey(ownerId);
+  const claimed = JSON.stringify({ claimOwner: ownerId, ...guest });
+  storage.setItem(guestKey, claimed);
+  const account = readDiscoverSessions(storage.getItem(accountKey));
+  const merged = mergeGuestDiscoverSessions(account, guest);
+  storage.setItem(accountKey, JSON.stringify(merged));
+  if (storage.getItem(guestKey) === claimed) storage.removeItem(guestKey);
   return merged;
 }
 

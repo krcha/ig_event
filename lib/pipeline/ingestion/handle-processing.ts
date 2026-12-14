@@ -56,6 +56,7 @@ export async function processLoadedPostsForHandle(
           instagramPostUrl,
           owner: workOwner,
           leaseMs: 15 * 60_000,
+          ...(options.durableReceiptId === undefined ? {} : { durableReceiptId: options.durableReceiptId }),
           ...(expectedSourceRevision === undefined ? {} : { expectedSourceRevision }),
         },
         serviceSecret,

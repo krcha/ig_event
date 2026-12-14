@@ -169,12 +169,18 @@ for (const [caption, overrides, blocker] of [
   [jazzAnnouncement, { time: "21:10" }, "invalid_time_evidence"],
   ["Jazz Night 21.10.2025 at 19:00", { dateText: "21.10" }, "invalid_date_evidence"],
   ["Jazz Night 21.10.2026 vrata se otvaraju u 19:00, koncert u 20:00", {}, "invalid_time_evidence"],
+  ["Jazz Night 21.10.2026 Врата се отварају у 19:00, концерт у 20:00", {}, "invalid_time_evidence"],
+  ["Jazz Night 21.10.2026 Ulaz od 19:00, koncert u 20:00", {}, "invalid_time_evidence"],
+  ["Jazz Night 21.10.2026 Улаз од 19:00, концерт у 20:00", {}, "invalid_time_evidence"],
   ["Jazz Night 21.10.2026 doors open at 19:00, concert at 20:00", { time: "20:00" }, null],
   [jazzAnnouncement + " OTKAZANO", {}, "non_event_cancellation_notice"],
   [jazzAnnouncement + " ОТКАЗАНО", {}, "non_event_cancellation_notice"],
   [jazzAnnouncement + " CANCELLED", {}, "non_event_cancellation_notice"],
   [jazzAnnouncement + " nije otkazano", {}, null],
   [jazzAnnouncement + " not cancelled", {}, null],
+  [jazzAnnouncement + "\nIf cancelled, refunds are available.", {}, null],
+  [jazzAnnouncement + "\nThe old workshop was cancelled last week.", {}, null],
+  [jazzAnnouncement + "\nThe event has been cancelled.", {}, "non_event_cancellation_notice"],
 ]) {
   const [result] = prepare({ ...jazzPost, caption }, [entry({ ...jazzEntry, sourceText: caption, ...overrides })], "Sala");
   assert.equal(result.event.status, blocker ? "pending" : "approved", JSON.stringify({ caption, overrides }));
@@ -189,6 +195,59 @@ const splitNotice = prepare(
   "Sala",
 );
 assert.deepEqual(splitNotice.map(({ event }) => event.status), ["pending", "approved"]);
+
+const bluesEntry = {
+  ...jazzEntry, sourceText: bluesAnnouncement, date: "2026-10-22", dateText: "22.10.2026", title: "Blues Night", time: "20:00",
+};
+const both = jazzAnnouncement + "\n" + bluesAnnouncement;
+for (const [caption, rows, statuses] of [
+  [both, [jazzEntry, bluesEntry], ["approved", "approved"]],
+  [both, [{ ...jazzEntry, time: "20:00" }, { ...bluesEntry, time: "19:00" }], ["pending", "pending"]],
+  [both, [{ ...jazzEntry, date: bluesEntry.date, dateText: bluesEntry.dateText },
+    { ...bluesEntry, date: jazzEntry.date, dateText: jazzEntry.dateText }], ["pending", "pending"]],
+  [jazzAnnouncement + " CANCELLED | " + bluesAnnouncement, [jazzEntry, bluesEntry], ["pending", "approved"]],
+  [both + "\nJazz Night is cancelled", [jazzEntry, bluesEntry], ["pending", "approved"]],
+  ["ALL EVENTS CANCELLED\n" + both, [jazzEntry, bluesEntry], ["pending", "pending"]],
+  ["СВИ ДОГАЂАЈИ СУ ОТКАЗАНИ\n" + both, [jazzEntry, bluesEntry], ["pending", "pending"]],
+  [both + "\nCANCELLED Jazz Night", [jazzEntry, bluesEntry], ["pending", "approved"]],
+  [jazzAnnouncement + "\nОТКАЗАНО\n" + bluesAnnouncement, [jazzEntry, bluesEntry], ["pending", "approved"]],
+  [jazzAnnouncement + " CANCELLED\n" + bluesAnnouncement, [bluesEntry], ["approved"]],
+]) {
+  const results = prepare({ ...jazzPost, caption }, rows.map(entry), "Sala");
+  assert.deepEqual(results.map(({ event }) => event.status), statuses, caption);
+}
+
+for (const [location, city, country, status] of [
+  ["Location: Sala, Novi Sad", "Novi Sad", "Serbia", "pending"],
+  ["Локација: Сала, Нови Сад", "Нови Сад", "Србија", "pending"],
+  ["Lokacija: Sala, Niš", "Niš", "Srbija", "pending"],
+  ["Venue: Sala, Vienna, Austria", "Vienna", "Austria", "pending"],
+  ["Venue: Sala, Zagreb, Croatia", "", "Croatia", "pending"],
+  ["Location: Sala, Belgrade. Artist from Novi Sad", "Novi Sad", "Serbia", "approved"],
+  ["Location: Sala, Zemun", "Zemun", "Serbia", "approved"],
+  ["Локација: Сала, Београд", "Београд", "Србија", "approved"],
+  ["Location: Sala, Novi Beograd", "Novi Beograd", "Srbija", "approved"],
+]) {
+  const [result] = prepareEventsForInsert(
+    { ...jazzPost, caption: location + "\n" + jazzAnnouncement },
+    { ...extraction([entry(jazzEntry)]), city, country },
+    IMAGE_URL, { sala: "Sala" }, {}, { sala: "Sala" }, {
+      eventDateFilterNow: NOW, sourceRolesByHandle: { sala: "venue" },
+      canonicalVenueLocationsByHandle: { sala: "Glavna 1, Zemun, Belgrade, Serbia" },
+    },
+  );
+  assert.equal(result.event.status, status, location);
+  if (status === "pending") assert.ok(result.normalizedFields.moderationPendingReasons.includes("non_event_outside_calendar_area"));
+}
+
+const tour = prepareEventsForInsert(
+  { ...jazzPost, caption: jazzAnnouncement + ", Sala, Novi Sad\n" + bluesAnnouncement + ", Sala, Belgrade" },
+  { ...extraction([entry(jazzEntry), entry(bluesEntry)]), city: "Novi Sad" },
+  IMAGE_URL, { sala: "Sala" }, {}, { sala: "Sala" }, {
+    eventDateFilterNow: NOW, sourceRolesByHandle: { sala: "venue" },
+  },
+);
+assert.deepEqual(tour.map(({ event }) => event.status), ["pending", "approved"]);
 
 const dubPost = makePost({
   handle: "dubgastropub",

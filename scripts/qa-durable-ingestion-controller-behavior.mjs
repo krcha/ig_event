@@ -23,7 +23,7 @@ const {
 } = await import("../convex/durableIngestionRuns.ts");
 const { createEvent } = await import("../convex/events.ts");
 const { refreshAndAttach } = await import("../convex/mediaAssets.ts");
-const { recordProcessingResult, upsertManyByHandle } = await import("../convex/scrapedPosts.ts");
+const { claimProcessing: claimSavedPost, recordProcessingResult, upsertManyByHandle } = await import("../convex/scrapedPosts.ts");
 const { persistScrapedPostsForHandle } = await import("../lib/pipeline/ingestion/source-documents.ts");
 
 class MemoryDb {
@@ -297,6 +297,65 @@ const handles = Array.from({ length: 632 }, (_, index) => `venue_${String(index)
   assert.equal(await claim(db, runId, "recovery"), null);
   assert.equal((await db.get(receiptId)).status, "deferred");
   assert.equal((await db.get(receiptId)).chargedMicros, 10_000);
+  assert.equal((await db.get(original.chunkId)).terminalReceiptCount, 1);
+}
+
+{
+  const db = new MemoryDb();
+  const runId = await queue(db, "daily", ["receipt_owner"]);
+  const { handle, receiptId } = await claim(db, runId, "fetch");
+  await startProviderAttempt(db, runId, receiptId, "fetch");
+  const serviceSecret = process.env.CRON_SECRET;
+  const canonical = "https://www.instagram.com/p/alias/";
+  const original = "https://www.instagram.com/reel/alias/";
+  const persist = (instagramPostUrl) => persistScrapedPostsForHandle({
+    mutation: (_, args) => upsertManyByHandle._handler(ctx(db), args),
+  }, handle, [{
+    username: handle, postId: "alias", instagramPostUrl, caption: "Sample", imageUrls: [], postType: "video",
+  }], serviceSecret, { runId, receiptId, workerId: "fetch" });
+  const [saved] = await persist(original);
+  assert.deepEqual(await persist(canonical), [saved]);
+  assert.equal((await db.get(saved.scrapedPostId)).instagramPostUrl, original);
+  const persistMarker = (instagramPostUrl) => markReceiptPostsPersisted._handler(ctx(db), {
+    runId, receiptId, workerId: "fetch", processingProtocolVersion: 2, postCount: 1,
+    savedPostLinks: [{ ...saved, instagramPostUrl }], serviceSecret,
+  });
+  await assert.rejects(persistMarker("https://www.instagram.com/p/other/"), /missing or changed/i);
+  await persistMarker(canonical);
+  const processing = await claimProcessing(db, runId, "primary");
+  assert.equal(processing.scrapedPostId, saved.scrapedPostId);
+  const identity = {
+    handle, scrapedPostId: saved.scrapedPostId, postId: "alias", instagramPostUrl: original,
+  };
+  const claimRow = (owner, overrides = {}) => claimSavedPost._handler(ctx(db), {
+    ...identity, owner, expectedSourceRevision: 1, leaseMs: 15 * 60_000,
+    durableReceiptId: receiptId, serviceSecret, ...overrides,
+  });
+  await assert.rejects(claimRow("other"), /receipt fence/i);
+  await assert.rejects(claimRow("primary", { durableReceiptId: "wrong" }), /receipt fence/i);
+  assert.equal((await claimRow("primary")).claimed, true);
+  const expiry = (await db.get(receiptId)).leaseExpiresAt;
+  assert.equal((await db.get(saved.scrapedPostId)).processingLeaseExpiresAt, expiry);
+  const realNow = Date.now;
+  try {
+    Date.now = () => expiry;
+    const processingFence = { ...identity, owner: "primary", sourceRevision: 1 };
+    await assert.rejects(createEvent._handler(ctx(db), {
+      title: "Expired concert", date: "2026-12-25", venue: "Test", artists: [],
+      eventType: "other", status: "pending", processingFence, serviceSecret,
+    }), /processing fence is stale/i);
+    assert.equal(db.rows("events").length, 0);
+    await assert.rejects(recordProcessingResult._handler(ctx(db), {
+      ...processingFence, status: "completed", outcome: "terminal_no_event", serviceSecret,
+    }), /stale processing fence/i);
+    await assert.rejects(claimRow("primary"), /receipt fence/i);
+    assert.equal(await claimProcessing(db, runId, "recovery"), null);
+    assert.equal((await claimProcessing(db, runId, "replacement")).scrapedPostId, saved.scrapedPostId);
+    await assert.rejects(claimRow("primary"), /receipt fence/i);
+    assert.equal((await claimRow("replacement")).claimed, true);
+  } finally {
+    Date.now = realNow;
+  }
 }
 
 {
@@ -566,6 +625,8 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal(await claim(db, runId, `third-${boundary}-recovery`), null);
   const terminal = await db.get(fetched.receiptId);
   assert.equal(terminal.status, boundary === "no_post" ? "no_post" : "deferred");
+  assert.equal((await db.get(terminal.chunkId)).status, "completed");
+  assert.equal((await db.get(terminal.chunkId)).terminalReceiptCount, 1);
   assert.notEqual(terminal.status, "failed");
   assert.equal(terminal.providerAttemptCount, 1);
 }
@@ -728,6 +789,7 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   await assert.rejects(complete(db, runId, fetched.receiptId, "old-web-worker", "no_post"), /provider result/i);
   assert.deepEqual(await db.get(fetched.receiptId), confirmed);
   await complete(db, runId, fetched.receiptId, "old-web-worker", "fetched");
+  assert.equal((await db.get(confirmed.chunkId)).status, "completed");
   assert.equal((await db.get(fetched.receiptId)).status, "fetched");
 }
 
