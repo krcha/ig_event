@@ -17,6 +17,7 @@ export const { GET, POST } = createSavedEventRouteHandlers({
       getEvent: (eventId: string) =>
         convex.query(getPublicApprovedEventQuery, {
           id: eventId as Id<"events">,
+          followReviewedBookmark: true,
         }),
       getLibrary: () => convex.query(getMyLibraryQuery, {}),
       toggleSavedEvent: (eventId: string, saved: boolean | undefined) =>

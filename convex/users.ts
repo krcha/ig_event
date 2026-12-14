@@ -122,6 +122,15 @@ async function currentListing(ctx: QueryCtx, event: Doc<"events">, venue?: Doc<"
   };
 }
 
+async function bookmarkTarget(ctx: QueryCtx, id: Id<"events">) {
+  const event = await ctx.db.get(id);
+  if (!event?.reviewedDuplicateOf) return event;
+  if (event.status !== "approved") return null;
+  const main = await ctx.db.get(event.reviewedDuplicateOf);
+  return main?.status === "approved" && !main.reviewedDuplicateOf &&
+    main.reviewedSourceUpdate?.sourceEventId === id ? main : null;
+}
+
 async function captureSavedFacts(ctx: MutationCtx, eventId: Id<"events">) {
   const event = await ctx.db.get(eventId);
   if (!event || !(await isEventPubliclyVisible(ctx, event))) {
@@ -141,15 +150,16 @@ export const checkPublicSavedListings = query({
   handler: async (ctx, { ids }) => {
     if (ids.length > MAX_PUBLIC_SAVED_CHECK) throw new Error("Too many event IDs.");
     const rows = await Promise.all(ids.map(async id => {
-      const event = await ctx.db.get(id);
+      const event = await bookmarkTarget(ctx, id);
       return event && await isEventPubliclyVisible(ctx, event) ? event : null;
     }));
     const venues = await loadPublicVenuesForSavedEvents(ctx, rows.filter(notNull));
-    return Promise.all(rows.map(async event => {
+    return Promise.all(rows.map(async (event, index) => {
       if (!event) return null;
       const listing = await currentListing(ctx, event, event.venueId ? venues.get(event.venueId) : undefined);
-      const { _id, title, date, eventType, venue, venueId, venueLocation, ticketPrice, reviewedNotice, time } = listing;
-      return { _id, title, date, eventType, venue, venueId, venueLocation, ticketPrice, reviewedNotice, time };
+      const { title, date, eventType, venue, venueId, venueLocation, ticketPrice, reviewedNotice, time } = listing;
+      // Keep the device's bookmark key so removing the original save still works.
+      return { _id: ids[index], title, date, eventType, venue, venueId, venueLocation, ticketPrice, reviewedNotice, time };
     }));
   },
 });
@@ -297,6 +307,8 @@ async function toggleSavedEventForUser(
   saved?: boolean,
   legacyUserId?: Id<"users">,
 ) {
+  const target = await bookmarkTarget(ctx, eventId);
+  if (target && target._id !== eventId && await isEventPubliclyVisible(ctx, target)) eventId = target._id;
   return savedEventRepository.transitionForSubject(ctx, {
     ensureCanSave: () => captureSavedFacts(ctx, eventId),
     eventId,

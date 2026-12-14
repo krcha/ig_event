@@ -395,11 +395,12 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
         }
         if (result.success) {
           const event = eventFromPayload(result.event);
-          confirmedEdits.current.set(eventId, { owner: owner.userId!, event, saved, clock: ++editClock.current });
+          const currentId = event?._id ?? eventId;
+          confirmedEdits.current.set(currentId, { owner: owner.userId!, event, saved, clock: ++editClock.current });
           if (!saved) {
             try { removeGuestSavedEventForOwner(window.localStorage, eventId, owner.userId!); } catch {}
           }
-          setSavedEventIds((current) => toggleSetValue(current, eventId, saved));
+          setSavedEventIds((current) => toggleSetValue(current, currentId, saved));
           setSavedEvents((current) => !saved
             ? removeById(current, eventId)
             : event ? upsertById(current, event) : current);

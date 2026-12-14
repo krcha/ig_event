@@ -138,6 +138,16 @@ const listing = (await checkPublicSavedListings._handler(guest, { ids: [id] }))[
 assert.equal(listing.reviewedNotice, "Sold out");
 assert.equal(listing.sourceCaption, undefined);
 assert.equal(listing.moderationNote, undefined);
+const old = { ...event, _id: "other", reviewedDuplicateOf: event._id, title: "Old headline", publicationState: "hidden" };
+tables.events.push(old);
+const oldResult = (await checkPublicSavedListings._handler(guest, { ids: [old._id] }))[0];
+assert.equal(oldResult._id, old._id);
+assert.equal(oldResult.title, event.title);
+await toggleMySavedEvent._handler(member, { eventId: old._id, saved: true });
+assert.equal((await getMyLibrary._handler(member, {})).savedEvents.length, 1);
+old.reviewedDuplicateOf = "missing";
+assert.deepEqual(await checkPublicSavedListings._handler(guest, { ids: [old._id] }), [null]);
+tables.events.pop();
 const controller = new AbortController();
 const check = (response, ids = [event]) => checkGuestSaves(ids, controller.signal, async () => response);
 assert.deepEqual((await check(Response.json([listing]))).checked.get(id).changes, ["address", "soldOut"]);
