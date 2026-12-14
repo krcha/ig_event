@@ -1,3 +1,4 @@
+import { selectStructuredOutput } from "./structured-output";
 import { meterUsage } from "./usage-meter";
 import { z } from "zod";
 import {
@@ -833,13 +834,7 @@ export async function reviewApprovedEventsForMasterReview(options: {
       };
 
       meterUsage(payload, approvedEventsReviewModel);
-      const responseText =
-        payload.output_text ??
-        payload.output
-          ?.flatMap((outputItem) => outputItem.content ?? [])
-          .map((contentItem) => contentItem.text ?? "")
-          .find((text) => text.trim().length > 0);
-
+      const { text: responseText } = selectStructuredOutput(payload, "first");
       if (!responseText) {
         throw new Error("OpenAI master review returned an empty response payload.");
       }

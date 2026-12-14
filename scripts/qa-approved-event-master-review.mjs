@@ -198,8 +198,10 @@ try {
       status: "completed",
       output: [
         { type: "reasoning", content: [] },
+        { type: "message", phase: "commentary", content: [{ type: "output_text", text: "Comparing records." }] },
         {
           type: "message",
+          phase: "final_answer",
           content: [
             {
               type: "output_text",

@@ -275,7 +275,13 @@ try {
       status: "completed",
       model: "gpt-5-mini-definitive",
       usage: { input_tokens: 600, output_tokens: 350, total_tokens: 950 },
-      output_text: JSON.stringify(compactExtraction),
+      output: [
+        { type: "message", phase: "commentary", content: [{ type: "output_text", text: "Checking the date." }] },
+        { type: "message", phase: "final_answer", content: [
+          { type: "output_text", text: JSON.stringify(compactExtraction).slice(0, 7) },
+          { type: "output_text", text: JSON.stringify(compactExtraction).slice(7) },
+        ] },
+      ],
     });
   };
   const compactResult = await extractEventDataFromInstagramPost(extractionOptions);

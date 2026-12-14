@@ -1,3 +1,4 @@
+import { selectStructuredOutput } from "./structured-output";
 import { meterUsage } from "./usage-meter";
 import {
   DISCOVERY_CATEGORIES,
@@ -304,9 +305,7 @@ function decodeBatch(
   if (envelope.status === "incomplete" || envelope.status === "failed") {
     throw new EventDiscoveryProviderError(String(envelope.status), undefined, attempts);
   }
-  const text = typeof envelope.output_text === "string" ? envelope.output_text : asArray(envelope.output)
-    .flatMap((entry) => asArray(asObject(entry).content))
-    .map(asObject).filter((entry) => entry.type === "output_text").map((entry) => entry.text).join("");
+  const { text } = selectStructuredOutput(envelope);
   const output = asArray(asObject(parseJson(text)).rows).map(asObject);
   const byRow = new Map(output.map((entry) => [entry.row, entry]));
   const expectedRows = new Set(providerRows);

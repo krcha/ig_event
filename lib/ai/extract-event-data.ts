@@ -1,3 +1,4 @@
+import { selectStructuredOutput } from "./structured-output";
 import { meterUsage } from "./usage-meter";
 import { z } from "zod";
 import { getOpenAiModelEnv, getRequiredEnv } from "@/lib/utils/env";
@@ -866,13 +867,7 @@ export async function extractEventDataFromInstagramPost(
         throw new OpenAiPermanentError("OpenAI extraction response reported a failed status.");
       }
 
-      const responseText =
-        payload.output_text ??
-        payload.output
-          ?.flatMap((outputItem) => outputItem.content ?? [])
-          .map((contentItem) => contentItem.text ?? "")
-          .find((text) => text.trim().length > 0);
-
+      const { text: responseText } = selectStructuredOutput(payload, "first");
       if (!responseText) {
         throw new OpenAiDefinitiveOutputError(
           "empty_output",

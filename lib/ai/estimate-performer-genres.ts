@@ -1,3 +1,4 @@
+import { selectStructuredOutput } from "./structured-output";
 import { meterUsage } from "./usage-meter";
 import {
   EVENT_DISCOVERY_BATCH_LIMIT,
@@ -97,9 +98,7 @@ export async function estimatePerformerGenresBatch(
   meterUsage(envelope, model);
   if (envelope.status !== "completed") throw new EventDiscoveryProviderError("performer genre estimate did not complete", undefined, 1);
 
-  const content = typeof envelope.output_text === "string" ? envelope.output_text : asArray(envelope.output)
-    .flatMap((entry) => asArray(asObject(entry).content)).map(asObject)
-    .filter((part) => part.type === "output_text").map((part) => part.text).join("");
+  const { text: content } = selectStructuredOutput(envelope);
   const output = asArray(asObject(parseJson(content)).rows).map(asObject);
   const byRow = new Map(output.map((row) => [row.row, row]));
   if (output.length !== rows.length || byRow.size !== rows.length || rows.some(({ row }) => !byRow.has(row))) {

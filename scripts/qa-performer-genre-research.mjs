@@ -20,6 +20,7 @@ import {
 } from "../convex/eventDiscovery.ts";
 import {
   PERFORMER_GENRE_RESEARCH_BATCH_LIMIT,
+  readPerformerSearchSources,
   researchPerformerGenresBatch,
 } from "../lib/ai/research-performer-genres.ts";
 import {
@@ -153,6 +154,17 @@ assert.equal(accepted.identityEvidence.url, eventUrl);
 assert.ok(accepted.genreEvidence.every((proof) => proof.url === eventUrl));
 
 const billedHandle = { ...input, billedHandle: "@selkadj" };
+{
+  const phased = await envelope([row(0)], { sources: [], annotations: [eventUrl] }).json();
+  phased.output.at(-1).phase = "final_answer";
+  phased.output.unshift({ type: "message", phase: "commentary", content: [{
+    type: "output_text", text: "Checking identity", annotations: [{ type: "url_citation", url: wrongArtistUrl }],
+  }] });
+  const selected = readPerformerSearchSources(phased);
+  assert.deepEqual([...selected.sourceMap.keys()], [eventUrl]);
+  assert.equal(selected.completed.length, 1);
+  assert.equal(JSON.parse(selected.text).rows.length, 1);
+}
 const profile = await researchPerformerGenresBatch([billedHandle], {
   ...options,
   fetch: async () => envelope([row(0, {

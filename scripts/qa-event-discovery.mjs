@@ -98,6 +98,31 @@ const mockResponse = (rows) => Response.json({
 });
 const options = { apiKey: "test-only-key", model: "fixture-model" };
 
+{
+  const json = JSON.stringify({ rows: [row(0)] });
+  const commentary = { type: "message", role: "assistant", phase: "commentary",
+    content: [{ type: "output_text", text: "Checking a missing venue." }] };
+  const final = { type: "message", role: "assistant", phase: "final_answer", status: "completed",
+    content: [json.slice(0, 12), json.slice(12)].map(text => ({ type: "output_text", text })) };
+  const decode = (output, extra = {}) => classifyEventDiscoveryBatch([{ key: "phases", title: "Fixture" }],
+    { ...options, fetch: async () => Response.json({ status: "completed", output, usage: { total_tokens: 90 }, ...extra }) });
+  const decoded = await decode([commentary, { type: "reasoning" }, final],
+    { output_text: commentary.content[0].text + json });
+  assert.equal(decoded.results[0].key, "phases");
+  assert.equal(decoded.usage.totalTokens, 90);
+  assert.equal(decoded.attempts, 1);
+  assert.equal((await decode([], { output_text: json })).results.length, 1);
+  for (const output of [
+    [commentary], [final, final], [final, commentary], [{ ...commentary, phase: undefined }, final],
+    [{ ...commentary, phase: undefined }, { ...final, phase: undefined }],
+    [{ ...final, type: "reasoning" }], [{ ...final, refusal: "declined" }],
+    [{ ...final, status: "incomplete" }], [{ ...final, role: "user" }],
+    [{ ...commentary, content: [{ type: "refusal", refusal: "declined" }] }, final],
+    [{ ...final, content: [...final.content, { type: "refusal" }] }],
+  ]) await assert.rejects(decode(output, { output_text: json }), /invalid output row coverage/i);
+  await assert.rejects(decode([final], { output_text: '{"rows":[]}' }), /invalid output row coverage/i);
+}
+
 let remoteProgrammeCalls = 0;
 const noRemoteRequest = async () => { remoteProgrammeCalls++; throw new Error("Unexpected programme provider call"); };
 const localOnly = { classify: noRemoteRequest, research: noRemoteRequest, estimate: noRemoteRequest };

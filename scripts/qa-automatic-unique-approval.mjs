@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { recheck, canRecheck, sweep as recheckSweep } from "../convex/internal/publicationRecheck.ts";
+import { recheck, canRecheck, dueForReview, sweep as recheckSweep } from "../convex/internal/publicationRecheck.ts";
 
 import { recheckNamedPending as recheckNamed } from "../convex/upcomingVenueRepairs.ts";
 import { check as checkNamedVenue } from "../convex/internal/namedPendingVenueApproval.ts";
@@ -1142,6 +1142,13 @@ try {
   Object.assign(held, { publicationState: "pending_verification", publicationReason: "venue_unresolved" });
   const target = { id: held._id, version: held.updatedAt };
   assert.equal(canRecheck(held), true);
+  const later = { ...held, date: "2035-01-20", updatedAt: Date.now() - 2 * 3_600_000 };
+  const hours = Array.from({ length: 12 }, (_, i) => Date.now() + i * 3_600_000);
+  assert.equal(hours.filter(t => dueForReview(later, t, false)).length, 1);
+  assert.equal(hours.filter(t => dueForReview(later, t, true)).length, 12);
+  assert.equal(hours.filter(t => dueForReview({ ...later, publicationReason: "occurrence_incomplete" }, t, true)).length, 1);
+  assert.equal(dueForReview({ ...later, updatedAt: Date.now() - 3_600_000 }, Date.now(), false), true);
+  assert.equal(dueForReview(held, Date.now(), false), true);
   for (const patch of [{ status: "pending" }, { status: "rejected" }, { publicationState: "hidden" },
     { publicationReason: "reviewed_venue_cancellation" }, { sourceConflictFields: ["time"] },
     { date: "2035-01-14" }, { date: "2035-02-30" }, { time: "TBD" }, { time: "12:59" }, { time: "13:00" }]) {
@@ -1161,7 +1168,7 @@ try {
     scheduler: { runAfter: async (_delay, _ref, args) => { next = args.continuation; } },
   }, {});
   assert.deepEqual(page, { examined: 2, errors: 0, published: 2, continued: true });
-  assert.deepEqual(next, { day: "2035-01-15", cursor: "next", depth: 1 });
+  assert.deepEqual(next, { day: "2035-01-15", cursor: "next", depth: 1, startedAt: Date.now() });
   const aliasSibling = { ...proofEvent, _id: "qa-same-date-alias", venue: "QA Hall Theatre", updatedAt: 14 };
   approvedBlank.tables.get("events").set(aliasSibling._id, aliasSibling);
   await assert.rejects(() => previewVenueRepair._handler(approvedBlank.ctx, repairArgs), /exact alias may represent the same occurrence/);

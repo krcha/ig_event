@@ -1,3 +1,4 @@
+import { selectStructuredOutput } from "./structured-output";
 import { meterUsage } from "./usage-meter";
 import { canPublishPerformerGenreSource } from "@/lib/taxonomy/performer-genre-research";
 import { MUSIC_GENRES, type EventDiscoveryTaxonomy, type MusicGenre } from "@/lib/taxonomy/event-discovery";
@@ -494,9 +495,7 @@ export function readPerformerSearchSources(envelope: JsonObject, domains: string
   const output = asArray(envelope.output).map(asObject);
   const calls = output.filter((item) => item.type === "web_search_call");
   const completed = calls.filter((item) => item.status === "completed");
-  const content = output.flatMap((item) => asArray(item.content).map(asObject));
-  const parts = content.filter((part) => part.type === "output_text");
-  const refused = content.some((part) => part.type === "refusal");
+  const { text, parts, refused } = selectStructuredOutput(envelope);
   const sourceMap = new Map<string, SourceMetadata>();
   function register(raw: unknown) {
     const source = asObject(raw);
@@ -517,7 +516,6 @@ export function readPerformerSearchSources(envelope: JsonObject, domains: string
       if (citation.type === "url_citation") register(citation);
     }
   }
-  const text = typeof envelope.output_text === "string" ? envelope.output_text : parts.map((part) => part.text).join("");
   return { calls, completed, sourceMap, text, refused };
 }
 

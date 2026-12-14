@@ -91,7 +91,10 @@ const fetchMock = async (url, request) => {
   assert.ok(content.find((item) => item.type === "input_image").image_url.startsWith("data:image/jpeg;base64,"));
   assert.ok(content.find((item) => item.type === "input_text" && item.text.startsWith("SLIDE 0")));
   return new Response(JSON.stringify({ id: "response-1", status: "completed", model: "qa-model",
-    output_text: JSON.stringify(review), usage: { input_tokens: 100, output_tokens: 200, total_tokens: 300 } }), { status: 200 });
+    output: [
+      { type: "message", phase: "commentary", content: [{ type: "output_text", text: "Reading the image." }] },
+      { type: "message", phase: "final_answer", content: [{ type: "output_text", text: JSON.stringify(review) }] },
+    ], usage: { input_tokens: 100, output_tokens: 200, total_tokens: 300 } }), { status: 200 });
 };
 const transportOptions = { apiKey: "qa-placeholder", model: "qa-model", download, normalize,
   fetch: fetchMock, beforeTransport: async () => { starts += 1; } };
