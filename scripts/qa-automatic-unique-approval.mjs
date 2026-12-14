@@ -4,7 +4,7 @@ import { recheck, canRecheck, dueForReview, sweep as recheckSweep } from "../con
 import { recheckNamedPending as recheckNamed } from "../convex/upcomingVenueRepairs.ts";
 import { check as checkNamedVenue } from "../convex/internal/namedPendingVenueApproval.ts";
 import { hasNamedPendingVenueEvidence } from "../convex/internal/eventRepairs/namedPendingVenue.ts";
-import { approvePendingRepresentative, sweepPage } from "../convex/internal/automaticUniqueApproval.ts";
+import { approvePendingRepresentative, recheckExactFuturePending, sweepPage } from "../convex/internal/automaticUniqueApproval.ts";
 import { classifyApprovalCandidates } from "../convex/eventDomain/sourceApproval.ts";
 import { evaluateAutomaticUniqueApproval } from "../convex/internal/automaticUniqueApprovalPreflight.ts";
 import { diagnosePending } from "../convex/automaticApprovalDiagnostics.ts";
@@ -932,6 +932,26 @@ try {
   const observedBeforeApproval = await diagnosePending._handler(happySweep.ctx, { items: [{ id: happySweep.eventId, expectedUpdatedAt: 10 }], asOfMs: proofAsOfMs, serviceSecret: "qa-diagnostic-secret" });
   assert.equal(observedBeforeApproval.items[0].eligible, true);
   assert.equal(observedBeforeApproval.items[0].sourceProofReason, "complete");
+  const exact = makeHappySweepContext();
+  const exactArgs = { id: exact.eventId, expectedUpdatedAt: 10, expectedDate: proofEvent.date,
+    sourcePostId: proofSource._id, sourceRevision: observedBeforeApproval.items[0].sourceRevision,
+    sourceOccurrenceKey: proofEvent.sourceOccurrenceKey };
+  const recheck = (patch = {}) => recheckExactFuturePending._handler(exact.ctx, { ...exactArgs, ...patch });
+  assert.equal((await recheck()).reason, "future_day_required");
+  Date.now = () => proofAsOfMs - 86_400_000;
+  assert.equal((await recheck()).outcome, "held");
+  Object.assign(exact.tables.get("instagramSourceOccurrenceReceipts").get(basePartialReceipt._id),
+    { expectedKeys: [ownExpected.key], expectedOccurrences: [ownExpected] });
+  for (const patch of [{ expectedUpdatedAt: 11 }, { expectedDate: "2035-01-16" }, { sourcePostId: "another-source" },
+    { sourceRevision: exactArgs.sourceRevision + 1 }, { sourceOccurrenceKey: "another-occurrence" }]) {
+    assert.equal((await recheck(patch)).outcome, "stale");
+  }
+  assert.equal(exact.writes.length, 0);
+  assert.equal((await recheck()).outcome, "approved");
+  assert.equal((await recheck()).outcome, "stale");
+  assert.equal(exact.tables.get("eventAuditLog").size, 1);
+  assert.equal((await exact.ctx.db.get(exact.eventId)).publicationState, "publishable");
+  Date.now = () => proofAsOfMs;
   assert.equal(happySweep.writes.length, 0);
   const result = await sweepPage._handler(happySweep.ctx, {});
   assert.equal(result.approvedCount, 1);
@@ -1015,6 +1035,17 @@ try {
   const { ctx, tables, rows, first, second } = representativeFixture();
   const args = { id: first._id, expectedUpdatedAt: first.updatedAt, corroborating: [{ id: second._id, expectedUpdatedAt: second.updatedAt }] };
   const diag = async (event) => (await evaluateAutomaticUniqueApproval(ctx, event)).diagnostic;
+  const grouped = representativeFixture();
+  const groupedReceipt = grouped.tables.get("instagramSourceOccurrenceReceipts").get(basePartialReceipt._id);
+  Object.assign(groupedReceipt, { expectedKeys: [ownExpected.key], expectedOccurrences: [ownExpected] });
+  Date.now = () => proofAsOfMs - 86_400_000;
+  const singleton = await recheckExactFuturePending._handler(grouped.ctx, {
+    id: grouped.first._id, expectedUpdatedAt: grouped.first.updatedAt, expectedDate: grouped.first.date,
+    sourcePostId: proofSource._id, sourceRevision: 1, sourceOccurrenceKey: grouped.first.sourceOccurrenceKey,
+  });
+  assert.equal(singleton.reason, "representative_review_required");
+  assert.equal(grouped.writes.length, 0);
+  Date.now = () => proofAsOfMs;
   assert.deepEqual((await diag(second)).conflictIds, [first._id], "The winner is stable even when the newer source is read first.");
   assert.equal((await diag(first)).eligible, true);
   assert.equal((await diag(second)).eligible, false);

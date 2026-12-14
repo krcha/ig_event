@@ -16,6 +16,7 @@ import {
   writeEventAuditLog,
 } from "../eventDomain/persistence";
 import { isCanonicallyGroundedApprovedEvent } from "../publicEventGrounding";
+import { getBelgradeDayKey } from "../../lib/pipeline/belgrade-day-key";
 
 const STATE_KEY = "automatic-unique-approval-v1" as const;
 const PAGE_SIZE = 1;
@@ -66,6 +67,37 @@ export async function persistAutomaticUniqueApproval(
   });
   return persisted;
 }
+
+export const recheckExactFuturePending = internalMutation({
+  args: {
+    id: v.id("events"), expectedUpdatedAt: v.number(), expectedDate: v.string(),
+    sourcePostId: v.id("scrapedPosts"), sourceRevision: v.number(), sourceOccurrenceKey: v.string(),
+  },
+  returns: v.object({
+    outcome: v.union(v.literal("approved"), v.literal("held"), v.literal("stale")),
+    reason: v.string(),
+  }),
+  handler: async (ctx, args) => {
+    if (!Number.isSafeInteger(args.expectedUpdatedAt) || !Number.isSafeInteger(args.sourceRevision) ||
+        args.sourceRevision < 1 || !args.sourceOccurrenceKey.trim()) throw new Error("Exact source and event versions required.");
+    const event = await ctx.db.get(args.id);
+    if (!event || event.status !== "pending" || event.updatedAt !== args.expectedUpdatedAt ||
+        event.date !== args.expectedDate || event.sourceOccurrenceKey !== args.sourceOccurrenceKey) {
+      return { outcome: "stale" as const, reason: "event_changed" };
+    }
+    if (event.date <= getBelgradeDayKey()) return { outcome: "held" as const, reason: "future_day_required" };
+    const { diagnostic, approval } = await evaluateAutomaticUniqueApproval(ctx, event);
+    if (!approval) return { outcome: "held" as const, reason: diagnostic.holdReason };
+    if (diagnostic.sourcePostId !== args.sourcePostId || diagnostic.sourceRevision !== args.sourceRevision) {
+      return { outcome: "stale" as const, reason: "source_changed" };
+    }
+    if (diagnostic.conflictIds.length || approval.corroborating?.length) {
+      return { outcome: "held" as const, reason: "representative_review_required" };
+    }
+    await persistAutomaticUniqueApproval(ctx, event, approval);
+    return { outcome: "approved" as const, reason: "verified_unique_future_event" };
+  },
+});
 
 export const approvePendingRepresentative = internalMutation({
   args: {

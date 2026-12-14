@@ -98,12 +98,18 @@ export function readUpcomingVenueRepairClaims(
   return [...new Set([...selectedVenues, sharedVenue, rawVenue].filter(Boolean))];
 }
 
-async function assertNoApprovedAliasConflict(ctx: QueryCtx | MutationCtx, nextEvent: Doc<"events">) {
+async function assertNoApprovedAliasConflict(ctx: QueryCtx | MutationCtx, nextEvent: Doc<"events">, sharedPremises: boolean) {
   if (nextEvent.status !== "approved") return;
   const rows = await ctx.db.query("events")
     .withIndex("by_status_date", (q) => q.eq("status", "approved").eq("date", nextEvent.date))
     .take(501);
   if (rows.length > 500) throw new ConvexError("Approved date cohort exceeds the safe venue review bound.");
+  if (sharedPremises && rows.some(row => row._id !== nextEvent._id && (
+    row.venueId === nextEvent.venueId ||
+    text(parseObject(row.normalizedFieldsJson)?.sourceGroundingInstagramHandle) === nextEvent.venueInstagramHandle
+  ))) {
+    throw new ConvexError("Another programme for this owner or room requires separate session evidence.");
+  }
   const unbound = rows.filter((row) => row._id !== nextEvent._id && !row.venueId && row.venue.trim());
   const claims = [...new Set(unbound.map((row) => row.venue.trim()))];
   if (claims.length > 64) throw new ConvexError("Unbound venue names exceed the safe venue review bound.");
@@ -204,7 +210,7 @@ export async function prepareUpcomingVenueRepair(
   } catch (error) {
     throw new ConvexError(error instanceof Error ? error.message : "Saved source proof failed.");
   }
-  await assertNoApprovedAliasConflict(ctx, nextEvent);
+  await assertNoApprovedAliasConflict(ctx, nextEvent, Boolean(ownerPremises));
   if (event.status === "approved") {
     try {
       await assertApprovalCandidatePolicy(ctx, nextEvent, [event._id]);
