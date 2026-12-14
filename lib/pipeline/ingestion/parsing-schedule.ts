@@ -413,6 +413,7 @@ export const COMBINED_SCHEDULE_WEEKDAY_TOKEN =
 
 
 export const COMBINED_SCHEDULE_DATE_TOKEN =
+  String.raw`(?!(?:[01]?\d|2[0-3])\.[0-5]\d\s*(?:h|ч)(?![\p{L}\d]))` +
   "(?:0?[1-9]|[12]\\d|3[01])[./-](?:0?[1-9]|1[0-2])(?:[./-](?:\\d{2}|\\d{4}))?\\.?";
 
 export function getCombinedWeekdayDateMatches(value: string): RegExpMatchArray[] {
@@ -424,9 +425,7 @@ export function getCombinedWeekdayDateMatches(value: string): RegExpMatchArray[]
 }
 
 export function countNumericDateAnchors(value: string): number {
-  return [...value.matchAll(
-    /\b(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])(?:[./-](?:\d{2}|\d{4}))?\.?/gu,
-  )].length;
+  return [...value.matchAll(new RegExp(`\\b${COMBINED_SCHEDULE_DATE_TOKEN}`, "giu"))].length;
 }
 
 export function hasMalformedCombinedWeekdayDateSchedule(value: string): boolean {

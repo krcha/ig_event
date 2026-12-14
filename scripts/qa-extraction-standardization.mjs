@@ -43,7 +43,12 @@ import {
   processIngestionPostWithExtractionForTesting,
   reconcileAmbiguousOccurrenceKeysWithExistingEventsForTesting,
 } from "../lib/pipeline/run-instagram-ingestion.ts";
-import { extractModelSplitEventCandidates } from "../lib/pipeline/ingestion/parsing-schedule.ts";
+import {
+  countNumericDateAnchors,
+  extractModelSplitEventCandidates,
+  getCombinedWeekdayDateMatches,
+  hasMalformedCombinedWeekdayDateSchedule,
+} from "../lib/pipeline/ingestion/parsing-schedule.ts";
 import { isVerifiedEventIdentityEvidence, isVerifiedEventVenueEvidence, isVerifiedTimeEvidence } from "../lib/pipeline/ingestion/structured-fact-verification.ts";
 import { normalizeEventTitle } from "../lib/pipeline/ingestion/parsing-event-title.ts";
 import { normalizeVenue } from "../lib/pipeline/ingestion/structured-facts.ts";
@@ -2401,6 +2406,28 @@ function runHashtagOnlyScheduleIdentityQa() {
     ),
     "Billing/decorative phrases without independent source evidence must not evade the hashtag guard.",
   );
+
+  for (const caption of [
+    "Datum: petak 18.12. od 18 do 19.30h",
+    "Friday 18.12.2026 18.00H–19.30H",
+    "Пятница 18.12.2026 с 18.00 до 19.30 ч",
+    "PET 18.12. 19.03 h | 500 RSD",
+    "petak 18.12. u 19:30h",
+  ]) {
+    assert.equal(countNumericDateAnchors(caption), 1, caption);
+    assert.equal(hasMalformedCombinedWeekdayDateSchedule(caption), false, caption);
+  }
+  assert.equal(getCombinedWeekdayDateMatches("Friday 19.30h").length, 0);
+  assert.equal(countNumericDateAnchors("18.12.2026–20.12.2026 19.30h"), 2);
+  assert.equal(countNumericDateAnchors("19.30 EUR"), countNumericDateAnchors("19.30"));
+  assert.equal(hasMalformedCombinedWeekdayDateSchedule("petak 18.12. / 19.12. od 19.30h"), true);
+  assert.equal(hasMalformedCombinedWeekdayDateSchedule("Friday 18.12 / 19.12 | 20.30H"), true);
+  assert.equal(hasMalformedCombinedWeekdayDateSchedule("FRI 18.12 / SAT 19.12 | 20.30H"), false);
+  assert.equal(hasMalformedCombinedWeekdayDateSchedule("petak 18.12. / 19.13h / 20.12."), true);
+  assert.equal(hasMalformedCombinedWeekdayDateSchedule("petak 18.12. / 19.12hall"), true);
+
+  assert.equal(checkWeekdayConsistency("2026-12-18", "Saturday 18.12. at 19.30h").status, "mismatch");
+  assert.equal(checkWeekdayConsistency("2026-12-18", "Friday 18.12. at 19.30h").status, "ok");
 
   const threeDayCaption =
     `FRIDAY ${firstDateLabel} / SATURDAY ${secondDateLabel} / SUNDAY ${thirdDateLabel} | 21H`;
