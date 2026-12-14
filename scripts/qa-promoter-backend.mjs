@@ -415,7 +415,6 @@ try {
   assert.deepEqual(materialized.tables, originalMaterializedFacts);
   assert.equal(materialized.writes.length, 0);
 
-  // Exercise both production visibility modes, including an empty nonterminal page.
   const window = { fromDate: "2026-10-18", beforeDate: "2026-10-19", cursor: null };
   const live = { primaryCategory: "live", categories: ["live"], formats: ["concert"], genres: [] };
   const billed = [
@@ -486,8 +485,6 @@ try {
         eventTaxonomy: getEventDiscoveryTaxonomy({ ...row, venue }), genreEstimated: Boolean(row.performerGenreResearch?.estimated),
       };
     }), "Compact rows must preserve exactly the public ranking inputs of the enriched calendar");
-    // Compare the new query against the unchanged public counter action itself:
-    // both publication modes, identical opaque cursors, live lifecycle and current credits.
     const firstSearch = await listPublicCalendarOverviewRowsPaginatedHandler(comparison.ctx, window);
     assert.deepEqual(firstSearch, empty);
     const nextWindow = { ...window, cursor: empty.continueCursor };

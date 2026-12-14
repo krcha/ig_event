@@ -100,7 +100,6 @@ function couldOccupySameSlot(member: Doc<"events">, other: Doc<"events">): boole
   return other.timeStatus !== "confirmed" || minutes === null || minutes === getEventTimeSortMinutes(member.time);
 }
 
-/** A complete clique of independently posted, identically credited and timed occurrences. */
 async function findPendingRepresentativeGroup(
   ctx: QueryCtx | MutationCtx,
   event: Doc<"events">,

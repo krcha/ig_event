@@ -325,7 +325,6 @@ async function inspectReviewedOfficialVenueDirectoryAdditions(
     const claims = expectedClaims(spec);
     const issues: string[] = [];
     if (directoryOverBound) issues.push("venue_directory_over_bound");
-    // Rooms can share an institutional publisher without owning its account.
     const candidates = spec.instagramHandle
       ? await loadVenueCandidates(ctx, spec.instagramHandle)
       : boundedDirectory.filter((row) =>

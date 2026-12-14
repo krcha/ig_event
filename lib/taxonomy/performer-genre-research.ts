@@ -77,7 +77,6 @@ export function getPerformerGenreResearchActs(event: {
   return [{ billedName: title, titleOnly: true, ...(handle ? { billedHandle: handle } : {}) }];
 }
 
-/** Only an actual named billing can turn a profile into programme context. */
 export function getBilledProgrammeActs(event: { title: string; artists: readonly string[]; performerHandles?: readonly PerformerHandleCredit[] }): PerformerGenreAct[] {
   if (!event.artists.length || event.artists.length > 2) return [];
   const acts = getPerformerGenreResearchActs(event, "live").filter(act => !act.titleOnly);

@@ -12,7 +12,6 @@ const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/iu;
 let nextMusicBrainzRequest = 0;
 
 async function musicBrainz(url: URL, signal: AbortSignal, read: Reader) {
-  // One outgoing request per second per worker process. Skip a busy queue.
   const now = Date.now();
   const start = Math.max(now, nextMusicBrainzRequest);
   if (start - now > 1200) return;
@@ -110,8 +109,6 @@ export function cataloguePrimaryGenre(raw: string, appleId: string) {
   if (genres.length === 1) return { genre: genres[0], quote: fields[0][0] };
 }
 
-// Use only official fixed API endpoints. An exact IG relationship must be
-// present in both directions; an Apple album, namesake or retired link cannot bind a genre.
 export async function catalogueAccountGenre(
   handle: string,
   read: Reader,
@@ -151,6 +148,5 @@ export async function catalogueAccountGenre(
       return { ...primary, url, dominant: true, binding: linked.binding };
   } catch (error) {
     if (caller?.aborted) throw error;
-    // An unavailable or incompatible public catalogue is an inconclusive observation.
   }
 }

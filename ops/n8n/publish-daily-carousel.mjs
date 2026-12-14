@@ -1,8 +1,6 @@
 import { fetchEventZekaPublicationContext, rememberEventZekaSelection } from './social-publication-history.mjs';
-// The generator embeds this function and its history helpers in the Code node.
 export async function publishEventZekaCarousel({ env, httpRequest, getStaticData, forceDryRun = false, now = () => new Date() }) {
 
-  // Generator GET/selection POST calls are read-only. Never use this for Meta writes.
   async function requestGenerator(options, label) {
     const secrets = [String(env.EVENTZEKA_CRON_SECRET || ''), String(env.EVENTZEKA_IG_ACCESS_TOKEN || ''),
       String(env.EVENTZEKA_REELS_FB_ACCESS_TOKEN || '')].filter(Boolean);
@@ -22,7 +20,7 @@ export async function publishEventZekaCarousel({ env, httpRequest, getStaticData
       if (transportError) detail = safeDetail(transportError instanceof Error ? transportError.message : transportError);
       else {
         let body = response?.body;
-        if (typeof body === 'string') { try { body = JSON.parse(body); } catch { /* Plain-text upstream error. */ } }
+        if (typeof body === 'string') { try { body = JSON.parse(body); } catch {   } }
         const reason = typeof body === 'string' ? body : typeof body?.error === 'string' ? body.error :
           body?.error?.message || body?.message || '';
         detail = safeDetail(typeof reason === 'string' ? reason : '');
@@ -41,7 +39,6 @@ export async function publishEventZekaCarousel({ env, httpRequest, getStaticData
   }
 
   const localDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Belgrade', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now());
-  // A dated exception must not touch pending receipts or make publishing calls.
   if (localDate === '2026-10-25') return [{ json: { status: 'skipped_special_publication_day', publishDate: localDate,
     format: 'carousel', resumeDate: '2026-10-26', specialWorkflowId: 'EzekaSpecial20261025' } }];
   const origin = String(env.EVENTZEKA_API_ORIGIN || '').replace(/\/+$/, '');
@@ -60,7 +57,6 @@ export async function publishEventZekaCarousel({ env, httpRequest, getStaticData
   }
   const dryRun = forceDryRun || String(env.EVENTZEKA_SOCIAL_DRY_RUN || '').toLowerCase() === 'true';
   const state = dryRun ? null : getStaticData();
-  // Catch-up runs must stop at the saved receipt before selecting or requesting media.
   if (state?.lastPublishDate === localDate && !state?.pendingSelectionKey) {
     return [{ json: { status: 'skipped_already_published', publishDate: localDate,
       selectionKey: state.lastSelectionKey || null, postId: state.lastPostId || null } }];
@@ -106,7 +102,6 @@ export async function publishEventZekaCarousel({ env, httpRequest, getStaticData
     previewUrls: payload.slides.map(slide => slide.imageUrl),
     venues: [...new Set(payload.slides.flatMap(slide => (slide.userTags || []).map(tag => `@${tag.username}`)))],
   };
-  // An unresolved publish is blocked across dates and changed selections.
   if (state?.pendingSelectionKey) {
     return [{ json: { status: 'blocked_reconciliation_required', ...preview,
       pendingSelectionKey: state.pendingSelectionKey,
@@ -114,7 +109,6 @@ export async function publishEventZekaCarousel({ env, httpRequest, getStaticData
       publishStartedAt: state.pendingPublishStartedAt || null,
       reason: state.pendingPublishError || 'A previous publish attempt has unknown state.' } }];
   }
-  // Metadata or selection changes must not create a second daily feed post.
   if (state && (state.lastPublishDate === payload.publishDate || state.lastSelectionKey === payload.selectionKey)) {
     return [{ json: { status: 'skipped_already_published', publishDate: payload.publishDate,
       selectionKey: payload.selectionKey, postId: state.lastPostId || null } }];
@@ -122,7 +116,6 @@ export async function publishEventZekaCarousel({ env, httpRequest, getStaticData
   if (!dryRun && (!igUserId || !accessToken)) {
     return [{ json: { status: 'blocked_meta_authorization_required', ...preview } }];
   }
-  // Check every exact, versioned image before creating any Meta media containers.
   for (const slide of payload.slides) {
     const image = await httpRequest({ method: 'HEAD', url: slide.imageUrl,
       returnFullResponse: true, ignoreHttpStatusErrors: true });
@@ -218,7 +211,6 @@ export async function publishEventZekaCarousel({ env, httpRequest, getStaticData
     body: { media_type: 'CAROUSEL', children: childIds.join(','), caption: payload.caption, location_id: locationId } });
   if (!carousel.id) throw new Error('Instagram did not return a carousel container ID.');
   await waitForContainer(carousel.id);
-  // Recheck before the irreversible publish call; creation failures never mark a post published.
   if (state.pendingSelectionKey || state.lastPublishDate === payload.publishDate) {
     return [{ json: { status: 'blocked_reconciliation_required', ...preview,
       reason: 'Publication state changed while preparing the agenda.' } }];

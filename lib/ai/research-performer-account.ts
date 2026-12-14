@@ -160,7 +160,6 @@ export function instagramAccountFacts(
   return result;
 }
 
-// DJ cards expose genre fields and Instagram links on the same ProfilePage.mainEntity.
 export function directoryAccountFacts(
   handle: string,
   url: string,
@@ -229,7 +228,6 @@ export function directoryAccountFacts(
   }
 }
 
-// Only fixed, public editorial/music hosts are downloaded. Never follow a model-provided redirect.
 async function publicPage(
   url: string,
   input: ResearchInput,
@@ -320,7 +318,6 @@ export async function researchPerformerAccount(
     input.internetSearch ? 6000 : 1650,
   );
   const result = instagramAccountFacts(handle, instagram);
-  // Send only a short professional affiliation from the verified account to the search tool.
   const affiliation =
     result.displayName &&
     instagramBio(handle, instagram)
@@ -336,7 +333,6 @@ export async function researchPerformerAccount(
           !/[@:+/]|\d{4}|booking|contact/iu.test(line),
       );
   if (result.genres.length) return result;
-  // A guessed slug discovers a page; only its explicit sameAs link can identify the artist.
   const label = normalize(
     result.displayName?.value ?? input.knownName ?? handle,
   );
@@ -521,7 +517,6 @@ export async function researchPerformerAccount(
         const u = new URL(value);
         return u.pathname.toLowerCase().replace(/\/$/u, "") === "/" + handle;
       });
-    // An event/playlist/track can link several performers. Bind the style to the artist page itself.
     const title =
       meta(page, "og:title") ||
       plain(page.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1] ?? "");

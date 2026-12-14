@@ -12,8 +12,6 @@ const event = (_id, title, genres, overrides = {}) => ({
   ...overrides,
 });
 
-// Programme styles come from the actual dated fixture listings. Other names
-// are test candidates; these cases make no claims about live availability.
 const stellar = event("stellar", "Stellarcompanion at LIFT", ["house"], {
   venue: "LIFT", instagramPostUrl: "https://ra.co/events/2575951",
 });
@@ -53,7 +51,6 @@ const rnb = event("rnb", "R&B and soul", ["rnb-soul"]);
 assert.deepEqual(rankEventRecommendations(timbe, [timbe, stellar, rnb], now).same.map(({ event }) => event._id), ["rnb"]);
 assert.deepEqual(rankEventRecommendations(event("unknown", "Unspecified DJ set", []), [stellar, rnb], now), { same: [], different: [] });
 
-// Public summaries can carry usable evidence before a discovery label is saved.
 const swing = event("swing", "Vous Ete's Swing", [], {
   eventTaxonomy: undefined, eventType: "live music", venue: "Bluz i Pivo", artists: ["Vous Ete's Swing"],
   description: "An evening of soul, jazz, blues, gospel and swing.",

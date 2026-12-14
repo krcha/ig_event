@@ -78,7 +78,6 @@ export type EventDiscoveryTaxonomy = {
 
 type DiscoveryEvent = EventCategoryInput & { eventTaxonomy?: EventDiscoveryTaxonomy; venue?: string; date?: string };
 
-/** Baseline used by enrichment to distinguish durable labels from newly derived evidence. */
 export function getStoredOrLegacyEventTaxonomy(event: DiscoveryEvent): EventDiscoveryTaxonomy {
   if (event.eventTaxonomy) return event.eventTaxonomy;
   const legacy = getEventPrimaryCategory(event);
@@ -99,9 +98,6 @@ export function getEventDiscoveryTaxonomy(event: DiscoveryEvent): EventDiscovery
     return { primaryCategory: "other", categories: ["other"], genres: [], formats: [] };
   }
   const baseline = getStoredOrLegacyEventTaxonomy(event);
-  // Legacy rows have an occurrence-specific summary, while their Instagram
-  // caption may advertise several different events. Never pass that caption
-  // through this fallback, including when called on a full detail record.
   const discovery = classifyExplicitEventDiscovery({
     title: event.title ?? "", description: event.description, artists: event.artists,
     venue: event.venue, date: event.date,

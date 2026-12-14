@@ -308,7 +308,6 @@ export const apply = internalMutation({
         auditJson: JSON.stringify({
           ...audit,
           reviewedProgramme: provenance,
-          // The ordinary sweep honors the same completed empty-research window for this bill.
           ...(!t.matches.length
             ? {
                 performerReviewVersion: BILLED_PROGRAMME_REVIEW_VERSION,

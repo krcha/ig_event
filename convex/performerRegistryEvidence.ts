@@ -51,7 +51,6 @@ export function confirmsBillingHandle(event: Doc<"events">, credit: Credit, scop
         fields.canonicalVenueEvidenceHandle].some(value => typeof value === "string" && norm(value).replaceAll(" ", "") === norm(handle).replaceAll(" ", ""))) return false;
   if (scoped.some(pair => pair.performer === credit.name && pair.handle === handle)) return true;
   if (fields.identityEvidenceVerified !== true || !Array.isArray(fields.artists) || JSON.stringify(fields.artists) !== JSON.stringify(event.artists)) return false;
-  // A copied tag in a photographer/sponsor/footer credit cannot identify an artist.
   const text = [event.sourceCaption, fields.rowSourceText, fields.splitSourceLine].filter((s): s is string => typeof s === "string").join("\n");
   const tag = new RegExp("(?:^|[^a-z0-9_.@])@" + handle.replace(/\./g, "\\.") + "(?![a-z0-9_]|\\.[a-z0-9_])", "iu");
   const lines = text.split(/[\r\n]+/u);
@@ -119,7 +118,6 @@ function profilePage(url: string): boolean {
     (/^[^.]+\.(?:bandcamp\.com|carrd\.co)$/.test(hostname) && pathname === "/")
   );
 }
-/** Canonical account handle, without @. Posts and other Instagram paths are not profiles. */
 export function registryInstagramHandle(value: string): string | undefined {
   let handle = value.trim().toLowerCase();
   if (/^https?:/u.test(handle)) {
@@ -144,8 +142,6 @@ function verifiedInstagramIdentity(credit: Credit, sources: Source[]): string | 
     if (mentions.length !== 1 || !mentions[0] || !profilePage(item.url)) continue;
     const handle = registryInstagramHandle(mentions[0][1]);
     const before = norm(item.quote.slice(0, item.quote.indexOf("@")));
-    // An artist's profile may mention collaborators, sponsors or booking contacts.
-    // Require grammatical attribution or a matching billing plus a single-artist biography.
     const named = before === credit.key || before.endsWith(" " + credit.key);
     const labelled = /(?:^| )(?:instagram|instagram handle|ig|instagram profil)$/u.test(before) &&
       (" " + norm(item.quote) + " ").includes(" " + credit.key + " ");
@@ -183,8 +179,6 @@ function dominant(quote: string, genre: MusicGenre) {
     /\b(?:primarily|predominantly|mainly|specializes in|specialises in|pretezno|prvenstveno|dominantno|specijalizovan\w* za)\b/.test(
       q,
     );
-  // "X is a techno DJ" explicitly characterizes the artist. A sole genre
-  // mentioned on a page ("also plays techno") does not distinguish a main style.
   const definition =
     /\b(?:is (?:a|an)|are (?:a|an)|je|su) ((?:[a-z0-9]+ ){1,3})(?:dj|band|bend|producer|producent|ensemble|sastav|group)\b/.exec(
       q,
@@ -274,8 +268,6 @@ function webEvidence(
       )
     )
       continue;
-    // A dated lineup proves the artist was billed. Only artist profiles or a direct
-    // description of the named artist can make that genre portable to another date.
     if (
       !(profilePage(s.url) && sources.some((v) => v.url === s.url)) &&
       !styleDescribesArtist(s.quote, credit.name, genre as MusicGenre)
@@ -333,7 +325,6 @@ function editorial(
   const urls = [...new Set(matches.map((m) => m.url))];
   const quotes = items(proof.genreEvidence);
   const genres: RegistryEvidence["genres"] = [];
-  // The reviewed format lists citations per distinct source, in match order.
   if (urls.length === quotes.length)
     for (const m of matches) {
       const q = quotes[urls.indexOf(m.url)];

@@ -4,7 +4,6 @@ import { internal } from "./_generated/api";
 import { getBelgradeDayKey } from "../lib/pipeline/belgrade-day-key";
 import { addDaysToDateKey } from "../lib/events/nightlife-date";
 
-/** Rebuild one bounded, versioned per-profile rank after an announcement or clock boundary changes. */
 export async function invalidateAccountRank(
   ctx: MutationCtx,
   id: Id<"performerRegistryProfiles">,

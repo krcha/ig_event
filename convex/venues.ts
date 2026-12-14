@@ -858,7 +858,6 @@ export const listPublicCompassVenues = query({
   },
 });
 
-// Backward-compatible name retained while older web builds are drained.
 export const listPublicActiveVenueFields = query({
   args: {
     limit: v.optional(v.number()),

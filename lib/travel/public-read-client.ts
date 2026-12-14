@@ -8,7 +8,6 @@ export function getTravelReadClient(signal: AbortSignal) {
   return new ConvexHttpClient(url, { fetch: (input, init) => fetch(input, { ...init, signal }) });
 }
 
-/** A caller waiting on another request's in-flight cache entry also has a deadline. */
 export async function readTravelPart<T>(deadlineMs: number, read: (client: ConvexHttpClient) => Promise<T>) {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;

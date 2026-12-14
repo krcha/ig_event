@@ -626,7 +626,6 @@ try {
     const catchUp = () => backfillPublishedDiscovery._handler(seeded.ctx, { fromDate: future.date, throughDate: future.date, cursor: null });
     assert.equal((await catchUp()).registryGenreWritten, 1);
     const cached = [...seeded.table("eventPerformerGenreResearch").values()].find(row => row.eventId === future._id);
-    // Native Convex returns stored record members in canonical key order.
     const match = cached.matches[0];
     cached.matches = [{ genre: match.genre, identityUrl: match.identityUrl, performer: match.performer, url: match.url }];
     const writes = seeded.writes.length;
@@ -805,7 +804,6 @@ try {
     [],
     "A neighbouring Instagram excerpt is unavailable to this appearance",
   );
-  // The public-worker-compatible optional field must reach the ordinary resolver without changing billedName.
   const svc = process.env.CRON_SECRET;
   process.env.CRON_SECRET = "fixture-handle-secret";
   try {
@@ -905,8 +903,6 @@ try {
     if (svc === undefined) delete process.env.CRON_SECRET;
     else process.env.CRON_SECRET = svc;
   }
-  // A verified external profile can be reused later even when the Instagram handles
-  // were credited only in each occurrence's source, not persisted in events.artists.
   const oldBill = withCredit(
     "named-origin",
     ["Ena Selka"],
@@ -974,7 +970,6 @@ try {
   console.log(
     "Performer registry QA passed: external identity and source scope, dominant genres, multi-act abstention, retraction, bounded wake and resumable backfill.",
   );
-  // Real account/role and explicit cross-directory identity controls.
   const vk = "vukashii", dj = "https://djs.rs/vukashi", self = "https://www.instagram.com/vukashii/";
   const source = {genre:"drum-and-bass",url:dj,quote:`"knowsAbout":["Dubstep","Bass House","Drum'n'bass"]`};
   const project = (genre, identityLink) => validateAccountEvidence({handle:vk, genres:[genre],identityLink},vk,"Vukashi").genres;
@@ -1162,8 +1157,6 @@ try {
       const oneNight = { ...second,artistName:"Lina",url:variant.url,identityKey:"booking:"+varied._id,proofs:[variant] };
       assert.equal(await record({...oneNight,proofs:[{...variant,coBill:["Guest A","Guest A"]}]}),"stale");
       assert.equal(await record(oneNight),"insert");
-      // A reviewed spelling belongs to this occurrence. The same compact fields
-      // feed both the visible cards and the filtered calendar counts.
       const store = q.table("events");
       const calendarRow = row => ({...projectPublicEvent(row, true), ...publicPerformerSearchFields(row)});
       const search = (row, word) => matchesPublicEventNameArtistOrVenue(calendarRow(row), word);
@@ -1186,8 +1179,6 @@ try {
       assert.equal(q.indexReads.length,beforeReads,"List and counts use only the qualified event projection");
       assert.equal(Object.hasOwn(projectPublicEvent(searched, true), "directorySearchCredits"), false);
 
-      // Data imported before this change has no materialization. Repeated pages
-      // populate it idempotently, including a link with more events than one batch.
       const tour = [];
       for (let index=0; index<6; index++) {
         const sibling = pub("separate-booking-"+index,["Tour Guest"]);

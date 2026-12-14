@@ -42,7 +42,6 @@ function selfName(data: AccountEvidence) {
   )
     return;
   const title = d.quote.trim().normalize("NFC");
-  // Accept the exact display field or Instagram's own account-specific OG title.
   const match = title.match(
     /^(.*?)\s+\(@([a-z0-9_.]+)\)(?:\s*(?:[•·|–—-]|on Instagram).*)?$/iu,
   );
@@ -146,7 +145,6 @@ function boundPage(
   );
 }
 
-/** Account biographies describe the billed performer. A venue, dated show or collaborator cannot provide the act's style. */
 export function validateAccountEvidence(
   input: AccountEvidence,
   expectedHandle: string,
@@ -208,7 +206,6 @@ export function validateAccountEvidence(
         )
           labels = list;
       } catch {
-        /* A malformed structured field has no evidentiary value. */
       }
     } else if (field && /^[\s"'\p{L}\d&/–’-]{2,100}$/u.test(field[1])) {
       labels = [field[1].replace(/^["']|["']$/gu, "")];

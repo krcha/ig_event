@@ -1,5 +1,3 @@
-// A publish retry must use the identical container, and only follow an explicit
-// temporary rejection. Never retry an unknown transport or accepted outcome.
 export async function publishPreparedInstagramStory({ graphRequest, userId, containerId, wait }) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const container = await graphRequest(`${containerId}?fields=status_code,status`);
@@ -22,9 +20,6 @@ export async function publishPreparedInstagramStory({ graphRequest, userId, cont
   }
 }
 
-// Static data may be lost in a host crash after Instagram accepted a publish.
-// An existing current-day Story therefore blocks creating/publishing any new
-// one until its receipt is reconciled, even when local state is empty.
 export async function hasPublishedInstagramStoryToday({ graphRequest, userId, today }) {
   let after = '';
   const seen = new Set();

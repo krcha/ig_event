@@ -18,8 +18,6 @@ const pendingDays = new Map<string, Promise<RecommendationCandidate[]>>();
 const waiting: Array<() => void> = [];
 let activeReads = 0;
 
-// Release the shared slot after each page: a long comparison cannot monopolize it
-// while a location-based programme request waits for its first page.
 async function readPage(client: ConvexHttpClient, window: DateWindow, cursor: string | null) {
   if (activeReads >= MAX_CONCURRENT_READS) {
     await new Promise<void>(resume => waiting.push(resume));
@@ -58,8 +56,6 @@ function reusableDay(client: ConvexHttpClient, day: DateWindow) {
 }
 
 function requestDays(client: ConvexHttpClient, days: DateWindow[]) {
-  // Keep the Convex range key stable even when Compass has already read a day
-  // inside it. Reuse cached/pending days and publish only the missing results.
   let batch: ReturnType<typeof readDates> | undefined;
   return days.map(day => {
     const reused = reusableDay(client, day);

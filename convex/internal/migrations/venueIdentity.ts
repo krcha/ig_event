@@ -309,7 +309,6 @@ export async function backfillVenueIdentitiesBatchHandler(
       }
     }
     if (venueUnsafe) continue;
-    // Reviewed compatibility aliases become durable manual identity data.
     for (const compatibilityClaim of compatibilityClaims) {
       const ownershipBatches = await Promise.all(
         (["canonical_name", "alias", "historical_alias"] as const).map((kind) =>

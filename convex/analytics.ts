@@ -86,7 +86,6 @@ export const cleanup = internalMutation({
   },
 });
 
-// Mobile timings are anonymous aggregates. No raw sample, event, device or visitor ID is persisted.
 export const recordTravel = mutation({
   args: { serviceSecret: v.string(), stage: travelStage, outcome: v.union(v.literal("ready"), v.literal("error"), v.literal("retry")), ms: v.optional(v.number()) },
   returns: v.null(),

@@ -11,7 +11,6 @@ type PreviousPublication = {
   firstPublishableAt?: number | null;
 };
 
-/** Retain the pre-moderation state when the publication evaluator will run after the status write. */
 export function beforeModerationStatusChange(previous: PreviousPublication, nextStatus: string):
   { publicationState?: "hidden"; firstPublishableAt?: null } {
   if (previous.status === nextStatus || previous.publicationState !== undefined ||
@@ -20,14 +19,12 @@ export function beforeModerationStatusChange(previous: PreviousPublication, next
   return nextStatus === "approved" ? { publicationState: "hidden" } : {};
 }
 
-/** Keep an unknown historical publication time unknown across revocation and republication. */
 export function firstPublicationPatch(
   previous: PreviousPublication,
   nextState: PublicationState,
   evaluatedAt: number,
 ): { firstPublishableAt?: number | null } {
   if (previous.firstPublishableAt !== undefined) return {};
-  // Older approved rows could already be visible through the legacy public reader.
   const previouslyPublic = previous.publicationState === "publishable" ||
     (previous.publicationState === undefined && previous.status === "approved");
   if (previouslyPublic) {

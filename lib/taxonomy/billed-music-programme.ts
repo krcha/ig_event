@@ -18,8 +18,6 @@ function calendarEvidence(quote: string, date: string) {
   const dates = [...quote.matchAll(/(?<![\d./])(\d{1,2})[./](\d{1,2})(?:[./](20\d{2}))?(?![\d/])/gu)]
     .filter(m => +m[1] >= 1 && +m[1] <= 31 && +m[2] >= 1 && +m[2] <= 12);
   const isoDates = [...quote.matchAll(/\b20\d{2}-\d{2}-\d{2}\b/gu)];
-  // A dot-separated clock can resemble a date. If so, abstain rather than
-  // accepting an unsupported weekday or the lineup from the adjacent night.
   return { dated: Boolean(days.length || dates.length || isoDates.length),
     matches: days.every(day => day === new Date(date + "T12:00:00Z").getUTCDay()) && isoDates.every(m => m[0] === date) &&
       dates.every(m => +m[1] === +date.slice(8) && +m[2] === +date.slice(5, 7) && (!m[3] || m[3] === date.slice(0, 4))) };
@@ -35,14 +33,11 @@ export function billedHeadlineMatchesDate(quote: string, date?: string | null): 
     Number(day) === Number(date.slice(8)) && month(name) === Number(date.slice(5, 7)));
 }
 
-/** Source-scoped billing, independent of a venue's reputation or legacy event type. */
 export function billedMusicProgramme(input: ExplicitDiscoveryInput, bySource: Clauses): Programme | undefined {
   if (!input.date || !/^\d{4}-\d{2}-\d{2}$/.test(input.date) || !input.artists?.length) return;
   const venue = normalizeTaxonomyText(input.venue);
   const acts = input.artists.map(normalizeTaxonomyText).filter(act => act && act !== venue);
   if (!acts.length) return;
-  // bySource has already dropped rows belonging to another occurrence. A DJ
-  // credit on a panel or a film soundtrack cannot establish a music event.
   if (Object.values(bySource).some(parts => parts.some(p => NON_PERFORMANCE.test(p.words)))) return;
   const title = normalizeTaxonomyText(input.title);
   const row = input.occurrenceText?.trim() ?? "";
@@ -68,8 +63,6 @@ export function billedMusicProgramme(input: ExplicitDiscoveryInput, bySource: Cl
   for (const source of ["occurrenceText", "sourceCaption"] as const) {
     const lines = (input[source] ?? "").split(/[\r\n]+/u);
     for (const { quote } of bySource[source]) {
-      // Preserve the complete clause's negation and uncertainty before taking
-      // a short, verbatim, credit-bearing excerpt from a longer sentence.
       const matchingLines = lines.filter(line => line.includes(quote));
       if (!matchingLines.length || matchingLines.some(line => !calendarEvidence(line, input.date!).matches ||
           /\b(?:bez|ne|nije|nece|no|not|never|maybe|mozda|ako|formerly|known for|poznat\w* po)\b/.test(normalizeTaxonomyText(line)))) continue;
@@ -95,8 +88,6 @@ export function billedMusicProgramme(input: ExplicitDiscoveryInput, bySource: Cl
       }
     }
   }
-  // A named selection with explicit dancing bills a party; the source may
-  // leave the playback format (DJ set, vinyl, etc.) unstated.
   const caption = input.sourceCaption ?? "";
   const lineup = caption.split(/\r?\n/).find(line => acts.every(act => ` ${normalizeTaxonomyText(line)} `.includes(` ${act} `)));
   const selectors = caption.split(/\r?\n/).find(line => /^(?:two selectors one dancefloor|dva selektora jedan podijum)$/.test(normalizeTaxonomyText(line)));

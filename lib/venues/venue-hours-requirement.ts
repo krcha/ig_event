@@ -2,7 +2,6 @@ import { normalizeTaxonomyText, venueRequiresPhysicalDetails } from "../taxonomy
 
 const THEATER_AND_CINEMA_CATEGORIES = new Set(["bioskop", "cinema", "pozoriste", "teatar", "theater", "theatre"]);
 
-// Reviewed directory profiles that may be stored under the broader "venue" or "culture" category.
 const THEATER_AND_CINEMA_HANDLES = new Set([
   "4beograd",
   "akademija28",

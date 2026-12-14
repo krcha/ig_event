@@ -26,8 +26,6 @@ type VenueProfile = {
 
 type ReviewedVenue = [venueId: string, handle: string, type: CompassVenueType, source: string];
 
-// Each ID and handle pair identifies one existing venue record, including
-// separate floors/branches. Sources describe the place, not tonight's lineup.
 const reviewedVenues: readonly ReviewedVenue[] = [
   ["k17dqbjstn1wtsxn9mhsj7d2h98gaw8p", "ljubavnica_bar", "cocktail-bar", "https://ljubicabgd.rs/ljubavnica/"],
   ["k177m0m9karm9rpygqnw7zayds8966ek", "riddlebarbelgrade", "cocktail-bar", "https://riddle.bar/"],
@@ -58,8 +56,6 @@ const reviewedVenues: readonly ReviewedVenue[] = [
 const profilesById = new Map(reviewedVenues.map(([id, handle, type, source]) =>
   [id, { handle, type, source }] as const));
 
-// These official sites identify the specific address. Use both fields when a
-// venue has no reviewed record ID; names alone can identify a different branch.
 const reviewedAddresses = [
   { name: /^(?:kafana )?druga kuca(?: beton hala)?$/, address: /\b(?:karadjordjeva 2|beton hala)\b/, type: "kafana", source: "https://drugakuca.rs/" },
   { name: /^(?:restoran )?beogradska mehana$/, address: /\bskadarska 13\b/, type: "kafana", source: "https://beogradskamehana.rs/" },

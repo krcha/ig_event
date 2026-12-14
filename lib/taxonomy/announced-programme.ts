@@ -24,7 +24,6 @@ function screeningHeader(input: ExplicitDiscoveryInput, caption: string) {
   return caption.slice(0, endOfHeading).trim();
 }
 
-/** Extend an already anchored row only inside its own, independently dated programme paragraph. */
 export function scopedScheduleCaption(input: ExplicitDiscoveryInput, rawCaption?: string | null, ambiguous = false) {
   if (ambiguous || !rawCaption || rawCaption.length > 2200 || /(?:…|\.\.\.)$/.test(rawCaption.trim()) ||
     !input.date || !input.occurrenceText || unsafe.test(words(rawCaption))) return;
@@ -107,7 +106,6 @@ export function classifyAnnouncedProgramme(input: ExplicitDiscoveryInput): {
   const b2b = row.split(/\s*[|;]\s*/u)[0].trim();
   if (words(b2b) === title && /\bb2b\b/.test(title) && title.split(" b2b ").every(act => acts.includes(act)) &&
     /\b(?:pult deli|dele pult|share the decks)\b/.test(full)) return result("party", "dj-set", "occurrenceText", b2b);
-  // The role and vinyl selection must occur inside the same original dated block.
   const head = scheduleHeading.exec(captionLines[0] ?? "");
   if (!head || words(head[4]) !== title || !acts.includes(title) || !scopedScheduleCaption(input, caption)) return;
   const paragraph = captionLines.slice(1).join(" ");
@@ -122,8 +120,6 @@ export function classifyAnnouncedProgramme(input: ExplicitDiscoveryInput): {
   return result("party", "dj-set", "sourceCaption", role, styles);
 }
 
-/** A concert and documentary can share a listing. Attribute an explicitly billed
- * sound to the concert, without discarding the screening or its own credits. */
 export function announcedConcertGenres(input: ExplicitDiscoveryInput, taxonomy: EventDiscoveryTaxonomy): ExplicitDiscoveryEvidence[] {
   if (taxonomy.primaryCategory !== "live" || !taxonomy.formats.includes("concert") || !input.date ||
     !input.occurrenceText || !input.sourceCaption || !billedHeadlineMatchesDate(input.occurrenceText, input.date) ||

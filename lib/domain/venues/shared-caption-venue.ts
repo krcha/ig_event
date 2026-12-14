@@ -6,7 +6,6 @@ type ProgrammeRow = { source_text?: unknown; venue?: unknown };
 const physicalRoom = /\b(?:dvoran[aeiu]|galerij[aeiu]|sal[aeiu]|bioskop|pozoriste|hall|gallery|cinema|theatre|theater|stage|room)\b/u;
 const dayHeading = /^(?:ponedeljak|utorak|sreda|cetvrtak|petak|subota|nedelja|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+\d/u;
 
-/** A programme explicitly assigns this row to multiple rooms under one location pin. */
 export function rowHasMultipleProgrammeRooms(caption: string, rowText: string): boolean {
   if (!caption.includes("📍") || !rowText.trim()) return false;
   const rowLine = rowText.split(/\r?\n/u)
@@ -35,7 +34,6 @@ export function programmeWithdrawnOrMoved(text: string) {
   return /(?:cancel(?:led|ed|lation)|postponed|rescheduled|relocated|moved to|otkaz[au]|odlo[žz]|pomeren|preme[šs]ten|nov[ao] lokacij|promena lokacij|gostujemo|отказ[ау]|одлож|померен|премештен|гостујемо)/iu.test(text);
 }
 
-/** A single shared venue for a promoter's separately named, dated caption rows. */
 export function hasSharedCaptionVenue(options: {
   caption: string; handle: string; venue: string; shared: SharedVenue | null; rows: readonly (ProgrammeRow | null)[];
 }) {

@@ -37,7 +37,6 @@ type MobileDiscoverProps = {
 type SwipeDiscoverProps = MobileDiscoverProps & { active: boolean };
 type DiscoverIdentity = {isLoaded:boolean;isSignedIn:boolean; userId:string|null};
 const labels: Record<DiscoverScope,string> = {all:"All",club:"Zurke",live:"Live music",culture:"Kultura",event:"Ostalo"};
-// Match the Tailwind md breakpoint used to switch between the two layouts.
 const mobileViewportQuery = "not all and (min-width: 48rem)";
 const swipePosterSizes = "(max-width: 350px) calc(100vw - 16px), (max-width: 502px) calc(100vw - 20px), 482px";
 
@@ -286,7 +285,6 @@ function SwipeCard({ event, layer, locked, showPoster, onPosterSettled, onDetail
     onPosterSettled(event._id);
   }, [event._id, onPosterSettled]);
   const posterRef = useCallback((image: HTMLImageElement | null) => {
-    // The SSR image may finish loading before hydration attaches its events.
     if (image?.complete && image.currentSrc) handlePosterReady(image);
   }, [handlePosterReady]);
   const category=getDiscoverCategory(event), tone=EVENT_CATEGORY_TONES[category].color;

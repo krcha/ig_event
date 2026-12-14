@@ -1,6 +1,3 @@
-// The monthly and weekly Bitef programmes independently name the same two
-// performances in different scripts. Each exception belongs to one pair of
-// immutable source keys and one clock time. It is never a duplicate rule.
 const reviewed = [
   {
     primaryKey: "instagram-occurrence-v2:919a8b6da7fc05bb828968136a4471c577c83ed12d115462421885969b45222d",

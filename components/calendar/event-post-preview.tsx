@@ -68,7 +68,7 @@ export default function EventPostPreview({ eventId, onClose, title, venueHoursLa
       data-calendar-event-post={eventId}
       onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}
     >
-      {/* Reuse the browser's selected poster instead of requesting a decorative derivative. */}
+      { }
       {imageUrl && loadedImageUrl && !imageFailed ? <div aria-hidden="true" className={styles.backdrop} style={{ backgroundImage: `url("${loadedImageUrl}")` }} /> : null}
       <div className="hidden min-w-0 items-center justify-between gap-2 px-3 py-2 md:flex" data-calendar-event-post-heading="true">
         <div className="flex min-w-0 items-center gap-2">

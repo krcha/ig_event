@@ -8,7 +8,6 @@ function dateFormatter(timeZone: string) {
   });
 }
 
-// Ranking a night out evaluates hundreds of events in the same timezone.
 let belgradeFormatter: Intl.DateTimeFormat | undefined;
 
 function getDateTimeParts(

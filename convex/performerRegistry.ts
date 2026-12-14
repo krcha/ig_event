@@ -128,7 +128,6 @@ async function currentBilling(ctx: ReadCtx, a: Appearance, handle: string, loade
   const credit = registryCredits(registryBilledArtists(event), scoped).find(c => c.key === a.nameKey && c.handle === handle);
   return !!credit && confirmsBillingHandle(event, credit, scoped);
 }
-/** Scoped billing can reuse an artist's documented name or their confirmed billing alias on the very same account. */
 async function matchesAccountName(ctx:ReadCtx, profile:Profile, credit:Credit, handle:string, verified:boolean) {
   if (credit.key===profile.nameKey || credit.name.toLowerCase()==="@"+handle || profile.name.toLowerCase()==="@"+handle) return true;
   if (!verified || profile.instagramHandle!==handle) return false;
@@ -186,7 +185,6 @@ async function liveEvidence(ctx: ReadCtx, a: Appearance, cache: SourceCache) {
   if (!a.independent || !a.evidence) return;
   let pending = cache.get(a.eventId);
   if (!pending) {
-    // Limit origin-document reads across the whole lineup, even for long bills.
     if (cache.size >= MAX_SOURCES) return;
     pending = (async () => {
       const e = await ctx.db.get(a.eventId);
@@ -209,12 +207,8 @@ async function liveEvidence(ctx: ReadCtx, a: Appearance, cache: SourceCache) {
     (c) =>
       c.credit.key === a.nameKey && (!a.handle || c.credit.handle === a.handle),
   );
-  // Revisions may change metadata, remove an appearance or replace its underlying
-  // proof. A stale registration never republishes the previous quote or identity.
   if (!entry?.proof) return;
   if (exactJsonValue(entry.proof, a.evidence)) return entry.proof;
-  // A pre-handle profile can keep its independently checked facts until sync.
-  // A newly discovered handle itself is published only after that sync.
   if (!a.handle && !a.evidence.verifiedHandle && entry.proof.verifiedHandle) {
     const { verifiedHandle, ...oldShape } = entry.proof;
     if (verifiedHandle && exactJsonValue(oldShape, a.evidence))
@@ -372,14 +366,11 @@ function namesSameSoloAct(title: string, billed: string, account: NonNullable<Pr
   const display = nameKey(account.displayName?.value ?? "");
   if (!display || name.length < 4 || name !== nameKey(title) || /^(?:band|bend|singer|artist|dj|live|music|muzika|grupa|izvodjac)$/u.test(name)) return false;
   if (display === name) return true;
-  // An OCR title can lose the stroke in Đ. Require an independently bound
-  // source spelling the entire same name with Đ before accepting that variant.
   return display.includes(" ") && display.replaceAll("dj", "d") === name && account.genres.some(({ quote, binding }) =>
     !!binding && /đ/iu.test(quote) && (" " + nameKey(quote) + " ").includes(" " + display + " ") &&
     (" " + nameKey(quote.replace(/đ/giu, "d")) + " ").includes(" " + name + " "));
 }
 
-/** Match earlier independent sources only. Returning [] lets ordinary research continue. */
 export async function lookupPerformerRegistryProgramme(
   ctx: ReadCtx,
   event: Event,
@@ -471,7 +462,6 @@ export async function lookupPerformerRegistryForEvent(
   return (await lookupPerformerRegistryProgramme(ctx, event)).matches;
 }
 
-/** A lead for an external identity check; it cannot on its own authorize a genre. */
 export async function lookupPerformerRegistrySearchHints(
   ctx: ReadCtx,
   event: Event,
@@ -493,8 +483,6 @@ export async function lookupPerformerRegistrySearchHints(
   const hints: { performer: string; profileUrl: string }[] = [];
   for (const credit of credits) {
     const social = credit.handle ? await profilesByInstagram(ctx, credit.handle) : [];
-    // A stage name can find the source for a future researcher even when the
-    // announcement has no social handle. The researcher must still confirm identity.
     const directory = await directoryCardByName(ctx, credit.name);
     if (directory && (!credit.handle || (social.length === 1 && social[0]._id === directory.profile._id)) &&
       (await directoryCards(ctx, directory.profile)).some(card => card.url === directory.card.url)) {
@@ -588,8 +576,6 @@ async function ensureProfile(
   if (!proof && !billed) return;
   const handle = proof?.verifiedHandle ?? (billed ? credit.handle : undefined);
   const identityKey = proof ? profileKey(event._id, credit, proof) : "handle:" + handle;
-  // A profile definition can supply the artist's display name when the poster
-  // bills only an account, e.g. "Coolares Band is a rock group …".
   const subject = proof?.identity.quote.match(/^([\p{L}\p{M}\d .'’-]{2,75}?)\s+(?:is|are|je|su)\s/iu)?.[1]?.trim();
   const namedCredit = handle && subject && credit.name.toLowerCase() === "@" + handle &&
     normalizeTaxonomyText(subject).replaceAll(" ", "") === normalizeTaxonomyText(handle).replaceAll(" ", "")
@@ -603,7 +589,6 @@ async function ensureProfile(
   const stored = [...exact.values()][0];
   if (stored) return attachProfileHandle(ctx, stored, namedCredit, changes, handle, billed || proof?.verifiedHandle===handle);
 
-  // A common display name is never sufficient to attach a social account or carry a style.
   const named = await namedProfiles(ctx, credit.key, 4);
   if (named.length >= 4) return;
   const candidates = [];
@@ -834,8 +819,6 @@ export const kickBackfill = internalMutation({
     const previous = await stateQuery(ctx),
       now = Date.now();
     if (previous && !(args.restart && previous.phase === "done")) {
-      // A failed scheduled mutation rolls back its cursor. A manual kick can
-      // safely requeue that exact step, including if the old job also wakes.
       if (previous.phase !== "done" && now - previous.updatedAt >= 60_000) {
         await ctx.scheduler.runAfter(
           0,
@@ -954,7 +937,6 @@ export const advanceBackfill = internalMutation({
   },
 });
 
-/** Reconcile confirmed Instagram identities in bounded local transactions. */
 export const backfillInstagramHandles = internalMutation({
   args: { phase: v.union(v.literal("billing"), v.literal("research")), cursor: v.union(v.string(), v.null()) },
   returns: v.object({ examined: v.number(), events: v.number(), isDone: v.boolean(), cursor: v.union(v.string(), v.null()),

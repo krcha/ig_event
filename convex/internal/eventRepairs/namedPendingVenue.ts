@@ -17,7 +17,6 @@ function parse(value: string | undefined) {
 }
 const eligibleReasons = new Set(["requires_human_approval", "missing_venue", "unresolved_venue_identity", "unscoped_canonical_venue_evidence"]);
 
-/** A current named programme whose only outstanding source claim is its venue. */
 export function hasNamedPendingVenueEvidence(event: Doc<"events">) {
   if (event.status !== "pending" || event.venueId || event.venue.trim() || event.date < getBelgradeDayKey() ||
       event.reviewedAt !== undefined || event.reviewedBy !== undefined || event.moderationNote?.trim() ||
@@ -37,7 +36,6 @@ export function hasNamedPendingVenueEvidence(event: Doc<"events">) {
       !Array.isArray(raw.schedule_entries) || raw.schedule_entries.length > 64 ||
       typeof fields.rowSourceText !== "string" || !fields.rowSourceText.trim()) return false;
   const matches = raw.schedule_entries.map(object).filter(r => r?.source_text === fields.rowSourceText);
-  // Withhold the entire proposal if the source withdraws or relocates a programme.
   const source = [event.sourceCaption, fields.rowSourceText, event.title].join("\n");
   if (programmeWithdrawnOrMoved(source)) return false;
   return matches.length === 1 && matches[0]?.title === event.title &&
@@ -67,7 +65,6 @@ async function hasExactVenueScope(ctx: MutationCtx, prepared: Prepared) {
 export type NamedVenueResult = { outcome: "approved" | "already_applied" | "stale" | "held"; reason: string };
 const blocked = (reason: string): NamedVenueResult => ({ outcome: "held", reason });
 
-/** Run as an isolated submutation: post-rebind uniqueness rejection rolls back every venue/receipt write. */
 export async function approveNamedPendingVenue(ctx: MutationCtx, args: {
   id: Id<"events">; expectedUpdatedAt: number; plan?: NamedVenuePlan;
 }): Promise<NamedVenueResult> {

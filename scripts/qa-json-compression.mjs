@@ -83,7 +83,7 @@ function decodeOnce({ bytes, headers }) {
 try {
   let ready = false;
   for (let attempt = 0; attempt < 100 && child.exitCode === null; attempt++) {
-    try { if ((await wire("/api/health", "identity")).status === 200) { ready = true; break; } } catch { /* starting */ }
+    try { if ((await wire("/api/health", "identity")).status === 200) { ready = true; break; } } catch {   }
     await delay(100);
   }
   assert.ok(ready, `Built Next server did not start: ${serverOutput}`);

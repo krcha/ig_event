@@ -13,7 +13,6 @@ import { instagramSourceProviderAdapter } from "@/lib/pipeline/ingestion/source-
 
 const SCRAPED_POST_UPSERT_BATCH_SIZE = 25;
 
-/** `scrapedPosts` is the persisted Instagram implementation of SourceDocument. */
 export function mapSavedScrapedPostToSourceDocument(
   record: SavedScrapedPostRecord,
 ): SourceDocument {

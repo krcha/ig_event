@@ -99,8 +99,6 @@ export const apply = internalMutation({
       reviewedSourceUpdate: state.sourceUpdate,
       updatedAt,
     });
-    // The event did not change date, time, performers, activity, or programme.
-    // Preserve current evidence revisions while adding its second source URL.
     for (const table of [
       "eventDiscoveryLabels",
       "eventPerformerGenreResearch",

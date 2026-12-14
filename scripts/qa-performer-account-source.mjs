@@ -69,8 +69,6 @@ assert.deepEqual(
   [calls, reserved, fromIg.displayName.value, ...keys(fromIg)],
   [1, 0, "Test Band", "drum-and-bass"],
 );
-// The public IG host redirects to login on the worker. The exact, bidirectional
-// MusicBrainz relation still establishes identity without a login or a paid search.
 const mbId = "a671c5f6-de94-4d17-8e03-001e32c68431";
 const otherId = "29b03124-87df-4ee1-8d81-d46381522ec4";
 const apple = "https://itunes.apple.com/us/artist/id1327551943";

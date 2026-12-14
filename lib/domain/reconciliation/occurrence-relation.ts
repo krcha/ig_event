@@ -394,7 +394,6 @@ function readConfirmedTitleSlot(candidate: OccurrenceRelationshipCandidate, allo
   return { date, exactDate, minutes, end: normalizeEventTime(fields.time).endLabel };
 }
 
-/** An exact named slot can corroborate another post even when its artist credit still needs review. */
 export function sameNamedPendingRepresentativeSlot(
   left: OccurrenceRelationshipCandidate, right: OccurrenceRelationshipCandidate,
 ): boolean {
@@ -523,8 +522,6 @@ export function classifyOccurrenceRelationshipInvariant(options: {
     if (!unknownVenue || (!sameTitle && !sharedArtist)) return "unrelated";
     return sameReliableTime ? "proven_duplicate" : "ambiguous";
   }
-  // A billed work and its umbrella programme can share the room, hour and
-  // performers. Their independent titles require a programme-level review.
   if (sameVenue && !sameTitle &&
       (programmeIncludesWork(candidateIdentity, existingIdentity) ||
         programmeIncludesWork(existingIdentity, candidateIdentity))) return "ambiguous";

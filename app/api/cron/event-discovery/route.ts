@@ -42,7 +42,6 @@ export async function POST(request: Request) {
     if (!runId) {
       const owner = randomUUID();
       const allowModel = Boolean(process.env.OPENAI_API_KEY?.trim());
-      // The free account queue also runs with an empty paid budget or no model key.
       const accounts = await advancePerformerAccounts(convex,serviceSecret,owner,allowModel,Math.min(deadlineAt,Date.now()+65_000))
         .catch(()=>({unavailable:true}));
       const priority = { scanned: 0, eligible: 0, known: 0, written: 0, attempted: 0, unresolved: 0 };
@@ -81,7 +80,6 @@ export async function POST(request: Request) {
           if (!applied.completed) return NextResponse.json({ state: "deferred" }, { status: 503 });
           return NextResponse.json({ state: "processed", tested: resolved.results.length, searchCalls: resolved.searchCalls, priority, accounts, applied });
         } catch {
-          // Advance the sweep so one failing batch never blocks later events.
           await convex.mutation(completeUpcomingBatch, { serviceSecret, owner, model: "deferred", results: [] });
           return NextResponse.json({ state: "deferred" }, { status: 503 });
         }

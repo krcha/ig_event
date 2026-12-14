@@ -17,7 +17,6 @@ export const check = internalMutation({
 });
 const checkRef = "internal/namedPendingVenueApproval:check" as unknown as FunctionReference<"mutation", "internal", Exact, NamedVenueResult>;
 
-/** Catch only known policy holds after Convex has rolled back the child transaction. */
 export async function recheckNamedVenue(ctx: MutationCtx, args: Exact): Promise<NamedVenueResult> {
   try { return await ctx.runMutation(checkRef, args); }
   catch (error) {

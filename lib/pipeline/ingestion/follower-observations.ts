@@ -4,7 +4,6 @@ import type { InstagramFollowerObservation } from "@/lib/venues/instagram-follow
 
 const recordFollowerCounts = "venues:recordInstagramFollowerCounts" as unknown as FunctionReference<"mutation">;
 
-/** Profile metadata is independent of the post and provider-attempt receipts. */
 export async function persistInstagramFollowerObservations(
   client: ConvexHttpClient,
   observations: readonly InstagramFollowerObservation[],

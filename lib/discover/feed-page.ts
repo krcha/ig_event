@@ -109,8 +109,6 @@ export async function loadDiscoverEventsPage(date: string, requestedPage: number
   return {
     currentPage,
     ...(result.error ? { error: result.error } : {}),
-    // The swipe deck uses its own compact projection. Desktop-only caption
-    // enrichment and the distance index can finish in a separate boundary.
     desktop: enrichBatch(pageEvents).then(events => ({
       events,
       distanceEvents: result.events.map(mapDistanceEvent),

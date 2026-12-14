@@ -28,8 +28,6 @@ export function directoryGenreKeys(labels: string[]): MusicGenre[] {
   return [...genres];
 }
 
-// Account tags and affiliations describe other people. Accept a self-description
-// or a list made of musical styles and their ordinary qualifiers.
 export function instagramBioGenreKeys(line: string): MusicGenre[] {
   if (
     !line.trim() ||
@@ -64,8 +62,6 @@ export function instagramBioGenreKeys(line: string): MusicGenre[] {
     )
     .trim();
   if (!remainder || selfDescription) return genres;
-  // Bios often separate a self-described style from personal information with
-  // a bullet, or end a comma-separated list with “and everything …”.
   const first = line.split(/•|,\s*and everything\b/iu)[0].trim();
   const list = words(first).replace(
     /^(?:serbian|balkan|british|french|german|american) /u,

@@ -31,8 +31,6 @@ function pinnedUrl(profile: Profile) {
 }
 
 function reviewedProfileHandle(profile: Profile, proofs: Proof[]) {
-  // The registry already pins this RA artist page. Only its literal outgoing
-  // Instagram profile link can attach a new handle to that same person.
   const source = pinnedUrl(profile);
   if (!source || !/^https:\/\/(?:[a-z]{2}\.)?ra\.co\/dj\/[\w-]+\/?$/u.test(source)) return;
   const handles = new Set(proofs.flatMap(proof => {
@@ -49,7 +47,6 @@ export async function directoryConfirmsHandle(ctx: ReadCtx, profile: Profile, ha
   return (await directoryCards(ctx, profile)).some(card => reviewedProfileHandle(profile, card.proofs) === handle);
 }
 
-// Only reviewed source cards carry artist styles. A bill is evidence of one appearance.
 export async function directoryCards(ctx: ReadCtx, profile: Profile) {
   const cards = await ctx.db.query("performerDirectoryLinks")
     .withIndex("by_profile_kind", q => q.eq("profileId", profile._id).eq("kind", "artist")).take(8);
@@ -123,7 +120,6 @@ async function bookingAppearances(ctx: ReadCtx, eventId: Id<"events">) {
 async function validatesAnchor(ctx: ReadCtx, p: Profile | null, proof: Proof, context?: BookingContext) {
   if (proof.kind === "identity") {
     if (!p) return false;
-    // The reviewer checked the named DJS card against a source bound to THIS registry identity.
     const handle = p.instagramHandle ?? (p.identityKey.startsWith("handle:") ? p.identityKey.slice(7) : undefined);
     if (handle && sameUrl(proof.localUrl, "https://www.instagram.com/" + handle + "/")) return true;
     const url = pinnedUrl(p);
@@ -142,22 +138,16 @@ async function validatesAnchor(ctx: ReadCtx, p: Profile | null, proof: Proof, co
     const name = proof.localName.replace(/\s+\([\p{L}\p{N}@_. ]{1,40}\)$/u, "");
     if (!credited || !(named.length > 0 || event.artists.includes(proof.localName))) return false;
     if (creditKey(name) === credited) return true;
-    // Only an occurrence may carry a reviewed spelling correction. Require an
-    // additional published source and two other performers on both bills.
     if (p || !proof.variantSource || !creditKey(proof.variantSource.quote).includes(credited)) return false;
     const others = new Set(event.artists.filter(act => act !== proof.localName).map(creditKey));
     return new Set(proof.coBill.map(creditKey).filter(key => key !== credited && others.has(key))).size >= 2;
   }
-  // Historical billings sometimes predate registry linking. Accept the exact name of
-  // one registry identity, with that same name in the event's published artist list.
   if (p.name !== proof.localName || !event.artists.includes(proof.localName)) return false;
   const names = await ctx.db.query("performerRegistryProfiles")
     .withIndex("by_name", q => q.eq("nameKey", p.nameKey)).take(2);
   return names.length === 1 && names[0]._id === p._id;
 }
 
-// Recompute from reviewed, event-bound booking proofs only. Profile-only
-// identity evidence cannot add a name to another event's search results.
 export async function syncDirectoryEventSearch(ctx: MutationCtx, event: Event, newSource?: Link["_id"]) {
   const requested = new Set(event.directorySearchCredits?.sources ?? []);
   if (newSource) requested.add(newSource);
@@ -184,7 +174,6 @@ export async function syncDirectoryEventSearch(ctx: MutationCtx, event: Event, n
   const credits = sources.length ? { sources, revision: event.updatedAt,
     occurrence: performerSearchOccurrence(event), names: [...names].sort() } : undefined;
   if (exactJsonValue(event.directorySearchCredits, credits)) return false;
-  // Derived fields must not advance the source revision or invalidate its receipts.
   await ctx.db.patch(event._id, { directorySearchCredits: credits });
   return true;
 }
@@ -204,8 +193,6 @@ async function refreshLinkSearch(ctx: MutationCtx, link: Link, after?: string) {
   return { changed, after: ids.length > batch.length ? batch[batch.length - 1] : null };
 }
 
-// One CLI call handles one link and at most four distinct events. The returned
-// cursor/after pair can resume safely; concurrent new and changed links self-sync.
 export const backfillSearchCredits = internalMutation({
   args: { cursor: v.optional(v.union(v.string(), v.null())), after: v.optional(v.string()) },
   returns: v.object({ cursor: v.union(v.string(), v.null()), after: v.union(v.string(), v.null()), done: v.boolean(), changed: v.number() }),
@@ -233,8 +220,6 @@ async function refreshWrittenLink(ctx: MutationCtx, link: Link, after?: string) 
     { sourceId: link._id, after: result.after });
 }
 
-// This is the private write boundary for an operator-reviewed directory comparison.
-// Online evidence is checked prior to import. The transaction verifies local anchors and ownership.
 export const record = internalMutation({
   args: { entry: directoryEntry, apply: v.boolean() },
   returns: v.union(v.literal("invalid"), v.literal("conflict"), v.literal("stale"),

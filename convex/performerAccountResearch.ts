@@ -164,7 +164,6 @@ export const advanceRank = internalMutation({
       }
     }
     if (!page.isDone) {
-      // If a scheduled page is interrupted, the next maintenance tick can restart this profile.
       await ctx.db.patch(p._id, {
         accountRank: { ...p.accountRank, refreshAt: Date.now() + 15 * 60_000 },
       });
@@ -195,7 +194,6 @@ export const advanceRank = internalMutation({
   },
 });
 
-/** Seed pre-existing profiles automatically, then expire leases/cooldowns and ranks at their real clock boundaries. */
 export const prepare = internalMutation({
   args: {},
   returns: v.null(),
@@ -287,8 +285,6 @@ export const claim = mutation({
     const now = Date.now();
     if (args.phase === "web" && !available(now, await stateRow(ctx)))
       return null;
-    // Restrict the hot path to the completed 48h rows. During bootstrap,
-    // hundreds of unrelated profile/rank changes used to invalidate this claim.
     const ranked = () => ctx.db.query("performerRegistryProfiles");
     const imminent = await ranked()
       .withIndex("by_account_priority", (q) =>
@@ -300,8 +296,6 @@ export const claim = mutation({
       .take(4);
     let candidates = imminent;
     if (!imminent.length) {
-      // Lower tiers can consume the last slot only once all pages and crossed
-      // boundaries have been ranked. Preserve the global order for that lane.
       const missing = await ranked()
         .withIndex("by_account_pending", (q) =>
           q.eq("accountRank.ready", undefined),
@@ -387,7 +381,6 @@ const leased = (
   p.accountWork.owner === owner &&
   (p.accountWork.retryAt ?? 0) > now;
 
-/** Called only immediately before a paid provider request, once per unique active lease. */
 export const reserveSearch = mutation({
   args: {
     ...claimArgs,
@@ -452,7 +445,6 @@ async function record(
     return { status: "no_evidence" as const, name: false, genres: 0 };
   const prior =
     p.accountEvidence?.handle === input.handle ? p.accountEvidence : undefined;
-  // Do not silently replace an established self-reported name with a contradictory second identity.
   if (
     prior?.displayName &&
     clean.displayName &&
@@ -561,8 +553,6 @@ export const complete = mutation({
     }
     let evidence = args.outcome === "success" ? args.evidence : undefined;
     if (!evidence?.displayName && !p.accountEvidence?.displayName) {
-      // The following snapshot already contains Instagram's exact full_name
-      // field. Reuse the indexed observation even when the public page needs login.
       const source = await ctx.db
         .query("instagramSources")
         .withIndex("by_handle", (q) => q.eq("handle", args.handle))

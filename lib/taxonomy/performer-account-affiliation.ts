@@ -4,7 +4,6 @@ import { normalizeTaxonomyText as normalize } from "./venue-types";
 
 function bandKey(value: string) {
   const key = normalize(value).replaceAll(" ", "").replace(/bend$/u, "band");
-  // A generic occupational or bookings tag does not identify a named group.
   return /^[a-z0-9]{3,40}band$/u.test(key) &&
     !/^(?:wedding|party|cover|tribute|music|live|rock|punk|folk|pop|jazz|metal|house|city|tour|backing|my|our|local|the|official|best|brass|big|school)band$/u.test(
       key,
@@ -13,7 +12,6 @@ function bandKey(value: string) {
     : undefined;
 }
 
-/** An exact account biography and an independent first-person affiliation identify the same named musician. */
 export function affiliatedArtistClaim(
   handle: string,
   name: string,
@@ -30,8 +28,6 @@ export function affiliatedArtistClaim(
     return false;
   const person = normalize(name);
   if (!/^[a-z]{2,}(?: [a-z]{2,}){1,3}$/u.test(person)) return false;
-  // Only accept the account owner's own short role/affiliation tags. A tag in a caption,
-  // lineup, fan bio, thank-you or description of a friend cannot bind a band.
   const before = bio.trim();
   if (!/^(?:#[\p{L}\p{N}_]+[\s,•|/]*)+$/u.test(before)) return false;
   const tags = [...before.matchAll(/#([\p{L}\p{N}_]+)/gu)].map((m) =>
@@ -75,7 +71,6 @@ export function affiliatedArtistClaim(
     return false;
   const clauses = head.split(/[,–—]/u).map(normalize).filter(Boolean);
   if (clauses[0] !== person || !clauses[1]) return false;
-  // The style must describe this named person as a musician in the immediate apposition.
   const description = clauses[1].replace(
     /^(?:mladi |mlada |poznati |poznata |young |a |an )+/u,
     "",

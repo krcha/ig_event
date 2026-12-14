@@ -85,8 +85,6 @@ export async function readScopedInstagramCaption(
   };
   if (!sharedByEvidence && !(await sharedByIndex())) return raw;
 
-  // Shared posts can contain several lineups. Reuse only evidence assigned to
-  // this occurrence during extraction and present verbatim in the source.
   const excerpts = [fields.rowSourceText, fields.splitSourceLine];
   if (Array.isArray(fields.carouselTextEvidence)) {
     for (const item of fields.carouselTextEvidence.slice(0, 8)) {
@@ -169,7 +167,6 @@ function dateEvidence(text: string, date: string) {
   return { dated: checks.length > 0, matches: checks.every(Boolean) };
 }
 function identityKey(name: string) {
-  // Never conflate hyphenated or composite billings (A/B, A+B) with another account.
   return /^[\p{L}\p{M}\d ._]+$/u.test(name)
     ? normalize(name).replaceAll(" ", "")
     : "";
@@ -182,7 +179,6 @@ function accounts(line: string) {
   }));
 }
 
-// A tag-only caption needs a second, named bill for this exact occurrence.
 function namedPosterBill(
   event: Doc<"events">,
   fields: Record<string, unknown>,
@@ -276,8 +272,6 @@ function captionListsBilledTags(
   )
     return false;
   const tags = accounts(match[2]);
-  // Require a lineup made only of account tags and already billed co-performers.
-  // The listing cannot introduce a role or assign the remaining tags to names.
   const known = new Set(
     event.artists.flatMap((name) =>
       [...name.matchAll(accountPattern)].map((m) => m[1].toLowerCase()),

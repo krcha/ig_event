@@ -66,7 +66,6 @@ export const apply = mutation({
   },
 });
 
-/** Recheck one previously previewed plan against current evidence, including its final venue and duplicate cohort. */
 export const recheckNamedPending = mutation({
   args: { plan: upcomingVenueRepairPlan, serviceSecret: v.string() },
   returns: namedVenueResult,

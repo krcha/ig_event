@@ -219,7 +219,6 @@ export async function resolveEventGenresBatch(
     if (corroborated && !event.preferPerformerResearch) {
       result.method = "estimate";
       result.estimatedGenres = [corroborated.genre];
-      // This source-only estimate has not used the named performer's web lookup.
       result.auditJson = JSON.stringify({ ...JSON.parse(result.auditJson), performerReviewVersion: undefined, programmeGenre: corroborated });
       return result;
     }
@@ -301,8 +300,6 @@ export async function resolveEventGenresBatch(
                 });
                 continue;
               }
-              // A billed musician's typical role supports a broad music category.
-              // Only the actual announcement may establish the format of this show.
               result.taxonomy = { primaryCategory: category, categories: [category], genres: [], formats: [] };
               result.auditJson = JSON.stringify({ ...JSON.parse(result.auditJson), billedProgramme: roles });
             }

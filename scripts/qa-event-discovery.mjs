@@ -54,8 +54,6 @@ assert.deepEqual(announcedConcertGenres({ ...ensemble, title: "Drugi ansambl" },
 assert.deepEqual(announcedConcertGenres({ ...ensemble, sourceCaption: "Na prethodnom koncertu etno fuziju spajao je Trio Echo." }, concertAndFilm), []);
 assert.deepEqual(announcedConcertGenres(ensemble, { ...concertAndFilm, primaryCategory: "culture" }), []);
 
-// A credited programme must support its own date and activity. A stage name,
-// legacy type, or biography cannot supply either on its own.
 const billed = { title: "Nova", artists: ["Nova"], date: "2026-11-27", venue: "Jazz Klub" };
 const discoSlot = { ...billed, title: "DJ Nova", artists: ["DJ Nova"], occurrenceText: "PETAK / DJ Nova" };
 const inspectBilled = (input) => classifyExplicitEventDiscovery(input);
@@ -892,8 +890,6 @@ assert.equal(JSON.parse(categoryWeb.results[0].auditJson).categoryListing.identi
 assert.equal(categoryWeb.results[1].taxonomy, null);
 assert.equal(categoryWeb.results[2].taxonomy, null);
 
-// The regular resolver can investigate a billed lineup even when no category
-// was stored. One verified artist cannot supply the genres of a co-billed act.
 const neutralBilling = (title, artists, extras = {}) => candidate(title, {
   title, artists, eventType: "other", venue: "Bridge Hall", date: "2026-11-08", ...extras,
 });

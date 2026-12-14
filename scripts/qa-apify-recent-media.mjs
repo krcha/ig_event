@@ -234,8 +234,6 @@ try {
   assert.deepEqual(inaccessibleIssues, [{ reason: "provider_error_row" }]);
   await scenario([], [], { onAcquisitionIssue: () => assert.fail("A genuine empty dataset has no error.") });
 
-  // Crash after receipt acceptance but before a dataset can be read. Replay through
-  // the public scraper entry point and fail if it attempts any additional paid start.
   for (const failingPhase of ["basic", "details"]) {
     const recorded = {};
     let failOnce = true;

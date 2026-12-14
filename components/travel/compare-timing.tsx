@@ -18,7 +18,6 @@ function trackHistory() {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) hiddenSince = performance.now();
   });
-  // Browser back/forward is a new comparison visit with its own start.
   window.addEventListener("popstate", () => {
     navigation = /\/next\/event\/[^/]+\/?$/.test(location.pathname)
       ? { path: location.pathname, start: performance.now(), sent: new Set() } : undefined;
@@ -63,8 +62,6 @@ export function CompareTiming({ stage, failed = false }: { stage: Stage; failed?
     <button className="button-secondary" type="button" disabled={pending} onClick={() => {
       sendTravelMeasurement({ kind: "travel", stage, outcome: "retry" });
       setPending(true);
-      // Drop the failed RSC/Suspense tree as well as the request. A refresh of
-      // the same boundary can preserve its error UI even after the server recovers.
       window.location.reload();
     }}>{travelText(locale, "refresh")}</button></div>;
 }

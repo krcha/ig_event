@@ -47,9 +47,6 @@ export function readApifyInstagramFollowerObservation(
     return isCount(count) ? { handle: ownerHandle, count, observedAt } : null;
   }
 
-  // A successful post-run dataset can include account metadata alongside a
-  // no-post outcome. Only a row anchored to its actual Instagram profile URL
-  // can supply a count when an explicit post owner is absent.
   if (!profileHandle || !isCount(row.followersCount) || row.shortCode != null || row.shortcode != null) return null;
   const matchingProfileUrl = readProfileUrlHandle(row.url) === profileHandle;
   const matchingInputUrl = readProfileUrlHandle(row.inputUrl) === profileHandle;

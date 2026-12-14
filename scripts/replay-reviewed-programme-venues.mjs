@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { ConvexHttpClient } from "convex/browser";
 
-// Preview the frozen event versions by default.
-// Shared receipts change on each write, so each apply needs a fresh live plan.
 const args = process.argv.slice(2);
 assert(args.length === 0 || (args.length === 1 && args[0] === "--apply"), "Use --apply or omit arguments for preview.");
 const applying = args[0] === "--apply";

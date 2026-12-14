@@ -714,8 +714,6 @@ console.log("Calendar navigation QA passed: one responsive tree, compact metadat
   fail = false;
   assert.equal((await loadRecommendationWindow(isolated, window)).events.length, 14);
 
-  // Warming a single GPS programme day must preserve the shared Convex keys
-  // of a subsequent 14-day comparison, including an empty, already-read day.
   const compareWindow = { fromDate: "2026-11-28", beforeDate: "2026-12-12" };
   const days = calendarWindows.buildPublicCalendarDateWindows(compareWindow.fromDate, compareWindow.beforeDate, 1);
   const ranges = calendarWindows.buildPublicCalendarDateWindows(compareWindow.fromDate, compareWindow.beforeDate, 3);

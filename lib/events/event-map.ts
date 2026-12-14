@@ -6,7 +6,6 @@ import { getOpenNowEventWindow, matchesOpenNowEvent } from "../venues/venue-open
 
 export const MAP_MIN_DATE = "2000-01-01";
 export const MAP_MAX_DATE = "2099-12-31";
-// A venue's pin number must agree in the server HTML and the hydrated map.
 const mapNameCollator = new Intl.Collator("sr-Latn", { sensitivity: "base" });
 
 export function getEventMapOpenNowDateKey(now: Date | number = Date.now()): string {

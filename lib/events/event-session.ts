@@ -38,7 +38,6 @@ export function getEventSessionLabel(event: EventSessionInput): string | null {
   return time ? `${ageLabel} \u00b7 ${time}` : ageLabel;
 }
 
-/** Select the chosen performance time from a row that advertises several starts. */
 export function selectVerifiedSessionClockQuote(time: string, evidence: string | null | undefined, row: string | null | undefined, verified: boolean) {
   const quote = evidence?.trim();
   if (!verified || !quote || !row?.includes(quote)) return {};

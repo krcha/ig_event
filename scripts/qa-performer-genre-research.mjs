@@ -917,8 +917,6 @@ try {
       { ...counter, attempted: 84 }).remaining, remaining);
   }
 
-  // Exercise the real mutations with stable Belgrade time, multiple index
-  // pages, old cursors/state, a full budget and new arrivals after the rush.
   const priorityFixture = dailyQueueFixture();
   const template = priorityFixture.events.get("single");
   priorityFixture.events.clear(); priorityFixture.labels.clear();
@@ -964,7 +962,6 @@ try {
     nearNow += 31 * 60_000;
     assert.equal((await priorityClaim()).counts.written, 0); assert.equal((await priorityClaim()).counts.written, 0);
     assert.equal(state.attempted, 96);
-    // Old state already used 72 ordinary attempts before a later announcement.
     state.attempted = 72; state.categoryScan = undefined; state.cursor = null;
     assert.equal((await normalClaim()).state, "idle");
     put("late-unknown", { title: "Session L", eventType: "live music", description: "An evening of soul, jazz, blues, gospel and swing. The band plays." });
@@ -992,8 +989,6 @@ try {
     assert.deepEqual((await scanUntilClaim()).events, []);
   } finally { Date.now = actualNow; }
 
-  // At 05:50 Belgrade time, past undated listings are still on the public
-  // outing calendar. They must not claim even one of the remaining model slots.
   const ordered = dailyQueueFixture();
   const base = ordered.events.get("single");
   ordered.events.clear(); ordered.labels.clear();
@@ -1013,7 +1008,6 @@ try {
     const lastSlot = () => {
       state.attempted = 35; state.dayKey = "2026-11-27";
       state.categoryBudget = { dayKey: state.dayKey, attempted: 15, consecutive: 3 };
-      // Existing rollout state can be halfway through the old unranked scan.
       state.categoryScan = { fromDate: "2026-11-26", throughDate: "2026-11-29", cursor: "12" };
     };
     lastSlot();
@@ -1027,7 +1021,6 @@ try {
         const batch = await urgent();
         if (batch.events.length) return batch.events.map(e => e.key);
         if (!batch.more) return [];
-        // This is what the ordinary worker can do at the executor page limit.
         if ((i + 1) % 4 === 0) assert.equal((await ordinary()).state, "idle");
       }
       assert.fail("The multi-page scan never reached the event it should reserve.");
@@ -1043,17 +1036,14 @@ try {
     lastSlot();
     assert.deepEqual(await nextReservation(), ["boundary"]);
     await finishUnknown("boundary");
-    // A live interval with a confirmed end is different from a past undated row.
     lastSlot(); add("overnight", "2026-11-26", { timeStatus: "confirmed", time: "23:00–06:30" });
     assert.deepEqual(await nextReservation(), ["overnight"]); await finishUnknown("overnight");
-    // Reaching a new local day discards stale lower-tier cursors and resets the normal daily counter.
     state.categoryScan = { fromDate: "2026-11-26", throughDate: "2026-11-29", phase: "boundary", cursor: "12" };
     rankedNow += 86_400_000;
     add("new-day-confirmed", "2026-11-29", { timeStatus: "confirmed", time: "19:00" });
     assert.deepEqual(await nextReservation(), ["new-day-confirmed"]); assert.equal(state.attempted, 1);
   } finally { Date.now = oldNow; }
 
-  // Both old external worker entry points must be fenced during backend-first rollout.
   const cancelled = dailyQueueFixture();
   const cancelledFilm = cancelled.events.get("single");
   Object.assign(cancelledFilm, { title: "Film festival", description: "Film festival cancelled.", date: getBelgradeDayKey() });
@@ -1086,8 +1076,6 @@ try {
   assert.deepEqual(JSON.parse(proofs.labels.get("single").auditJson).evidence, previousProof,
     "Later genre-only work retains dated primary/programme evidence without duplicating it.");
 
-  // Run the same mutation the publication transaction schedules. A previous
-  // null/cooldown and a full paid budget must not hide new local programme proof.
   const scopedOnly = dailyQueueFixture();
   const swing = scopedOnly.events.get("single");
   for (const event of scopedOnly.events.values()) event.date = "2000-01-01";
@@ -1124,8 +1112,6 @@ try {
     const category = await claimPriorityCategories._handler(scopedOnly.dailyCtx, { owner, serviceSecret: "", allowModel: false });
     assert.equal(category.counts.known, 0);
     assert.equal(category.counts.unresolved, 1);
-    // A newly announced start must get a category-only check even if an earlier
-    // sweep just completed. Its already sourced genres remain on the public read.
     Object.assign(swing, { time: "20:00", timeStatus: "confirmed" });
     await run();
     assert.equal(scopedOnly.ingestionQueue.get("single").priority, 0);
@@ -1147,8 +1133,6 @@ try {
     assert.equal(await read(), undefined);
   } finally { Date.now = swingNow; }
 
-  // The same revision with a prior null and no paid capacity must reach the
-  // published date's block, without borrowing styles from the adjacent days.
   const programmeFixture = dailyQueueFixture();
   const programmeEvent = programmeFixture.events.get("single");
   programmeFixture.events.clear();
@@ -1179,8 +1163,6 @@ try {
     assert.deepEqual(projected.eventTaxonomy.genres, saved.taxonomy.genres);
     await run();
     assert.deepEqual(programmeFixture.labels.get("single"), saved);
-    // Already classified before entering the window. The same-revision genre
-    // still reaches the public projection with a full budget and no new job.
     programmeFixture.labels.get("single").taxonomy.genres = [];
     budget.categoryScan = undefined;
     assert.deepEqual((await claim()).events, []);
