@@ -50,7 +50,6 @@ type GenericIngestionResult =
   | { authority: "legacy"; outcomes: [] }
   | { authority: "reconciliation"; outcomes: GenericIngestionOutcome[] };
 
-/** Duplicate reconciliation and durable event persistence after fact normalization. */
 export async function persistStructuredFactOccurrences(input: PersistStructuredFactOccurrencesInput): Promise<void> {
   const {
     analyzedPosterPersisted, client, durableMediaCandidates, existingSourceMatches: sourceIdentityMatches,

@@ -1,5 +1,3 @@
-// Run against `next start`, never `next dev`. Playwright is a measurement-only
-// dependency: pass its installed index.mjs with --playwright=/absolute/path.
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -62,7 +60,6 @@ try {
           cdp.on("Network.loadingFinished", onFinished);
           const started = Date.now();
           const response = await page.goto(`${origin}${route}`, { waitUntil: "load", timeout: 90_000 });
-          // Fixed observation window; avoids waiting indefinitely for auth/maps.
           await page.waitForTimeout(1800);
           const metrics = await page.evaluate(() => {
             const nav = performance.getEntriesByType("navigation")[0];

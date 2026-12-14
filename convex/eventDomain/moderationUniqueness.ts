@@ -19,11 +19,7 @@ import { classifyApprovalCandidates } from "./sourceApproval";
 
 const MAX_PENDING_MODERATION_UNIQUENESS_ITEMS = 10;
 const MAX_PENDING_MODERATION_UNIQUENESS_PENDING_DATE_COHORT_SIZE = 100;
-// Allow growing approved cohorts while keeping large event document reads well
-// below the separate approval policy's 500-row hard bound.
 const MAX_PENDING_MODERATION_UNIQUENESS_APPROVED_DATE_COHORT_SIZE = 200;
-// A review can name ten different dates. Reserve the full per-date query bound
-// before reading so even that request cannot exhaust a Convex transaction.
 const MAX_PENDING_MODERATION_UNIQUENESS_COHORT_READS_PER_REVIEW = 500;
 
 export type PendingModerationUniquenessReviewItem = {

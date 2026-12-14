@@ -326,7 +326,6 @@ export async function processIngestionPost(
         slideIndex: failed.slideIndex, errors: failed.errors.map(getErrorMessage) });
     }
     if (carouselImages.length === 0) {
-      // A missing carousel is retryable; a caption fallback cannot certify its unread posters.
       summary.failedDownloads += 1;
       summary.failed_downloads += 1;
       summary.errors.push("No declared carousel slide could be decoded and independently retained.");
@@ -448,9 +447,6 @@ export async function processIngestionPost(
           outputMimeType: normalizedImage.mimeType,
           outputBytes: normalizedImage.imageBuffer.byteLength,
         });
-        // The durable analysis attestation currently binds exactly one source
-        // URL and checksum. Send only that successfully decoded image so the
-        // model cannot rely on an unpersisted carousel sibling.
         break;
       } catch (error) {
         summary.failedConversions += 1;
@@ -466,8 +462,6 @@ export async function processIngestionPost(
     }
 
     if (imageDataUrls.length > 0) {
-      // A candidate set succeeds as an operation when any candidate is usable.
-      // Keep failed-candidate details in structured logs, not retry counters.
       summary.failedDownloads = failedDownloadsBefore;
       summary.failed_downloads = failedDownloadsSnakeBefore;
       summary.permanentMediaDownloadFailures = permanentDownloadsBefore;
@@ -503,8 +497,6 @@ export async function processIngestionPost(
   let extracted: ExtractedEventData;
   let persistedAnalysisResultJson: string;
   if (!requireCachedCanonicalApprovedDuplicate) {
-    // Keep normal ingestion's historical ordering: source-duplicate exits do
-    // not parse or otherwise inspect a cache they never need to consume.
     cachedExtracted = parseCachedExtraction();
   }
   if (cachedExtracted) {
@@ -512,10 +504,6 @@ export async function processIngestionPost(
     if (!cachedAnalysisJson) {
       throw new Error("A parsed cached analysis must retain its persisted JSON bytes.");
     }
-    // The persisted analysis document is the provenance authority. Parsing a
-    // valid cache through Zod can reorder object keys, so reserializing it here
-    // would produce semantically identical but byte-different evidence and
-    // make the Convex approval boundary reject an otherwise exact retry.
     persistedAnalysisResultJson = cachedAnalysisJson;
     const cachedCarousel = carouselMediaBindingSchema.safeParse(extracted._carouselMedia);
     if (cachedCarousel.success && !requireCachedCanonicalApprovedDuplicate) {
@@ -604,9 +592,6 @@ export async function processIngestionPost(
               analysisAttemptRecorded = true;
             },
             onTransportStarted: () => {
-              // Recovery callers enforce their transport ceiling here. Run
-              // that guard before marking the transport as started so a
-              // rejected fourth call is durably released as definitely unsent.
               options.onOpenAiTransportStarted?.();
               transportStarted = true;
             },

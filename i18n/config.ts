@@ -1,4 +1,3 @@
-/** Presentation locales only. Canonical event/source values never use these. */
 export const LOCALES = ["sr", "en", "ru"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "sr";
@@ -39,7 +38,6 @@ export function preferredLocale(saved: unknown, acceptLanguage: string | null): 
   return preferred;
 }
 
-/** A whole URL segment is required: /english and /envelope are ordinary paths. */
 export function getLocaleFromPath(pathname: string): Locale {
   const match = /^\/(sr|en|ru)(?=\/|[?#]|$)/u.exec(pathname);
   return match && isLocale(match[1]) ? match[1] : DEFAULT_LOCALE;
@@ -56,7 +54,6 @@ export function isPublicPagePath(pathname: string): boolean {
   return /^\/(?:$|discover\/?$|next\/?$|map\/?$|saved\/?$|you\/?$|install\/?$|calendar\/?$|events(?:\/[^/]+)?\/?$|venues(?:\/[^/]+)?\/?$|sign-in(?:\/.*)?$|sign-up(?:\/.*)?$)/u.test(pathname);
 }
 
-/** Only public pages acquire prefixes. APIs, assets and operations stay stable. */
 export function localizeHref(href: string, locale: Locale): string {
   if (!href.startsWith("/") || href.startsWith("//")) return href;
   const path = stripLocalePrefix(href);
@@ -74,7 +71,6 @@ export type LocaleRequestResolution = {
   pathname: string;
 };
 
-/** Pure URL policy shared by middleware and deterministic route regressions. */
 export function resolveLocaleRequestPath(pathname: string): LocaleRequestResolution {
   const prefix = /^\/(sr|en|ru)(?=\/|$)/u.exec(pathname);
   if (!prefix) {

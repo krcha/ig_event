@@ -113,7 +113,6 @@ def validate_request(value):
     timeout = value.get("timeoutSeconds")
     if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 1 <= timeout <= 300:
         invalid("timeoutSeconds must be between 1 and 300.")
-    # Canonicalization makes URL tracking parameters and handle case harmless.
     return {"requestId": request_id, "kind": kind, "target": target,
             "resultsLimit": limit, "skipPinnedPosts": skip, "pinnedPostPolicy": policy,
             "onlyPostsNewerThan": iso_utc(cutoff) if cutoff else None,
@@ -133,7 +132,6 @@ def decimal_id(value):
 
 
 def shortcode_media_id(code):
-    # Same base64 alphabet/limit as Instaloader 4.15.3 Post.shortcode_to_mediaid.
     if not isinstance(code, str) or not 1 <= len(code) <= 11 or not SHORTCODE.fullmatch(code):
         raise CollectorError("identity_mismatch", "Provider returned an invalid media shortcode.")
     value = 0
@@ -170,7 +168,6 @@ def media_type(node):
 
 
 def pin_status(node):
-    # Never call Post.is_pinned: its missing-field fallback is always false.
     evidence = []
     for key in ("is_pinned", "is_pinned_post", "isPinned"):
         if key in node:
@@ -187,11 +184,8 @@ def pin_status(node):
 
 
 def source_metadata(post):
-    # Logged-in timeline posts retain complete raw mobile metadata here.
     raw = post._node.get("iphone_struct")
     if not isinstance(raw, dict):
-        # Fetch original owner, not Post.owner_profile (which may be initialized
-        # from the queried profile for a collaboration/repost).
         raw = post._full_metadata
     if not isinstance(raw, dict):
         raise CollectorError("incomplete_metadata", "Provider returned invalid post metadata.")
@@ -402,8 +396,6 @@ def create_loader(config):
 
         def wait_before_query(self, query_type):
             super().wait_before_query(query_type)
-            # This method returns immediately before Instaloader invokes HTTP.
-            # Persist admission first: crashes and restarts cannot reset quotas.
             self.history.admit(query_type)
 
         def sleep(self, seconds):
@@ -419,7 +411,6 @@ def create_loader(config):
         save_metadata=False, max_connection_attempts=1, request_timeout=10,
         rate_controller=DeadlineRateController, fatal_status_codes=[400, 401, 403, 429],
         iphone_support=False)
-    # Never print responses, cookies, session paths or request parameters.
     loader.context.log = lambda *args, **kwargs: None
     loader.context.error = lambda *args, **kwargs: None
     if available:
@@ -436,8 +427,6 @@ def create_loader(config):
     original_graphql_query = loader.context.doc_id_graphql_query
 
     def guarded_graphql_query(*args, **kwargs):
-        # Upstream otherwise bootstraps an untracked homepage request when a
-        # CSRF cookie is missing. Refuse that path instead of resetting quotas.
         cookies = loader.context._session.cookies.get_dict()
         if not isinstance(cookies.get("csrftoken"), str) or not cookies["csrftoken"].strip():
             raise CollectorError("bad_session", "The Instagram session no longer has required authentication cookies.")
@@ -479,7 +468,6 @@ def worker_main(connection, config):
             status, result = error_result(error, request_id)
             connection.send((request_id, status, result))
         except Exception:
-            # Login/challenge/transport/schema errors are never empty success.
             status, result = error_result(CollectorError("instagram_unavailable",
                 "Instagram metadata could not be collected; check session and provider availability."), request_id)
             connection.send((request_id, status, result))
@@ -527,7 +515,6 @@ class Journal:
         self.db.execute("PRAGMA synchronous=FULL")
         self.db.execute("CREATE TABLE IF NOT EXISTS requests (request_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, state TEXT NOT NULL, status INTEGER, response TEXT)")
         self.db.execute("CREATE TABLE IF NOT EXISTS control (key TEXT PRIMARY KEY, value REAL NOT NULL)")
-        # A previous process can have crawled before dying. Do not rerun it.
         self.db.execute("UPDATE requests SET state='unknown' WHERE state='running'")
         self.db.commit()
 
@@ -607,8 +594,6 @@ class Collector:
             return cached
         if self.journal.paused():
             return error_result(CollectorError("collector_paused", "Instagram access is paused after a provider failure; no crawl started."), request["requestId"])
-        # Accommodate the app's six existing fetch lanes with bounded waiting.
-        # Queue time consumes the same end-to-end budget as network access.
         if not self.queue_slots.acquire(blocking=False):
             return error_result(CollectorError("collector_busy", "Collector queue is full; no crawl started.", 429), request["requestId"])
         if not self.lock.acquire(timeout=max(0, deadline - time.monotonic())):
@@ -640,8 +625,6 @@ class Collector:
                 result = error_result(CollectorError("request_outcome_unknown", "Collector worker stopped with an unknown outcome; request will not be repeated.", 409), request["requestId"])
             self.journal.finish(request["requestId"], *result)
             if result[0] != 200 and result[1].get("error", {}).get("code") in ("instagram_unavailable", "rate_limited", "deadline_exceeded"):
-                # Persist across container/worker restarts; do not challenge IG
-                # again for every account in a large daily source list.
                 self.journal.pause()
             return result
         finally:

@@ -467,7 +467,6 @@ function calculateSourceOccurrenceBindings(
   });
 }
 
-/** Fact-native occurrence binding used by the ingestion runtime. */
 export function bindSourceOccurrenceFactMetadata<
   T extends SourceOccurrenceFactResult,
 >(
@@ -532,7 +531,6 @@ export function bindSourceOccurrenceFactMetadata<
   });
 }
 
-/** Compatibility adapter for callers that still produce persistence events. */
 export function bindSourceOccurrenceMetadata<T extends OccurrencePrepareResult>(
   post: InstagramScrapedPost,
   preparedResults: T[],
@@ -718,7 +716,6 @@ function buildSourceOccurrencePlanFromInputs(
   };
 }
 
-/** Build a durable source plan directly from typed facts. */
 export function buildSourceOccurrencePlanFromFacts(
   post: InstagramScrapedPost,
   factResults: readonly SourceOccurrenceFactResult[],
@@ -755,7 +752,6 @@ export function buildSourceOccurrencePlanFromFacts(
   );
 }
 
-/** Compatibility adapter for legacy prepared-event callers. */
 export function buildSourceOccurrencePlan(
   post: InstagramScrapedPost,
   preparedResults: OccurrencePrepareResult[],

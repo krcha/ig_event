@@ -137,8 +137,6 @@ export function buildBackfillDecision(event) {
     missingImage,
     allowMissingImage,
   });
-  // Metadata backfills never publish; approval is reserved for authenticated
-  // human moderation.
   const autoApproveRule = null;
   const autoApproved = false;
   const moderationSignals = uniqueStrings([

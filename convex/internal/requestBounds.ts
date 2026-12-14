@@ -13,12 +13,6 @@ function assertPositiveSafeInteger(value: number, label: string): void {
   }
 }
 
-/**
- * Query callers can safely ask for a smaller or larger page without changing
- * the response contract: pagination continues from the returned cursor. Keep
- * Convex's optional split/caching fields intact while capping the document
- * request admitted to one query execution.
- */
 export function clampQueryPaginationOptions<T extends PaginationRequest>(
   options: T,
   maxItems: number,
@@ -37,12 +31,6 @@ export function clampQueryPaginationOptions<T extends PaginationRequest>(
   };
 }
 
-/**
- * Migration and mutation page sizes are part of an operator-reviewed write
- * plan. Silently clamping them can make a caller believe a larger batch was
- * applied, so reject invalid or oversized requests before any document read or
- * write occurs.
- */
 export function assertOperationPaginationOptions<T extends PaginationRequest>(
   options: T,
   maxItems: number,

@@ -11,7 +11,6 @@ import { buildEventOccurrenceIndexPatch } from "../sourceOccurrences";
 import { markSourceOccurrenceTopologyMutation } from "./sourceOccurrenceTopologyEpoch";
 import { refreshCanonicalEventDerivedStates, writeEventAuditLog } from "../eventDomain/persistence";
 
-/** Resolve an already evidenced alias, never choose a different physical venue. */
 export async function repairAutomaticVenueAlias(
   ctx: MutationCtx,
   event: Doc<"events">,
@@ -55,8 +54,6 @@ export async function repairAutomaticVenueAlias(
       event[key as keyof typeof event] === next[key as keyof typeof next])) {
     return { repaired: false, reason: "venue_binding_already_current" };
   }
-  // All failure-prone proofs run before any write. The final operation is a
-  // single transaction, including compatibility receipts and canonical rows.
   try {
     if (!hasHumanReviewableStructuredSourceAttestation(next.normalizedFieldsJson, next)) {
       return { repaired: false, reason: "canonical_venue_field_binding_unverified" };

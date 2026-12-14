@@ -22,10 +22,6 @@ import {
 } from "@/lib/pipeline/run-instagram-ingestion";
 
 export const dynamic = "force-dynamic";
-// Three selected posts can each spend up to 120s in OpenAI after bounded
-// remote-media preparation. The self-hosted recovery invocation therefore
-// gets an explicit 20-minute ceiling instead of inheriting the 300s worker
-// route limit.
 export const maxDuration = 1_200;
 
 const MAX_SELECTED_RECEIPTS = 3;
@@ -121,8 +117,6 @@ async function readSelection(request: Request): Promise<{
   };
 }
 
-/** Processing-only, exact-ID recovery. This module intentionally has no paid
- * Instagram provider import or fetch-claim reference. */
 export async function POST(request: Request) {
   if (!isAuthorizedCronRequestHeader(request.headers.get("authorization"))) {
     return jsonError("Unauthorized recovery request.", 401);
@@ -245,9 +239,6 @@ export async function POST(request: Request) {
         serviceSecret,
       })) as ExactRecoveryClaim;
     } catch (error) {
-      // A mutation acknowledgement can be lost after commit. Never try another
-      // target while exact claim state is unknown; a later invocation can use
-      // the expired-lease/readback reconciliation in the claim mutation.
       return unknownStateResponse(receiptId, "claim", error);
     }
 
@@ -285,8 +276,6 @@ export async function POST(request: Request) {
       if (transportAttemptCount >= MAX_OPENAI_TRANSPORT_ATTEMPTS) {
         throw new Error("The recovery batch reached its three-transport ceiling.");
       }
-      // This callback runs before the extractor marks transportStarted and
-      // before fetch(), so rejecting here is a definitely-unsent attempt.
       targetTransportAttempted = true;
       transportAttemptCount += 1;
     };
@@ -374,9 +363,6 @@ export async function POST(request: Request) {
         }
         continue;
       } catch (completionError) {
-        // Read back through the idempotent release boundary. If completion
-        // committed but its acknowledgement was lost, release reports the
-        // already-terminal receipt without modifying it.
         try {
           const released = (await convex.mutation(releaseProcessing, {
             runId: claim.runId,

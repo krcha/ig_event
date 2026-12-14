@@ -48,7 +48,6 @@ export function getPerformerGenreResearchActs(event: {
   }
   if (acts.size && acts.size <= 2) return [...acts.values()];
   if (acts.size > 2) {
-    // In long lineups prefer title credits, then the order of the source credits.
     const titleWords = ` ${normalizeTaxonomyText(event.title)} `;
     const named = [...acts].filter(([name]) => titleWords.includes(` ${name} `)).map(([, act]) => act);
     return (named.length ? named : [...acts.values()]).slice(0, 2);

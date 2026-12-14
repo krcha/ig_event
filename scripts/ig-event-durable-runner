@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Starts exactly six fixed-lane receipt executors for one durable run.
 set -Eeuo pipefail
 ENV_FILE="${IG_EVENT_CRON_ENV:-/etc/ig_event/cron.env}"
 if [[ "$#" -ne 1 || ! "$1" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ ]]; then
@@ -71,12 +70,8 @@ worker() {
     printf 'url = "%s&workerSlot=%s"\n' "$URL" "$slot"
   } > "$config_file"
 
-  # The root-only curl config now owns the bearer token. Do not pass it to
-  # child processes through argv or their inherited environment.
   unset CRON_SECRET
 
-  # No worker may issue a request until every sibling has finished creating
-  # its supervised temp files. This closes the setup/termination cleanup race.
   ready_file="${START_GATE}.${slot}.ready"
   pid_file="${START_GATE}.${slot}.pid"
   printf 'ready\n' > "$ready_file"
@@ -115,8 +110,6 @@ worker() {
     [[ -s "$STOP_FILE" ]] && exit 143
     : > "$body_file"
     : > "$status_file"
-    # `--disable` must be first so a host curlrc cannot enable verbose/trace,
-    # leak the header, or change HTTP error classification.
     curl --disable --config "$config_file" > "$status_file" &
     child_pid="$!"
     printf '%s\n' "$child_pid" > "$pid_file"
@@ -152,11 +145,6 @@ worker() {
     fi
 
     if [[ "$body" == *'"retryDeferred":true'* ]]; then
-      # The web route could not confirm whether a durable claim/release
-      # mutation committed. Its bounded lease will be retried or reclaimed;
-      # back off this lane without restarting all six workers. Treat repeated
-      # infrastructure deferrals like transport faults so an outage cannot
-      # turn six fixed lanes into a synchronized hot loop.
       curl_exit=0
       back_off
       continue
@@ -164,8 +152,6 @@ worker() {
     consecutive_failure_count=0
     if [[ "$body" == *'"claimed":false'* ]]; then
       [[ "$body" == *'"complete":true'* ]] && exit 0
-      # A restarted runner can see the prior process's valid leases. Wait for
-      # those workers to complete or expire, then reclaim safely.
       wait_with_supervised_sleep 5
     fi
   done
@@ -221,10 +207,6 @@ if [[ "$failed" == "0" ]]; then
   printf 'ready\n' > "$START_GATE"
 fi
 
-# `wait` without explicit PIDs returns only one status and can hide another
-# worker's failed curl. Collect every exit; a fatal worker also signals the
-# parent so siblings are terminated promptly instead of leaving a degraded
-# service marked active indefinitely.
 for pid in "${pids[@]}"; do
   if ! wait "$pid"; then
     failed=1
@@ -232,8 +214,6 @@ for pid in "${pids[@]}"; do
   fi
 done
 if [[ "$failed" == "1" ]]; then
-  # A signal can interrupt `wait` before the corresponding child has exited.
-  # Reap every remaining worker so its trap kills curl and removes secrets.
   for pid in "${pids[@]}"; do
     while kill -0 "$pid" 2>/dev/null; do
       wait "$pid" 2>/dev/null || true

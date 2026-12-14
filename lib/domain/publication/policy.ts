@@ -28,7 +28,6 @@ export type PublicationEligibilityInput = {
   venueResolutionStatus?: "resolved" | "ambiguous" | "unresolved";
 };
 
-/** One side-effect-free policy for materialized public eligibility. */
 export function evaluatePublicationEligibility(
   input: PublicationEligibilityInput,
 ): PublicationDecision {

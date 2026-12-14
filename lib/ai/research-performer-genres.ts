@@ -277,8 +277,6 @@ function isOfficialSavaCenter(source: PerformerWebEvidence, venue: string): bool
 
 function conflictsWithListingTime(quote: string, time: string | undefined): boolean {
   if (!time) return false;
-  // Only compare explicitly labeled show starts. Dates, doors and incidental
-  // clocks in a listing do not identify a different occurrence.
   const starts = [...quote.matchAll(/\b(?:start(?:s)?|showtime|početak|počinje|pocetak|pocinje)\s*:?\s*(?:at\s+|u\s+)?([01]?\d|2[0-3])[:.]([0-5]\d)\b/giu)];
   return starts.length > 0 && !starts.some(([, hour, minute]) => `${hour.padStart(2, "0")}:${minute}` === time);
 }
@@ -385,8 +383,6 @@ function decodeRow(raw: JsonObject, row: PreparedRow, sources: Map<string, Sourc
     const proof = evidence(claim, sources);
     if (!isValue(genreKeys, genre) || !proof || verified.has(genre)) continue;
     if (row.titleOnly && proof.url !== identity.primary.url) continue;
-    // A separately sourced specialist profile can corroborate a distinctive
-    // exact billed name already tied to a verified profile and occurrence.
     const secondSpecialist = specialist && isDistinctiveBilledName(row.billedName) &&
       domainGroup(specialist.domain) !== domainGroup(proof.domain) && hasMatchingSpecialistProfile(proof, row.billedName);
     const verifiedCarrd = !identity.primaryIsProfile && matchesEvent(identity.primary, row) &&
@@ -537,8 +533,6 @@ export async function researchPerformerGenresBatch(
   const body = JSON.stringify({
     model, store: false, max_output_tokens: options.adaptive ? Math.min(5000, 3000 + 500 * rows.length) : 5000,
     max_tool_calls: options.adaptive ? Math.min(8, rows.length * 3) : options.thorough ? Math.min(12, rows.length * 6) : rows.length * 3,
-    // The live tool can consume the entire structured-output budget on hidden
-    // reasoning at medium effort; keep evidence requirements in the validator.
     reasoning: { effort: options.thorough ? "medium" : "low" },
     tools: [{
       type: "web_search", search_context_size: "medium", external_web_access: true,

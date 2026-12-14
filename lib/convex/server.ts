@@ -26,13 +26,11 @@ export async function createAuthenticatedConvexHttpClient(): Promise<ConvexHttpC
         if (!nextToken) throw new Error("Could not create Convex auth token.");
         let nextExpiresAt = 0;
         try {
-          // This claim only schedules renewal; Convex still verifies the JWT.
           const claims = JSON.parse(
             Buffer.from(nextToken.split(".")[1], "base64url").toString("utf8"),
           );
           if (typeof claims.exp === "number") nextExpiresAt = claims.exp * 1_000;
         } catch {
-          // Never include token contents in an error.
         }
         if (!Number.isFinite(nextExpiresAt) || nextExpiresAt <= Date.now() + 10_000) {
           throw new Error("Could not create a fresh Convex auth token.");
@@ -50,7 +48,6 @@ export async function createAuthenticatedConvexHttpClient(): Promise<ConvexHttpC
   return new ConvexHttpClient(getRequiredEnv("NEXT_PUBLIC_CONVEX_URL"), {
     auth: await currentToken(),
     fetch: async (input, init) => {
-      // Run at transport time, including after a mutation waits in the SDK queue.
       const authToken = await currentToken();
       const headers = new Headers(init?.headers);
       headers.set("Authorization", `Bearer ${authToken}`);

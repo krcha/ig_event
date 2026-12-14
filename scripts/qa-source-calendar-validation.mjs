@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-// Use the supported entrypoint's import order (date parsing has existing cycles).
 import "../convex/events.ts";
 import { parseExtractedEventData } from "../lib/ai/extract-event-data.ts";
 import { prepareEventsForInsert } from "../lib/pipeline/run-instagram-ingestion.ts";
@@ -11,7 +10,7 @@ const cases = [
   ["OCTOBER26\nSunday - 10.11.2026.", "2026-10-11", true],
   ["OCTOBER26\nSunday - 10.11.2026.", "2026-11-10", false],
   ["Sunday - 10.11.2026.", "2026-11-10", false],
-  ["Sunday - 10.11.2026.", "2026-10-11", false], // weekday alone does not establish MM.DD
+  ["Sunday - 10.11.2026.", "2026-10-11", false],
   ["10.18.2026", "2026-10-18", true],
   ["OCTOBER26\nSunday - 10.18.2026.", "2026-10-18", true],
   ["October 2026\nSunday - 10.04.2026.", "2026-10-04", true],
@@ -35,7 +34,7 @@ const cases = [
   ["Saturday 10-11 October 2026", "2026-10-11", true],
   ["tomorrow", "2026-10-01", true],
   ["11.10.", "2026-10-11", true],
-  ["10.11.", "2026-11-10", true], // established day-first order without contrary calendar context
+  ["10.11.", "2026-11-10", true],
 ];
 for (const [exactText, resolvedDate, expected] of cases) {
   assert.equal(sourceCalendarSupportsDate({ exactText, resolvedDate, postedAt }), expected, `${exactText} -> ${resolvedDate}`);
@@ -69,10 +68,6 @@ assert.equal(isVerifiedTimeEvidence({ ...sessionOptions, resolvedStartTime: "15:
 const freeAdmissionText = "Ulaz besplatan. Stručna vođenja u 13 i 15 sati.";
 assert.equal(isVerifiedTimeEvidence({ ...sessionOptions, resolvedStartTime: "15:00", post: { ...sessionPost, caption: freeAdmissionText }, evidence: { ...sessionOptions.evidence, exact_text: freeAdmissionText } }), true, "Admission terms must not hide an explicitly separate performance clock list");
 
-// Para Klub printed its October Sundays as MM.DD. The legacy row's date used
-// 10.11 while its immutable evidence correctly resolved October 11. Exercise
-// normalization too: independently interpreting that number as November 10
-// must never turn it into an approved future event.
 const paraImage = "https://example.com/qa-para-calendar.jpg";
 const paraPost = {
   ...post, caption: "Cekali smo oktobar.", username: "para_klub",

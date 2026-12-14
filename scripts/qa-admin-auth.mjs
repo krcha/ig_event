@@ -104,7 +104,6 @@ if (existsSync(prerenderManifestPath)) {
   }
 }
 
-// Exercise the actual helper and SDK transport; only Clerk, time and HTTP are mocked.
 const serverModule = { exports: {} };
 const serverSource = ts.transpileModule(readSource(path.join(rootDir, "lib/convex/server.ts")), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -161,7 +160,6 @@ try {
   };
   const createClient = serverModule.exports.createAuthenticatedConvexHttpClient;
   const client = await createClient();
-  // The moderation queue performs 49 sequential reads and can outlive several JWTs.
   for (let index = 0; index < 49; index += 1) {
     now += 3_000;
     await client.query("events:classifyPendingModerationUniqueness", { index });
@@ -181,7 +179,6 @@ try {
   await concurrent;
   renewalGate = undefined;
 
-  // The second mutation must renew at actual dequeue time, not when it was enqueued.
   let releaseTransport;
   transportGate = new Promise((resolve) => { releaseTransport = resolve; });
   const first = client.mutation("events:moderateEvent", { id: "qa-first", expectedUpdatedAt: 1 });

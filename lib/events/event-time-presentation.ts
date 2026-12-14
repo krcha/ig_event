@@ -15,8 +15,6 @@ type EventTimePresentation = {
   label: string;
 };
 
-// Display context only: venue hours never become the event's time, sorting key,
-// day period, or structured-data start/end time.
 export function resolveEventTimePresentation(options: {
   date: string;
   time?: string | null;
@@ -51,15 +49,11 @@ export function resolveEventTimePresentation(options: {
       window.start !== "00:00" && (window.spansNextDay || window.end <= window.start));
     const rolloverTime = `${String(NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR).padStart(2, "0")}:00`;
     const windows = venueHours.windows.filter((window) => !(
-      // A civil-day midnight fragment belongs to the preceding night only
-      // when that connection and a later, separate opening are both proven.
       previousNightReachesMidnight && window.start === "00:00" && !window.spansNextDay &&
       window.end > "00:00" && window.end <= rolloverTime && venueHours.windows.some((other) =>
         other.start >= rolloverTime && other.start > window.end)
     ));
     const labels = windows.map((window) => {
-      // Complete provider ranges keep their exact boundaries. Only a range
-      // clipped at midnight needs the next civil day's continuous closing.
       if (window.end !== "00:00" || window.start === "00:00") {
         return formatVenueHoursWindow(window);
       }

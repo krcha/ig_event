@@ -61,8 +61,6 @@ function stripDoorOpeningClocks(value: string): string {
 }
 
 function stripFullNumericDates(value: string): string {
-  // A full calendar date cannot prove a start clock (or contradict TBD).
-  // Keep bare dotted pairs and short years: those can still be clock notation.
   return value.replace(
     /(^|[^\p{L}\d.])(\d{1,2})\.(\d{1,2})\.(\d{4})(?=$|[^\p{L}\d])/gu,
     (match, prefix: string, day: string, month: string, year: string) => {

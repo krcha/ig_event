@@ -7,7 +7,6 @@ import { getEventSessionLabel } from "./event-session";
 import type { CalendarAgendaEvent, CalendarEventSummary } from "./calendar-agenda-types";
 import type { OpenNowEventState } from "../venues/venue-open-now";
 
-/** Keep hours JSON, descriptions and source evidence on the server. */
 export function projectCalendarAgendaEvents(
   events: readonly CalendarEventSummary[],
   mobileOrder: ReadonlyMap<string, number>,

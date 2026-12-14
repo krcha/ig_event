@@ -92,8 +92,6 @@ export const claim = mutation({
     const limits = [Math.min(10_000, args.globalDailyLimit), Math.min(50, args.dailyReviewLimit)];
     if (!existing && budgets.some(({ row }, index) => (row?.chargedMicros ?? 0) + (row?.reservedMicros ?? 0) >= limits[index]!))
       return { status: "deferred" as const, reason: "budget_exhausted" };
-    // Read all budgets before writing either reservation; denial cannot leave
-    // a partial reservation committed.
     if (!existing) for (let i = 0; i < budgets.length; i++) {
       const { provider, row } = budgets[i]!;
       if (row) await ctx.db.patch(row._id, { limitMicros: limits[i]!, reservedMicros: row.reservedMicros + 1,
@@ -174,7 +172,6 @@ export const finish = mutation({
   },
 });
 
-/** Reclassification keeps every public fact and raw extraction byte intact. */
 export const applyCompleted = mutation({
   args: { reviewKey: v.string(), serviceSecret: v.optional(v.string()) },
   returns: v.array(v.object({ eventId: v.id("events"), outcome: v.string(), reason: v.string() })),

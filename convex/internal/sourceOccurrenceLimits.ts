@@ -8,9 +8,6 @@ export { MAX_STRUCTURED_FACTS_JSON_LENGTH };
 export const MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE = 64;
 export const MAX_SOURCE_OCCURRENCE_ARTISTS = 64;
 export const MAX_SOURCE_OCCURRENCE_STRING_LENGTH = 4_096;
-// Bounded recurring schedules can carry one verified canonical payload per
-// child. Keep the aggregate below half a MiB (well inside Convex's document
-// limit) while allowing the reviewed 25-occurrence schedule shape.
 export const MAX_SOURCE_OCCURRENCE_SERIALIZED_PAYLOAD_LENGTH = 512_000;
 export const MAX_CANONICAL_EVENT_JSON_LENGTH = 100_000;
 
@@ -58,7 +55,6 @@ export function sourceOccurrenceBindingWithinBounds(
     isSourceOccurrenceBoundedString(occurrence.date) &&
     (occurrence.time === undefined ||
       isSourceOccurrenceBoundedString(occurrence.time)) &&
-    // Event-evidence v2 intentionally persists an unknown venue as "".
     isSourceOccurrenceBoundedString(occurrence.venue, true) &&
     isSourceOccurrenceBoundedString(occurrence.title) &&
     Array.isArray(occurrence.artists) &&
@@ -101,7 +97,6 @@ export function sourceOccurrenceSerializedPayloadWithinBounds(
   }
 }
 
-/** Hard fence applied before any first-class occurrence rows are synchronized. */
 export function assertSourceOccurrenceSyncPlanWithinBounds(
   plan: SourceOccurrenceSyncPlanBoundsInput,
 ): void {

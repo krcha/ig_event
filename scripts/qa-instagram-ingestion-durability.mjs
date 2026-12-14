@@ -1415,9 +1415,6 @@ try {
   const readBudgetEvents = readBudgetPosts.flatMap((post, postIndex) =>
     Array.from({ length: readBudgetRowsPerPost }, (_, eventIndex) =>
       makeGroundedEvent({
-        // These corrupt/colliding rows occupy every event lookup surface but
-        // fail the in-memory source-handle identity check and never grow the
-        // unique event union.
         handle: "unrelated.source",
         id: `source-revision-read-budget-event-${postIndex}-${eventIndex}`,
         postId: post.postId,
@@ -1601,9 +1598,6 @@ try {
   assert.equal(retryPost.blocksPaidFetch, true);
   assert.equal(retryPost.processingRetryAt, undefined);
 
-  // Durable receipts carry an exact scraped-post ID and source revision all
-  // the way through the post fence. Even if legacy duplicate rows share both
-  // public identities, claim and terminal result must mutate only that row.
   const { db: duplicateDb, tables: duplicateTables } = createDb({
     scrapedPosts: [
       {

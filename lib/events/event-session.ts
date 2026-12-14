@@ -8,8 +8,6 @@ export type EventSessionInput = EventAgeInput & {
   timeStatus?: string | null;
 };
 
-// A shared announcement can describe several age groups. Only the individual
-// occurrence description can supply a label; never fall back to sourceCaption.
 export function getEventAgeRange(event: EventAgeInput): string | null {
   const description = event.description?.trim();
   if (!description) return null;
@@ -24,7 +22,6 @@ export function getEventAgeRange(event: EventAgeInput): string | null {
   }
   if (ranges.size !== 1) return null;
 
-  // Also reject a combined group such as "For ages 5-8 and 9-14".
   if (/\d{1,3}\s*[-\u2010-\u2015]\s*\d{1,3}\s*(?:and|or|i|ili|\u0438|\u0438\u043b\u0438|\/)\s*\d{1,3}\s*[-\u2010-\u2015]\s*\d{1,3}/iu.test(description)) {
     return null;
   }

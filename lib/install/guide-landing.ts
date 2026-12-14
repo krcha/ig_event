@@ -1,4 +1,3 @@
-/** Settle a new guide arrival without overriding subsequent visitor input. */
 export function startInstallGuideLanding(heading: HTMLElement, surface: HTMLElement): () => void {
   const document = heading.ownerDocument;
   const view = document.defaultView;
@@ -41,13 +40,11 @@ export function startInstallGuideLanding(heading: HTMLElement, surface: HTMLElem
   }
 
   function pageShown(event: PageTransitionEvent) {
-    // Returning through BFCache should preserve the visitor's reading position.
     if (event.persisted) stop();
     else schedule();
   }
 
   function restoredScroll() {
-    // Ignore our own resulting scroll, including fractional pixel rounding.
     if (lastPosition !== undefined && Math.abs(view!.scrollY - lastPosition) < 1) return;
     schedule();
   }
@@ -64,7 +61,6 @@ export function startInstallGuideLanding(heading: HTMLElement, surface: HTMLElem
   }
   document.fonts?.ready?.then(schedule, () => {});
   const timeout = view.setTimeout(stop, 1500);
-  // Next's parent layout handler may scroll after a child's layout effect.
   schedule();
   return stop;
 }

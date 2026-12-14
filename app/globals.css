@@ -304,8 +304,6 @@
   }
 }
 
-/* Keep complete, searchable event markup while deferring off-screen layout and
-   paint. Expanded posts opt out so media and scroll anchoring keep their size. */
 @supports (content-visibility: auto) {
   [data-calendar-event-id] {
     content-visibility: auto;
@@ -327,7 +325,6 @@
   }
 }
 
-/* Public palette and compact navigation; route handlers remain in AppToolbar. */
 html { scrollbar-color: var(--input) var(--background); }
 input,textarea { caret-color: var(--primary); }
 :is(a,button,input,select,textarea,summary):focus-visible { outline: 2px solid var(--detail); outline-offset: 3px; }

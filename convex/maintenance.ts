@@ -227,9 +227,6 @@ export const deleteExpiredEventsUntilDone = internalAction({
       : DEFAULT_RETENTION_AUDIT_MAX_BATCHES;
     let auditBatchesRun = 0;
     let audit: RetentionReceiptAuditResult = { ready: false, isDone: false, scannedCount: 0, mismatchCount: 0 };
-    // This separate reverse-reference audit does not certify source semantics.
-    // A changed source epoch restarts its durable scan, rather than trusting an
-    // obsolete completeness claim. No event writes occur while it is pending.
     while (auditBatchesRun < auditMaxBatches) {
       audit = await ctx.runMutation(auditRetentionReceiptCoverageMutation, {});
       auditBatchesRun += 1;
@@ -246,8 +243,6 @@ export const deleteExpiredEventsUntilDone = internalAction({
       console.info("retention_cleanup", { kind: "events", ...summary });
       return summary;
     }
-    // No initial cursor override: a scheduled tick must resume persisted state.
-    // Explicit beforeDate scans still carry their action-local continuation.
     let continuation: {
       beforeDateCursor: string | null;
       beforeDateScanComplete: boolean;

@@ -10,10 +10,6 @@ function text(value: unknown): string {
   return typeof value === "string" ? value.normalize("NFKC").trim() : "";
 }
 
-/** Read source claims for this occurrence, never another row in a roundup.
- * A row's explicit physical venue takes precedence over a global parent name.
- * An empty claim creates no new requirement for source-account fallbacks.
- */
 export function automaticUniqueSourceVenueClaims(
   fields: Record<string, unknown>, raw: Record<string, unknown>,
 ): string[] {
@@ -29,8 +25,6 @@ export function automaticUniqueSourceVenueClaims(
     text(raw.venue),
     ...(sharedVenue?.applies_to_all === true ? [text(sharedVenue.value)] : []),
   ].filter(Boolean);
-  // rawVenue is a derived per-row claim. Use it only when the immutable
-  // analysis explicitly names that value, rather than a handle-map fallback.
   const normalizedRaw = text(fields.rawVenue);
   if (normalizedRaw && [text(raw.venue), ...rowClaims, text(sharedVenue?.value)].includes(normalizedRaw)) {
     claims.push(normalizedRaw);
@@ -38,10 +32,6 @@ export function automaticUniqueSourceVenueClaims(
   return [...new Set(claims)];
 }
 
-/** A historically denormalized label cannot override a currently resolvable
- * explicit source venue. Unknown claims retain the existing source policy;
- * only a catalog-proven physical identity contradiction adds a new hold.
- */
 export async function automaticUniqueVenueEvidenceMatchesCandidate(
   ctx: QueryCtx | MutationCtx, event: Doc<"events">, fields: Record<string, unknown>,
 ): Promise<boolean> {

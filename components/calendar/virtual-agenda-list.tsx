@@ -13,7 +13,6 @@ type Props<T> = {
   items: readonly T[];
 };
 
-/** Window scrolling, measured expanding rows, bounded SSR, and retained focus. */
 export function VirtualAgendaList<T>({ children, items, getKey, containsEvent, estimateSize = 80 }: Props<T>) {
   const element = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
@@ -40,8 +39,6 @@ export function VirtualAgendaList<T>({ children, items, getKey, containsEvent, e
     const index = keys.indexOf(previous);
     if (index < 0) return;
     const mounted = element.current?.querySelector<HTMLElement>(`[data-index="${index}"]`);
-    // An offscreen closed preview may unmount before ResizeObserver sees it.
-    // Discard its expanded measurement so it cannot leave a large empty gap.
     list.resizeItem(index, mounted?.getBoundingClientRect().height ?? estimateSize);
   }, [estimateSize, keys, list, previewIndex, virtual]);
 

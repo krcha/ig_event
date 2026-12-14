@@ -8,7 +8,6 @@ export function buildCalendarFilterUrl(
   const params = currentUrl ? new URL(currentUrl).searchParams : new URLSearchParams();
   const entries = Array.from(formEntries);
 
-  // Form fields may be cleared; other controls, such as Open now, retain state.
   for (const [key] of entries) params.delete(key);
   for (const [key, rawValue] of entries) {
     if (typeof rawValue !== "string") continue;

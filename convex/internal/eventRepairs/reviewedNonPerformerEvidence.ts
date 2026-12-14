@@ -3,7 +3,6 @@ export type ReviewedNonPerformerEvidence = {
   evidence: string;
 };
 
-/** A service operator may remove misread creator/repertoire credits after review. */
 export function assertReviewedNonPerformerEvidence(args: {
   review?: ReviewedNonPerformerEvidence;
   currentArtists: string[];

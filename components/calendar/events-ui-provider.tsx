@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 
 const EventsUiContext = createContext<{ filtersOpen: boolean; setFiltersOpen: (open: boolean) => void } | null>(null);
 
-/** Disclosure survives a selected-day loading boundary, but starts closed on a new visit. */
 export function EventsUiProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [filtersOpen, setFiltersOpen] = useState(false);

@@ -1,6 +1,3 @@
-/** Keep historical extraction evidence readable when the active model changes.
- * Only the approved base model names and dated snapshots are admitted; a
- * shared prefix alone does not establish extraction-model provenance. */
 export function isSupportedExtractionModel(
   model: string | null | undefined,
 ): boolean {

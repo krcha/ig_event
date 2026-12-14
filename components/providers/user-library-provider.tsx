@@ -262,14 +262,13 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
     const body = (await response.json()) as UserLibraryPayload;
     if (authRef.current.userId !== userId || !authRef.current.isSignedIn) return;
     let guest: ReturnType<typeof readGuestSavedEvents> = [];
-    try { guest = readGuestSavedEvents(window.localStorage, userId); } catch { /* Account saves still work when device storage is blocked. */ }
+    try { guest = readGuestSavedEvents(window.localStorage, userId); } catch {}
     let nextIds = idsFromPayload(body.savedEventIds);
     let nextEvents = eventsFromPayload(body.savedEvents);
     for (const record of guest) {
       nextIds.add(record.event._id);
       if (!nextEvents.some(event => event._id === record.event._id)) nextEvents.push(record.event);
     }
-    // A late GET must not undo a save/unsave confirmed after that read began.
     for (const [id, edit] of confirmedEdits.current) {
       if (edit.owner !== userId || edit.clock <= startedAt) continue;
       nextIds = toggleSetValue(nextIds, id, edit.saved);
@@ -364,7 +363,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
           const event = eventFromPayload(result.event);
           confirmedEdits.current.set(eventId, { owner: owner.userId!, event, saved, clock: ++editClock.current });
           if (!saved) {
-            try { removeGuestSavedEventForOwner(window.localStorage, eventId, owner.userId!); } catch { /* An explicit retry remains safe. */ }
+            try { removeGuestSavedEventForOwner(window.localStorage, eventId, owner.userId!); } catch {}
           }
           setSavedEventIds((current) => toggleSetValue(current, eventId, saved));
           setSavedEvents((current) => !saved

@@ -158,12 +158,6 @@ function approvedEventsShareSource(
   );
 }
 
-/**
- * Mirrors the pairwise occurrence boundary enforced by
- * events:mergeApprovedEvents. The broader cleanup heuristic is intentionally
- * retained for public projection and human review, but unattended mutation
- * may only receive pairs the mutation itself can prove are duplicates.
- */
 export function classifyApprovedEventAutoMergePair(
   left: ApprovedEventDuplicateRecord,
   right: ApprovedEventDuplicateRecord,
@@ -224,11 +218,6 @@ function buildStrictGroup(
   };
 }
 
-/**
- * Partition broad cleanup candidates into pairwise-proven cliques. This keeps
- * unattended cleanup fail-closed and prevents a broad heuristic dry-run from
- * proposing a mutation that mergeApprovedEvents must reject.
- */
 export function buildApprovedEventAutoMergeGroups(
   events: ApprovedEventDuplicateRecord[],
 ): ApprovedEventAutoCleanupGroup[] {
@@ -509,12 +498,6 @@ function rememberCompletedRunCleanup(
   }
 }
 
-/**
- * Process-local single-flight plus success memory keeps the six fixed lanes
- * from repeating a normal completion cleanup. A crash clears the memory, so a
- * completed-run probe retries the idempotent, version-fenced cleanup instead
- * of permanently skipping it.
- */
 export async function runApprovedEventAutoMergeOnceForCompletedRun(
   convex: ConvexHttpClient,
   options: {

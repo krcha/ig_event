@@ -50,8 +50,6 @@ export function hasCarouselAnalysisMarker(
   candidate: { rawExtractionJson?: string; normalizedFieldsJson?: string },
 ): boolean {
   if (post.analysisCarouselImages !== undefined) return true;
-  // Either independently valid marker protects immutable inputs even when its
-  // companion JSON has been damaged. Approval still requires both exact proofs.
   const fields = jsonObject(candidate.normalizedFieldsJson);
   const raw = jsonObject(candidate.rawExtractionJson);
   return fields?.extractionCarouselContractVersion !== undefined || raw?._carouselContractVersion !== undefined ||
@@ -135,8 +133,6 @@ export async function assertRecordedCarouselMedia(
   return [...retained!];
 }
 
-/** Future carousel proof is independent of the legacy source-wide image. The
- * immutable analysis receipts also survive harmless CDN URL observations. */
 export async function hasPersistedCarouselEventMediaProof(
   ctx: ReadCtx,
   post: Doc<"scrapedPosts">,

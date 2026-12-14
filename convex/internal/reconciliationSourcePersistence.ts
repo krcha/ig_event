@@ -6,7 +6,6 @@ import {
   type ReconciliationSourceDocument,
 } from "../repositories/reconciliationSourceContext";
 
-/** Thin provider-neutral orchestration facade retained for reconciliation. */
 export async function assertCurrentSourceFence(
   sourceDocument: ReconciliationSourceDocument,
   occurrence: Doc<"sourceOccurrences">,

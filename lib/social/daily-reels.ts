@@ -30,8 +30,6 @@ export function buildDailyReelPayload(options: {
 } & PublicationContext): DailyReelPayload {
   const eventDate = getNextIsoDate(options.publishDate);
   const excluded = new Set(options.excludedEventIds || []);
-  // A credential-free preview reserves the planned feed choices. Live runs
-  // use actual published history instead of reserving an already obsolete plan.
   const reserved = options.publishedCaptions === undefined
     ? selectDailyCarouselEvents(options.events, options.publishDate, AGENDA_EVENTS_PER_DAY, [eventDate]).map(event => event._id) : [];
   const selection = selectUnpostedFirstEvents({ ...options, previouslyPublishedEventIds: [...(options.previouslyPublishedEventIds || []), ...reserved],

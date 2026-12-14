@@ -2,7 +2,6 @@
 
 import { useLayoutEffect, type RefObject } from "react";
 
-/** Fit from a stable document baseline, including chrome mounted after streaming. */
 export function useDiscoverViewportFit(stage: RefObject<HTMLElement | null>, enabled: boolean) {
   useLayoutEffect(() => {
     const surface = stage.current;
@@ -23,8 +22,6 @@ export function useDiscoverViewportFit(stage: RefObject<HTMLElement | null>, ena
         if (element && !observed.has(element)) { resize.observe(element); observed.add(element); }
       }
       const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
-      // A streamed toolbar can exist with a zero-size box before hydration.
-      // Its top coordinate is not a usable lower boundary at that point.
       const measuredNavigationHeight = navigation?.getBoundingClientRect().height ?? 0;
       const navigationHeight = measuredNavigationHeight > 0 ? measuredNavigationHeight : 88;
       const documentTop = surface.getBoundingClientRect().top + window.scrollY;
@@ -44,8 +41,6 @@ export function useDiscoverViewportFit(stage: RefObject<HTMLElement | null>, ena
 
     fit();
     schedule();
-    // Header/nav can arrive in a later streamed Suspense boundary. Rebind the
-    // size observer when nodes mount; their position can change without resizing.
     const mutations = new MutationObserver(schedule);
     mutations.observe(document.body, { childList: true, subtree: true });
     mutations.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });

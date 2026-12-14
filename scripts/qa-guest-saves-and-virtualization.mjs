@@ -65,8 +65,6 @@ const deferred = () => { let resolve; const promise = new Promise(r => { resolve
   assert.equal(guests.readGuestSavedEvents(storage, "A").length, 1, "An account switch fences a late response and retains an idempotent retry.");
 }
 
-// Execute the actual provider with a deterministic hook scheduler and transport.
-// This drives effect/auth/request ordering, including delayed reads and account switches.
 function providerHarness(storage, transport, initial = { isLoaded: true, isSignedIn: false, userId: null }) {
   let identity = initial, slots = [], cursor = 0, dirty = true, effects = [], snapshot;
   const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));

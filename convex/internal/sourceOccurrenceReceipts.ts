@@ -91,10 +91,6 @@ export type SourceOccurrencePlan = {
   confirmedPastKeys?: string[];
 };
 
-/**
- * Hard resource and shape fence shared by satisfaction, reconciliation and
- * migration callers before any first-class occurrence synchronization.
- */
 export function assertSourceOccurrencePlanWithinBounds(
   plan: SourceOccurrencePlan,
 ): void {
@@ -126,7 +122,6 @@ export function assertSourceOccurrencePlanWithinBounds(
   }
 }
 
-/** Fails closed before iterating any persisted legacy receipt arrays. */
 export function assertExistingSourceOccurrenceReceiptWithinBounds(
   receipt: Doc<"instagramSourceOccurrenceReceipts">,
 ): void {
@@ -307,12 +302,6 @@ export async function assertSourceOccurrenceGenerationCurrent(
   }
 }
 
-/**
- * Binds a worker-produced plan to the exact durable SourceDocument protected
- * by the processing lease. Without this assertion, a stale or buggy service
- * caller could persist one post's identity/fingerprint beside another post's
- * canonical URL while still presenting a valid lease for the latter.
- */
 export function assertSourceOccurrencePlanMatchesSourceDocument(
   plan: SourceOccurrencePlan,
   sourceDocument: Doc<"scrapedPosts">,
@@ -334,12 +323,6 @@ export function assertSourceOccurrencePlanMatchesSourceDocument(
   }
 }
 
-/**
- * Materializes one complete, currently leased source plan before the generic
- * executor chooses any CanonicalEvent. This is the cutover ingress equivalent
- * of the legacy receipt-first invariant: every expected child exists before
- * the first child can be satisfied, and no legacy event matcher participates.
- */
 export async function prepareSourceOccurrencePlanForReconciliation(
   ctx: MutationCtx,
   plan: SourceOccurrencePlan,
@@ -647,8 +630,6 @@ export async function recordSourceOccurrenceSatisfaction(
     );
   }
   if (!Array.isArray(plan.expectedOccurrences)) {
-    // Direct handler QA bypasses Convex argument validation. Deployed callers must
-    // provide explicit bindings because sourceOccurrencePlan requires this field.
     plan.expectedOccurrences = plan.expectedKeys.map((key) => ({
       key,
       date: representativeEvent?.date ?? "",
@@ -788,11 +769,6 @@ export async function recordSourceOccurrenceSatisfaction(
     (occurrence) =>
       expectedKeys.includes(occurrence.key) && occurrence.key !== satisfiedKey,
   );
-  // A source revision changes the receipt-wide fingerprint. The current
-  // single-child write can re-attest only its target link/occurrence; retained
-  // satisfied siblings still carry the prior fingerprint until their own
-  // fenced writes run. Keep the global topology frontier dirty in that window
-  // instead of certifying a receipt/link mismatch as audit-clean.
   const topologyEpochVerified = !sourceChanged || retainedOccurrences.length === 0;
   const retainedRepresentativeChecks = await Promise.all(
     retainedOccurrences.map(async (occurrence) => ({
@@ -809,9 +785,6 @@ export async function recordSourceOccurrenceSatisfaction(
         }),
     )
   ) {
-    // Abort before changing the receipt or source-link tables. Repairing a
-    // stale event key is an explicit provenance operation, not a side effect
-    // of recording a different valid sibling.
     throw new Error(
       "Retained source occurrence representative does not match the proposed binding.",
     );
@@ -829,9 +802,6 @@ export async function recordSourceOccurrenceSatisfaction(
       hasCompleteReceiptTopologyCoverage(ctx),
     ]);
     if (publicationState?.readCutoverEnabled || completeReceiptTopologyCoverage) {
-      // Established audit authority cannot be invalidated by a partial source
-      // revision. The caller must re-attest all retained children atomically;
-      // throwing also rolls back earlier event writes in combined mutations.
       throw new ConvexError(
         "Revised multi-occurrence sources require complete re-attestation before changing verified publication topology.",
       );

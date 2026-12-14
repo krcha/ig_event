@@ -11,7 +11,6 @@ export type FocusedSourceConflictReviewDependencies = {
   review?: (context: FocusedSourceConflictReviewContext, options: FocusedSourceConflictTransportOptions) => Promise<FocusedSourceConflictTransportResult>;
 };
 export type FocusedSourceConflictReviewRun = { status: "completed" | "cached" | "deferred" | "failed"; reviewKey: string; validation: FocusedSourceConflictValidation[]; reason?: string };
-/** Persistence controls one request; this coordinator never writes public facts. */
 export async function runFocusedSourceConflictReview(
   context: FocusedSourceConflictReviewContext, deps: FocusedSourceConflictReviewDependencies,
 ): Promise<FocusedSourceConflictReviewRun> {

@@ -58,8 +58,6 @@ export default function EventPostPreview({ eventId, onClose, title, venueHoursLa
   }, [attempt, eventId, load]);
 
   const handle = post?.instagramHandle ? `@${post.instagramHandle.replace(/^@/, "")}` : "Instagram post";
-  // The first-party proxy independently checks public eligibility. Starting it
-  // alongside caption loading avoids a second network round trip after a tap.
   const imageUrl = post ? post.imageUrl : `/api/discover/images/${encodeURIComponent(eventId)}`;
   const actionClass = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-semibold text-foreground transition hover:bg-white/[0.07] focus-visible:outline-2 focus-visible:outline-primary";
 

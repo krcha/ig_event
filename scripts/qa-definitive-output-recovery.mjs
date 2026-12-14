@@ -1231,9 +1231,6 @@ await expectRecoveryRejected(
   /refuses a legacy manifest version/i,
 );
 
-// Recovery provenance belongs to one immutable source revision. Any real
-// source-content change must clear it with the rest of the analysis/recovery
-// generation before the incremented revision can be processed.
 {
   const entry = legacyInvalidJsonEntry;
   const db = new MemoryDb(legacyRecoverySeed(entry));
@@ -1392,9 +1389,6 @@ function addOrdinaryProcessingCandidate(db, runId) {
   );
 }
 
-// A later current-protocol definitive failure replaces the failure tuple but
-// must retain the legacy recovery provenance. This keeps a lost completion ACK
-// readable without allowing the one-shot recovery to enqueue a second attempt.
 {
   const db = new MemoryDb(legacyInitialBatchSeed());
   await requeueInitialBatch(db);
@@ -1468,8 +1462,6 @@ function addOrdinaryProcessingCandidate(db, runId) {
   );
 }
 
-// Corrupted or missing recovery evidence blocks the exact executor while the
-// broad reservation marker keeps every such row out of the generic AI lane.
 for (const recoveryEvidenceSha256 of [undefined, "0".repeat(64)]) {
   const db = new MemoryDb(legacyInitialBatchSeed());
   await requeueInitialBatch(db);
@@ -1500,9 +1492,6 @@ for (const recoveryEvidenceSha256 of [undefined, "0".repeat(64)]) {
   assert.equal(genericClaim?.receiptId, "zz-receipt-ordinary");
 }
 
-// Normal exact completions restore the one-row chunk accounting that each
-// requeue decremented. A lost completion acknowledgement is read back through
-// the idempotent release boundary without incrementing the chunk twice.
 {
   const db = new MemoryDb(legacyInitialBatchSeed());
   await requeueInitialBatch(db);
@@ -1595,8 +1584,6 @@ for (const recoveryEvidenceSha256 of [undefined, "0".repeat(64)]) {
   );
 }
 
-// Exact recovery markers reserve only those rows. The generic consumer skips
-// all three without starvation and claims the later ordinary candidate.
 {
   const seed = legacyInitialBatchSeed();
   const db = new MemoryDb(seed);
@@ -1611,8 +1598,6 @@ for (const recoveryEvidenceSha256 of [undefined, "0".repeat(64)]) {
   assert.equal(genericClaim?.receiptId, "zz-receipt-ordinary");
 }
 
-// Merely being one of the 47 historical allowlist rows does not reserve an
-// untouched receipt; the durable recovery marker is mandatory.
 {
   const entry = initialLegacyEntries[0];
   const seed = legacyRecoverySeed(
@@ -1729,9 +1714,6 @@ async function assertDedicatedRecoveryDoesNotStarveStatus(status) {
 await assertDedicatedRecoveryDoesNotStarveStatus("queued");
 await assertDedicatedRecoveryDoesNotStarveStatus("deferred");
 
-// The generic expired-lease sweep also skips an exact recovery marker before
-// handling a later ordinary expired receipt. It must leave the selected row
-// byte-for-byte claimable by the exact lane after an acknowledgement loss.
 {
   const db = new MemoryDb(legacyInitialBatchSeed());
   await requeueInitialBatch(db);
@@ -1841,8 +1823,6 @@ await assertDedicatedRecoveryDoesNotStarveStatus("deferred");
   assert.equal(exactReclaim.state, "claimed");
 }
 
-// Ordinary expired processing at the retry ceiling terminalizes both receipt
-// and chunk exactly once.
 {
   const entry = initialLegacyEntries[0];
   const seed = legacyRecoverySeed(
@@ -1905,8 +1885,6 @@ await assertDedicatedRecoveryDoesNotStarveStatus("deferred");
   );
 }
 
-// A lost exact-claim acknowledgement can be reconciled after lease expiry if
-// no provider attempt marker exists; it never needs another generic claim.
 {
   const db = new MemoryDb(legacyInitialBatchSeed());
   await requeueInitialBatch(db);
@@ -1924,9 +1902,6 @@ await assertDedicatedRecoveryDoesNotStarveStatus("deferred");
   assert.equal(reclaimed.processingAttemptCount, 3);
 }
 
-// A route death after transport start is one-shot: the exact claimant
-// terminalizes the ambiguous generation, and a lost acknowledgement is
-// replay-readable without another claim or transport.
 {
   const db = new MemoryDb(legacyInitialBatchSeed());
   await requeueInitialBatch(db);
@@ -1966,8 +1941,6 @@ await assertDedicatedRecoveryDoesNotStarveStatus("deferred");
   );
 }
 
-// A committed, exact v2 analysis survives route death and is reclaimed only
-// for cached materialization. The next helper invocation cannot start OpenAI.
 {
   const db = new MemoryDb(legacyInitialBatchSeed());
   await requeueInitialBatch(db);
@@ -2011,8 +1984,6 @@ await assertDedicatedRecoveryDoesNotStarveStatus("deferred");
   );
 }
 
-// Active provider or non-target selected leases block the whole exact batch
-// before any selected target is mutated.
 {
   const db = new MemoryDb(legacyInitialBatchSeed());
   await requeueInitialBatch(db);

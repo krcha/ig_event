@@ -1,5 +1,3 @@
-// Measure the union of initial route/layout JS from a production Next build.
-// Gzip sizes are reproducible estimates, not browser wire or parse timings.
 import { readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 

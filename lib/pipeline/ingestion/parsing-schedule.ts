@@ -180,7 +180,6 @@ function collectSingleOccurrenceComplementaryIdentities(options: {
     identity: string,
     confirmation: ExtractedEventData["field_confirmation"]["title" | "artists"],
   ): boolean => {
-    // A score does not override an exact billed identity in the persisted text.
     const foundIn = new Set(
       confirmation.found_in.map((source) => normalizeString(source).toLowerCase()),
     );
@@ -296,10 +295,6 @@ export function extractModelSplitEventCandidates(
         description,
       ]);
     const sourceBillingEvidence = explicitSourceLine ? [explicitSourceLine] : [];
-    // These snippets exist only on the wrapper-owned carousel contract. Its
-    // shared planner validates every index against retained input images and
-    // scopes this extraction to one occurrence before reaching this parser.
-    // Preserve complementary lineup text without fabricating a source row.
     if (extracted._carouselContractVersion === "carousel_evidence_v1" &&
       extracted._carouselMedia && extracted.schedule_entries.length === 1) {
       const retainedIndexes = new Set(extracted._carouselMedia.images.map((image) => image.slideIndex));
@@ -1203,10 +1198,6 @@ export function extractSplitEventCandidates(
     eventType,
     venue,
   );
-  // Evidence-v2 rows are the versioned, source-cited schedule contract. Do not
-  // merge heuristic caption rows back into them: doing so can silently turn a
-  // row title into an artist or inject a clock that the structured row marked
-  // absent. Legacy payloads retain the deterministic reconciliation below.
   if (normalizeString(extracted.extraction_contract_version) === "event_evidence_v2") {
     return sortSplitCandidatesByDate(modelCandidates);
   }

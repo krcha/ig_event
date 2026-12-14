@@ -1,6 +1,5 @@
 import type { Locale } from "@/i18n/config";
 
-/** Public account, navigation and installation copy. Machine IDs stay unchanged. */
 export const accountMessages = {
   "nav.events": {
     "en": "Events",

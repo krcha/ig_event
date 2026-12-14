@@ -10,9 +10,6 @@ type ResponsiveEventImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "src"
   version?: string | number;
 };
 
-// The event proxy owns its finite width set and format negotiation. Native
-// srcset lets browsers choose for their actual slot and DPR without a second
-// image optimizer or allowing arbitrary remote transformation URLs.
 export function ResponsiveEventImage({
   src, sizes, fill, priority = false, version, style, loading, decoding = "async", fetchPriority, ...props
 }: ResponsiveEventImageProps) {

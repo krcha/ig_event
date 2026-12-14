@@ -32,8 +32,6 @@ try {
   assert.equal(getDiscoverImageVersion({ imageStorageId: "storage-v2", updatedAt: 100 }), "storage-v2");
   assert.equal(getDiscoverImageVersion({ updatedAt: 100 }), 100);
 
-  // A deterministic high-resolution photo-like source catches real resizing,
-  // byte savings and format errors rather than just inspecting function calls.
   const pixels = Buffer.alloc(2400 * 3000 * 3);
   let seed = 7;
   for (let index = 0; index < pixels.length; index += 1) {

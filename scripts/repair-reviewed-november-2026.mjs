@@ -3,9 +3,6 @@ import { lstat, realpath, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// This is a one-incident operator, not an ingestion or automatic-merge path.
-// Preview one exact live step; apply it once with that preview's digest and a
-// new private receipt. Re-preview after every step or uncertain response.
 export const REVIEWED_NOVEMBER_ORIGIN = "https://convex-events.ineedtofeedmyrabbit.com";
 export const REVIEWED_NOVEMBER_GROUPS = Object.freeze([
   { key: "dksg-nov6", label: "DKSG Dete noci, 6 November", primaryId: "j57bjfm2che5etgz0ew3qcj5m58hfvnp" },
@@ -47,8 +44,6 @@ function protectedProjection(rows) {
     const event = matches[0];
     assert(event.status === "approved" && Object.entries(expected).every(([key, value]) => key === "id" || event[key] === value),
       `Protected independent event changed: ${expected.id}.`);
-    // Derived publication evaluation timestamps can change without changing a
-    // performance. Preserve every factual and source-evidence field exactly.
     return Object.fromEntries(Object.entries(event).filter(([key]) => ![
       "publicationEvaluatedAt", "publicationPolicyVersion", "publicationReason", "publicationState",
     ].includes(key)));
@@ -84,8 +79,6 @@ export function buildReviewedNovemberPlan(snapshot) {
     functionName: API.consolidate,
     args: {
       groupKey: pending.key,
-      // The complete snapshot stays in the private receipt; a fixed-size CAS
-      // digest avoids passing multi-source monthly schedules as one large string.
       expectedContextSha256: pending.context.contextSha256,
       moderationNote: NOTE,
     },
@@ -121,7 +114,6 @@ export async function runReviewedNovemberRepair(adapter, options = {}) {
       "The source, event, saved references or protected sessions changed before apply.");
     receipt.status = "applying";
     await adapter.saveReceipt(receipt);
-    // Never retry a mutation after a transport error: it may have committed.
     receipt.result = await adapter.mutation(plan.next.functionName, plan.next.args);
     const after = await loadReviewedNovemberSnapshot(adapter, options.groupKey);
     receipt.after = after;

@@ -15,8 +15,6 @@ process.env.CRON_SECRET = secret;
 process.env.ADMIN_CLERK_USER_IDS = "qa-drugstore-admin";
 Date.now = () => Date.parse("2026-11-06T12:00:00.000Z");
 
-// Public joint-program caption, retained solely to exercise the frozen
-// source SHA fence. Every other test input below is synthetic.
 const JOINT_CAPTION = "JO\u0160 MESEC DANA DO DECEMBARSKOG XAOC HANGARA! \n\nVELIKI HAOS NA KOME PO PRVI PUT U SRBIJU DOLAZE @optimuss.official , @per.pleks i @siasios !\n\nDoma\u0107u scenu nismo zanemarili ni ovaj put. Predstavnik groova @gruber.wav nam sprema 2 sata extended set koji \u0107e nas uvesti u ve\u010de.\n\nHeadliner ve\u010deri @fatimahajji ponovo dolazi u Srbiju na velika vrata! \n\nKarte su dostupne na haosmusic.com ili u svim knji\u017earama vulkan\ud83c\udf9f\ufe0f";
 const controls = [
   ["j57davczg3efawp0xnw6hmg86d8eyq6j", "JURA & FILM", "2026-12-05", "TBD"],
@@ -153,8 +151,6 @@ export function venueLinksFixture(groupKey) {
 try {
   assert.equal(Object.keys(reviews).length, 12);
   assert.equal(Object.values(reviews).reduce((count, review) => count + review.rows.length, 0), 28);
-  // Public URLs and guest saves contain the original event ID; rejected
-  // components do not redirect. Keep these existing public cards as primary.
   for (const [groupKey, publicId] of [
     ["karmakoma-cormac-nov13", "j579smrb26dar5sbebg1waydhx8eya54"],
     ["para-climax-nov8", "j5768p8hsjf0s47cm4zgdy22mx8gsgv1"],

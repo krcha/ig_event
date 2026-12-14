@@ -20,8 +20,6 @@ const extra = {
   "Preporučeno": { sr: "Preporučeno", en: "Recommended", ru: "Рекомендуемое" },
 } as Record<string, Translation>;
 
-/** Presentation copy only. Callers explicitly mark UI text; event/source facts
- * are never walked, rewritten, or used to update canonical data. */
 export function publicText(locale: Locale, value: string): string {
   const key = value.replace(/\s+/gu, " ").trim();
   const capitalized = key.charAt(0).toUpperCase() + key.slice(1);

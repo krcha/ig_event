@@ -29,7 +29,6 @@ function normalize(value: string | undefined): string {
   return (value ?? "").normalize("NFKC").trim().toLocaleLowerCase("sr-Latn");
 }
 
-/** One reviewed pair. The direct post is evidence, not a second public card. */
 export function buildReviewedFabrikaDjNightEnrichmentPatch(
   primary: ReviewedEvent,
   direct: ReviewedEvent,

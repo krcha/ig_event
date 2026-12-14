@@ -40,8 +40,6 @@ function preheaderNamesSharedLeader(options: {
     /(?:hosted|led|taught|guided)\s+by\s+([^;\n]+)/giu,
     /(?:host|teacher|instructor|guide|predava[čc]|instruktor|doma[ćc]in|moderator)\s*:\s*([^;\n]+)/giu,
     /(?:vodi|vode|moderira|predaje)\s+([^;\n]+)/giu,
-    // COMMON introduces the conversation-club leader in Russian before its
-    // bilingual weekday list: "club with [name] — a native language speaker".
     /разговорн\p{L}*\s+клуб\s+с\s+([^\n;—]+)\s*[—-]\s*носител\p{L}*/giu,
     /conversation\s+club\s+with\s+([^;\n,]+),\s*a?\s*native\s+speaker/giu,
   ];
@@ -50,10 +48,6 @@ function preheaderNamesSharedLeader(options: {
   ));
 }
 
-/** A quote from a multi-day caption cannot bill another day's act.
- * Only explicit leading date/weekday schedule headings establish scope; prose,
- * artist names such as DJ Sunday, and multiple sessions on one day do not.
- */
 export function sourceIdentityMatchesSelectedDay(options: {
   sourceText: string;
   selectedDate: string;
@@ -68,8 +62,6 @@ export function sourceIdentityMatchesSelectedDay(options: {
   if (days.size < 2) return true;
   const firstHeading = blocks[0]?.text.split("\n")[0];
   const scheduleStart = firstHeading ? options.sourceText.indexOf(firstHeading) : -1;
-  // A preheader roster alone does not assign every act to every day. Only an
-  // explicit shared host/teacher/leader role can establish common identity.
   if (scheduleStart > 0 && preheaderNamesSharedLeader({
     text: options.sourceText.slice(0, scheduleStart),
     identity: options.identity,
@@ -83,8 +75,6 @@ export function sourceIdentityMatchesSelectedDay(options: {
   );
   if (matchingBlock) return true;
 
-  // A separately stated common act remains valid when the caption explicitly
-  // bills it for both days. A general weekend heading alone is insufficient.
   return options.sourceText.split(/\r?\n|;/u).some((line) =>
     /\b(?:oba\s+dana|obe\s+ve[čc]eri|both\s+(?:days|nights)|svak(?:og|e)\s+(?:dana|ve[čc]eri)|every\s+(?:day|night))\b/iu.test(line) &&
     options.identityAppearsInText(line, options.identity),

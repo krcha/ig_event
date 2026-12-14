@@ -33,9 +33,6 @@ type EventLocationMapProps = {
 
 export function EventLocationMap({ className, controls, locations, selectedLocationId, onSelectLocation, possibleEventIds = [], loadingEvents = false }: EventLocationMapProps) {
   const locale = useLocale();
-  // Server refreshes create new prop objects. Keep Leaflet alive when their
-  // content is unchanged so open popups, the viewport, and location tracking
-  // survive the Open now clock refresh.
   const locationsSnapshot = JSON.stringify(locations);
   const mapLocations = useMemo(() => JSON.parse(locationsSnapshot) as EventMapLocation[], [locationsSnapshot]);
   const possibleIdsSnapshot = JSON.stringify(possibleEventIds);
@@ -354,8 +351,6 @@ export function EventLocationMap({ className, controls, locations, selectedLocat
       });
 
       function resetMap() {
-        // A venue outside Belgrade must not shrink the city's pins. Keep every
-        // marker available for deliberate selection or panning.
         map.setView(BELGRADE_CENTER, BELGRADE_ZOOM, { animate: false });
       }
       resetMapRef.current = resetMap;

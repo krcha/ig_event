@@ -4,8 +4,6 @@ export type ResponsiveImageFormat = "jpeg" | "webp";
 
 const EVENT_IMAGE_PATH = /^\/api\/discover\/images\/[^/?#]+$/;
 
-// Only the existing event proxy can be transformed. Remote URLs remain under
-// the server's source and public-eligibility checks, never in a transform URL.
 export function getResponsiveEventImageUrl(
   src: string,
   width: ResponsiveImageWidth,

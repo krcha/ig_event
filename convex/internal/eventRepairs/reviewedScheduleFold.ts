@@ -203,11 +203,6 @@ async function getReviewedCrossPostScheduleFoldContextState(
   };
 }
 
-/**
- * Returns the complete bounded before/after state for one human-reviewed
- * cross-post schedule-row fold. The operator uses this for immutable planning,
- * optimistic preconditions, and lost-acknowledgement recovery.
- */
 
 export async function getReviewedCrossPostScheduleFoldContextHandler(
   ctx: QueryCtx,

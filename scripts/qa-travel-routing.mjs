@@ -56,7 +56,7 @@ let lruClock = 1_000;
 const lru = createTravelRouteService({ now: () => lruClock, fetcher: async () => { lruCalls++; return response(); } });
 const shifted = index => ({ ...input, destination: { latitude: 44.816 + index / 10_000, longitude: 20.461 } });
 for (let index = 0; index < 128; index++) { await lru(shifted(index)); lruClock += 1_000; }
-await lru(shifted(0)); // Refresh the oldest entry before inserting the 129th.
+await lru(shifted(0));
 await lru(shifted(128));
 lruClock += 1_000;
 await lru(shifted(0));
@@ -67,7 +67,7 @@ assert.equal(lruCalls, 130, "least recently used coordinates are evicted");
 let timeoutSignal;
 const timeout = createTravelRouteService({ timeoutMs: 15, fetcher: async (_url, options) => {
   timeoutSignal = options.signal;
-  return new Promise(() => {}); // An uncooperative upstream must still meet our deadline.
+  return new Promise(() => {});
 } });
 const started = performance.now();
 await assert.rejects(timeout(input), errorStatus(504));

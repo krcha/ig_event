@@ -34,7 +34,6 @@ function page(args, pageIndex) {
     legacyVenueMatchCount: pageIndex,
   };
   return {
-    // An empty nonterminal authority page still has to advance its cursor.
     page: index === 1 && pageIndex === 0 ? [] : [group,
       ...(index === 0 && pageIndex === 1 ? [{ ...group, category: "culture", count: 4, legacyVenueMatchCount: 0 }] : [])],
     venues: [{ value: "id:shared", label: "Shared", names: ["Shared", `Alias ${index}-${pageIndex}`],
@@ -76,8 +75,6 @@ try {
   assert.equal(calls.length, 1, "A slow pending load must not expire and dispatch duplicate reads.");
   let waves = 0;
   while (gates.length) {
-    // Each gate wave represents one equal-latency round trip. Resolve in reverse
-    // order to prove that output precedence is independent of response timing.
     const current = gates.splice(0).reverse();
     for (const release of current) release();
     waves++;
@@ -108,7 +105,6 @@ try {
     directCalls++;
     return { page: [], venues: [], continueCursor: "", isDone: true };
   };
-  // A distinct query or venue/origin must have its own cache entry.
   await loadPublicCalendarOverviewWindow({ ...options, q: "different artist" });
   assert.equal(directCalls, 5);
   await loadPublicCalendarOverviewWindow({ ...options, venue: "different venue" });

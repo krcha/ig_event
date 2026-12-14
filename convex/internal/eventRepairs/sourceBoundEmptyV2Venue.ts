@@ -30,8 +30,6 @@ import { buildEventOccurrenceIndexPatch } from "../../sourceOccurrences";
 import { resolveVenueClaimsForWrite } from "../../venueResolver";
 import { isSupportedExtractionModel } from "../extractionModel";
 
-// Production source evidence established affected cohorts from 25 through 29
-// September 2026, Belgrade time. A later regression needs a fresh audit.
 const COHORT_START_MS = Date.parse("2026-09-24T22:00:00Z");
 const COHORT_END_MS = Date.parse("2026-09-29T22:00:00Z");
 
@@ -54,9 +52,6 @@ function stringClaim(value: unknown): string {
   return typeof value === "string" ? value.normalize("NFKC").trim() : "";
 }
 
-/** Returns only venue claims attached to this event's source row. Repeated
- * identical source text can bind a venue only when every matching row states
- * a physical venue; the catalog gate below must resolve all of them alike. */
 export function sourceBoundEmptyV2VenueClaimsForTesting(
   fields: Record<string, unknown>,
   raw: Record<string, unknown>,
@@ -108,9 +103,6 @@ export function sourceBoundEmptyV2VenueClaimsForTesting(
   return [...new Set(claims)];
 }
 
-/** A secondary post has its own durable source identity and analysis. The
- * canonical event link's display post URL may still name the primary post, so
- * its sourceIdentity and fingerprint are the authorities for this proof. */
 export function currentSecondarySourceVenueClaimsForTesting(
   post: Doc<"scrapedPosts">,
   link: Pick<Doc<"instagramEventSources">, "sourceIdentity" | "sourceFingerprint">,

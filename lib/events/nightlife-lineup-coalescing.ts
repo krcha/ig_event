@@ -182,10 +182,6 @@ function sourceTextContainsIdentity(sourceText: string, identity: string): boole
   );
 }
 
-/**
- * This is intentionally a phrase-level proof, not a loose "midnight" hint.
- * The row must state both the after-midnight boundary and a takeover verb.
- */
 export function explicitlyStatesAfterMidnightTakeover(sourceText: string): boolean {
   const normalized = toSearchableText(sourceText);
   if (!normalized) return false;
@@ -278,10 +274,6 @@ function formatLineupDescription(
   return lineup.length <= 240 ? lineup : "Nightlife lineup event.";
 }
 
-/**
- * Recognize performer rows that are a running order inside one nightlife
- * occurrence. This deliberately does not merge independently named shows.
- */
 export function buildNightlifeLineupCoalescingPlan(options: {
   eventType: string;
   candidates: NightlifeLineupCandidate[];
@@ -328,10 +320,6 @@ export function buildNightlifeLineupCoalescingPlan(options: {
   let eventTime = "";
   let orderedCandidates = [...options.candidates];
 
-  // Only a source-bound running order inside one verified overall window is
-  // safe to consolidate deterministically. Untimed artist rows and rows that
-  // merely repeat one start time can also be independent same-night shows, so
-  // leave those shapes to the model or moderation queue.
   if (
     options.candidates.every((candidate) =>
       titleContainsOnlyBilledArtists(candidate.title, candidate.artists),

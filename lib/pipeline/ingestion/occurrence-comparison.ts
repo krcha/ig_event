@@ -676,7 +676,6 @@ export function buildDuplicateUpdatePatch(
       protectedApprovedFromPending: true,
     };
   }
-  // Rejected records can return to pending when a material, non-approved rescrape improves them.
   const statusResetToPending =
     materiallyChanged && existing.status === "rejected" && effectiveNextStatus !== "approved";
   const nextStatus: EventStatus =

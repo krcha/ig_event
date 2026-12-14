@@ -54,9 +54,6 @@ export function assertMapOnlyChange(before, after, venue) {
   if (stableJson(unchanged(before)) !== stableJson(unchanged(after))) throw new Error(`Unrelated venue fields changed: ${venue.id}`);
 }
 
-// The system maintenance mutation has no atomic revision condition. The exact
-// before snapshot is persisted first, then re-read immediately before patching;
-// operators must avoid concurrent venue edits and retain the verified receipt.
 export async function runCorrection(plan, { apply = false, expectedFingerprint, expectedPlanHash }, adapter) {
   validateCorrection(plan);
   const planHash = hash(plan);
@@ -74,8 +71,6 @@ export async function runCorrection(plan, { apply = false, expectedFingerprint, 
   try {
     if (apply && status === "ready") {
       receipt.status = "applying";
-      // Saving must succeed before the patch. The before snapshot is retained
-      // even when a network response is lost or post-write validation fails.
       await adapter.saveReceipt(receipt);
       if (await adapter.deploymentFingerprint() !== fingerprint) throw new Error("Backend deployment changed before correction.");
       const fresh = await adapter.readVenue(plan.venue.id);
@@ -121,7 +116,6 @@ export async function main(argv = process.argv.slice(2)) {
   if (origin !== plan.convexOrigin || origin !== options["expect-origin"] || !adminKey) {
     throw new Error("Explicit target, reviewed origin, and private self-hosted credentials must agree.");
   }
-  // Refuse accidental receipt replacement, including a preview used for apply.
   await writeFile(options.receipt, "{}\n", { mode: 0o600, flag: "wx" });
   const client = new ConvexHttpClient(origin);
   client.setAdminAuth(adminKey);

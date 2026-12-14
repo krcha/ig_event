@@ -28,15 +28,7 @@ import { getConfirmedEventSchemaFacts } from "../../lib/events/confirmed-event-s
 import { getEventArtistDisplayCredits } from "../../lib/events/event-artist-display-credits";
 import { loadPublicEventDiscoveryLabels } from "../eventDiscovery";
 
-// Live publication validation can touch persisted source evidence, venue
-// identities, and occurrence lineage for every raw row. Keep each public UDF
-// comfortably below the isolate CPU budget even when the compatibility path
-// is active after a verified topology change.
 const PUBLIC_EVENT_PAGE_SIZE = 10;
-// A reviewed materialized cutover has already proved policy equivalence and a
-// verified source-topology frontier. Its compact calendar page can therefore
-// amortize HTTP/query overhead without repeating the compatibility path's
-// per-event source-evidence reads. Linked venue lifecycle remains a live gate.
 const MATERIALIZED_PUBLIC_CALENDAR_PAGE_SIZE = 50;
 const MAX_PUBLIC_EVENT_WINDOW_DAYS = 400;
 const MAX_PUBLIC_CALENDAR_WINDOW_DAYS = 45;
@@ -232,7 +224,6 @@ function usesEventEvidenceV2(event: Doc<"events">): boolean {
       return true;
     }
   } catch {
-    // A valid raw extraction contract below can still identify the row.
   }
   try {
     const raw = JSON.parse(event.rawExtractionJson ?? "null") as unknown;
@@ -438,8 +429,6 @@ export async function getPublicApprovedEventHandler(
   if (!eventId) return null;
   const event = await ctx.db.get(eventId);
   if (!event || event.status !== "approved") return null;
-  // The calendar uses the reviewed materialized publication read when its
-  // cutover is active. Keep links from that calendar visible on the detail page.
   const materialized =
     event.publicationState === "publishable" &&
     event.publicationPolicyVersion === PUBLICATION_POLICY_VERSION &&

@@ -38,11 +38,6 @@ function invalidSourceUrl(
   );
 }
 
-/**
- * Canonicalizes provider URLs to a durable identity. Instagram uses the media
- * shortcode as identity, so `/p/`, `/reel/`, `/reels/` and legacy `/tv/`
- * representations converge on one `/p/{shortcode}/` URL.
- */
 export function canonicalizeSourceUrl(
   provider: SourceProvider,
   value: string | null | undefined,
@@ -101,11 +96,6 @@ export function canonicalizeSourceUrl(
   });
 }
 
-/**
- * Produces transitional lookup variants for rows written before canonical URL
- * backfill. The canonical URL is always first; callers must keep lookups
- * bounded and de-duplicate returned records by ID.
- */
 export function getSourceUrlLookupVariants(
   provider: SourceProvider,
   value: string | null | undefined,

@@ -51,13 +51,6 @@ const genericIngestionResult = v.union(
   }),
 );
 
-/**
- * Atomic authority switch for ingestion. When disabled this mutation performs
- * no writes and explicitly delegates to the compatibility worker. When
- * enabled it prepares every expected SourceOccurrence and applies only
- * server-regenerated reconciliation outcomes. There is deliberately no
- * per-occurrence fallback to the legacy matcher after this decision.
- */
 export const reconcileIngestionPlan = mutation({
   args: {
     plan: v.union(sourceOccurrencePlan, v.null()),
@@ -83,9 +76,6 @@ export const reconcileIngestionPlan = mutation({
     }
     assertSourceOccurrencePlanWithinBounds(args.plan);
 
-    // The switch is valid only if the reviewed rollout covered every action
-    // this ingress can generate. Assert all capabilities before the first row
-    // is written so a partial rollout cannot dirty topology and then fail.
     await assertReconciliationIngestionApplyEnabled(ctx, "create");
     await assertReconciliationIngestionApplyEnabled(ctx, "attach");
     await assertReconciliationIngestionApplyEnabled(ctx, "update");

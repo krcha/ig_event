@@ -87,8 +87,6 @@ export function classifyPublicVenue(venue, now = Date.now()) {
   const coordinates = physical ? getVenueCoordinates(venue.latitude, venue.longitude) : null;
   const hours = physical ? parseVenueHoursJson(venue.hoursJson) : null;
   const trustedHours = hours && hours.source !== "none" ? hours : null;
-  // Use the same first matching weekday as the public hours display. A known
-  // closed day is information, while an empty non-closed day is unknown.
   const days = WEEKDAYS.map((weekday) => ({
     weekday,
     value: trustedHours?.weekly.find((day) => day.day === weekday),
@@ -193,8 +191,6 @@ export function buildVenueGapSnapshot(venues, options) {
 export function serializeCsv(rows) {
   function cell(value) {
     let text = value === null || value === undefined ? "" : String(value);
-    // Public names and addresses are untrusted text. Keep Excel from treating
-    // them as formulas when the CSV is opened directly.
     if (typeof value === "string" && /^[\s]*[=+@-]/.test(text)) text = `'${text}`;
     return `"${text.replaceAll('"', '""')}"`;
   }

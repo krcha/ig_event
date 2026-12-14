@@ -15,7 +15,6 @@ export function hasExplicitInstagramCarousel(post: InstagramScrapedPost): boolea
     Math.max(post.imageSlideCount ?? 0, post.imageSlides.length) > 1);
 }
 
-/** Download alternatives within each declared slide; never treat resolutions as siblings. */
 export async function prepareInstagramCarouselInputs(options: {
   post: InstagramScrapedPost;
   dependencies: Pick<ProcessIngestionPostDependencies, "downloadImage" | "normalizeToJpeg">;
@@ -33,7 +32,6 @@ export async function prepareInstagramCarouselInputs(options: {
   const failedSlides: Array<{ slideIndex: number; errors: unknown[] }> = [];
   let next = 0;
   let reservedBytes = 0;
-  // Base64 stays comfortably below the provider's total image payload limit.
   const maxNormalizedBytes = 24 * 1024 * 1024;
   await Promise.all(Array.from({ length: Math.min(3, slides.length) }, async () => {
     while (next < slides.length) {

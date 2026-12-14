@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 
-/** Demonstrate the swipe once per visit, yielding immediately to any input. */
 export function useDiscoverSwipeHint(stage: RefObject<HTMLElement | null>, enabled: boolean) {
   const played = useRef(false);
 

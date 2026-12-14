@@ -6,8 +6,6 @@ import {
   scrapeInstagramAccount,
 } from "../lib/scraper/instagram-scraper.ts";
 
-// This test never contacts Apify, Instagram or a production backend. It observes
-// every outgoing paid phase, including its input, charge ceiling and lease.
 const NOW = Date.parse("2026-10-17T12:00:00.000Z");
 const CUTOFF = "2026-10-16T12:00:00.000Z";
 const FRESH = "2026-10-17T11:00:00.000Z";
@@ -258,9 +256,6 @@ try {
     Date.now = () => NOW;
   }
 
-  // Existing datasets can be imported without starting a paid actor. The new
-  // acquisition cutoff must not silently erase historical source documents.
-  // A newer basic cover must not win deduplication over an older complete run.
   const historicalTimestamp = "2026-10-01T10:00:00.000Z";
   const historicalBasic = fixture(71000051, { type: "Sidecar", timestamp: historicalTimestamp,
     caption: "Newer incomplete basic cover", carouselMediaCount: 3, childPostsCount: 3 });

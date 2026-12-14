@@ -8,8 +8,6 @@ import { sourceOccurrenceProvenanceRepository } from "../convex/repositories/sou
 import { evaluateEventPublication } from "../convex/publicationPolicy.ts";
 import { getEventExpiryCutoff, isEventExpiredAtCutoff } from "../lib/events/event-retention.ts";
 
-// This is a deterministic in-memory transaction harness, not a claim about
-// live Convex engine rollback. Optional snapshots never leave this process.
 const tableNames = [
   "events", "instagramEventSources", "instagramSourceOccurrenceReceipts", "sourceOccurrences",
   "campaignLineageReattestations", "eventAuditLog", "scrapedPosts", "sourceOccurrenceTopologyEpoch",

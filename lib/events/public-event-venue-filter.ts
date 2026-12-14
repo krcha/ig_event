@@ -59,7 +59,6 @@ export function buildPublicEventVenueFilterOptions(
   );
 }
 
-/** Old shared name/alias URLs resolve to an ID only when the current month is unambiguous. */
 export function resolvePublicEventVenueFilter(
   requested: string | undefined,
   options: readonly PublicEventVenueFilterOption[],

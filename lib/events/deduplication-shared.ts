@@ -102,8 +102,6 @@ export function normalizeInstagramUrl(value: string | null | undefined): string 
   }
   const canonical = canonicalizeSourceUrl("instagram", value);
   if (canonical.ok) return canonical.value.canonicalUrl;
-  // Legacy duplicate fixtures include malformed values. Preserve their old
-  // comparison behavior without making it a competing source-URL authority.
   return value.trim().toLowerCase().replace(/[?#].*$/, "").replace(/\/+$/, "");
 }
 

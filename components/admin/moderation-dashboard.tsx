@@ -237,7 +237,6 @@ type DecoratedEvent = ModerationEvent & {
 
 const STATUS_OPTIONS: EventStatus[] = ["pending", "approved", "rejected"];
 const UNIQUE_BULK_APPROVE_ACTION_ID = "__unique_bulk_approve__";
-// Display filters never change the scope of verified approval.
 const HIGH_CONFIDENCE_FILTER_MIN = 0.8;
 const HIGH_CONFIDENCE_FILTER_LABEL =
   `${HIGH_CONFIDENCE_FILTER_MIN.toFixed(2)}+`;
@@ -1285,8 +1284,6 @@ export function ModerationDashboard() {
 
     const minimumConfidence = null;
 
-    // Claim the action synchronously: React state alone cannot fence two clicks
-    // handled before the disabled state is rendered.
     uniqueApprovalPhaseRef.current = "submitting";
     setIsUniqueApprovalConfirmationOpen(false);
     setActionInFlightFor(UNIQUE_BULK_APPROVE_ACTION_ID);

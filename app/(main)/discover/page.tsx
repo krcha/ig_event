@@ -61,7 +61,6 @@ function normalizeRequestedDate(
 ): string {
   const candidate = Array.isArray(value) ? value[0] : value;
   const allowedDates = [...getDateTabDates(today), ...Array.from({length:5},(_,index)=>addDaysToDateKey(today,index+2))];
-  // Keep an open tab's old date available after the 07:00 nightlife-day rollover.
   return candidate &&
     (allowedDates.includes(candidate) || candidate === addDaysToDateKey(today, -2)) &&
     parseDateKeyToUtcNoon(candidate)

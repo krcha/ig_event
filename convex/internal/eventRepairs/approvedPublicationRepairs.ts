@@ -61,7 +61,6 @@ function hasExactVenueClaim(venue: Doc<"venues">, claim: string) {
     (Boolean(handle) && /^@?[\w.]+$/u.test(claim) && normalizeHandle(claim) === handle);
 }
 
-/** Match the immutable selected schedule row and its stored date evidence. */
 function verifiedSavedRow(expected: Expected, entries: Record<string, unknown>[], venue: Doc<"venues">) {
   const facts = parseStructuredFactsJson(expected.factsJson);
   const payload = parseCanonicalEventPayload(expected.canonicalEventJson);
@@ -82,7 +81,6 @@ function verifiedSavedRow(expected: Expected, entries: Record<string, unknown>[]
   return facts;
 }
 
-/** A presentation-only title alias may retain both original source payloads. */
 export function reviewedReceiptRepresentativeBinding(expected: Expected, event: Doc<"events">): Expected | null {
   if (sourceOccurrenceRepresentativeMatchesExpected(event, expected)) return expected;
   const binding = readPersistedSourceOccurrenceBinding(jsonObject(event.normalizedFieldsJson));
@@ -96,8 +94,6 @@ export function reviewedReceiptRepresentativeBinding(expected: Expected, event: 
     /(?:^| )(?:film|triler|projekcija|screening|thriller)(?: |$)/u.test(words(`${event.description ?? ""} ${event.sourceCaption ?? ""}`));
   const selfTitleAsArtist = expectedType === "live music" && currentType === "live music" &&
     existingTitle === expectedTitle && expected.artists.length === 1 && words(expected.artists[0]!) === expectedTitle;
-  // Repertory rows often omit the cast. Equal named play and stated start are
-  // required before the separately grounded detailed listing can represent it.
   const omittedCast = expectedType === "arts & culture" && currentType === "arts & culture" &&
     existingTitle === expectedTitle && expected.artists.length === 0 && getEventTimeSortMinutes(expected.time) !== null;
   if (!equalArtists(binding.artists, expected.artists) && !selfTitleAsArtist && !omittedCast) return null;
@@ -155,7 +151,6 @@ async function loadRepair(ctx: ReadCtx, args: Target) {
       !receipt.expectedOccurrences || receipt.expectedOccurrences.length !== receipt.expectedKeys.length) {
     throw new Error("Receipt and its saved source must be current, complete in shape and bounded.");
   }
-  // Expiring a missing row requires source/media proof from the very same post.
   if (source.analysisResultJson !== event.rawExtractionJson || source.postId !== event.instagramPostId) {
     throw new Error("Use the canonical representative of this source as the repair target.");
   }

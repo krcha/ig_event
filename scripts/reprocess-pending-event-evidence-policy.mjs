@@ -691,8 +691,6 @@ export async function rollbackAppliedGroups(
     if (typeof persistProgress !== "function") return;
     try {
       await persistProgress({ appliedGroups, outcome });
-      // Each progress write contains the complete group list, so a later
-      // successful write supersedes an earlier transient journal failure.
       pendingProgressError = null;
     } catch (error) {
       pendingProgressError = error;

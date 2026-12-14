@@ -95,7 +95,6 @@ function slideBelongsToEvent(event: FocusedSourceConflictEvent, index: number): 
   return Boolean(row && Array.isArray(row.source_slide_indexes) && row.source_slide_indexes.includes(index) &&
     JSON.stringify(row.source_conflicts) === JSON.stringify(sourceConflicts(event)));
 }
-/** Only a completed server review tied to the exact retained images can supply reread quotes. */
 export function validateFocusedSourceConflictReviewResult(
   context: FocusedSourceConflictReviewContext, result: FocusedSourceConflictReviewResult,
 ): FocusedSourceConflictValidation[] {
@@ -120,8 +119,6 @@ export function validateFocusedSourceConflictReviewResult(
           !resolution.caption_quote || resolution.slide_index === null || !context.caption.includes(resolution.caption_quote) ||
           !context.retainedImages.some((image) => image.slideIndex === resolution.slide_index) || !slideBelongsToEvent(event, resolution.slide_index) ||
           !quoteContainsClaim(resolution.poster_quote, conflict.poster_value) || !quoteContainsClaim(resolution.caption_quote, conflict.caption_value)) continue;
-      // New image observations must name this occurrence on both sources.
-      // A short clock quote must not borrow a sibling event's doors time.
       const proofContext = { ...original,
         ...(conflict.field === "time" ? { singleOccurrenceSource: false,
           occurrenceSourceText: original.singleOccurrenceSource ? context.caption : original.occurrenceSourceText } : {}),

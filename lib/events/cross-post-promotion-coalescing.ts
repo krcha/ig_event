@@ -411,12 +411,6 @@ function explicitOccurrenceUrls(evidenceText: string): Set<string> {
   return urls;
 }
 
-/**
- * Returns a positive, source-persisted identity for unattended coalescing.
- * Shared tags or prose are deliberately insufficient: the identity must be
- * the same explicit deep ticket/event URL in every caption. Profile links,
- * social links, link hubs, and tracking-only variations fail closed.
- */
 export function deriveAutomaticCrossPostCampaignIdentity(
   captions: string[],
 ): string | null {
@@ -434,14 +428,6 @@ export function deriveAutomaticCrossPostCampaignIdentity(
   return shared.length === 1 ? shared[0]! : null;
 }
 
-/**
- * Returns the second, no-URL unattended identity accepted by policy v1.
- * It is intentionally much narrower than hashtag intersection: at least three
- * exact posts must share the reviewed anchors, every source must be persisted
- * inside one short pre-event campaign window, and the pair must occur nowhere
- * else in the complete bounded history for that author. The mutation repeats
- * this proof, so a stale runner scan cannot authorize a fold.
- */
 export function deriveExclusiveHashtagCrossPostCampaignIdentity(args: {
   sourceHandle: string;
   targetVenueId: string;
@@ -590,15 +576,6 @@ export function hasExactCrossPostCanonicalVenueEvidence(args: {
   );
 }
 
-/**
- * The unattended path may repair a missing or promoter-self venue binding, but
- * it must not reinterpret an arbitrary collaborator mention as a location.
- * A different persisted venue therefore needs explicit locative name/handle
- * evidence. The sole weaker exception is a venue row bound back to the source
- * author itself (the known promoter-as-venue extraction error), where an exact
- * canonical hashtag/handle is still accepted and the mutation repeats every
- * other occurrence proof atomically.
- */
 export function hasAutomaticCrossPostCanonicalVenueEvidence(args: {
   evidenceText: string;
   sourceHandle: string;
@@ -682,15 +659,6 @@ function normalizeSharedAnchors(
   return normalized;
 }
 
-/**
- * Derives the only anchors unattended campaign coalescing may submit. An
- * arbitrary repeated phrase is not campaign identity: authors routinely copy
- * reservation, ticket, and link boilerplate across unrelated events. Each
- * anchor must therefore be an exact author-supplied hashtag present in every
- * persisted caption. Venue, author, date/promo boilerplate, short tokens, and
- * non-letter tokens are excluded before intersection. The deterministic
- * longest-first cap keeps the downstream mutation's evidence surface bounded.
- */
 export function deriveCrossPostPromotionSharedEvidenceAnchors(options: {
   captions: string[];
   sourceHandle: string;
@@ -755,17 +723,6 @@ function chooseDescription(
     )[0]?.value;
 }
 
-/**
- * Builds a fail-closed plan for separate Instagram posts that promote one
- * occurrence. The caller chooses the strongest event as the first candidate;
- * this helper never uses title similarity as occurrence proof.
- *
- * Every post must independently attest the same author, date, confirmed start
- * time, and canonical venue. At least two non-generic anchors must occur in
- * every source caption. Distinct post identities and occurrence keys are kept
- * in the plan so a database mutation can preserve every receipt and source
- * link instead of contracting them as if they came from one post.
- */
 export function buildCrossPostPromotionCoalescingPlan(options: {
   candidates: CrossPostPromotionCandidate[];
   canonicalVenueName: string;

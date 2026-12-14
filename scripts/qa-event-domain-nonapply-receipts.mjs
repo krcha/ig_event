@@ -20,9 +20,6 @@ const operatorPath = join(repositoryRoot, "scripts/event-domain-rollout-operator
 const operatorSource = await readFile(operatorPath, "utf8");
 assert.equal(operatorSource.match(/^await main\(\);$/gmu)?.length, 1);
 
-// Execute the actual initializer/parser/writer, not a rewritten receipt model.
-// Only automatic main() is removed and test exports are appended in memory.
-// This is private-filesystem QA, not a CLI/database/production rollout test.
 const exposedSource = operatorSource.replace(/^await main\(\);$/mu, `
 export { parseArgs, initializeReceipt, writeReceipt, CUTOVER_CONFIRMATIONS };
 `);

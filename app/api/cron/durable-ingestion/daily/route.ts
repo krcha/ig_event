@@ -14,14 +14,6 @@ function snapshotKey(handles: string[]): string {
   return createHash("sha256").update(handles.join("\n")).digest("hex");
 }
 
-/**
- * The sole scheduled entry point for daily paid work.  It freezes the current
- * active-source snapshot and either queues it or resumes the prior unfinished
- * durable run. Today's snapshot is persisted before an older run is returned,
- * so the host launcher can drain both without losing the timer occurrence. It
- * never invokes Apify itself: the host runner starts the bounded receipt
- * executors only after this endpoint has returned a run id.
- */
 export async function POST(request: Request) {
   if (!isAuthorizedCronRequestHeader(request.headers.get("authorization"))) {
     return NextResponse.json({ error: "Unauthorized cron request." }, { status: 401 });

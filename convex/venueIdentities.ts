@@ -171,13 +171,10 @@ export async function upsertClaim(
   });
 }
 
-/** Keeps ordinary venue record identities synchronized in the same mutation. */
 export async function syncVenueRecordIdentities(
   ctx: MutationCtx,
   venue: Doc<"venues">,
 ): Promise<void> {
-  // Venue aliases are normalized/deduplicated before any write, and the final
-  // desired set is rejected atomically rather than partially truncated.
   const desired = dedupeAndValidateDesiredClaims(buildVenueIdentityClaims(venue));
   const desiredKeys = new Set(
     desired.map((claim) => `${claim.kind}:${claim.normalizedValue}`),
@@ -278,7 +275,6 @@ export async function syncVenueRecordIdentities(
   }
 }
 
-/** Deactivates every identity while retaining historical ownership/audit data. */
 export async function deactivateVenueIdentities(
   ctx: MutationCtx,
   venueId: Id<"venues">,

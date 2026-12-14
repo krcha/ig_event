@@ -148,12 +148,6 @@ function eventMarker(
   return `[cross_post_campaign_${role}:v${attestation.policyVersion}] ${attestation.legacyOperationId ?? attestation.operationId} - `;
 }
 
-/**
- * Validates the complete versioned proof created by the dedicated campaign
- * migration. The row alone is never authority: the immutable campaign audit,
- * current receipts, source documents, links, and first-class occurrences must
- * all agree exactly.
- */
 export async function loadVerifiedCampaignLineageReattestation(
   ctx: QueryCtx | MutationCtx,
   primary: Doc<"events">,
@@ -444,8 +438,6 @@ export async function loadVerifiedCampaignLineageReattestation(
   };
 }
 
-/** Resolves a primary campaign proof from either its primary or one of its
- * rejected source variants. This is bounded by the campaign source limit. */
 export async function loadVerifiedCampaignLineageForSourceEvent(
   ctx: QueryCtx | MutationCtx,
   sourceEvent: Doc<"events">,

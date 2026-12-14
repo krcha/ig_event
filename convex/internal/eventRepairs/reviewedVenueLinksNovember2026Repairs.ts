@@ -36,8 +36,6 @@ type FrozenReview = { venueId: string; venueName: string; venueHandle: string; r
   distinctControls?: readonly FrozenRow[];
   evidenceSources?: readonly { id: string; postId: string; url: string; handle: string; captionSha256: string }[] };
 
-// Populated only from the frozen source-reviewed incidents below. No caller
-// argument can add a row, source, venue, public fact or exclusion to this set.
 export const VENUE_LINKS_NOVEMBER_2026_REVIEWS: Readonly<Record<string, FrozenReview>> = {
   "earthworks-kcgrad-nov9": {
     venueId: "k174v2774mz14ercz82srjsxn98963p8",
@@ -1367,8 +1365,6 @@ export async function consolidateReviewedVenueLinksNovember2026Handler(ctx: Muta
   const expectedAmbiguousApprovedEventVersions = context.distinctProofs
     .filter((proof) => classifyApprovalCandidates(candidate, proof.event) === "ambiguous")
     .map((proof) => ({ id: proof.event._id, updatedAt: proof.event.updatedAt }));
-  // Only a frozen independently source-proved counterparty can resolve an
-  // ambiguity. Proven duplicates and any unreviewed conflict still fail closed.
   await assertApprovalCandidatePolicy(ctx, candidate, context.events.map((event) => event._id), { expectedAmbiguousApprovedEventVersions });
   if (!(await isCanonicallyGroundedApprovedEvent(ctx, candidate))) return fail("final primary source proof failed.");
   const topologies = [];

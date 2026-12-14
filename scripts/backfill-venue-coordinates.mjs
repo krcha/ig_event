@@ -114,8 +114,6 @@ export async function main(argv = process.argv.slice(2)) {
     return createHash("sha256").update(stableJson({ modules, schema })).digest("hex");
   }
   const fingerprint = await deploymentFingerprint();
-  // Validate the whole reviewed plan before any write; each row is then read
-  // again immediately before its exact-ID patch. Receipts record partial runs.
   for (const reviewed of manifest.venues) reviewVenue(await readVenue(reviewed.id), reviewed);
   const receipt = { origin, apply: Boolean(options.apply), startedAt: new Date().toISOString(), deploymentFingerprint: fingerprint, results: [] };
   async function saveReceipt() {
@@ -131,8 +129,6 @@ export async function main(argv = process.argv.slice(2)) {
       const entry = { id: reviewed.id, name: reviewed.name, status, sourceUrls: reviewed.sourceUrls };
       if (options.apply && status === "ready") {
         if (await deploymentFingerprint() !== fingerprint) throw new Error("Backend deployment changed during the backfill.");
-        // This system mutation has no conditional revision argument. Re-read
-        // immediately before patching, after the deployment check.
         const fresh = await readVenue(reviewed.id);
         if (reviewVenue(fresh, reviewed) !== "ready") throw new Error(`Venue changed before patch: ${reviewed.id}`);
         entry.before = fresh;

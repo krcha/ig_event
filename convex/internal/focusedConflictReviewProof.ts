@@ -5,12 +5,9 @@ import { buildFocusedSourceConflictReviewKey, buildFocusedSourceConflictContextF
   parseFocusedSourceConflictReviewResult, type FocusedSourceConflictReviewContext } from "../../lib/events/focused-source-conflict-review";
 
 type ReadCtx = QueryCtx | MutationCtx;
-// Completed artifacts are immutable; share their large snapshot across sibling
-// checks in one request. Mutable source/media/fact proofs are always reread.
 const completedReviewsByRequest = new WeakMap<ReadCtx, Map<string, Doc<"sourceConflictReviews">>>();
 export type FocusedReviewEventFields = Pick<Doc<"events">, "title" | "date" | "venue" | "artists"> &
   Partial<Pick<Doc<"events">, "_id" | "time" | "rawExtractionJson" | "normalizedFieldsJson" | "sourceCaption" | "sourcePostedAt">>;
-/** Supplemental image observations are authoritative only through their server ledger. */
 export async function hasPersistedFocusedConflictReviewProof(ctx: ReadCtx, event: FocusedReviewEventFields): Promise<boolean> {
   let fields: Record<string, unknown>;
   try { fields = JSON.parse(event.normalizedFieldsJson ?? "{}"); } catch { return false; }

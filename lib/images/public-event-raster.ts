@@ -13,9 +13,6 @@ export type PublicEventImageSource =
 export type AvailablePublicEventImageSource = Exclude<PublicEventImageSource, { kind: "none" }>;
 export type PublicEventRaster = { bytes: Buffer; contentType: string };
 
-// The caller must first resolve the current public source through
-// mediaAssets:getPublicEventImageSource. Never accept a source URL from a request.
-// This only reads original bytes; it never updates storage or ingestion media.
 export async function fetchPublicEventRaster(
   source: AvailablePublicEventImageSource,
   options: { fetchImpl?: typeof fetch } = {},

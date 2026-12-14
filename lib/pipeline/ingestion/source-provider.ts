@@ -12,11 +12,6 @@ import {
   type InstagramScrapedPost,
 } from "@/lib/scraper/instagram-scraper";
 
-/**
- * Provider boundary for acquiring raw source documents. Canonical-event and
- * reconciliation code consume the generic SourceDocument/SourceOccurrence
- * domain models and do not depend on this adapter.
- */
 export type SourceProviderFetchBatch = {
   documents: SourceDocument[];
   rawDocumentCount: number;
@@ -91,7 +86,6 @@ function adaptFetchedInstagramPostToSourceDocument(
   });
 }
 
-/** Acquires provider rows and crosses the generic SourceDocument boundary. */
 export async function fetchInstagramSourceDocuments(
   request: Parameters<typeof scrapeInstagramAccount>[0],
   dependencies: InstagramSourceProviderDependencies = DEFAULT_INSTAGRAM_SOURCE_PROVIDER_DEPENDENCIES,
@@ -106,7 +100,6 @@ export async function fetchInstagramSourceDocuments(
   };
 }
 
-/** Historical Apify recovery crosses the same SourceDocument boundary. */
 export async function loadRecentInstagramSourceDocuments(
   request: Parameters<typeof loadRecentApifyRunPosts>[0],
   dependencies: InstagramRecentSourceProviderDependencies = DEFAULT_INSTAGRAM_RECENT_SOURCE_PROVIDER_DEPENDENCIES,
@@ -129,11 +122,6 @@ export async function loadRecentInstagramSourceDocuments(
   };
 }
 
-/**
- * Explicit parser projection owned by the Instagram adapter. Parser evidence
- * is reconstructed from SourceDocument rather than passed through from the
- * provider row, so acquisition cannot bypass the generic source boundary.
- */
 export function projectInstagramSourceDocumentForCompatibilityParser(
   document: SourceDocument,
 ): InstagramScrapedPost {
@@ -174,7 +162,6 @@ export function projectInstagramSourceDocumentForCompatibilityParser(
   };
 }
 
-/** Current Instagram/Apify implementation of the provider boundary. */
 export const instagramSourceProviderAdapter: InstagramSourceProviderAdapter = {
   provider: "instagram",
   adaptPersistedDocument: adaptInstagramScrapedPostToSourceDocument,

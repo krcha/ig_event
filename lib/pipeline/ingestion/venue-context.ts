@@ -38,10 +38,6 @@ export function buildConfiguredVenueNamesByHandle(
   _legacyVenueNameOverridesByHandle: Record<string, string> = {},
   _sourceRolesByHandle: Record<string, "venue" | "promoter" | "unknown"> = {},
 ): Record<string, string> {
-  // The second argument remains only for compatibility with isolated parser
-  // fixtures. Tracked CSV overrides are migration/operator input and must not
-  // outrank the durable venue + venueIdentity snapshot in steady-state
-  // ingestion. A configured source handle therefore means a durable mapping.
   return { ...canonicalVenueNamesByHandle };
 }
 
@@ -132,9 +128,6 @@ export async function loadIngestionVenueContextForHandles(
     throw error;
   }
   try {
-    // Source roles stay handle-targeted, while venue text normalization needs
-    // the lightweight global name/alias directory so promoter posts can name
-    // a different venue by one of its learned aliases.
     canonicalVenueDirectory = await loadCanonicalVenueMapsByHandle(
       client,
       serviceSecret,
@@ -248,8 +241,6 @@ export async function loadIngestionVenueContext(
     canonicalVenueAliasesByHandle,
     canonicalVenueLocationsByHandle,
     venueResolverSnapshot,
-    // Retained in the compatibility DTO until old parser callers retire. The
-    // steady-state loader deliberately supplies no migration-only CSV facts.
     venueNameOverridesByHandle: {},
     configuredVenueNamesByHandle,
     sourceDisplayNamesByHandle,

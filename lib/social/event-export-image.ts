@@ -44,7 +44,6 @@ export function getEventExportFacts(event: ExportablePublicEvent, locale: Locale
     !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== event.date) {
     throw new Error("Event export requires an announced calendar date.");
   }
-  // Weekly venue hours and inferred starts are not event announcements.
   const announcedTime = event.timeStatus === "unknown" || event.timeStatus === "inferred"
     ? undefined : getDisplayEventTime(event.time);
   return {
@@ -149,7 +148,7 @@ export async function renderEventExportImage(event: ExportablePublicEvent, poste
       posterJpeg = await sharp(poster, { limitInputPixels: 40_000_000, animated: false })
         .rotate().resize({ width: 952, height: 820, fit: "inside", withoutEnlargement: true })
         .flatten({ background: "#1B2233" }).jpeg({ quality: 86 }).timeout({ seconds: 5 }).toBuffer();
-    } catch { /* A broken source poster must not erase the event's verified facts. */ }
+    } catch {}
   }
   const svg = Buffer.from(buildEventExportSvg(event, posterJpeg, locale));
   const image = await sharp(svg, { limitInputPixels: 3_000_000 })

@@ -11,9 +11,6 @@ type ReadContext = Pick<QueryCtx, "db"> | Pick<MutationCtx, "db">;
 
 export type PublicationReadMode = "compatibility" | "materialized";
 
-/** Venue lifecycle and identity rows participate in publication eligibility
- * but do not advance event.updatedAt. This indexed frontier closes that gap
- * without trusting every historical writer to maintain a second counter. */
 export async function hasPublicationDependencyWriteSince(
   ctx: ReadContext,
   startedAt: number,
@@ -59,17 +56,6 @@ export function isPublicationMigrationStateEquivalent(
   );
 }
 
-/**
- * The indexed path is enabled only by one clean, explicitly reviewed state.
- * Proven-safe topology writers may advance both topology epochs after the
- * audit; any unverified gap or regression behind the audited frontier falls
- * back to the visibility-safe compatibility paginator. Once the venue-binding
- * migration proves zero-exception coverage, venue/identity writes are safe for
- * materialized reads: linked venue lifecycle is rechecked at projection time,
- * while identity changes cannot rebind a canonical event implicitly. Legacy
- * topology rows without unverified-history metadata may match only the exact
- * topology epoch covered by the publication audit.
- */
 export async function resolvePublicationReadMode(
   ctx: ReadContext,
 ): Promise<PublicationReadMode> {

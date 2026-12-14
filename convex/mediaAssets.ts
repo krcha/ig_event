@@ -442,8 +442,6 @@ async function attachAssetToSourceRecords(
   const exactPost = identity.processingFence?.scrapedPostId
     ? await ctx.db.get(identity.processingFence.scrapedPostId)
     : null;
-  // A legacy source-wide repair must never replace a row's selected slide or
-  // mutate the source-wide fields of an independently attested carousel.
   const events = matchedEvents.filter((event) =>
     !hasCarouselAnalysisMarker({ analysisCarouselImages: undefined }, event));
   const matchedPosts = exactPost ? [exactPost] : identityPosts;
@@ -536,10 +534,6 @@ async function attachAssetToSourceRecords(
     attachedScrapedPostCount += 1;
   }
 
-  // Media/source fields participate in canonical grounding. Refresh every
-  // bounded event matched by this source identity after event, post and asset
-  // writes are visible. A poster-v2 event may intentionally have no event-side
-  // image fields, so a source-post-only attachment can still change eligibility.
   if (events.length > 0) {
     await refreshEventPublicationStates(
       ctx,
@@ -877,10 +871,6 @@ async function canReleaseRetiredPostMedia(
     .take(MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE + 1);
   if (occurrences.length > MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE) return false;
   if (occurrences.length === 0) {
-    // A conclusive non-event or fully consumed current legacy plan has no
-    // remaining calendar work. Empty occurrence sets alone are not proof:
-    // legacy receipts must be unique, structurally valid and fingerprint-bound
-    // to the exact analyzed revision. Preserve source/receipt records themselves.
     if (post.processingOutcome === "terminal_no_event" &&
       post.analysisIsEvent === false &&
       post.analysisRevision === (post.sourceRevision ?? 1)) return true;
@@ -997,9 +987,6 @@ export const deleteOrphanedPage = internalMutation({
         continue;
       }
 
-      // A bundle input can remain referenced even when it is not the selected
-      // event picture. Keep every sibling while its owning source is active,
-      // incomplete, or has non-retired occurrences.
       if (asset.carouselSourceDocumentId) {
         const carouselPost = await ctx.db.get(asset.carouselSourceDocumentId);
         if (carouselPost && !(await canReleaseRetiredPostMedia(ctx, carouselPost, now))) {
@@ -1023,8 +1010,6 @@ export const deleteOrphanedPage = internalMutation({
         continue;
       }
 
-      // Also protect a post currently processing this source before an image
-      // attachment has been written. All joins remain bounded and indexed.
       const identityPosts = await retentionSourcePosts(ctx, identity);
       if (!identityPosts) {
         retainedAssetCount += 1;
@@ -1050,9 +1035,6 @@ export const deleteOrphanedPage = internalMutation({
       }
       for (const post of posts) {
         if (post.imageStorageId !== asset.storageId) continue;
-        // Keep caption, upstream image candidates, immutable analysis and all
-        // source-occurrence tombstones. A missing durable ID must never expose
-        // a dead stored URL or make an unchanged completed post reprocessable.
         await ctx.db.patch(post._id, {
           imageStorageId: undefined,
           imageUrl: undefined,

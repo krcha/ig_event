@@ -39,13 +39,6 @@ const LEGACY_INSTAGRAM_PROFILE_SNAPSHOT_KEYS = [
   "username",
 ] as const;
 
-/**
- * Before canonical post-only admission, one retired discovery path persisted
- * bare Instagram profile responses in scrapedPosts. They contain no post
- * media, caption, timestamp, or shortcode and were already terminally
- * classified as non-events. Keep those historical rows untouched and
- * auditable; every other malformed source URL remains a blocking mismatch.
- */
 function isLegacyInstagramProfileSnapshot(
   sourceDocument: Doc<"scrapedPosts">,
 ): boolean {
@@ -79,7 +72,6 @@ function isLegacyInstagramProfileSnapshot(
   );
 }
 
-/** Backfills immutable canonical URL identity on saved Instagram documents. */
 export async function backfillSourceDocumentCanonicalUrlsBatchHandler(
   ctx: MutationCtx,
   args: EventDomainMigrationBatchArgs,
@@ -118,8 +110,6 @@ export async function backfillSourceDocumentCanonicalUrlsBatchHandler(
     }
     counts.updatedCount += 1;
     if (!dryRun) {
-      // Additive identity metadata must not advance sourceRevision or disturb
-      // an active processing fence.
       await ctx.db.patch(sourceDocument._id, {
         canonicalSourceUrl: canonical.value.canonicalUrl,
       });
@@ -152,7 +142,6 @@ export async function backfillSourceDocumentCanonicalUrlsBatchHandler(
   };
 }
 
-/** Backfills post identity on durable media without touching stored bytes. */
 export async function backfillMediaCanonicalUrlsBatchHandler(
   ctx: MutationCtx,
   args: EventDomainMigrationBatchArgs,
@@ -206,10 +195,6 @@ export async function backfillMediaCanonicalUrlsBatchHandler(
   };
 }
 
-/**
- * Materializes signature, canonical URL and publication policy fields without
- * changing event.updatedAt (some audited campaign proofs bind that version).
- */
 export async function backfillCanonicalEventFieldsBatchHandler(
   ctx: MutationCtx,
   args: EventDomainMigrationBatchArgs,

@@ -33,7 +33,6 @@ function test(name, fn) {
   }
 }
 
-// 1. Normal same-day window (Monday 09:00-17:00).
 test("normal weekday window", () => {
   const hours = map([
     { open: { day: 1, hour: 9, minute: 0 }, close: { day: 1, hour: 17, minute: 0 } },
@@ -44,7 +43,6 @@ test("normal weekday window", () => {
   assert.equal(dayOf(hours, 2).closed, true);
 });
 
-// 2. Overnight window (Friday 18:00 -> Saturday 02:00) belongs to Friday with spansNextDay.
 test("overnight window spans to next day", () => {
   const hours = map([
     { open: { day: 5, hour: 18, minute: 0 }, close: { day: 6, hour: 2, minute: 0 } },
@@ -53,11 +51,9 @@ test("overnight window spans to next day", () => {
   assert.deepEqual(friday.windows, [
     { day: 5, end: "02:00", spansNextDay: true, start: "18:00" },
   ]);
-  // The window lives on the open day only, not duplicated onto Saturday.
   assert.equal(dayOf(hours, 6).windows.length, 0);
 });
 
-// 3. Split day (Tuesday lunch + dinner) yields two windows sorted by start.
 test("split day keeps two windows", () => {
   const hours = map([
     { open: { day: 2, hour: 19, minute: 0 }, close: { day: 2, hour: 23, minute: 0 } },
@@ -70,7 +66,6 @@ test("split day keeps two windows", () => {
   ]);
 });
 
-// 4. 24/7 (single open period, no close) -> complete midnight-to-midnight days.
 test("always-open maps to full week", () => {
   const hours = map([{ open: { day: 0, hour: 0, minute: 0 } }]);
   for (let day = 0; day < 7; day += 1) {
@@ -123,7 +118,6 @@ test("Google full-day hours have an unambiguous calendar label", () => {
   }).label, "20:00\u201303:00");
 });
 
-// 5. Week wrap (Saturday 22:00 -> Sunday 04:00) spans next day off Saturday.
 test("week wrap saturday into sunday", () => {
   const hours = map([
     { open: { day: 6, hour: 22, minute: 0 }, close: { day: 0, hour: 4, minute: 0 } },

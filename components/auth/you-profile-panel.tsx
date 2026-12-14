@@ -250,7 +250,7 @@ export function YouProfilePanel() {
   return (
     <section className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-3 pb-5 sm:gap-4">
       <div className="rounded-[18px] border border-[rgba(255,255,255,0.07)] bg-[#1B2233] px-4 py-5 text-center sm:px-5">
-        {/* Clerk avatars may come from multiple identity-provider domains. */}
+        { }
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           alt={displayName}

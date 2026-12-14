@@ -26,9 +26,6 @@ const STATE_TABLE_LIMIT = 200;
 const REQUIRED_RECONCILIATION_OPERATIONS = ["attach", "create", "update"];
 const EXPECTED_PUBLICATION_POLICY_VERSION = 1;
 const EXPECTED_RECONCILIATION_POLICY_VERSION = 1;
-// Publication evaluation performs bounded but non-trivial provenance reads.
-// Production-scale datasets can exhaust the Convex isolate budget at the
-// server maximum of 64, so the operator deliberately stays below it.
 const PUBLICATION_MIGRATION_BATCH_SIZE = 32;
 
 const EVENT_DOMAIN_STEPS = [
@@ -830,7 +827,6 @@ function parseJsonOutput(text, label) {
       try {
         return JSON.parse(trimmed.slice(starts[index]));
       } catch {
-        // Continue looking for the final complete JSON document.
       }
     }
     throw new OperatorError(

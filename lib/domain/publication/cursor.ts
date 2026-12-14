@@ -21,11 +21,6 @@ function resetRequired(
     },
   );
 }
-/**
- * Convex cursors are index-specific. This envelope prevents a cursor emitted
- * by the materialized publication index from ever being passed to the legacy
- * status index (or vice versa) after rollback/topology fallback.
- */
 export function encodePublicationCursor(
   rawCursor: string,
   mode: PublicationCursorMode,
@@ -40,8 +35,6 @@ export function decodePublicationCursor(
 ): string | null {
   if (!cursor) return null;
   if (!cursor.startsWith(PUBLICATION_CURSOR_PREFIX)) {
-    // Cursors created before this envelope existed can only have come from the
-    // compatibility/status index. They remain usable until the first cutover.
     if (currentMode === "compatibility") return cursor;
     return resetRequired("legacy", currentMode);
   }

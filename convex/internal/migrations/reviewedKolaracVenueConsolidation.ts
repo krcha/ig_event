@@ -489,11 +489,6 @@ async function inspectKolaracConsolidation(
   };
 }
 
-/**
- * One reviewed, bounded venue-directory consolidation. It intentionally does
- * not merge arbitrary venue rows: only the exact Kolarac duplicate and its
- * exact active Instagram source may cross the canonical boundary.
- */
 export async function consolidateReviewedKolaracVenueHandler(
   ctx: MutationCtx,
   args: EventDomainMigrationBatchArgs,

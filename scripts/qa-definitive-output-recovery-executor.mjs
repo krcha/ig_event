@@ -223,8 +223,6 @@ function execute(POST, overrides = {}, authorized = true) {
   assert.equal(mutationCalls, 0);
 }
 
-// Exactly three selected rows can start exactly one transport each. Every
-// claim receives the full immutable selection and the server-side SHA fence.
 {
   let processCalls = 0;
   let completionCalls = 0;
@@ -267,8 +265,6 @@ function execute(POST, overrides = {}, authorized = true) {
   assert.equal(cleanupCalls, 1, "the completed recovery run must launch one cleanup");
 }
 
-// A helper regression attempting a second transport for one target is stopped
-// before that transport and before any later target is claimed.
 {
   let claimCalls = 0;
   let releaseCalls = 0;
@@ -299,8 +295,6 @@ function execute(POST, overrides = {}, authorized = true) {
   assert.equal(releaseCalls, 1);
 }
 
-// Claim acknowledgement uncertainty is fail-closed: no processing or later
-// exact claim occurs in this invocation.
 {
   let claimCalls = 0;
   let processCalls = 0;
@@ -324,9 +318,6 @@ function execute(POST, overrides = {}, authorized = true) {
   assert.equal(processCalls, 0);
 }
 
-// A terminal completion that committed but lost its acknowledgement is proven
-// through the idempotent release readback. Failed cleanup stays retryable and
-// an already-terminal retry probes the run without repeating transport.
 {
   let completionCalls = 0;
   let cleanupCalls = 0;
@@ -386,8 +377,6 @@ function execute(POST, overrides = {}, authorized = true) {
   assert.equal(cleanupCalls, 2, "already-terminal retry must retry failed cleanup");
 }
 
-// A claimed row with exact cached v2 analysis runs materialization but starts
-// zero transports.
 {
   let processCalls = 0;
   const POST = loadRouteWithMocks({
@@ -416,7 +405,6 @@ function execute(POST, overrides = {}, authorized = true) {
   assert.equal(processCalls, 1, "Cached v2 materialization still runs the exact helper once.");
 }
 
-// Already-terminal readback is zero-transport and zero-processing.
 {
   let processCalls = 0;
   const POST = loadRouteWithMocks({

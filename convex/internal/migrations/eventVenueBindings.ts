@@ -235,9 +235,6 @@ async function resolveAuditedLegacyVenueClaim(
     return null;
   }
 
-  // A row-bound schedule entry is the strongest persisted physical-place
-  // claim. It deliberately wins over the posting account because promoters
-  // frequently advertise events at a different venue.
   const exactScheduleVenue = readExactScheduleEntryVenue(event, fields);
   if (exactScheduleVenue) {
     const resolution = await resolveVenueForWrite(ctx, exactScheduleVenue, {
@@ -737,8 +734,6 @@ async function hasVerifiedReviewedFold(
     : hasVerifiedApprovedReviewedFold(ctx, event);
 }
 
-/** Retention must remove an already-reviewed fold as one exact group. This
- * exposes the existing read-only proof; it grants no new merge permission. */
 export async function loadVerifiedReviewedFoldEventGroup(
   ctx: MutationCtx,
   event: Doc<"events">,
@@ -789,14 +784,6 @@ export async function loadVerifiedReviewedFoldEventGroup(
   return events;
 }
 
-/**
- * Attests legacy event venue text after identity claims are complete. Exact
- * claims bind to canonical venue IDs; unknown claims retain an explicit,
- * normalized unresolved identity; ambiguous claims fail closed. Existing
- * source provenance is re-attested through the same receipt-fenced adapter
- * used by moderation, while campaign lineage stays in its dedicated
- * quarantine.
- */
 export async function backfillEventVenueBindingsBatchHandler(
   ctx: MutationCtx,
   args: EventDomainMigrationBatchArgs,
@@ -829,10 +816,6 @@ export async function backfillEventVenueBindingsBatchHandler(
         campaignProof &&
         event.venueId === campaignProof.currentAttestation.targetVenueId
       ) {
-        // The receipt-fenced campaign proof binds every source event to the
-        // canonical target venue ID. Rejected source variants intentionally
-        // retain their source-specific venue text as immutable evidence, so a
-        // textual denormalization difference is not a binding mismatch.
         counts.unchangedCount! += 1;
         continue;
       }
@@ -858,17 +841,6 @@ export async function backfillEventVenueBindingsBatchHandler(
     const auditedLegacyNormalizedFields = auditedLegacyResolution
       ? buildAuditedLegacyNormalizedFields(event, auditedLegacyResolution)
       : null;
-    // A nonempty legacy venue claim does not become invalid merely because the
-    // canonical directory has not learned it yet. Unresolved venue identity is
-    // a first-class state throughout occurrence construction and
-    // reconciliation; this migration must normalize and attest that state
-    // instead of requiring every historical event to acquire a guessed venue
-    // record. Ambiguity remains a hard mismatch, as does the impossible shape
-    // of a "resolved" result without its canonical venue ID. A receipt-fenced
-    // event-evidence-v2 extraction that explicitly attests no venue is the one
-    // valid missing-claim state: it retains the domain's unknown-venue identity
-    // rather than inventing a place. Every other missing claim, or an already-
-    // bound event that no longer resolves, remains a mismatch.
     if (
       !resolution &&
       (await hasVerifiedAbsentVenueEvidence(ctx, event))

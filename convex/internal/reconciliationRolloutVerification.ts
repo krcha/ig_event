@@ -105,11 +105,6 @@ function nextRunId(now: number, topologyEpoch: number): string {
   return value;
 }
 
-/**
- * Durable bounded state machine for server-computed full-outcome evidence.
- * The callback may inspect current state and append immutable audit evidence,
- * but only this helper owns the cursor, cumulative counts, and rolling digest.
- */
 export async function runReconciliationRolloutVerificationBatch(
   ctx: MutationCtx,
   args: VerificationArgs,

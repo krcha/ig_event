@@ -5,7 +5,6 @@ import {
   splitReviewedVinylTavanHandler,
 } from "./internal/eventRepairs/reviewedVinylTavanNovember2026Split";
 
-/** One checksum-bound poster review; no caller-selected source or venue. */
 export const getContext = query({
   args: { serviceSecret: v.string() },
   returns: v.any(),

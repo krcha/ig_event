@@ -17,8 +17,6 @@ const pinned = structuredClone(review);
 process.env.CRON_SECRET = secret;
 Date.now = () => Date.parse("2026-11-06T14:00:00.000Z");
 
-// Real production payloads stay private. Only evidence digests are replaced in
-// this local test process; the production module has no caller-supplied pins.
 function fixture(partial = false) {
   const seed = { events: [], venues: [], scrapedPosts: [], sourceOccurrences: [], instagramEventSources: [],
     instagramSourceOccurrenceReceipts: [], mediaAssets: [], savedEvents: [], userSavedEvents: [], eventAuditLog: [] };
@@ -128,7 +126,6 @@ try {
     const changedContext = structuredClone(valid.context);
     for (const field of ["source", "lika", "receipt", "venue"]) changedContext[field] = await h.db.get(changedContext[field]._id);
     for (const field of ["occurrences", "siblings", "links", "likaLinks", "admissions"]) changedContext[field] = await Promise.all(changedContext[field].map(row => h.db.get(row._id)));
-    // A fresh digest must not mask a missing semantic/model/lease guard.
     const freshDigest = sha256Hex(stable(changedContext));
     await assert.rejects(() => h.transaction(admitCachedRetry._handler, { serviceSecret: secret, expectedContextSha256: freshDigest, moderationNote: "Exact reviewed cached-only source admission." }));
     assert.deepEqual(h.snapshot(), damaged, "Rejected admission performs zero writes."); assert.notDeepEqual(damaged, before);

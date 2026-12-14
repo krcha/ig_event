@@ -5,7 +5,6 @@ import { requireAdminOrServiceSecret } from "../../authz";
 import { assertExistingSourceOccurrenceReceiptWithinBounds } from "../sourceOccurrenceReceipts";
 import { isReviewablySourceGroundedApprovedEvent } from "./reviewedStructuredCorrections";
 
-/** Exact bounded read-only plan for a reviewed one-or-many-source venue repair. */
 export async function getReviewedVenueRepairContextHandler(
   ctx: QueryCtx,
   args: { id: Id<"events">; serviceSecret: string },

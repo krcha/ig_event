@@ -68,12 +68,8 @@ async function EventMapResults({ initialNow, openNowActive, selectedDate, todayD
   const fromDate = addDaysToDateKey(selectedDate, -((selectedWeekday + 6) % 7));
   const beforeDate = addDaysToDateKey(fromDate, 7);
   const openNowWindow = getEventMapOpenNowWindow(initialNow);
-  // Before 06:00 the display date is yesterday, but current civil-day starts
-  // still belong to Open now. Use the clock-derived window, not display date.
   const eventWindow = openNowActive ? openNowWindow : getEventMapEventWindow(selectedDate, false);
   const eventRequest = loadPublicCalendarEventsWindow(eventWindow);
-  // Pins depend on the selected day, not on the slower weekly count action.
-  // React streams this promise into the separate day-count boundaries below.
   const daysPromise = loadPublicCalendarOverviewWindow({ beforeDate, fromDate }).then(result => {
     if (result.error) return null;
     const counts = new Map<string, number>();
@@ -89,8 +85,6 @@ async function EventMapResults({ initialNow, openNowActive, selectedDate, todayD
     throw new Error(`Failed to load event map: ${eventResult.error}`);
   }
   const selectedDayEvents = eventResult.events.filter((event) => event.date === selectedDate);
-  // Reconcile the active chip with this response's detail snapshot when the
-  // independent overview and detail caches refresh at different moments.
   const days = Array.from({ length: 7 }, (_, index) => {
     const date = addDaysToDateKey(fromDate, index);
     return {

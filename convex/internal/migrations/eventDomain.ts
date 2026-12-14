@@ -31,7 +31,6 @@ import {
   backfillVenueIdentitiesBatchHandler,
 } from "./venueIdentity";
 
-// Stable registrations only; all migration implementations stay in cohesive modules.
 export const backfillSourceDocumentCanonicalUrlsBatch = internalMutation({
   args: eventDomainMigrationBatchArgs,
   returns: eventDomainMigrationBatchResult,

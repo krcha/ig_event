@@ -28,8 +28,6 @@ function numericDates(text: string): NumericSourceDate[] {
 }
 
 function headingMonths(text: string, postDate: Date | null): Set<number> {
-  // A heading such as OCTOBER26 establishes a calendar month. A dated phrase
-  // such as "18 October 2026" is a row, not a poster-wide month heading.
   const words = Object.keys(MONTH_ALIASES).sort((a, b) => b.length - a.length)
     .map(escapeRegExp).join("|");
   const pattern = new RegExp(`(?:^|[^\\p{L}\\p{N}])(${words})(?:\\s*['\u2019]?\\s*(20\\d{2}|\\d{2}))?(?=$|[^\\p{L}\\p{N}])`, "giu");
@@ -48,7 +46,6 @@ function headingMonths(text: string, postDate: Date | null): Set<number> {
   return result;
 }
 
-/** A calendar heading is independent context, never another dated row. */
 export function standaloneSourceMonthHeading(text: string): { month: number; year?: string } | null {
   const words = Object.keys(MONTH_ALIASES).sort((a, b) => b.length - a.length)
     .map(escapeRegExp).join("|");
@@ -62,8 +59,6 @@ function attachedWeekdays(text: string, rawDate: string): Set<number> {
   for (const match of text.matchAll(new RegExp(escapeRegExp(rawDate), "gu"))) {
     const before = text.slice(Math.max(0, match.index - 45), match.index);
     const after = text.slice(match.index + rawDate.length, match.index + rawDate.length + 35);
-    // Only a directly adjacent label describes this date. A DJ called Sunday,
-    // another schedule row, or a weekday elsewhere in the caption does not.
     const prefixLabel = before.match(/([\p{L}]+)[\s,.:|\u2022\u00b7()\-/\u2013\u2014]*$/u)?.[1];
     const suffixLabel = after.match(/^[ \t,.:|\u2022\u00b7()\-/\u2013\u2014]*([\p{L}]+)/u)?.[1];
     for (const label of [prefixLabel, suffixLabel]) {
@@ -73,10 +68,6 @@ function attachedWeekdays(text: string, rawDate: string): Set<number> {
   return weekdays;
 }
 
-/** Validate a source quote without trusting a model's normalized ISO date.
- * This policy applies only to new quality-version analyses; cached v2 records
- * keep their original interpretation and approval receipts.
- */
 export function sourceCalendarSupportsDate(options: {
   exactText: string;
   context?: string | null;
@@ -92,9 +83,6 @@ export function sourceCalendarSupportsDate(options: {
   const unambiguousMonthFirst = contextDates.some((date) => date.first <= 12 && date.second > 12);
   const unambiguousDayFirst = contextDates.some((date) => date.first > 12 && date.second <= 12);
 
-  // A carousel row may quote only its printed day while the same retained
-  // poster has a separate month heading. Do not infer a month from siblings,
-  // prose, another dated row, or a model's normalized date.
   if (options.allowBareDayWithMonthHeading && /^\d{1,2}\.?$/u.test(options.exactText.trim())) {
     const headings = context.split(/\r?\n/u).map(standaloneSourceMonthHeading)
       .filter((heading): heading is NonNullable<typeof heading> => heading !== null);
@@ -147,8 +135,6 @@ export function sourceCalendarSupportsDate(options: {
     return false;
   }
 
-  // ISO, named-month and relative dates retain the established parser. Check
-  // any weekday immediately attached to the actual source date fragment too.
   const matching = collectDateCandidates(options.exactText, "model", postDate)
     .filter((candidate) => candidate.isoDate === options.resolvedDate);
   for (const candidate of matching) {

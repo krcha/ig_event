@@ -55,14 +55,9 @@ function effectiveIngestionRole(
   if (source) {
     if (!source.active) return "unknown";
     if (source.role === "promoter") return "promoter";
-    // A curated promoter type supersedes a historical source role of venue.
     if (exactHandleVenue && roleForLegacyVenue(exactHandleVenue) === "promoter") {
       return "promoter";
     }
-    // Following discovery initially creates an `unknown` source. When that
-    // exact handle already owns a published canonical venue, the venue record
-    // is stronger identity evidence than the unclassified placeholder. An
-    // explicit promoter classification must always retain precedence.
     if (
       source.role === "unknown" &&
       exactHandleVenue &&
@@ -207,9 +202,6 @@ export const listActiveSourcesPage = query({
           MAX_INSTAGRAM_SOURCE_QUERY_PAGE_SIZE,
         ),
       );
-    // This compatibility surface intentionally omits venue joins. Callers that
-    // need venue context must use the bounded handle-targeted query below rather
-    // than multiplying one document read per source on every pagination pass.
     const page = result.page.map((source) => toSourceView(source));
     return { ...result, page };
   },
@@ -510,9 +502,6 @@ export const syncFollowingSnapshot = mutation({
     const activatedHandles: string[] = [];
     const presentHandles = new Set(handles);
 
-    // A partial or capped provider response is observability only. It must not
-    // alter the active source set: daily ingestion continues from its existing
-    // durable source snapshot until a complete weekly reconciliation succeeds.
     if (complete) {
       const activeSources = await ctx.db
         .query("instagramSources")

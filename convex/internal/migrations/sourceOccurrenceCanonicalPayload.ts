@@ -316,11 +316,6 @@ async function attestOccurrencePayload(
   };
 }
 
-/**
- * Atomically attests the presentation/moderation payload on legacy normalized
- * occurrences and their compatibility receipt. No payload is synthesized from
- * an ambiguous, stale, rejected, or campaign-lineage binding.
- */
 export async function backfillSourceOccurrenceCanonicalPayloadsBatchHandler(
   ctx: MutationCtx,
   args: EventDomainMigrationBatchArgs,

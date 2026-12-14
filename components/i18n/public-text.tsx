@@ -25,8 +25,6 @@ export function PublicWeekday({ day }: { day: number }) {
   return formatPublicDate(useLocale(), new Date(Date.UTC(2026, 10, 1 + day, 12)), { weekday: "short", timeZone: "UTC" });
 }
 
-/** Explicitly localizes human-facing attributes while preserving element,
- * refs, handlers, enum values and children exactly as supplied. */
 export function LocalizedElement<T extends keyof JSX.IntrinsicElements>(
   { as, ...props }: { as: T } & Omit<ComponentPropsWithRef<T>, "as">,
 ) {

@@ -3,10 +3,6 @@ export type CronIngestionCandidateSnapshot<TJob extends { handles: string[] }> =
   activeHandles: string[];
 };
 
-/**
- * Resolve durable resumable work before enumerating the global source fleet.
- * A zero remaining budget must not trigger either datastore operation.
- */
 export async function loadCronIngestionCandidateSnapshot<
   TJob extends { handles: string[] },
 >(options: {

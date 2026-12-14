@@ -1,6 +1,3 @@
-// Public read-only transport comparison on a frozen public data snapshot.
-// This measures JSON response bytes and request counts, not production latency.
-// Run with the repository TS loader and --conditions=react-server.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { ConvexHttpClient } from "convex/browser";
@@ -41,8 +38,6 @@ const weekStart = args.week || "2026-10-19";
 const weekEnd = new Date(Date.parse(`${weekStart}T12:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
 const dayEvents = events.filter((event) => event.date === selectedDate);
 const weekEvents = events.filter((event) => event.date >= weekStart && event.date < weekEnd);
-// Exact public DTO keys from venues:listPublicVenueFieldsByIds. The directory
-// additionally carries cache metadata and updatedAt that the ID query omits.
 const venueFieldKeys = ["_id", "aliases", "category", "hoursJson", "hoursSource", "hoursTimezone",
   "instagramFollowerCount", "instagramFollowerCountUpdatedAt", "instagramHandle", "instagramProfileUrl",
   "latitude", "location", "longitude", "name", "neighborhood"];

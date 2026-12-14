@@ -167,9 +167,6 @@ assert.equal(JSON.parse(changedScope.storage.get(`${storagePrefix}mobile:2026-10
   "An old month's effect cleanup must not overwrite its snapshot after the new month aligned.");
 for (const harness of [initial, restored, desktop, otherMonth, distant, reduced, disabled, hidden]) harness.cleanup();
 
-// Exercise real category effects alongside server-rendered date/metric text.
-// Replacing even equal text recreates its Text node, which can invalidate a
-// different island's pending hydration cursor.
 function mountCategoryChips(initialHiddenCategories = []) {
   const slots = [], effects = [], listeners = new Map(), routes = [];
   let cursor = 0, dirty = false, queries = 0, writes = 0, tree;

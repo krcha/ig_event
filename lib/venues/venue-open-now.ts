@@ -31,7 +31,6 @@ const belgradeFormatter = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
 });
 
-/** Read Belgrade wall time independently of the server or browser timezone. */
 export function getBelgradeNow(now: Date | number = Date.now()): BelgradeNow {
   const parts = belgradeFormatter.formatToParts(now);
   const readPart = (type: Intl.DateTimeFormatPartTypes) =>
@@ -51,7 +50,6 @@ export function getBelgradeNow(now: Date | number = Date.now()): BelgradeNow {
   };
 }
 
-/** Live candidates follow civil dates, independently of the displayed outing day. */
 export function getOpenNowEventWindow(now: Date | number = Date.now()): {
   beforeDate: string;
   fromDate: string;
@@ -69,7 +67,6 @@ function spansMidnight(window: VenueHoursWindow): boolean {
   return window.spansNextDay === true || readMinutes(window.end) <= readMinutes(window.start);
 }
 
-/** Contradictory cache metadata cannot establish that a venue is open. */
 function readOpeningHours(venueHours: VenueHoursCacheFields | null | undefined) {
   const hours = parseVenueHoursJson(venueHours?.hoursJson);
   if (!hours || hours.source === "none" ||
@@ -105,8 +102,6 @@ function createBelgradeInstantResolver(): InstantResolver {
     if (!candidates) {
       const wallTimestamp = wallMinutes * 60_000;
       const candidateOffsets = new Set<string>();
-      // Sample both sides of any clock change, then round-trip the candidate.
-      // An offset sampled only at noon can be wrong for an earlier event.
       for (const dayOffset of [-1, 0, 1]) {
         const zone = belgradeFormatter
           .formatToParts(wallTimestamp + dayOffset * 86_400_000)
@@ -126,16 +121,12 @@ function createBelgradeInstantResolver(): InstantResolver {
         .sort((left, right) => left - right);
       candidatesByWallMinute.set(wallMinutes, candidates);
     }
-    // A missing spring hour identifies no real instant. During the repeated
-    // autumn hour use the widest supported interval, preventing disappearance
-    // and revival when the local clock moves backward.
     return candidates.length
       ? candidates[boundary === "start" ? 0 : candidates.length - 1]
       : null;
   };
 }
 
-/** Calendar-minute coordinates describe Belgrade wall time, never the host timezone. */
 function getOpeningIntervals(
   venueHours: VenueHoursCacheFields | null | undefined,
   date: string,
@@ -168,8 +159,6 @@ function getOpeningIntervals(
     }
   }
 
-  // A Google overnight period can end at midnight and resume at 00:00 on the
-  // next day. Join touching periods, while preserving every actual closing gap.
   intervals.sort((left, right) => left.start - right.start || left.end - right.end);
   const continuous: OpeningInterval[] = [];
   for (const interval of intervals) {
@@ -183,7 +172,6 @@ function getOpeningIntervals(
   return continuous;
 }
 
-/** Presentation/filter assumption only; this never supplies canonical event-time evidence. */
 export function getVenueClosingForEventStart(options: {
   date: string;
   startTime: string;
@@ -237,7 +225,6 @@ function resolveVenueOpeningForEventStart(options: {
   }) ?? null;
 }
 
-/** Missing weekday records and empty windows provide no evidence of closure. */
 function hasKnownHoursForDate(
   venueHours: VenueHoursCacheFields | null | undefined,
   date: string,
@@ -280,7 +267,6 @@ function getOpeningState(
   return { current, open: Boolean(activeOpening), operatingStatus: null };
 }
 
-/** Weekly venue opening hours only; this does not infer an event's start time. */
 export function isVenueOpenNow(
   venueHours: VenueHoursCacheFields | null | undefined,
   now: Date | number = Date.now(),
@@ -290,7 +276,6 @@ export function isVenueOpenNow(
 
 export type OpenNowEventState = "active" | "possible" | "inactive";
 
-/** Venue availability for the current outing; announced event times stay intact. */
 export function getOpenNowEventState(
   event: { date?: string | null; time?: string | null; venueHours?: VenueHoursCacheFields | null },
   now: Date | number = Date.now(),
@@ -301,8 +286,6 @@ export function getOpenNowEventState(
     return "inactive";
   }
 
-  // Early civil-date starts belong to the preceding outing. Event times select
-  // the relevant lineup; only the venue's hours determine current availability.
   const eventTime = normalizeEventTime(event.time);
   const eventNightlifeDate = eventTime.startLabel &&
     readMinutes(eventTime.startLabel) < NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR * 60
@@ -323,7 +306,6 @@ export function getOpenNowEventState(
     : "possible";
 }
 
-/** Public Open now requires confirmed current venue opening hours. */
 export function matchesOpenNowEvent(
   event: { date?: string | null; time?: string | null; venueHours?: VenueHoursCacheFields | null },
   now: Date | number = Date.now(),

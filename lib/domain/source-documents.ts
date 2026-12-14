@@ -22,9 +22,7 @@ export type SourceDocument = {
   provider: SourceProvider;
   providerAccount: string;
   providerDocumentId: string;
-  /** Provider-neutral publication instant when the source exposes one. */
   publishedAt: string | null;
-  /** Opaque acquisition metadata used only by the owning provider adapter. */
   providerMetadata?: Readonly<{
     contentType?: string | null;
     isPinned?: boolean;
@@ -60,11 +58,6 @@ function normalizeProviderAccount(value: string): string {
   return value.replace(/^@/u, "").trim().toLowerCase();
 }
 
-/**
- * The single identity authority for source documents and their occurrences.
- * A canonical source carries the provider external ID; legacy callers may pass
- * that external ID directly after applying their bounded compatibility fallback.
- */
 export function buildSourceDocumentIdentity(
   provider: SourceProvider,
   canonicalSourceOrExternalId: CanonicalSourceUrl | string,
@@ -89,8 +82,6 @@ export function buildSourceDocumentIdentity(
   return `${provider}-source-identity-v1:${externalId}`;
 }
 
-/** Compatibility adapter: `scrapedPosts` remains the durable source-document
- * table during the strangler migration. */
 export function adaptInstagramScrapedPostToSourceDocument(
   record: InstagramSourceDocumentRecord,
 ): SourceDocument {

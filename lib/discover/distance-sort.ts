@@ -10,7 +10,6 @@ export function getDiscoverCoordinates(event: DiscoverLocation): Coordinates | n
     : null;
 }
 
-/** Sort the whole matching deck before taking its visible layers; unknown places stay last. */
 export function sortDiscoverByDistance<T extends DiscoverLocation>(events: readonly T[], origin: Coordinates): T[] {
   return events.map((event, index) => {
     const coordinates = getDiscoverCoordinates(event);

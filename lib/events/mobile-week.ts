@@ -7,8 +7,6 @@ export function getMobileWeekDateKeys(todayKey: string): string[] {
   return Array.from({ length: 7 }, (_, index) => addDaysToDateKey(todayKey, index));
 }
 
-// Month counters already cover part (or all) of the mobile week. Only request
-// the uncovered dates, including when the week crosses a month/year boundary.
 export function getMobileWeekOverviewWindows(
   todayKey: string,
   covered?: { fromDate: string; beforeDate: string },

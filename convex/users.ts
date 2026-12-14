@@ -311,8 +311,6 @@ async function toggleFavoriteVenueForUser(
   const shouldFavorite = favorite ?? !existing;
   const venue = await ctx.db.get(venueId);
 
-  // A stale favorite can always be removed, but non-physical/pending/hidden venues must be
-  // indistinguishable from missing venues when a public user tries to add one.
   if (!venue || !isVenuePublic(venue) || !venueRequiresPhysicalDetails(venue.category)) {
     if (existing && !shouldFavorite) {
       await ctx.db.delete(existing._id);

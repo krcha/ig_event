@@ -33,8 +33,6 @@ assert.equal(flow.getEmailSignInError({ errors: [{ longMessage: "That verificati
 assert.equal(flow.getEmailSignInError(new Error("Network unavailable"), "fallback"), "Network unavailable");
 assert.equal(flow.getEmailSignInError(null, "fallback"), "fallback");
 
-// Execute the actual component's event handlers. Only hooks and Clerk transport
-// are replaced; no email, real credentials, or production session is used.
 let hookStates = [];
 let hookIndex = 0;
 let signIn;
@@ -189,8 +187,6 @@ try {
   assert.equal(calls.active.length, 0, "password recovery must still respect required second-factor verification");
   assert.match(text(render()), /Potvrdi prijavu/);
 
-  // The same actual Clerk state machine must retain its second-factor guard
-  // and transport calls in every interface language, including its final URL.
   for (const [locale, heading, expired, target] of [
     ["sr", "Potvrdi prijavu", "Kod je istekao", "/"],
     ["en", "Verify sign-in", "The code has expired", "/en"],
@@ -220,7 +216,6 @@ try {
     assert.equal(safeRedirect.getSafeRedirectPath("//attacker.example", locale), null);
   }
 
-  // Optional local visual fixture: this inert markup never contacts Clerk.
   if (process.env.AUTH_QA_MARKUP_PATH) writeFileSync(process.env.AUTH_QA_MARKUP_PATH, renderToStaticMarkup(render()));
 } finally {
   if (savedWindow) Object.defineProperty(globalThis, "window", savedWindow);

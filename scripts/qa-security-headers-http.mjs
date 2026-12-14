@@ -95,7 +95,6 @@ async function waitForServer() {
       const response = await fetchWithTimeout("/api/health");
       if (response.ok) return;
     } catch {
-      // Retry while Next starts.
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
   }

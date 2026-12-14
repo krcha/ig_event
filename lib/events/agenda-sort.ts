@@ -7,7 +7,6 @@ export { normalizeAgendaSortMode } from "./agenda-sort-options";
 
 const collator = new Intl.Collator("sr-Latn", { sensitivity: "base", numeric: true });
 
-/** Sort the complete selection before projection/virtualization; equal keys retain source order. */
 export function sortAgendaEvents<T extends CalendarEventSummary>(events: readonly T[], mode: AgendaSortMode, origin?: Coordinates | null): T[] {
   const order = AGENDA_BAND_ORDER[mode === "late" ? "late" : "time"];
   const validOrigin = validCoordinates(origin) ? origin : null;

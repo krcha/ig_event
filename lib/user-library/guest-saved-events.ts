@@ -28,7 +28,6 @@ export type GuestSavedStorage = Pick<Storage, "getItem" | "setItem" | "removeIte
 
 const validId = (id: string) => /^[a-zA-Z0-9_-]{1,128}$/.test(id);
 
-/** Keep only public card fields. Never persist account libraries or source evidence. */
 export function guestEventSnapshot(value: unknown): GuestSavedEvent | null {
   if (!value || typeof value !== "object") return null;
   const row = value as Record<string, unknown>;
@@ -83,7 +82,6 @@ export function writeGuestSavedEvent(storage: GuestSavedStorage, eventId: string
   if (!storage.getItem(GUEST_SAVED_EVENT_PREFIX + eventId) && readGuestSavedEvents(storage).length >= MAX_GUEST_SAVED_EVENTS) {
     throw new Error("Saved is full on this device. Remove an event and try again.");
   }
-  // One key per event prevents simultaneous tabs from overwriting unrelated saves.
   const record: GuestSavedRecord = { version: 1, event, revision: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}` };
   storage.setItem(GUEST_SAVED_EVENT_PREFIX + eventId, JSON.stringify(record));
   return event;
@@ -94,7 +92,6 @@ export function removeGuestSavedEventForOwner(storage: GuestSavedStorage, eventI
   if (record && (!record.ownerId || record.ownerId === ownerId)) storage.removeItem(GUEST_SAVED_EVENT_PREFIX + eventId);
 }
 
-/** Idempotent additive import; keep failed/newer entries and fence account switches. */
 export async function syncGuestSavedEvents(
   storage: GuestSavedStorage,
   ownerId: string,
@@ -113,7 +110,6 @@ export async function syncGuestSavedEvents(
         if (!shouldSync(id)) continue;
         const latest = readRecord(storage, id);
         if (!latest || latest.revision !== record.revision || (latest.ownerId && latest.ownerId !== ownerId)) continue;
-        // Failed imports remain bound to this account, never the next person to log in.
         storage.setItem(GUEST_SAVED_EVENT_PREFIX + id, JSON.stringify({ ...latest, ownerId }));
         if (!isCurrentOwner()) break;
         const result = await save(id);

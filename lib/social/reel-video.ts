@@ -33,7 +33,7 @@ export async function renderDailyAgendaVideo(date: string, events: DailyCarousel
     const cache = process.env.EVENTZEKA_REEL_CACHE_DIR || path.join(os.tmpdir(), "eventzeka-reels");
     await mkdir(cache, { recursive: true, mode: 0o700 });
     const target = path.join(cache, `${key}.mp4`);
-    try { const bytes = await readFile(target); if (bytes.length > 1000) return bytes; } catch { /* First render. */ }
+    try { const bytes = await readFile(target); if (bytes.length > 1000) return bytes; } catch {}
     if (rendering) throw new Error("Another agenda video is rendering. Retry shortly.");
     rendering = true;
     let temporary: string | undefined;
@@ -41,8 +41,6 @@ export async function renderDailyAgendaVideo(date: string, events: DailyCarousel
       temporary = await mkdtemp(path.join(cache, "render-"));
       const {scene,assets,variant}=await prepareDailyAgendaScene({date,events,position:0,format:options.format,publishDate});
       const canvas=createCanvas(1080,1920),context=canvas.getContext("2d"),output=path.join(temporary,"agenda.mp4");
-      // Stream lossless RGBA snapshots with backpressure; avoid a JPEG encode/decode
-      // round trip for every frame. No frame sequence is kept on disk.
       const args=["-hide_banner","-loglevel","error","-y","-f","rawvideo","-pixel_format","rgba","-video_size","1080x1920","-framerate",String(FPS),"-i","pipe:0","-f","lavfi","-i","anullsrc=r=48000:cl=stereo","-map","0:v","-map","1:a","-t",String(DURATION),
         "-vf","scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p",
         "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
@@ -56,7 +54,6 @@ export async function renderDailyAgendaVideo(date: string, events: DailyCarousel
         child.once("close",(code,signal)=>code===0?resolve():reject(encoderError(`Agenda encoder exited with ${signal || code}.`)));
       });
       void completed.catch(()=>{});
-      // Keep encoding below the 420-second media request and 600-second route limits.
       const timer=setTimeout(()=>{timedOut=true;child.kill("SIGKILL");},360_000);
       try {
         for(let frame=0;frame<DURATION*FPS;frame++){
@@ -69,7 +66,6 @@ export async function renderDailyAgendaVideo(date: string, events: DailyCarousel
       const size = (await stat(output)).size;
       if (size < 1000 || size > 100_000_000) throw new Error("Reel render has an invalid file size.");
       await rename(output, target);
-      // Bound cached storage to seven days; no event data is stored in filenames.
       const { readdir } = await import("node:fs/promises");
       for (const filename of await readdir(cache)) {
         if (!/^[a-f0-9]{64}\.mp4$/.test(filename) || filename === `${key}.mp4`) continue;

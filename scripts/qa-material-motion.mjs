@@ -92,8 +92,6 @@ for(let day=0;day<81;day++,publishDate=getNextIsoDate(publishDate)){
   checks.push({family:theme.id,composition:theme.composition,variant,publicationDate:publishDate,minimumGap,minimumJacobian,maxBodyDisplacement,maxDx,maxDy,materialFingerprint:variantFingerprints.at(-1),heroFingerprint:heroFingerprints.at(-1)});
  }
  assert.equal(new Set(variantFingerprints).size,3);assert.equal(new Set(heroFingerprints).size,3);
- // One real native scene for every family exercises all three physical
- // variants through the Canvas renderer, including its transparent CTA.
  if(day<27){
   const prepared=await prepareDailyAgendaScene({date,events,position:0,format:'reel',publishDate});
   assert.equal(prepared.variant,getPosterDesignReceipt(date,0,'reel',publishDate).motionVariant);

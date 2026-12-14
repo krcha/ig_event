@@ -422,8 +422,6 @@ async function applyCampaign(
     const source = prepared.sources[index]!;
     const sourceEventPatch = campaignSourceEventBindingPatch(source);
     if (!patchMatches(source.sourceEvent, sourceEventPatch)) {
-      // These are additive denormalized/index fields. Preserve the attested
-      // optimistic version; changing semantic event evidence remains forbidden.
       await ctx.db.patch(source.sourceEvent._id, sourceEventPatch);
       eventBindingChanged = true;
     }
@@ -488,8 +486,6 @@ async function applyCampaign(
   if (topologyChanged) {
     await markSourceOccurrenceTopologyMutation(ctx, { verified: true });
   }
-  // The proof row and the materialized topology are one transaction. Publish
-  // only after the proof is visible to canonical grounding.
   await upsertAudit(ctx, {
     attestationOperationId: prepared.attestation.operationId,
     eventId: prepared.primary._id,
@@ -615,8 +611,6 @@ export const reattestCampaignLineageBatch = internalMutation({
             outcome: "reattested",
             sourceCount: result.prepared.sources.length,
           });
-          // Repairs runs produced by the pre-proof ordering may already have
-          // materialized occurrences but a stale hidden publication state.
           await refreshEventPublicationStates(ctx, [event._id]);
         }
         continue;

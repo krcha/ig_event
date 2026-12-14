@@ -101,7 +101,6 @@ function localizedPageResponse(req: NextRequest): NextResponse {
     const destination = req.nextUrl.clone();
     destination.pathname = resolution.pathname;
     const response = NextResponse.redirect(destination, 308);
-    // The Serbian home alias is an explicit choice before it canonicalizes to /.
     return documentNavigation && resolution.pathname === "/"
       ? rememberLocale(response, req, DEFAULT_LOCALE)
       : response;
@@ -113,8 +112,6 @@ function localizedPageResponse(req: NextRequest): NextResponse {
       destination.searchParams.delete(LOCALE_SELECTION_PARAM);
       return rememberLocale(NextResponse.redirect(destination, 307), req, resolution.locale);
     }
-    // Language negotiation applies on entry to the homepage. In-site navigation
-    // and language-specific URLs keep the locale of their destination.
     if (req.nextUrl.pathname === "/" && req.headers.get("sec-fetch-site") !== "same-origin") {
       const locale = preferredLocale(req.cookies.get(LOCALE_PREFERENCE_COOKIE)?.value, req.headers.get("accept-language"));
       if (locale !== DEFAULT_LOCALE) {
@@ -127,13 +124,9 @@ function localizedPageResponse(req: NextRequest): NextResponse {
       }
     }
   }
-  // Only the destination URL sets the locale of the rendered document.
   const requestHeaders = new Headers(req.headers);
   requestHeaders.delete(LOCALE_HEADER);
   requestHeaders.set(LOCALE_HEADER, resolution.locale);
-  // The public-only beforeFiles rewrites in next.config route these URLs to
-  // the existing pages. A middleware rewrite would proxy into middleware a
-  // second time on the self-hosted server and lose the original URL locale.
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   if (!req.nextUrl.pathname.startsWith("/api/")) {
     response.headers.set("content-language", LOCALE_LANGUAGE_TAGS[resolution.locale]);

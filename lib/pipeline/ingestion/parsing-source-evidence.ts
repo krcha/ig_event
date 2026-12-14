@@ -508,13 +508,6 @@ export function hasCoherentBilledArtists(
   });
 }
 
-/**
- * Fail closed for automatic publication: model confidence and model-authored
- * evidence are not source evidence. The final title, date, billed artists, and
- * any explicit published time must be recoverable from one deterministic raw
- * Instagram caption/alt-text segment. Image-only candidates remain pending for
- * owner review rather than becoming public automatically.
- */
 export function evaluateCoreEventSourceGrounding(options: {
   independentTextEvidence: string | null | undefined;
   title: string | null | undefined;
@@ -1090,9 +1083,7 @@ export function sanitizeSplitEventIdentity(options: {
   rawArtists: string[];
   post: InstagramScrapedPost;
   additionalEvidence?: string[];
-  /** Caller-attested against persisted, non-hashtag post evidence. */
   independentlyGroundedTitle?: string;
-  /** Caller-attested per artist against persisted, non-hashtag post evidence. */
   independentlyGroundedArtists?: string[];
   artistAliasConflicts?: EventEvidenceSourceConflict[];
 }): { title: string; artists: string[]; artistsWereSanitized: boolean } {

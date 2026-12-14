@@ -480,8 +480,6 @@ async function serializedMutationError(errorData) {
   return received;
 }
 
-// Exercise the installed HTTP SDK, not a naked Error mock: production keeps
-// the safe ConvexError data but redacts the .message used by the old caller.
 const serializedVerifiedTopologyRefusal = await serializedMutationError(
   CROSS_POST_VERIFIED_TOPOLOGY_COALESCING_REFUSAL,
 );

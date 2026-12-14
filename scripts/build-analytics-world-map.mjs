@@ -1,6 +1,3 @@
-// Natural Earth 1:110m administrative boundaries, public domain.
-// Input: https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson
-// Usage: node scripts/build-analytics-world-map.mjs /path/to/ne_110m_admin_0_countries.geojson
 import { readFileSync, writeFileSync } from "node:fs";
 
 const data = JSON.parse(readFileSync(process.argv[2], "utf8"));

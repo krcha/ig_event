@@ -111,7 +111,6 @@ export async function loadExactSource(
   return { link, receipt, occurrence, post };
 }
 
-/** Preserve both receipt topologies; enrich only public, non-occurrence fields. */
 export async function enrichReviewedFabrikaDjNightHandler(
   ctx: MutationCtx,
   args: {

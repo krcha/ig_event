@@ -142,11 +142,6 @@ function parseNormalizedFields(
   }
 }
 
-/**
- * The authoritative compatibility-aware source-occurrence key reader. New
- * callers should persist the key directly; the JSON fallback exists only for
- * rows written before the first-class occurrence model.
- */
 export function getNormalizedOccurrenceRelationshipKey(
   candidate: OccurrenceRelationshipCandidate,
 ): string | null {
@@ -362,8 +357,6 @@ function lineupsSuggestCrossSourceCollision(
     return false;
   }
 
-  // Require the same bill order. A single weak name expansion can only
-  // corroborate the stronger aliases and never proves a shared occurrence.
   const matches = leftLineup.map((artist, index) =>
     billedArtistMatch(artist, rightLineup[index]),
   );
@@ -391,8 +384,6 @@ function readConfirmedTitleSlot(candidate: OccurrenceRelationshipCandidate) {
 
   const exactDate = fields.dateEvidenceVerified === true || fields.sourceGroundingDateVerified === true;
   if (!exactDate) {
-    // A calendar row may omit the month because the source is a monthly
-    // programme. Corroborate its inferred date with a separately dated post.
     const civilDate = new Date(`${date}T00:00:00Z`);
     const weekday = WEEKDAY_SCHEDULE_TOKENS[civilDate.getUTCDay()];
     const sourceRow = typeof fields.rowSourceText === "string" ? toSearchableText(fields.rowSourceText) : "";
@@ -423,13 +414,6 @@ function confirmedTitleSlotMatches(
     (!leftSlot.end || !rightSlot.end || leftSlot.end === rightSlot.end));
 }
 
-/**
- * Authoritative same-day occurrence relationship invariant.
- *
- * Callers establish the date cohort and venue/source facts. This function is
- * deliberately conservative: evidence must prove sameness or distinctness;
- * otherwise the result is ambiguous and cannot authorize topology mutation.
- */
 export function classifyOccurrenceRelationshipInvariant(options: {
   candidate: OccurrenceRelationshipCandidate;
   existing: OccurrenceRelationshipCandidate;
@@ -444,8 +428,6 @@ export function classifyOccurrenceRelationshipInvariant(options: {
     sameSource,
     unknownVenue = false,
   } = options;
-  // The reviewed venues occupy the same location, but their distinct source
-  // bindings cannot share an automatic receipt. Keep the overlap for review.
   if (!sameSource && venuesShareReviewedOccurrenceLocation(candidate.venueId, existing.venueId) &&
     confirmedTitleSlotMatches(candidate, existing)) return "ambiguous";
   if (!sameVenue && !sameSource && !unknownVenue) return "unrelated";

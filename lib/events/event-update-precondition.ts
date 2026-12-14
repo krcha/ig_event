@@ -90,9 +90,6 @@ function containsContiguousTokens(haystack: string[], needle: string[]): boolean
   return false;
 }
 
-/** A repeated title word that the caption names only once is evidence of a
- * source-title mismatch, not a confidence score. Use only when independent
- * identity verification is absent; a poster can verify a caption variant. */
 export function hasUnverifiedRepeatedTitleCaptionContradiction(
   title: unknown,
   sourceCaption: unknown,
@@ -115,7 +112,6 @@ export function hasUnverifiedRepeatedTitleCaptionContradiction(
   return false;
 }
 
-/** Explicit negative source evidence must survive every approval entry point. */
 export function hasExplicitNonEventEvidence(
   normalizedFieldsJson: string | undefined,
   eventFields?: EventApprovalFields,
@@ -251,8 +247,6 @@ function isValidIsoDate(value: string): boolean {
 }
 
 function isFutureIsoDate(value: string): boolean {
-  // Public browsing keeps the previous night's events until 07:00 Belgrade.
-  // Approval uses that same business date.
   return isValidIsoDate(value) && value >= getNightlifeDefaultDateKey(new Date(Date.now()));
 }
 
@@ -600,14 +594,6 @@ export function hasCompleteSourceGroundingAttestation(
   );
 }
 
-/**
- * A human moderator may confirm a legacy extraction even when the historical
- * deterministic caption parser could not produce a complete v4 attestation.
- * This is deliberately limited to pre-v2 rows and binds the public
- * title/date/time plus the immutable Instagram source fields. The Convex
- * mutation and public query separately re-read the persisted source row and
- * enforce duplicate/ambiguity policy.
- */
 export function hasHumanReviewableLegacySourceAttestation(
   normalizedFieldsJson: string | undefined,
   eventFields?: EventApprovalFields,
@@ -765,13 +751,6 @@ export function hasHumanReviewedStructuredSourceAttestation(
   );
 }
 
-/**
- * An automatic unique decision is its own source policy. It deliberately uses
- * the complete persisted v2 field binding accepted for structured moderation,
- * while the Convex write and public-read boundaries separately prove the live
- * analysis revision, the full source receipt, and same-date uniqueness. This
- * marker never represents a human review and confidence is informational.
- */
 export function hasAutomaticUniqueStructuredSourceAttestation(
   normalizedFieldsJson: string | undefined,
   eventFields?: EventApprovalFields,
@@ -844,14 +823,6 @@ export function hasCompleteSourceGroundedAutoApproval(
   );
 }
 
-/**
- * Practical publication path for announcements posted by a configured venue
- * account. It deliberately relaxes exhaustive caption coherence, but only
- * after the pipeline has bound the public event to that exact trusted source,
- * an explicit current or future nightlife date, and a sensible non-fallback
- * title. The Convex duplicate/ambiguity policy still runs separately at every
- * write.
- */
 export function hasTrustedSourceEventAnnouncementAutoApproval(
   normalizedFieldsJson: string | undefined,
   eventFields?: EventApprovalFields,
@@ -999,7 +970,6 @@ export function assertServiceCreateEventPolicy(
   }
 }
 
-/** Keep the original source proof available for certified venue repair. */
 export function deferServiceApprovalForUnresolvedVenue(normalizedFieldsJson: string | undefined): string {
   const fields = parseNormalizedFields(normalizedFieldsJson);
   if (!fields) throw new Error("Unresolved venue review requires bound source fields.");

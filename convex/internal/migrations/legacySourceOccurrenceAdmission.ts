@@ -77,10 +77,6 @@ async function assessSourceIdentityGroup(
         )
         .take(1),
     ]);
-    // Historical receipts remain after their event/source links are retired.
-    // They are outside the live identity graph and require no rewrite. A
-    // dangling occurrence or admission is active lineage and still fails
-    // closed rather than being silently treated as historical.
     return danglingOccurrences.length === 0 && activeAdmissions.length === 0
       ? { kind: "unchanged" }
       : { kind: "invalid" };
@@ -101,9 +97,6 @@ async function assessSourceIdentityGroup(
     "instagram",
     canonicalSource.value,
   );
-  // This migration owns only source-identity canonicalization. Existing
-  // canonical groups, including audited campaign groups, require no write and
-  // must not be rejected by repair-only lineage constraints below.
   if (receipt.sourceIdentity === canonicalIdentity) return { kind: "unchanged" };
   const events = await Promise.all(links.map((link) => ctx.db.get(link.eventId)));
   if (
@@ -174,9 +167,6 @@ async function assessSourceIdentityGroup(
   };
 }
 
-/** Canonicalizes a whole pre-occurrence receipt/link identity group only when
- * one exact source document proves the destination and no destination rows or
- * audited lineage can be displaced. */
 export async function canonicalizeLegacySourceIdentitiesBatchHandler(
   ctx: MutationCtx,
   args: EventDomainMigrationBatchArgs,
@@ -512,11 +502,6 @@ async function upsertAdmission(
   }
 }
 
-/**
- * Establishes an explicit proof boundary for pre-SourceOccurrence data. Rows
- * whose canonical event is gone or rejected are retired from satisfied legacy
- * topology; live rows are re-attested without inventing missing source media.
- */
 export async function admitLegacySourceOccurrencesBatchHandler(
   ctx: MutationCtx,
   args: EventDomainMigrationBatchArgs,

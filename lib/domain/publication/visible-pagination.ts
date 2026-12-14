@@ -11,13 +11,6 @@ export type VisibleCursorPage<T> = RawCursorPage<T> & {
   scanLimitReached: boolean;
 };
 
-/**
- * Projects exactly one raw database page into one visible page. Convex permits
- * only one paginated database query in a query or mutation execution, so a
- * compatibility filter may return a short non-terminal page. Callers must
- * continue from `continueCursor` until `isDone` instead of trying to fill the
- * page with another paginated read in the same execution.
- */
 export async function paginateVisibleRows<TRaw, TVisible>(options: {
   cursor: string | null;
   loadRawPage: (options: {

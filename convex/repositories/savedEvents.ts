@@ -95,9 +95,6 @@ export type SavedEventCutoverMode = {
 const MAX_POINT_LOOKUP_ROWS = 2;
 const MAX_LEGACY_POINT_LOOKUP_ROWS = 25;
 const MAX_LIST_PHYSICAL_SCAN_ROWS = 2_000;
-// This is a combined physical-row budget across both compatibility tables.
-// Reassign performs at least one indexed lookup and one write per row, so keep
-// the bound deliberately below the general Convex transaction limits.
 export const MAX_SAVED_REFERENCES_PER_EVENT_OPERATION = 250;
 
 function normalizeReferenceLimit(value: number): number {
@@ -218,9 +215,6 @@ type LegacyListScan = {
   scanLimitReached: boolean;
 };
 
-// A Convex function supports only one paginate() call, including helpers.
-// Both compatibility tables need reading here, so use bounded indexed takes.
-// A lookahead row distinguishes a complete set from the physical scan ceiling.
 function scanLogicalReferencePrefix<T extends { eventId: Id<"events"> }>(
   fetched: T[],
   targetUniqueCount: number,
@@ -373,8 +367,6 @@ async function transitionForSubject(
       userId: args.subject,
     }));
 
-  // This is the migration-safe write boundary: reads remain dual-model, but every
-  // touched save converges on the newer Clerk-subject keyed table atomically.
   for (const legacyReference of state.legacyRows) {
     await ctx.db.delete(legacyReference._id);
   }
@@ -610,11 +602,6 @@ async function reassignEventReferences(
   return { dedupedCount, movedCount };
 }
 
-/**
- * The single compatibility boundary for the two historical save tables.
- * `savedEvents` is canonical (introduced after `userSavedEvents`); legacy rows
- * remain readable until a verified backfill and later, separate cutover.
- */
 export const savedEventRepository = {
   classifyLegacyReference,
   deleteEventReferences,

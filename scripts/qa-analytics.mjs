@@ -106,8 +106,6 @@ try {
     assert.notEqual(afterIdle.sessionId, first.sessionId);
     assert.equal(afterIdle.source, "newsletter");
 
-    // Execute the actual tracker effects for each visible locale. The public
-    // collector keeps canonical paths and never receives queries or private URLs.
     Date.now = () => now;
     const sent = [];
     const listeners = new Map();
@@ -199,7 +197,6 @@ try {
   await assert.rejects(report._handler(actionCtx("user_other"), { start: "2026-10-01", end: "2026-10-31", group: "day" }), /owner/);
   const ownerReport = await report._handler(actionCtx("user_owner"), { start: "2026-10-01", end: "2026-10-31", group: "day" });
   assert.equal(ownerReport.totals.views, 60);
-  // Report payload must never expose stored pseudonymous identifiers.
   assert.equal(JSON.stringify(ownerReport).includes("visitor-a"), false);
   const historic = await report._handler(actionCtx("user_owner"), { start: "2026-10-29", end: "2026-10-29", group: "day" });
   assert.equal(historic.totals.views, 0);

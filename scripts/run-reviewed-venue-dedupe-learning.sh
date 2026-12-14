@@ -1,26 +1,4 @@
 #!/usr/bin/env bash
-# Guarded VPS runner for apply-reviewed-venue-dedupe-learning.mjs.
-#
-# Required environment pins:
-#   EVENT_ZEKA_REVIEWED_RUNTIME_ROOT
-#   EVENT_ZEKA_REVIEWED_SOURCE_MANIFEST_PATH
-#   EVENT_ZEKA_REVIEWED_SOURCE_MANIFEST_SHA256
-#   EVENT_ZEKA_REVIEWED_OPERATOR_SHA256
-#   EVENT_ZEKA_REVIEWED_RUNTIME_ENV_PATH
-#   EVENT_ZEKA_REVIEWED_RUNTIME_ENV_SHA256
-#   EVENT_ZEKA_REVIEWED_NODE_BINARY_PATH
-#   EVENT_ZEKA_REVIEWED_NODE_BINARY_SHA256
-#   EVENT_ZEKA_REVIEWED_DEPLOY_SNAPSHOT_PATH
-#   EVENT_ZEKA_REVIEWED_DEPLOY_SNAPSHOT_SHA256
-#   EVENT_ZEKA_REVIEWED_CONTAINER
-#
-# Usage:
-#   runner config dry-run
-#   runner config apply PLAN SHA CONFIRMATION
-#   runner config status PLAN SHA
-#   runner events dry-run
-#   runner events apply PLAN SHA CONFIRMATION
-#   runner events status PLAN SHA
 set -Eeuo pipefail
 umask 077
 export LC_ALL=C

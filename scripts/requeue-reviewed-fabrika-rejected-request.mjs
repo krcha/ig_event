@@ -1,9 +1,6 @@
 import crypto from "node:crypto";
 import { ConvexHttpClient } from "convex/browser";
 
-// One saved request was definitely rejected by OpenAI because the standalone
-// operator used a model that does not support the extraction request. Preview
-// the exact persisted failure before authorizing its one-time requeue.
 const CONVEX_URL = "https://convex-events.ineedtofeedmyrabbit.com";
 const SAVED_POST_ID = "jn79z8b64q8jkt89a5frcthjg58f0bd8";
 const POST_URL = "https://www.instagram.com/p/Ddo4DGsNlYf/";

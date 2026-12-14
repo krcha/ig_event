@@ -1,14 +1,4 @@
-/**
- * Frozen mode controls. These are deliberately not read from process.env:
- * a queued run must retain exactly the limits it was approved with.
- */
 export const DURABLE_INGESTION_CONCURRENCY = 6;
-/**
- * Apify's pinned-post switch is not reliable enough to select the newest
- * genuine post. Over-fetch a small bounded window and filter locally before
- * persisting. Canary processes one selected post; daily and catch-up process
- * every eligible post returned within their six-result window.
- */
 export const DURABLE_INGESTION_CANARY_SOURCE_RESULTS_LIMIT = 4;
 export const DURABLE_INGESTION_SOURCE_RESULTS_LIMIT = 6;
 export const DURABLE_INGESTION_COST_PER_PROFILE_MICROS = 10_000;
@@ -35,8 +25,6 @@ export function durableControlsFor(mode: DurableIngestionMode): DurableIngestion
     return {
       resultsLimit: DURABLE_INGESTION_CANARY_SOURCE_RESULTS_LIMIT,
       daysBack: 1,
-      // Local policy decides whether a fresh pin is eligible, so do not ask
-      // the actor to hide it before we can inspect its original post date.
       skipPinnedPosts: false,
       pinnedPostPolicy: "include_recent",
       concurrency: DURABLE_INGESTION_CONCURRENCY,
@@ -78,8 +66,6 @@ export function selectDeterministicCanary(handles: string[]): string[] {
   if (normalized.length < DURABLE_INGESTION_CANARY_SIZE) {
     throw new Error("The active source snapshot has fewer than 16 valid profiles.");
   }
-  // Stable positions give each mixed lexical segment a deterministic chance,
-  // and are repeatable from the frozen source snapshot.
   return Array.from({ length: DURABLE_INGESTION_CANARY_SIZE }, (_, index) =>
     normalized[Math.floor((index * normalized.length) / DURABLE_INGESTION_CANARY_SIZE)],
   );

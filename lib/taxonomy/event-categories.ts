@@ -18,8 +18,6 @@ export function normalizeHiddenEventCategories(categories: readonly string[]): E
   const requested = new Set(categories.map((value) => normalizeEventCategoryKey(value.trim())));
   const keys = EVENT_PRIMARY_CATEGORIES.map(({ key }) => key);
 
-  // Old links focused on Barovi, Radionice or Ostalo can hide every current
-  // key after merging their aliases. Retain the combined Ostalo selection.
   if (keys.every((key) => requested.has(key))) requested.delete("event");
   return keys.filter((key) => requested.has(key));
 }
@@ -31,7 +29,6 @@ export function getHiddenCategoriesAfterCategoryToggle(
   const keys = EVENT_PRIMARY_CATEGORIES.map(({ key }) => key);
   const hidden = new Set(hiddenCategories);
 
-  // Start a focused selection from All, and let its only active chip reset All.
   if (hidden.size === 0) return keys.filter((key) => key !== category);
   if (hidden.size === keys.length - 1 && !hidden.has(category)) return [];
 
@@ -57,7 +54,6 @@ const SOCIAL = /\b(bars? and social|barovi|social|after ?work|meet ?up|networkin
 const SPECIAL = /\b(otvaranj[a-z]*|grand opening|club opening|opening night|sports? (?:screening|broadcast|watch|night)|watch party|match screening|sportski prenos|prenosi utakmic[a-z]*|prenos utakmic[a-z]*|utakmic[a-z]*|football|fudbal|basketball|kosarka)\b/;
 
 function categoryFromProgram(text: string): EventPrimaryCategory | undefined {
-  // Activity takes precedence over music used as a theme, e.g. a rock pub quiz.
   if (SPECIAL.test(text)) return "event";
   if (EXPERIENCE.test(text)) return "event";
   if (CULTURE.test(text)) return "culture";
@@ -83,14 +79,11 @@ export function getEventPrimaryCategory(event: EventCategoryInput): EventPrimary
     (category) => normalizeTaxonomyText(category.label) === type,
   );
 
-  // The announced program refines coarse legacy types; a venue is never evidence
-  // of the activity. Do not use source captions shared by unrelated carousel rows.
   const titleCategory = categoryFromProgram(title);
   if (titleCategory) return titleCategory;
   const descriptionCategory = categoryFromProgram(description);
   if (descriptionCategory) return descriptionCategory;
   if (namedCategory) return namedCategory.key;
-  // Historical display labels and primary keys can also appear in old records.
   if (type === "club") return "club";
   if (type === "culture") return "culture";
   if (type === "live" || type === "music") return "live";
@@ -141,7 +134,6 @@ const TAG_RULES: ReadonlyArray<{ label: string; pattern: RegExp }> = [
 ];
 
 export function getEventTags(event: EventCategoryInput): string[] {
-  // Artist names and venue names are identities, not evidence of a music genre.
   const text = normalizeTaxonomyText(
     [event.eventType, event.title, event.description].filter(Boolean).join(" "),
   );
@@ -154,6 +146,5 @@ export function getEventTags(event: EventCategoryInput): string[] {
 
 export function isFreeEventAdmission(value: string | null | undefined): boolean {
   const price = normalizeTaxonomyText(value);
-  // Conditional free admission must retain its condition in the price display.
   return /^(?:free(?: entry| admission)?|no cover|besplat(?:no|an(?: ulaz)?|na ulaznica)|slobodan ulaz|ulaz slobodan|0(?: rsd| din| dinara| eur)?)$/.test(price);
 }

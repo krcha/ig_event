@@ -93,7 +93,6 @@ assert.equal(isVenueOpenNow(venue([day(6, [["00:00", "00:00", true]])], "none"),
 assert.equal(isVenueOpenNow(allDay, new Date("invalid")), false);
 assert.equal(isVenueOpenNow(allDay, Number.NaN), false);
 
-// Open now describes venue availability. Event times only identify the outing.
 const saturdayEvening = Date.parse("2026-10-17T16:30:00Z");
 {
   const proof = {
@@ -204,7 +203,6 @@ assert.equal(matchesOpenNowEvent({ ...fridayEvent, venueHours: midnightGap }, Da
 const clippedAdjacent = venue([day(5, [["23:00", "00:00", true]]), day(6, [["00:00", "06:00"], ["23:00", "00:00", true]])]);
 assert.equal(matchesOpenNowEvent({ ...fridayEvent, venueHours: clippedAdjacent }, Date.parse("2026-10-17T03:59:59Z")), true);
 assert.equal(matchesOpenNowEvent({ ...fridayEvent, venueHours: clippedAdjacent }, Date.parse("2026-10-17T04:00:00Z")), false);
-// Existing display-only inference remains separate from canonical event times.
 for (const [date, startTime, venueHours, expected] of [
   ["2026-10-17", "12:00", saturdaySplit, { date: "2026-10-17", time: "14:00" }],
   ["2026-10-16", "23:30", fridayOvernight, { date: "2026-10-17", time: "04:00" }],

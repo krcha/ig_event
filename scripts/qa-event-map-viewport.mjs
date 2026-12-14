@@ -5,8 +5,6 @@ import { publicText } from "../lib/i18n/public-messages.ts";
 import { formatEventCount, formatVenueCount } from "../lib/i18n/display.ts";
 import { localizeHref } from "../i18n/config.ts";
 
-// Run the actual map component's Leaflet lifecycle and reset handler. A Novi Sad
-// marker stays present, but cannot decide the initial or reset viewport.
 const code = ts.transpileModule(readFileSync("components/maps/event-location-map.tsx", "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;

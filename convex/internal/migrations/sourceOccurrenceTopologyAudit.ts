@@ -123,11 +123,6 @@ async function receiptHasCompleteNormalizedTopology(
     ) {
       continue;
     }
-    // Reviewed cross-post campaigns deliberately retain the rejected source
-    // event on their compatibility link while its first-class occurrence and
-    // receipt point to the aggregate. That is not an unlinked satisfaction:
-    // accept it only when the existing complete, version-fenced campaign proof
-    // verifies the exact link and representative. A marker alone is no proof.
     const campaign = await loadVerifiedCampaignLineageReattestation(ctx, event);
     if (
       !campaign ||
@@ -146,12 +141,6 @@ async function receiptHasCompleteNormalizedTopology(
   return true;
 }
 
-/**
- * Full receipt-topology audit used as a cutover gate for generic destructive
- * event operations. The audit is read-only apart from its resumable progress
- * record and deliberately requires both compatibility links and first-class
- * occurrences for every satisfied receipt entry.
- */
 export async function auditSourceOccurrenceReceiptTopologyBatchHandler(
   ctx: MutationCtx,
   args: EventDomainMigrationBatchArgs,

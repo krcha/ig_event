@@ -681,8 +681,6 @@ try {
   assert.equal(sweep.rows.get("pending-newer").updatedAt, 1);
   assert.equal(sweep.holds.get("qa-hold-1").holdReason, "evaluation_error");
 
-  // Simulate a concurrent status mutation between pages. The durable cursor
-  // still advances to the next older pending row.
   sweep.rows.get("pending-newer").status = "approved";
   const second = await sweepPage._handler(sweep.ctx, {});
   assert.equal(second.scannedCount, 1);
@@ -731,9 +729,6 @@ assert.ok(readyPreflight.approval);
 assert.equal(pendingProofEvent.status, "pending");
 assert.equal(pendingProofEvent.updatedAt, 10);
 
-// This exact historical label error escaped the queue after its real peer
-// was repaired: the mutable Dolly label still matched itself, while every
-// immutable source venue claim named the distinct Sava Centar concert hall.
 const concertHall = { _id: "sava-centar", name: "Sava Centar", instagramHandle: "sava.centar", publicStatus: "published", category: "venue" };
 const restaurant = { _id: "dolly-bell", name: "Dolly Bell Sava Centar", instagramHandle: "dolly.bell.sc", publicStatus: "published", category: "venue" };
 const directory = { venues: [concertHall, restaurant], identities: [concertHall, restaurant].flatMap((venue) =>
@@ -761,7 +756,6 @@ async function venuePreflight(claim, venue, { title = "VELIKI SOLISTIČKI KONCER
   const asOfMs = Date.parse("2026-10-15T12:00:00.000Z");
   const originalNow = Date.now;
   try {
-    // Source-attestation expiry checks must use the same scenario clock as preflight.
     Date.now = () => asOfMs;
     return await evaluateAutomaticUniqueApproval(ctx, candidate, { asOfMs, prebuiltReview: review });
   } finally {

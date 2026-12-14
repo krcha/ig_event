@@ -89,8 +89,6 @@ function readBoundCarouselConflictRow(
   return row;
 }
 
-/** Resolve the original conflict list from the exact retained carousel row or
- * the ordinary source-wide analysis. Unbound carousel conflicts fail closed. */
 export function readBoundExtractionSourceConflicts(
   event: { date?: unknown },
   fields: Record<string, unknown>,
@@ -101,8 +99,6 @@ export function readBoundExtractionSourceConflicts(
   if (row) return row.source_conflicts;
   const rows = raw.schedule_entries;
   const rowIndexes = fields.carouselSourceRowIndexes;
-  // Coalesced rows do not provide one conflict scope. Keep their existing
-  // no-conflict path only when each source row explicitly reported none.
   if (Array.isArray(rows) && Array.isArray(rowIndexes) && rowIndexes.length > 1 &&
       rowIndexes.every((index) => typeof index === "number" && Number.isSafeInteger(index) &&
         index >= 0 && index < 64 && Array.isArray(asRecord(rows[index])?.source_conflicts) &&
@@ -110,10 +106,6 @@ export function readBoundExtractionSourceConflicts(
   return null;
 }
 
-/**
- * Reclassify a verified cinema release claim without changing extraction or
- * occurrence facts. A separate receipt-fenced mutation persists this patch.
- */
 function preparePendingConflictReclassification(
   event: PendingConflictEvent,
   mode: "cinema" | "benign",
@@ -308,8 +300,6 @@ export function buildPendingSourceConflictContext(
       for (const value of marker.posterTexts) if (value && typeof value === "object" && !Array.isArray(value)) add((value as Record<string, unknown>).text);
     }
   }
-  // Database admission and public grounding independently reload any focused
-  // review marker. The marker alone never establishes persisted source proof.
   return {
     artists: Array.isArray(event.artists) ? event.artists.filter((value): value is string => typeof value === "string") : [],
     dateEvidenceVerified: fields.dateEvidenceVerified === true, identityEvidenceVerified: fields.identityEvidenceVerified === true,

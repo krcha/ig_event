@@ -8,7 +8,6 @@ import {
 
 const groupKey = v.union(...Object.keys(VENUE_LINKS_NOVEMBER_2026_REVIEWS).map((key) => v.literal(key)));
 
-/** Frozen reviewed campaigns; callers cannot enroll events or supply facts. */
 export const getContext = query({
   args: { groupKey, serviceSecret: v.string() },
   returns: v.any(),

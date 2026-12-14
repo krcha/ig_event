@@ -191,11 +191,6 @@ export async function createPendingEventForUnresolvedVenue(options: {
   });
 }
 
-/**
- * Applies only the canonical-event portion of an already regenerated and
- * fenced source-occurrence plan. Provenance, receipt, publication, and topology
- * finalization remain the executor's separate atomic responsibility.
- */
 export async function applySourceOccurrenceCanonicalAction(options: {
   ctx: MutationCtx;
   generated: GeneratedSourceOccurrenceOutcome;

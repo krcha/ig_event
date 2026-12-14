@@ -386,11 +386,6 @@ async function proveLegacyCrossPostPromotionMigration(
   return { sourceEventsBefore };
 }
 
-/**
- * Returns the exact bounded rows needed to construct a coalescing mutation.
- * Operators can call it again after an uncertain response: the same operation
- * then reports already_coalesced instead of encouraging a second mutation.
- */
 
 export async function getCrossPostPromotionCoalescingContextHandler(
   ctx: QueryCtx,
@@ -753,13 +748,6 @@ export async function coalesceApprovedCrossPostPromotionOccurrencesHandler(
     );
   }
 
-  // This compatibility coalescer keeps immutable aggregate source-link
-  // snapshots on rejected variants and detaches their normalized occurrences.
-  // Refreshing publication alone cannot prove that changed receipt topology.
-  // Do not invalidate an established verified frontier (or an enabled public
-  // cutover) until coalescing can re-attest that complete lineage atomically.
-  // Expose only this fixed, non-sensitive application-error data: production
-  // redacts ordinary Error messages, and callers must still report a skip.
   const [publicationState, completeReceiptTopologyCoverage] = await Promise.all([
     loadPublicationMigrationState(ctx),
     hasCompleteReceiptTopologyCoverage(ctx),
@@ -1382,10 +1370,6 @@ export async function coalesceApprovedCrossPostPromotionOccurrencesHandler(
         updatedAt: receiptTransition.updatedAt,
       });
     }
-    // Campaign variants intentionally remain represented by the audited
-    // legacy aggregate until a dedicated atomic re-attestation migration can
-    // rewrite its byte-for-byte source-link snapshots. Never leave a newer
-    // first-class occurrence attached to the rejected variant meanwhile.
     const detachedOccurrenceCount =
       await sourceOccurrenceProvenanceRepository.supersedeAndDetachEvent(
         ctx,

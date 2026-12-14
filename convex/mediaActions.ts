@@ -307,8 +307,6 @@ const claimCarouselImage = "mediaAssets:claimCarouselImage" as unknown as Functi
     storageId: Id<"_storage">; url: string; mimeType: string; byteLength: number;
   }, CarouselAsset>;
 
-/** Retain one exact model input without changing source-wide legacy pictures
- * or any already published event. Each slide is independently fenced. */
 export const persistInstagramCarouselImage = action({
   args: {
     postId: v.optional(v.string()),

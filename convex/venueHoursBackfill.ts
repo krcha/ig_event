@@ -72,8 +72,6 @@ function storedHoursStatus(value: string | undefined): "missing" | "existing" | 
     if (!record(parsed) || parsed.version !== 1 ||
         !["osm", "google", "manual", "none"].includes(String(parsed.source)) ||
         !validWeekly(parsed.weekly)) return "protected";
-    // Closed days, partial schedules, expired data, and inconsistent none +
-    // populated schedules are all existing information that must survive.
     return parsed.weekly.some((day) => day.closed || day.windows.length > 0) ? "existing" : "missing";
   } catch {
     return "protected";
@@ -127,7 +125,6 @@ function validatedPatch(patch: Infer<typeof reviewedPatch>, proof: Infer<typeof 
   return { ...patch, hoursJson, hoursError: "" };
 }
 
-/** Add reviewed hours only if this exact venue still has no stored schedule. */
 export const applyReviewedMissingHours = mutation({
   args: {
     id: v.id("venues"),
@@ -158,9 +155,6 @@ export const applyReviewedMissingHours = mutation({
     const status = storedHoursStatus(current.hoursJson);
     if (status === "existing") return skip("existing_hours");
     if (status === "protected") return skip("protected_hours");
-    // The read, full expected comparison, missing-only check, and patch share
-    // one transaction. OCC retries recheck data changed by another hours writer.
-    // Provider IDs, general venue fields, and updatedAt are deliberately omitted.
     await ctx.db.patch(args.id, patch);
     return { id: args.id, status: "applied" as const, reason: "applied" as const };
   },

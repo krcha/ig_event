@@ -248,8 +248,6 @@ async function invokeAtomically(mutation, harness, args) {
   try {
     return await mutation._handler(harness.serviceCtx, args);
   } catch (error) {
-    // Direct handler QA does not receive Convex's transaction rollback, so the
-    // harness restores the snapshot on failure to model the production boundary.
     harness.restore(before);
     throw error;
   }

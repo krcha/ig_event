@@ -13,7 +13,6 @@ function quantity(value: number, unit: keyof typeof units, locale: Locale): stri
   return `${value} ${travelText(locale, units[unit][form])}`;
 }
 
-/** Keep short estimates compact; longer trips use localized hours and minutes. */
 export function formatTravelDuration(minutes: number, locale: Locale): string {
   const total = Math.ceil(minutes);
   if (!Number.isSafeInteger(total) || total < 0) return "\u2014";

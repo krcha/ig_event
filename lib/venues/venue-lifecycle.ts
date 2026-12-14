@@ -3,7 +3,6 @@ export const VENUE_PUBLIC_STATUSES = ["pending", "published", "hidden"] as const
 export type VenuePublicStatus = (typeof VENUE_PUBLIC_STATUSES)[number];
 
 export type VenueLifecycleFields = {
-  /** Legacy field retained only while the lifecycle migration is rolling out. */
   isActive?: boolean;
   publicStatus?: VenuePublicStatus;
   scrapeActive?: boolean;
@@ -143,8 +142,6 @@ export function buildVenueLifecycleMigrationPlan(
         publicStatus: effective.publicStatus,
         scrapeActive: effective.scrapeActive,
       },
-      // JSON-safe exact pre-migration values. Null means the field was absent
-      // and rollback must remove it rather than coerce it to false/hidden.
       rollback: {
         isActive: venue.isActive === undefined ? null : venue.isActive,
         publicStatus: venue.publicStatus === undefined ? null : venue.publicStatus,

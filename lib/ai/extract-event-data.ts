@@ -14,16 +14,7 @@ import {
   type CarouselImageBinding,
 } from "./carousel-media-contract";
 
-// GPT-5 mini structured vision responses can legitimately take longer than
-// 40 seconds on production poster inputs. Keep this comfortably inside the
-// 300-second executor request and receipt lease while avoiding false
-// transport ambiguity caused by aborting a healthy provider response.
 export const OPENAI_REQUEST_TIMEOUT_MS = 120_000;
-// The evidence-v2 schema includes per-row evidence for multi-event posters.
-// Production multi-event posters reached both the former 4,096- and
-// 8,192-token caps and were returned as definitive `incomplete` responses, so
-// reserve enough output for the bounded schedule schema without relaxing any
-// parsing or approval rules.
 export const OPENAI_EXTRACTION_MAX_OUTPUT_TOKENS = 16_384;
 export const EVENT_EXTRACTION_POLICY_VERSION = "event_quality_v1";
 
@@ -265,11 +256,7 @@ const extractedEventSchema = z
       time: extractionSharedContextSchema,
     }),
     schedule_entries: z.array(extractedScheduleEntrySchema).default([]),
-    // Added by our transport wrapper after the provider's strict structured
-    // output has been parsed. Keeping it in the durable parser preserves the
-    // exact cached JSON used by the Convex approval attestation.
     _openaiUsage: openAiUsageSchema.optional(),
-    // Wrapper-owned policy marker. Its absence preserves cached v2 semantics.
     _extractionPolicyVersion: z.literal(EVENT_EXTRACTION_POLICY_VERSION).optional(),
     _imageCoverage: imageCoverageSchema.optional(),
     _carouselContractVersion: z.literal(CAROUSEL_EXTRACTION_CONTRACT_VERSION).optional(),
@@ -402,9 +389,6 @@ const extractionEvidenceSourceJsonSchema = {
   enum: ["caption", "poster", "alt_text", "unknown"],
 } as const;
 
-// Structured Outputs supports string patterns for base GPT-5 models. Use
-// anchored all-character patterns instead of unsupported maxLength keywords;
-// exact evidence remains byte-for-byte unchanged after the provider returns.
 const emptyStringJsonSchema = {
   type: "string",
   pattern: "^$",
@@ -730,9 +714,6 @@ export async function extractEventDataFromInstagramPost(
   const openAiVisionModel = getOpenAiModelEnv("OPENAI_VISION_MODEL");
   let lastError: unknown;
 
-  // A source revision owns exactly one paid transport. Cross-process retries
-  // are driven by the durable analysis artifact; repeating an ambiguous
-  // transport here would defeat that generation boundary.
   const maxAttempts = 1;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const controller = new AbortController();

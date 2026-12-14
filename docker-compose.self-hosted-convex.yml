@@ -1,17 +1,3 @@
-# Optional Compose overlay: run self-hosted Convex in the same Docker Compose
-# project/network as the Ig Event web app.
-#
-# Use with either production image compose:
-#   docker compose --env-file .env.production \
-#     -f docker-compose.yml -f docker-compose.self-hosted-convex.yml up -d --build
-#
-# Or with the runtime/bind-mounted compose used on the VPS:
-#   docker compose --env-file .env.local \
-#     -f docker-compose.runtime.yml -f docker-compose.self-hosted-convex.yml up -d
-#
-# The browser-facing Convex URL must be public/reachable by users. For the live
-# Traefik path set NEXT_PUBLIC_CONVEX_URL and CONVEX_CLOUD_ORIGIN to something
-# like https://convex-events.ineedtofeedmyrabbit.com before building the web app.
 
 services:
   convex-backend:
@@ -58,9 +44,6 @@ services:
       interval: 30s
       timeout: 5s
       retries: 6
-      # CPU/storage contention can delay cold starts beyond five minutes.
-      # Keep fast startup probes active for 15 minutes, then poll every 30s
-      # so a late listener cannot miss a multi-hour health-check interval.
       start_period: 15m
       start_interval: 5s
 

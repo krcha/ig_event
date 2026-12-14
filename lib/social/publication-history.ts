@@ -29,8 +29,6 @@ export function getEventPublicationUsage(events: DailyCarouselEvent[], context: 
     const title = normalize(event.title), venue = normalize(event.venue);
     let count = 0, lastUseRank = Number.MAX_SAFE_INTEGER;
     captions.forEach((caption, rank) => {
-      // Restrict a match to its absolute event-date section. A different
-      // occurrence of the same programme is still a different event.
       const sections = caption.split(/(?=^(?:Ponedeljak|Utorak|Sreda|Četvrtak|Petak|Subota|Nedelja), \d{1,2}\. [^\n]+ \d{4}\.$)/gmu);
       const matched = sections.some(section => {
         const text = normalize(section);
@@ -69,8 +67,6 @@ export function selectUnpostedFirstEvents(options: PublicationContext & {
     const tiers = [...new Set(candidates.map(event => usage.get(event._id)!.count))].sort((a, b) => a - b);
     for (const count of tiers) {
       const tier = candidates.filter(event => usage.get(event._id)!.count === count);
-      // All unseen choices, including another venue's second event, precede
-      // any repeat. Venue variety is optimized within each usage tier.
       for (const diverse of [true, false]) for (const event of tier) {
         if (day.length >= quota) break;
         const venue = (event.venueId || event.venueInstagramHandle || normalize(event.venue)).toLocaleLowerCase("sr-Latn");

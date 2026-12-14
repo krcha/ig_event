@@ -1,8 +1,5 @@
 type ReadCacheEntry = { expiresAt: number; priority?: boolean };
 
-// A random walk through distant dates must not evict the dates people are
-// browsing now. This only affects eviction; expiration and public data stay
-// unchanged. UTC bounds deliberately include both sides of the local night.
 export function isPriorityCalendarWindow(fromDate: string, beforeDate: string, now: number): boolean {
   const dayMs = 86_400_000;
   const key = (timestamp: number) => new Date(timestamp).toISOString().slice(0, 10);

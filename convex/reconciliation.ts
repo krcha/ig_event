@@ -48,11 +48,6 @@ const reconciliationRolloutVerificationResultValidator = v.object({
   verificationRunId: v.string(),
 });
 
-/**
- * Thin registered mutation boundary for one first-class source occurrence.
- * The internal executor regenerates every decision and plan from current state;
- * this entrypoint accepts no client-provided semantic result.
- */
 export const executeSourceOccurrence = internalMutation({
   args: {
     expectedSourceOccurrenceUpdatedAt: v.number(),
@@ -69,11 +64,6 @@ export const executeSourceOccurrence = internalMutation({
   handler: executeSourceOccurrenceHandler,
 });
 
-/**
- * Scheduled shadow entrypoint. It snapshots the latest occurrence version in
- * the same transaction that performs comparison, so normal ingestion retries
- * cannot turn an expected stale shadow job into an operational failure.
- */
 export const executeLatestSourceOccurrenceShadow = internalMutation({
   args: {
     legacyOutcome: v.optional(legacyOutcomeValidator),
@@ -101,12 +91,6 @@ export const executeLatestSourceOccurrenceShadow = internalMutation({
   },
 });
 
-/**
- * Bounded, resumable server verifier for the complete current occurrence set.
- * It accepts no cursor, count, digest, plan, or decision from an operator. The
- * durable state machine owns those values and can only finish disabled in
- * `ready_for_review` or `blocked`.
- */
 export const verifyReconciliationRolloutBatch = internalMutation({
   args: {
     limit: v.optional(v.number()),

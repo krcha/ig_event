@@ -259,7 +259,6 @@ function buildOccurrenceRow(options: {
   };
 }
 
-/** Deterministic row shape used by migration readiness verification. */
 export function buildSatisfiedSourceOccurrenceRow(options: {
   canonicalSourceUrl: string;
   plan: SourceOccurrencePlanRecord;
@@ -337,10 +336,6 @@ async function upsertSourceOccurrenceRow(
       { details: { sourceOccurrenceKey: row.sourceOccurrenceKey } },
     );
   }
-  // A later child write has no representative for an already-satisfied
-  // sibling. Preserve that sibling's complete canonical/signature/venue row;
-  // retaining only its state while overwriting identity fields from a fresh
-  // resolver lookup would split it from its canonical event.
   if (existing.state === "satisfied" && row.state !== "satisfied") {
     return existing._id;
   }
@@ -353,11 +348,6 @@ async function upsertSourceOccurrenceRow(
   return existing._id;
 }
 
-/**
- * Additive dual-write beside the legacy source link and receipt. Callers must
- * invoke this inside the same mutation *after* the legacy fence/receipt
- * invariants have been revalidated.
- */
 export async function syncSourceOccurrencePlan(options: {
   ctx: MutationCtx;
   plan: SourceOccurrencePlanRecord;
@@ -490,11 +480,6 @@ export const listCanonicalEventCandidates = query({
   },
 });
 
-/**
- * Compatibility ingress for the legacy ingestion worker. Venue resolution and
- * signature construction happen server-side, so the worker cannot maintain a
- * competing candidate-identity rule or fall back to an unbounded date scan.
- */
 export const listCandidatesForNormalizedOccurrence = query({
   args: {
     artists: v.array(v.string()),

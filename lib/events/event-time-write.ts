@@ -23,12 +23,6 @@ export type EventTimeWritePatch = {
   timeEvidenceKind?: EventTimeWriteEvidenceKind;
 };
 
-/**
- * Every time change must also replace its provenance. Legacy callers that only
- * provide a time are normalized to an explicit unknown provenance and clear
- * stale evidence. Partial provenance is rejected rather than mixed with an old
- * record. A null evidence value is the wire-safe request to remove that field.
- */
 export function normalizeEventTimeWritePatch<T extends EventTimeWritePatch>(
   patch: T,
 ): Omit<T, "timeEvidenceText"> & { timeEvidenceText?: string } {

@@ -223,7 +223,6 @@ function parseEventEvidencePolicyNormalizedFields(
       return parsed as Record<string, unknown>;
     }
   } catch {
-    // Fall through to the fail-closed error below.
   }
   throw new Error(
     "Event-evidence policy replay normalized payload is invalid.",

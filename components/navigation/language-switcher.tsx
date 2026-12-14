@@ -14,8 +14,6 @@ const LANGUAGE_OPTIONS: ReadonlyArray<{ locale: Locale; label: string; flag: str
   { locale: "ru", label: "Русский", flag: "ru" },
 ];
 
-/** A language switch loads a fresh document so the server document language,
- * metadata and client providers always agree. */
 export function LanguageSwitcher() {
   const locale = useLocale();
   const pathname = usePathname();

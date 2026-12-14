@@ -57,7 +57,6 @@ function stateIsReady(state: Doc<"eventDomainMigrationState">, epoch: number): b
     state.scannedCount === state.unchangedCount;
 }
 
-/** This proof guarantees reverse discoverability, NOT semantic correctness. */
 export async function assertCompleteRetentionReceiptCoverage(
   ctx: MutationCtx,
 ): Promise<RetentionReceiptCoverageProof> {
@@ -69,11 +68,6 @@ export async function assertCompleteRetentionReceiptCoverage(
   return { stateId: state._id, topologyEpoch: state.topologyEpoch!, auditGeneration: details.auditGeneration };
 }
 
-/**
- * Every receipt naming this event is in this exact-generation reverse index.
- * The expiry caller must still verify ALL represented dates and source rows,
- * clear the retired bindings, and delete these index rows in its transaction.
- */
 export async function loadCompleteRetentionReceiptReferences(
   ctx: MutationCtx,
   eventId: Id<"events">,
@@ -110,12 +104,6 @@ export async function loadCompleteRetentionReceiptReferences(
   return { receipts, referenceRows };
 }
 
-/**
- * Called ONLY after the expiry transaction has checked all reverse references,
- * removed exactly its expired bindings, and preserved all other bindings. The
- * stable generation is not the advancing source epoch. Other writers therefore
- * invalidate this proof; they cannot implicitly certify retention coverage.
- */
 export async function advanceRetentionReceiptCoverage(
   ctx: MutationCtx,
   proof: RetentionReceiptCoverageProof,

@@ -11,7 +11,6 @@ type EventContent = {
 
 export type LocalizedEventDescription = { text: string; original: boolean };
 
-/** Display-only: canonical descriptions also feed classification and dedupe. */
 export function getLocalizedEventDescription(event: EventContent, locale: Locale): LocalizedEventDescription {
   const description = event.description?.trim() ?? "";
   const artists = event.artists.map(value => value.trim()).filter(Boolean);
@@ -50,7 +49,6 @@ export function getLocalizedEventDescription(event: EventContent, locale: Locale
   }[locale], original: false };
 }
 
-/** Existing Serbian URLs retain eligibility; alternates require translated prose. */
 export function getEventContentLocales(event: EventContent): Locale[] {
   const preferred = event.sourceCaption?.trim() || event.description;
   return getLocalizedEventDescription({ ...event, description: preferred }, "sr").original ? ["sr"] : ["sr", "en", "ru"];

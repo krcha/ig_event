@@ -222,8 +222,6 @@ const loadEvent = cache(async function loadEvent(eventId: string): Promise<Event
   if (!event.venueId || venue?._id !== event.venueId) {
     publicEvent.structuredDataFacts = undefined;
   }
-  // The public venue query fails closed. Never retain the denormalized ID
-  // when the referenced venue is pending or hidden.
   publicEvent.venueId = venue?._id;
   publicEvent.venueHours = venue
     ? {

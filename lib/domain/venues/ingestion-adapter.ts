@@ -48,12 +48,6 @@ function syntheticVenueId(name: string): string {
   return `ingestion-venue:${identity || name.trim().toLocaleLowerCase("sr-Latn")}`;
 }
 
-/**
- * Compatibility adapter for ingestion's existing venue directory. It converts
- * the handle/name maps into the same immutable resolver snapshot used at the
- * Convex boundary. The synthetic IDs live only for this request; persisted
- * canonical venue IDs are assigned by the database adapter.
- */
 export function buildIngestionVenueResolver(
   input: IngestionVenueResolverInput,
 ): IngestionVenueResolver {
@@ -174,8 +168,6 @@ export function buildIngestionVenueResolver(
       }
     }
     if (candidateIds.size > 1) {
-      // Conflicting first-class ownership must stay ambiguous; a compatibility
-      // map is never allowed to manufacture a third synthetic winner.
       continue;
     }
     const venueId = [...candidateIds][0] ?? legacyVenue.id;
@@ -255,10 +247,6 @@ const LEGACY_SOURCE_BY_REASON: Partial<
   source_account: "handle_map",
 };
 
-/**
- * Runs all ingestion venue evidence through the universal typed resolver while
- * returning the legacy shape consumed by the existing preparation pipeline.
- */
 export function resolveIngestionVenue(
   resolver: IngestionVenueResolver,
   input: {

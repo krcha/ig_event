@@ -913,8 +913,6 @@ const currentCutoff = getEventExpiryCutoff(
   getConfiguredEventTimezone(),
 );
 
-// A full previous page may leave a cursor whose terminal page is empty.
-// Production Convex still counts that empty page as this mutation's one query.
 const emptyFinalEarlierPage = makeSameDayCursorCtx("2026-09-21");
 emptyFinalEarlierPage.retentionCursors.set("resumed-retention-cursor", {
   _id: "resumed-retention-cursor",

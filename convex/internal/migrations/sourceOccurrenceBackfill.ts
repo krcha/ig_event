@@ -131,10 +131,6 @@ async function hasCurrentSourceExtractionBinding(
   );
 }
 
-/**
- * Builds first-class occurrences from proven legacy receipt/link bindings.
- * Audited campaign lineage is intentionally skipped for dedicated re-attestation.
- */
 export async function backfillSourceOccurrencesBatchHandler(
   ctx: MutationCtx,
   args: EventDomainMigrationBatchArgs,
@@ -335,8 +331,6 @@ export async function backfillSourceOccurrencesBatchHandler(
       if (expectedRow.venueId === undefined) {
         await ctx.db.patch(synced.sourceOccurrenceId, { venueId: undefined });
       }
-      // Preserve link.updatedAt: audited non-campaign consumers may still bind
-      // that version, and these fields are strictly additive.
       await ctx.db.patch(link._id, {
         canonicalSourceUrl: synced.canonicalSourceUrl,
         sourceOccurrenceId: synced.sourceOccurrenceId,

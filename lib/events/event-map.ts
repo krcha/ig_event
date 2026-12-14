@@ -12,8 +12,6 @@ export function getEventMapOpenNowDateKey(now: Date | number = Date.now()): stri
 }
 
 export function getEventMapOpenNowWindow(now: Date | number = Date.now()): { fromDate: string; beforeDate: string } {
-  // The displayed nightlife day rolls over at 06:00. Live event candidates
-  // still include both civil dates so an after-midnight start remains visible.
   return getOpenNowEventWindow(now);
 }
 
@@ -105,8 +103,6 @@ export function enrichEventMapCoordinates(
       return event;
     }
 
-    // An address is display evidence for the reviewed point, not an identity
-    // guess. Ignore it if a later operator changes either coordinate.
     const reviewed = venue && currentCoordinates ? reviewedById.get(venue._id) : undefined;
     const reviewedAddress = reviewed?.latitude === coordinates.latitude &&
       reviewed.longitude === coordinates.longitude ? reviewed.address?.trim() : undefined;
@@ -120,7 +116,6 @@ export function enrichEventMapCoordinates(
   });
 }
 
-/** Calendar events already contain the current public venue read projection. */
 export function attachReviewedEventMapAddresses(
   events: PublicEvent[],
   reviewedLocations: readonly { id: string; latitude: number; longitude: number; address?: string }[],
@@ -133,8 +128,6 @@ export function attachReviewedEventMapAddresses(
     const address = coordinates && reviewed?.latitude === coordinates.latitude &&
       reviewed.longitude === coordinates.longitude ? reviewed.address?.trim() : undefined;
 
-    // Reviewed snapshots may label an exact live point, but never restore
-    // removed coordinates or bind an unlinked event to a venue by its name.
     return address ? { ...event, venueLocation: address } : event;
   });
 }
@@ -181,8 +174,6 @@ export function buildEventMapData(events: readonly PublicEvent[]): {
 
     const venueId = event.venueId || null;
     const identity = venueId ? `id:${venueId}` : `name:${normalizeVenueLabel(event.venue)}`;
-    // Coordinates are part of the identity so different branches and stale
-    // snapshots never share a marker solely because their venue labels match.
     const id = JSON.stringify([identity, coordinates.latitude, coordinates.longitude]);
     const existing = locationsById.get(id);
     if (existing) {

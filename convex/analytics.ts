@@ -8,7 +8,6 @@ import { isAnalyticsOwner } from "../lib/analytics/access";
 import { buildAnalyticsReport } from "../lib/analytics/aggregate";
 import { ANALYTICS_RETENTION_DAYS, DAY_MS, getAnalyticsRange, isPublicAnalyticsPath, type AnalyticsEvent } from "../lib/analytics/model";
 
-// Collection is server-to-server only. No visitor can write to Convex directly.
 export const record = mutation({
   args: { serviceSecret: v.string(), event: v.object(analyticsEventFields) },
   returns: v.null(),
@@ -68,7 +67,6 @@ export const report = action({
       throw new Error("This range contains too much traffic. Choose a shorter date range.");
     };
     await readWindow(range.previousFrom, range.to);
-    // Live activity remains current when the owner browses a historical period.
     if (range.to < now + 1) await readWindow(Math.max(range.to, now - 3_600_000), now + 1);
     return buildAnalyticsReport(events, args.start, args.end, args.group, now);
   },

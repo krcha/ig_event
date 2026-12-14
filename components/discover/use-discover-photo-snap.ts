@@ -3,7 +3,6 @@
 import { useEffect, type RefObject } from "react";
 import { discoverPhotoSnapTarget } from "@/lib/discover/photo-scroll-snap";
 
-/** The first downward scroll aligns the photo; scrolling upward releases it. */
 export function useDiscoverPhotoSnap(photo: RefObject<HTMLElement | null>, enabled: boolean, rootClass: string) {
   useEffect(() => {
     if (!enabled) return;
@@ -18,7 +17,6 @@ export function useDiscoverPhotoSnap(photo: RefObject<HTMLElement | null>, enabl
       if (currentY < beforeY || currentY <= 0) { cancel(); snapped = false; return; }
       if (snapped || !photo.current || currentY <= beforeY) return;
       const target = discoverPhotoSnapTarget(beforeY, photo.current.getBoundingClientRect().top + currentY-beforeY, 1);
-      // Crossing the header, including a touch flick, stops first at the photo.
       if (target !== null) timer = setTimeout(() => {
         snapped = true;
         root.classList.add(rootClass);

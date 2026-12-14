@@ -27,11 +27,6 @@ export function getHardPendingReasons(normalizedFields) {
   );
 }
 
-/**
- * Model-derived maintenance repairs may correct stored metadata, but they do
- * not create independent source evidence. Force them back through moderation
- * and invalidate every stale grounding/auto-approval flag.
- */
 export function markModelDerivedRepairPending(normalizedFields, script) {
   const current = normalizedFields && typeof normalizedFields === "object"
     ? normalizedFields
@@ -64,11 +59,6 @@ export function markModelDerivedRepairPending(normalizedFields, script) {
   };
 }
 
-/**
- * Maintenance scripts may update pending-event metadata, but they must never
- * promote a record unless ingestion persisted an independently verified raw
- * caption result bound to the exact source post and event payload.
- */
 function normalizeComparableText(value) {
   return typeof value === "string" ? value.normalize("NFKC").trim().replace(/\s+/gu, " ") : "";
 }

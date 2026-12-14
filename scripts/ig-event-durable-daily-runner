@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Host-owned daily launcher. Queue/resume first, then execute only that frozen
-# run through the durable six-worker runner. Never call legacy fan-out routes.
 set -Eeuo pipefail
 
 ENV_FILE="${IG_EVENT_CRON_ENV:-/etc/ig_event/cron.env}"
@@ -89,8 +87,6 @@ for ((drained_run_count = 0; drained_run_count < MAX_DRAINED_RUNS; drained_run_c
   post_cron /api/cron/durable-ingestion/daily 120
   response="$(<"$body_file")"
 
-  # The route emits one compact JSON object. Keep parsing deliberately strict
-  # so an error document can never be passed to the durable executor.
   run_id="$(printf '%s' "$response" | sed -nE 's/.*"runId":"([^"]+)".*/\1/p')"
   run_mode="$(printf '%s' "$response" | sed -nE 's/.*"runMode":"([^"]+)".*/\1/p')"
   run_status="$(printf '%s' "$response" | sed -nE 's/.*"runStatus":"([^"]+)".*/\1/p')"
@@ -116,8 +112,6 @@ for ((drained_run_count = 0; drained_run_count < MAX_DRAINED_RUNS; drained_run_c
     "$DURABLE_RUNNER" "$run_id"
   fi
   if [[ "$follow_up_required" == "false" ]]; then
-    # A successful runner has waited for terminal receipts and duplicate cleanup.
-    # If the launcher restarted, the same completed run can resume its genre pass.
     if [[ "$run_mode" == "daily" && -n "$current_day" && "$run_day" == "$current_day" ]] &&
       [[ "$execute_required" == "true" || "$run_status" == "completed" ]]; then
       if ! run_event_discovery "$run_id"; then

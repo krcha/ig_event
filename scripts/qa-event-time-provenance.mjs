@@ -490,7 +490,6 @@ assert.equal(
   "No confirmed start-time source",
 );
 
-// The 07:00 nightlife rollover must remain stable on both Belgrade DST transition days.
 assert.equal(
   getNightlifeDefaultDateKey(new Date("2026-03-29T04:59:00.000Z")),
   "2026-03-28",

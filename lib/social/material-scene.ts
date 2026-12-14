@@ -15,8 +15,6 @@ export function publicationDateFor(input: Pick<PosterInput,'date'|'format'|'posi
   return resolvePosterPublicationDate(input.date,input.position,input.format || 'feed',input.publishDate);
 }
 
-// The exact native outlined text, time frames and image layers are prepared
-// once per render. Only the material and panel hulls change on later frames.
 export async function prepareDailyAgendaScene(input: PosterInput) {
   const publishDate = publicationDateFor(input), artwork = buildPosterArtwork({...input,publishDate});
   const baseBackground = background(artwork.theme,1920), base = body(artwork.baseSvg);
@@ -43,8 +41,6 @@ export async function prepareDailyAgendaScene(input: PosterInput) {
   return {scene,assets,variant:artwork.theme.motionVariant,artwork};
 }
 
-// Feed/CTA stills are frozen moments of the identical material engine. Native
-// type is composited afterwards at its original size, never transformed.
 export async function renderMaterialPosterStill(input: PosterInput): Promise<Buffer> {
   const publishDate=publicationDateFor(input),artwork=buildPosterArtwork({...input,publishDate});
   return materialStill(artwork.theme,body(artwork.svg),artwork.height,6+input.position*.6,(artwork.theme.motionVariant+input.position)%3);

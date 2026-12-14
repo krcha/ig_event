@@ -51,12 +51,6 @@ export async function loadOperationalVenueResolverSnapshot(options: {
   return snapshot;
 }
 
-/**
- * Projects first-class identities back into the legacy per-handle directory.
- * This keeps older prompt/context consumers working while the universal
- * resolver receives the original venue and identity rows without information
- * loss.
- */
 export function buildLegacyOperationalVenueRecords(
   snapshot: Pick<OperationalVenueResolverSnapshot, "identities" | "venues">,
 ): OperationalVenueRecord[] {

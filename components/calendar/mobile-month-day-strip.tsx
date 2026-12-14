@@ -115,8 +115,6 @@ export function MobileMonthDayStrip({ days: initialDays, surface = "mobile" }: M
         const storedLeft = stored ? Math.min(stored.left, position.maxLeft) : null;
         const restoreStored = stored && storedLeft !== null &&
           (stored.day === selectedDayKey || position.isVisibleAt(storedLeft));
-        // "auto" can inherit CSS smooth scrolling. Initial alignment and
-        // document/back restoration must never animate from the month's start.
         container.scrollTo({
           left: restoreStored ? storedLeft : position.centeredLeft,
           behavior: "instant",
@@ -151,7 +149,6 @@ export function MobileMonthDayStrip({ days: initialDays, surface = "mobile" }: M
           left: container.scrollLeft,
         }));
       } catch {
-        // Date navigation remains available when storage is disabled or full.
       }
     }
     function onScroll() {

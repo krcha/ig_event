@@ -12,7 +12,6 @@ type EventWithReviewedSourceUpdate = {
   reviewedSourceUpdate?: ReviewedSourceUpdate;
 };
 
-/** Render only a concise update linked to a distinct, valid source post. */
 export function getPublicReviewedSourceUpdate(event: EventWithReviewedSourceUpdate):
   { text: string; sourceUrl: string } | null {
   const update = event.reviewedSourceUpdate;

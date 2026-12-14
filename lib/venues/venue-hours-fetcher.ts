@@ -780,8 +780,6 @@ export async function fetchVenueHoursPatch(
     errors.push(error instanceof Error ? `osm_error:${error.message}` : "osm_error");
   }
 
-  // Google fallback: only when OSM yielded nothing, a place_id is stored, and a
-  // key is configured. Resolve place_ids first with scripts/resolve-venue-place-ids.mjs.
   if (!providerError && options.googleApiKey && existingGooglePlaceId) {
     try {
       const googleHoursJson = await fetchGoogleVenueHours(existingGooglePlaceId, {

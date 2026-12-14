@@ -442,8 +442,6 @@ export async function GET(request: Request) {
             if (versions.get(hold.eventId) === hold.expectedUpdatedAt) automaticHolds.set(hold.eventId, hold);
           }
         } catch {
-          // An older backend can still serve moderation while the additive
-          // diagnostic functions are being deployed. Never infer approval.
           console.warn("Automatic approval diagnostics unavailable for moderation batch.");
         }
       }

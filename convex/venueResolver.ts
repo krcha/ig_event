@@ -21,10 +21,6 @@ import {
 import { requireAdminOrServiceSecret } from "./authz";
 import { venueRequiresPhysicalDetails } from "../lib/taxonomy/venue-types";
 
-// Keep the aggregate service snapshot at a conservative application-level
-// record bound below Convex transaction scan/byte limits, while leaving enough
-// room for venue discovery to add canonical-name and provider-account
-// identities without immediately exhausting the directory.
 export const MAX_VENUE_RESOLVER_SNAPSHOT_RECORDS = 4_000;
 const MAX_INDEXED_IDENTITY_MATCHES = 8;
 const VENUE_RESOLVER_SNAPSHOT_SCHEMA_VERSION = "venue-resolver-snapshot-v1" as const;
@@ -147,7 +143,6 @@ export type BoundedPublicVenueResolverRows = {
   venues: Doc<"venues">[];
 };
 
-/** A reviewed promoter role remains an identity fact when scraping is paused. */
 async function loadExplicitPromoterHandles(ctx: QueryCtx | MutationCtx): Promise<Set<string>> {
   const sources = await ctx.db
     .query("instagramSources")
@@ -193,11 +188,6 @@ function excludePromoterVenueIdentities(
   };
 }
 
-/**
- * Loads the complete resolver directory under an explicit hard bound. The
- * sentinel is never returned as usable data: callers either fail closed or
- * surface an indeterminate result when `truncated` is true.
- */
 export async function loadBoundedPublicVenueResolverRows(
   ctx: QueryCtx | MutationCtx,
 ): Promise<BoundedPublicVenueResolverRows> {
@@ -318,11 +308,6 @@ export async function loadPublicVenueSnapshot(
   });
 }
 
-/**
- * Authenticated service/admin boundary used by production ingestion. Public
- * physical venues, active identities, and reviewed organizer exclusions leave
- * Convex; a partial directory is never returned.
- */
 export const getPublicVenueResolverSnapshot = query({
   args: {
     serviceSecret: v.optional(v.string()),
@@ -424,12 +409,6 @@ async function venueIdentityMigrationReady(
   );
 }
 
-/**
- * Resolves one write-path venue through indexed identities. The bounded legacy
- * snapshot is retained only while pre-refactor venue rows have not yet been
- * backfilled into `venueIdentities`; after backfill, ordinary request-path
- * resolution does not load the venue directory.
- */
 export async function resolveVenueForWrite(
   ctx: QueryCtx | MutationCtx,
   venueName: string | undefined,
@@ -471,11 +450,6 @@ export async function resolveVenueForWrite(
   };
 }
 
-/**
- * Resolves a bounded source plan without multiplying the legacy snapshot
- * fallback for every unknown claim. Indexed identities remain authoritative;
- * at most one compatibility snapshot is loaded for all misses in the batch.
- */
 export async function resolveVenueClaimsForWrite(
   ctx: QueryCtx | MutationCtx,
   venueClaims: readonly string[],

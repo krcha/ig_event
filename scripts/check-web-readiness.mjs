@@ -2,8 +2,6 @@ import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// PID 1's start time changes on container restart even though /tmp survives.
-// Warm only the public calendar once per boot; other routes remain lazy.
 try {
   const stat = await readFile("/proc/1/stat", "utf8");
   const boot = stat.slice(stat.lastIndexOf(")") + 1).trim().split(/\s+/)[19];
@@ -15,7 +13,7 @@ try {
   if (warmedCalendar) {
     const page = await fetch("http://127.0.0.1:3000/", { ...options, signal: AbortSignal.timeout(15_000) });
     if (!page.ok) throw new Error("Calendar not ready.");
-    await page.arrayBuffer(); // Do not mark a streamed skeleton as ready.
+    await page.arrayBuffer();
     await writeFile(state, boot, { mode: 0o600 });
   }
   const health = await fetch("http://127.0.0.1:3000/api/health", { ...options, signal: AbortSignal.timeout(3_000) });

@@ -44,9 +44,6 @@ function isWeekday(value: number | undefined): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 6;
 }
 
-// Google represents an always-open place as a single period with open day 0,
-// time 00:00 and NO close field. A full midnight-to-midnight interval keeps
-// every instant open, including the final minute before the next day.
 function buildAlwaysOpenWeekly(): VenueHoursDay[] {
   return Array.from({ length: 7 }, (_unused, day) => ({
     closed: false,
@@ -55,12 +52,6 @@ function buildAlwaysOpenWeekly(): VenueHoursDay[] {
   }));
 }
 
-/**
- * Map Google Places `regularOpeningHours` into the app's VenueHoursJson.
- * Google weekday numbering is already 0 = Sunday, matching parseEventDateWeekday,
- * so no offset is applied. Handles overnight windows (close.day !== open.day),
- * split days (multiple periods on the same open.day), and 24/7 venues.
- */
 export function mapGoogleOpeningHoursToVenueHoursJson(
   regularOpeningHours: GoogleRegularOpeningHours | null | undefined,
   options: { generatedAt: string; placeId?: string; timezone?: string },
@@ -130,11 +121,6 @@ export function venueHoursJsonHasWindows(hoursJson: VenueHoursJson): boolean {
   return hoursJson.weekly.some((day) => day.windows.length > 0);
 }
 
-/**
- * Fetch opening hours for a single Google place_id via Place Details (New).
- * Returns null when the place publishes no hours (so callers fall through to
- * an empty/none patch). Throws on HTTP errors so callers can log + skip.
- */
 export async function fetchGoogleVenueHours(
   placeId: string,
   options: {

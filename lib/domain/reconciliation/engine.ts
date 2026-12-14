@@ -233,9 +233,6 @@ function aggregateDecisions(
     };
   }
 
-  // An exact source-occurrence binding is independently unique and is checked
-  // above. Semantic reconciliation must fail closed when its bounded candidate
-  // search was truncated because an omitted candidate could change the result.
   if (context.candidateSetTruncated) {
     return {
       confidence: "ambiguous",

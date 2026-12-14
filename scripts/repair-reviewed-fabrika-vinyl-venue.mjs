@@ -3,10 +3,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConvexHttpClient } from "convex/browser";
 
-// Preview with production NEXT_PUBLIC_CONVEX_URL and CRON_SECRET set:
-//   node scripts/repair-reviewed-fabrika-vinyl-venue.mjs
-// Apply only the reviewed preview:
-//   node scripts/repair-reviewed-fabrika-vinyl-venue.mjs --apply --expect-plan-sha256 <preview hash>
 const CONVEX_URL = "https://convex-events.ineedtofeedmyrabbit.com";
 const EVENT_ID = "j570d4ngc6xahwa03e5nmzvb618ewwvv";
 const OLD_EVENT_UPDATED_AT = 1790061814254;

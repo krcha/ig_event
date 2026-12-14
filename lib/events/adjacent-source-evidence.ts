@@ -52,12 +52,6 @@ function billedHandleMatchesDatedIdentity(datedLine: string, handle: string): bo
   return normalizedHandle === forwardIdentity || normalizedHandle === reverseIdentity;
 }
 
-/**
- * Recover two bounded single-event caption layouts that were safely accepted
- * before the July regression. The date/start row may borrow identity only from
- * its immediately adjacent row when that row is an explicit billing cue or a
- * quoted cultural work with a year. No date or second start clock may be joined.
- */
 export function buildAdjacentSingleEventEvidenceSegments(value: string): string[] {
   const lines = value
     .normalize("NFKC")

@@ -18,8 +18,6 @@ const inFlight = shared[flightsKey] ??= new Map<string, Promise<Buffer>>();
 const isJpeg = (bytes: Buffer) => bytes.length >= 4 && bytes.length <= MAX_JPEG_BYTES &&
   bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[bytes.length - 2] === 0xff && bytes[bytes.length - 1] === 0xd9;
 
-// Call this only after the route has rechecked every selected public event and
-// its version. Cached bytes never replace live moderation/date/version checks.
 export function createCarouselJpegCache(options: CacheOptions = {}) {
   const maxEntries = options.maxEntries ?? 256;
   const maxBytes = options.maxBytes ?? 64_000_000;
@@ -39,7 +37,7 @@ export function createCarouselJpegCache(options: CacheOptions = {}) {
         if (name !== current && Date.now() - info.mtimeMs > maxAgeMs) {
           await rm(filename, { force: true });
         } else entries.push({ name, filename, size: info.size, modified: info.mtimeMs });
-      } catch { /* Another process may have evicted this file. */ }
+      } catch {}
     }
     entries.sort((a, b) => a.modified - b.modified);
     let bytes = entries.reduce((total, entry) => total + entry.size, 0), count = entries.length;
@@ -66,7 +64,7 @@ export function createCarouselJpegCache(options: CacheOptions = {}) {
           const bytes = await readFile(target);
           if (isJpeg(bytes)) return bytes;
         }
-      } catch { /* First render, expired entry, or unavailable optional cache. */ }
+      } catch {}
       const bytes = await render();
       if (!isJpeg(bytes)) throw new Error("Carousel renderer returned invalid JPEG bytes.");
       const temporary = path.join(directory, `${key}-${randomUUID()}.tmp`);
@@ -75,7 +73,7 @@ export function createCarouselJpegCache(options: CacheOptions = {}) {
         await writeFile(temporary, bytes, { mode: 0o600, flag: "wx" });
         await rename(temporary, target);
         await trim(directory, `${key}.jpg`);
-      } catch { /* Cache storage must not turn a valid poster into a failed post. */ }
+      } catch {}
       finally { await rm(temporary, { force: true }).catch(() => {}); }
       return bytes;
     })();

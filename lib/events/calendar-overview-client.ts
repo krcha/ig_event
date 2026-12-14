@@ -12,7 +12,6 @@ export function peekCalendarOverview(options: CalendarOverviewOptions): Calendar
   return entry && entry.expiresAt > Date.now() ? entry.data : undefined;
 }
 
-/** One bounded request per month/filter scope, shared across day navigations. */
 export function fetchCalendarOverview(options: CalendarOverviewOptions): Promise<CalendarOverviewData> {
   const key = calendarOverviewKey(options);
   const old = entries.get(key);

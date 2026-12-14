@@ -617,10 +617,6 @@ export function collectDateCandidates(
       match[0],
     );
     if (!rawYear && dayMonthCandidate && first <= 12 && second <= 12) {
-      // Serbian/European event captions use D.M. order. Keep a bare caption
-      // like "11.7." strong enough to beat a model-generated off-by-one
-      // normalized date, while still retaining the US-style M.D. alternative
-      // below as low-confidence fallback only.
       dayMonthCandidate.confidence = "medium";
     }
     appendCandidate(dayMonthCandidate);
@@ -1028,10 +1024,6 @@ export function normalizeDateEvidenceForOccurrence(
     return evidence;
   }
 
-  // The raw extraction remains immutable in rawExtractionJson. This corrected
-  // per-occurrence view prevents one cached range resolution (or an incorrect
-  // is_relative bit on explicit "weekday, DD.MM" text) from poisoning every
-  // independently verified occurrence derived from that evidence.
   return {
     ...evidence,
     is_relative: preserveExplicitRelativeFlag ? evidence.is_relative : false,

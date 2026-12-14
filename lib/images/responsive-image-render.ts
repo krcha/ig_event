@@ -67,8 +67,6 @@ export async function renderResponsiveImage(
 ): Promise<Buffer> {
   if (!RESPONSIVE_IMAGE_WIDTHS.includes(width) || !["jpeg", "webp"].includes(format)) throw new Error("Invalid image variant.");
   if (!raster.bytes.length || raster.bytes.length > DEFAULT_MAX_IMAGE_BYTES) throw new Error("Invalid image byte length.");
-  // Validate magic before giving any bytes to a native decoder. Other existing
-  // raster formats and animated media retain their original endpoint behavior.
   const kind = rasterKind(raster.bytes);
   if (!kind) {
     if (["image/avif", "image/gif", "image/heic", "image/heif"].includes(raster.contentType)) throw new OriginalRasterRequired(raster);

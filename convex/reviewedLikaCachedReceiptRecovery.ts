@@ -13,8 +13,6 @@ import { assertExistingSourceOccurrenceReceiptWithinBounds } from "./internal/so
 import { writeEventAuditLog } from "./eventDomain/persistence";
 import { isSupportedExtractionModel } from "./internal/extractionModel";
 
-// This admission fixes one reviewed cached receipt. It cannot enroll a source,
-// bypass an analysis lease, retry a provider request, or attach an occurrence.
 export const LIKA_CACHED_RECEIPT_REVIEW = {
   operationId: "reviewed-lika-cached-receipt:2026-11-06:v1",
   sourceId: "jn778nc58ar8wr70ahhc98c1158hp0k4",
@@ -150,8 +148,6 @@ export const admitCachedRetry = mutation({
     const before = await loadContext(ctx);
     if (before.admitted) return fail("this one-time cached retry was already admitted.");
     if (digest(before) !== args.expectedContextSha256) return fail("context changed after review.");
-    // Only admission metadata changes. Ordinary existing processing/receipt APIs
-    // must still acquire the lease, attach the exact child, and finish truthfully.
     await ctx.db.patch(before.source._id, { processingRetryAt: undefined });
     await writeEventAuditLog(ctx, before.lika._id, ACTION, { actor, note: args.moderationNote.trim(), patch: {
       operationId: LIKA_CACHED_RECEIPT_REVIEW.operationId, sourceId: before.source._id, sourceRevision: 1,

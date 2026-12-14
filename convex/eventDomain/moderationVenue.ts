@@ -236,8 +236,6 @@ export async function rebindHumanApprovalVenueProvenance(
     ReturnType<typeof assertHumanApprovalWithCanonicalVenueFallback>
   >,
 ): Promise<SourceOccurrenceVenueRebindResult> {
-  // Prove the next receipt against the reviewed source binding that approval
-  // will persist, while retaining the original event for the current proof.
   return rebindCanonicalVenueProvenance(ctx, event, {
     ...prepared.candidate,
     ...humanReviewPatch,

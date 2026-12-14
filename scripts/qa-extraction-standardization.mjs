@@ -128,7 +128,6 @@ const SERBIAN_MONTH_GENITIVES = [
   "decembra",
 ];
 
-// Release QA uses relative date fixtures; keep event-window filtering stable over time.
 Date.now = () => new Date(QA_NOW_ISO).getTime();
 
 function isoDateDaysFromNow(offsetDays) {
@@ -249,9 +248,6 @@ function makeFieldConfirmation(confidence = 0.95) {
 function makeExtractedEvent(overrides = {}) {
   const date = isoDateDaysFromNow(7);
   return {
-    // Most fixtures in this long-running regression suite exercise the legacy
-    // deterministic grounding paths. Dedicated event_evidence_v2 fixtures
-    // override this value and carry source-bound evidence below.
     extraction_contract_version: "legacy_qa_fixture_v1",
     is_event: true,
     non_event_reason: "",
@@ -547,9 +543,6 @@ function runPromptQa() {
 }
 
 function runVenueQa() {
-  // Model the post-migration resolver directory: compatibility seeds are
-  // persisted as durable venue identities before runtime stops consulting the
-  // seed file directly.
   const canonicalVenues = [
     { name: "Drugstore", instagramHandle: "drugstore_beograd" },
     { name: "Zappa Baza", instagramHandle: "zappabaza" },
@@ -1553,8 +1546,6 @@ function runVenueQa() {
     {
       canonicalVenueAliasesByHandle,
       eventDateFilterNow: new Date(QA_NOW_ISO),
-      // This deliberately models the bad legacy classification. Immutable
-      // @kcgrad evidence must still outrank the posting-account venue map.
       sourceRolesByHandle: { "1by1.party": "venue" },
     },
   );
@@ -12088,8 +12079,6 @@ function runTrustedSourceAnnouncementModerationQa() {
     moderationAutoApproved: true,
     moderationAutoApproveRule: "trusted_source_event_announcement",
     moderationPendingReasons: [],
-    // These strict-source holds are intentionally acceptable for an operator-
-    // configured venue source. A non-event hold is not.
     moderationSignals: ["unverified_core_event_source"],
     sourceGroundingInstagramHandle: "qa_trusted_venue",
     sourceGroundingTitleVerified: true,

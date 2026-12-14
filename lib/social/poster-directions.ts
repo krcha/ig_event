@@ -7,7 +7,6 @@ export type PosterFamily = {
   id: string; key: string; name: string; short: string; bg: string; ink: string;
   accent: string; dark: string; paper: string; display: PosterFontKey; eventFont: PosterFontKey;
   panel: string; colors: readonly string[]; description: string;
-  // Retained for isolated saved previews. Production posters do not render intro copy.
   feedLine: string; reelLine: string; storyLine: string;
   compositionStyle?: "material"; rowFills?: readonly string[]; quietClosingLabels?: boolean;
 };
@@ -785,8 +784,6 @@ export function resolvePosterPublicationDate(date: string, position = 0, format:
 }
 
 export function getPosterDirection(date: string, position = 0, format: PosterFormat = "feed", publicationDate?: string) {
-  // Explicit publication identity also supports sparse/custom event windows.
-  // Legacy public URLs infer their day; no format-specific phase is applied.
   const publishDate = resolvePosterPublicationDate(date, position, format, publicationDate);
   const publishOrdinal = Math.floor((Date.parse(publishDate + "T12:00:00Z") - ANCHOR) / 86400000);
   const families = publishOrdinal < 0 ? POSTER_FAMILIES.slice(0, 13) : POSTER_FAMILIES;

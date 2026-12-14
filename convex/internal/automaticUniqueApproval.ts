@@ -64,7 +64,6 @@ export async function persistAutomaticUniqueApproval(
   return persisted;
 }
 
-/** One transaction owns a single queue position and one possible approval. */
 export const sweepPage = internalMutation({
   args: {},
   returns: v.object({
@@ -82,9 +81,6 @@ export const sweepPage = internalMutation({
       throw new Error("Automatic unique approval state is not a singleton.");
     }
     const state = stateRows[0] ?? null;
-    // A completed scan need not reread the same historical pending rows on
-    // every minute. New ingestions bypass the pause; edits to older rows are
-    // retried after this short bound even if only their source was repaired.
     if (
       state?.cursor === null &&
       state.lastCycleCompletedAt !== undefined &&
@@ -118,16 +114,11 @@ export const sweepPage = internalMutation({
     let classificationErrorCount = 0;
     if (page.page.length > 0) {
       const event = page.page[0]!;
-      // Classification and source policy can reject one malformed row. Keep
-      // its pending status and advance the durable cursor; a later cycle may
-      // retry it after source repair. Writes below remain outside this catch.
       const evaluation = await evaluateAutomaticUniqueApproval(ctx, event);
       if (evaluation.diagnostic.holdReason === "evaluation_error") classificationErrorCount = 1;
       const preflight = evaluation.approval;
       if (!preflight) {
         console.info("Automatic unique approval held", evaluation.diagnostic);
-        // Certified repair errors roll back the transaction; never swallow
-        // errors after the source/provenance writer has started.
         await attemptAutomaticPendingRepair(ctx, event, evaluation.diagnostic);
       }
       if (preflight) {

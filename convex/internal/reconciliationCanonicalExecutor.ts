@@ -202,12 +202,6 @@ function assertEveryPairEquivalent(events: readonly Doc<"events">[]): void {
   }
 }
 
-/**
- * Generic consolidation is deliberately exact-equivalent-only for rich
- * canonical content. Source topology is moved losslessly, but choosing among
- * conflicting descriptions/media/evidence requires a dedicated reviewed
- * fold with an explicit patch and rollback envelope.
- */
 function hasCanonicalContentLossRisk(
   primary: Doc<"events">,
   duplicates: readonly Doc<"events">[],
@@ -584,12 +578,6 @@ export async function executeCanonicalConsolidationHandler(
   };
 }
 
-/**
- * Internal-only generic consolidation boundary. It accepts IDs and optimistic
- * versions, never a client-generated decision/plan, then re-runs bounded
- * classification and full final-state verification in one transaction.
- * Apply remains blocked by the existing disabled-by-default rollout gate.
- */
 export const executeCanonicalConsolidation = internalMutation({
   args: {
     eventVersions: v.array(
@@ -625,12 +613,6 @@ const consolidationCapabilityVerificationResultValidator = v.object({
   verificationRunId: v.string(),
 });
 
-/**
- * Bounded server proof for one real current consolidation envelope. It accepts
- * only IDs/versions, regenerates the plan, validates topology and save
- * preconditions, writes a shadow audit, and can append capability evidence
- * only while the rollout remains disabled and awaiting human review.
- */
 export const verifyCanonicalConsolidationCapability = internalMutation({
   args: {
     eventVersions: v.array(

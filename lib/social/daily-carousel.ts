@@ -139,8 +139,6 @@ function compactText(value: string, maxLength: number): string {
 }
 
 export function getAgendaEventTime(event: DailyCarouselEvent): string {
-  // Legacy approved records may lack provenance. Explicitly inferred/unknown
-  // times never become an announced start time on the social poster.
   if (event.timeStatus === "inferred" || event.timeStatus === "unknown" || event.timeSource === "model" || event.timeSource === "unknown") return "";
   const time = event.time?.replace(UNSAFE_TEXT_PATTERN, "").trim() ?? "";
   return time.length <= 72 ? getDisplayEventTime(time) ?? "" : "";
@@ -159,16 +157,10 @@ export function getAgendaEventDetail(event: DailyCarouselEvent): string {
   const price = /^(?:free|free entry|free entrance|besplatno|besplatan ulaz|slobodan ulaz|0(?:\s*(?:rsd|din|eur|€))?)$/iu.test(rawPrice)
     ? "Slobodan ulaz"
     : /^(?:tba|tbd|unknown|n\/a|nepoznato)$/iu.test(rawPrice) || rawPrice.length > 94 ? "" : rawPrice;
-  // Translate known price phrases while preserving every amount and condition:
-  // a recommended contribution is not a mandatory fee.
-  // Descriptions are omitted because the public calendar projection does not
-  // contain them; the payload and image route must render identical facts.
   const detail = [lineup, price].filter(Boolean).join(" · ");
-  // Optional facts can be omitted; artist names and price conditions stay whole.
   return detail.length <= 94 ? detail : price || (lineup.length <= 94 ? lineup : "");
 }
 
-// Retained for already published single-event image URLs.
 export function buildEventRenderVersion(event: DailyCarouselEvent): string {
   return stableHash(
     ["3", event._id, event.title, event.venue, event.date, event.time ?? "", normalizeInstagramHandle(event.venueInstagramHandle)].join("\u001F"),
@@ -240,7 +232,6 @@ export function balanceDailyCarouselEvents(
       daySelection.push(event);
       if (daySelection.length >= dateQuota) break;
     }
-    // Sparse days can still include several genuine events at one venue.
     for (const event of dayEvents) {
       if (daySelection.length >= dateQuota) break;
       if (!daySelection.some((candidate) => candidate._id === event._id)) daySelection.push(event);

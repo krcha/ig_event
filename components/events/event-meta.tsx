@@ -197,7 +197,6 @@ export function EventSecondaryTags({
   limit?: number;
   tags?: string[];
 }) {
-  // Free entry already has a dedicated price chip alongside these tags.
   const tags = (suppliedTags ?? getEventTags(event)).filter((tag) => normalizeSearchText(tag) !== "besplatan ulaz");
   const visibleTags = limit === undefined ? tags : tags.slice(0, limit);
 

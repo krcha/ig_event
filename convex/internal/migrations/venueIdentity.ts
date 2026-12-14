@@ -71,13 +71,6 @@ async function loadVenueCandidatesForCompatibilitySeed(
   ];
 }
 
-/**
- * Proves every migration-only venue alias seed has exactly one durable venue
- * target before the seed-backed identity backfill may run. The fixed seed set
- * is deliberately small and fully bounded; missing or ambiguous targets stay
- * explicit in the durable audit state instead of disappearing while a
- * venue-centric paginator runs.
- */
 export async function auditVenueCompatibilitySeedsHandler(
   ctx: MutationCtx,
   args: { dryRun?: boolean; restart?: boolean },
@@ -205,7 +198,6 @@ export async function auditVenueCompatibilitySeedsHandler(
   };
 }
 
-/** Converts existing venue names/aliases/accounts into indexed identity data. */
 export async function backfillVenueIdentitiesBatchHandler(
   ctx: MutationCtx,
   args: EventDomainMigrationBatchArgs,
@@ -291,8 +283,6 @@ export async function backfillVenueIdentitiesBatchHandler(
         (claim) => `${claim.kind}:${claim.normalizedValue}`,
       ),
     );
-    // Compute the final per-kind cardinality against the unchanged snapshot
-    // before any insert or migration-source promotion is written.
     for (const kind of [
       "canonical_name",
       "alias",
@@ -320,8 +310,6 @@ export async function backfillVenueIdentitiesBatchHandler(
     }
     if (venueUnsafe) continue;
     // Reviewed compatibility aliases become durable manual identity data.
-    // Refuse a seed whose normalized name is actively owned by another venue,
-    // regardless of which name-identity kind owns it.
     for (const compatibilityClaim of compatibilityClaims) {
       const ownershipBatches = await Promise.all(
         (["canonical_name", "alias", "historical_alias"] as const).map((kind) =>

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 
-// Load the supported ingestion entrypoint order used by the existing QA suites.
 import "../convex/events.ts";
 import { EVENT_EXTRACTION_POLICY_VERSION, parseExtractedEventData } from "../lib/ai/extract-event-data.ts";
 import { findScopedBranchVenueEvidence } from "../lib/pipeline/ingestion/scoped-branch-venue-evidence.ts";
@@ -17,9 +16,6 @@ import {
 const NOW = new Date("2026-10-01T12:00:00.000Z");
 const IMAGE_URL = "https://example.com/qa-reviewed-poster.jpg";
 
-// Human-labeled components of the public sources reviewed on October 12.
-// These deterministic fixtures protect normalization/grouping; they do not
-// claim to exercise model vision. The shadow runner evaluates full real posts.
 function makePost({ handle, sourceUrl, caption = "" }) {
   return {
     caption,
@@ -388,8 +384,6 @@ assert.deepEqual(
   "Explicit source program names must survive rather than generic weekday fallback titles.",
 );
 
-// A musical genre is not placement at a similarly named venue. This reproduces
-// the Greasy Gravy hold without depending on live extraction or paid providers.
 const accountVenue = "Fabrika Alternativne Kulturne Scene";
 const accountPost = makePost({
   handle: "faks_beograd",
@@ -521,7 +515,6 @@ assert.ok(prepare(broadPost, correctBroadRows, "QA Day Scope").every((result) =>
 const weekdayCaption = "PETAK: Event One with Artist Friday\nSUBOTA: Event Two with Artist Saturday";
 const weekdayPost = { ...broadPost, caption: weekdayCaption };
 const weekdayRows = broadRows.map((row) => ({ ...row, source_text: weekdayCaption, date_evidence: { ...row.date_evidence, source: "poster" } }));
-// Persisted caption snippets are checked even when another retained image proves the date.
 const weekdayExtraction = extraction(weekdayRows);
 weekdayExtraction.field_confirmation.artists = { confidence: 0.9, found_in: ["caption"], evidence: weekdayCaption, evidence_snippets: [{ source: "caption", text: weekdayCaption }], notes: "" };
 const verificationOptions = {
@@ -631,7 +624,6 @@ for (const [text, artist, expected, context] of [
   ["MUSIC BY QUEEN | LINEUP: Alice", "Alice", true, "Tribute orchestra"],
 ]) assert.equal(artistProof(text, artist, context), expected, `Artist-role scope: ${artist} in ${text}`);
 
-// A bare caption snippet must not hide the role in the persisted source.
 const captionCreditExtraction = extraction([entry({ date: "2026-10-17", title: "Event One", artists: ["Alice"], sourceText: "Event One 17.10.2026", source: "caption" })]);
 captionCreditExtraction.field_confirmation.artists = { confidence: 0.99, found_in: ["caption"], evidence: "Alice", evidence_snippets: [{ source: "caption", text: "Alice" }], notes: "" };
 const captionCreditOptions = { ...verificationOptions, extracted: captionCreditExtraction, artists: ["Alice"], splitSourceLine: "Event One 17.10.2026", singleScheduleEntrySource: true, post: { ...creditPost, caption: "Event One 17.10.2026\nAUTOR: Alice" }, resolvedDate: "2026-10-17" };

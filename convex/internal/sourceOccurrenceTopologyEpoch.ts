@@ -67,7 +67,6 @@ async function loadSourceOccurrenceTopologyEpochRow(
   return row;
 }
 
-/** Missing legacy state is returned as null so every coverage gate fails closed. */
 export async function readSourceOccurrenceTopologyEpoch(
   ctx: ReadContext,
 ): Promise<SourceOccurrenceTopologyEpochSnapshot | null> {
@@ -75,13 +74,6 @@ export async function readSourceOccurrenceTopologyEpoch(
   return row ? toSnapshot(row) : null;
 }
 
-/**
- * Marks one committed topology mutation. Proven-safe writers advance the
- * verified frontier only while induction is already intact and must keep
- * every affected materialized publication decision synchronized in the same
- * transaction. Unverified writers leave a gap that later safe writers cannot
- * launder and only a stable full audit may certify.
- */
 export async function markSourceOccurrenceTopologyMutation(
   ctx: Pick<MutationCtx, "db">,
   options: { verified: boolean },
@@ -123,13 +115,6 @@ export async function markSourceOccurrenceTopologyMutation(
   return { currentEpoch, verifiedEpoch, lastUnverifiedEpoch };
 }
 
-/**
- * Certifies a full audit only when its dirty baseline stayed stable. Mutations
- * after that baseline are allowed only when every one advanced the verified
- * frontier too. Certification never erases the monotonic unverified frontier,
- * because only a later publication audit can absorb its visibility effects.
- * A missing singleton may be initialized only for epoch zero.
- */
 export async function finalizeSourceOccurrenceTopologyAudit(
   ctx: Pick<MutationCtx, "db">,
   options: { auditEpoch: number },

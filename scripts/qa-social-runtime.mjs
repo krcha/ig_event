@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 
-// Exercise the production renderer and publishing state machine without posting.
 for (const name of [
   "generator-diagnostics", "generator-retries", "carousel-jpeg-cache",
   "social-special-20261025", "social-variety", "raw-agenda-stream",

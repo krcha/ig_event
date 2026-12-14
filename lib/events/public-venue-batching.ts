@@ -8,7 +8,6 @@ export function chunkPublicVenueIds(venueIds: string[]): string[][] {
   return batches;
 }
 
-/** Preserve input order while allowing at most two independent public reads. */
 export async function loadPublicVenueBatches<T>(
   batches: readonly string[][],
   load: (ids: string[]) => Promise<T[]>,

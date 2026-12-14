@@ -217,8 +217,6 @@ export function getFreshCompletedAttemptHandles(
       if (typeof freshFetchAttempted === "number" && Number.isFinite(freshFetchAttempted)) {
         return freshFetchAttempted > 0;
       }
-      // Legacy summaries predate the explicit provider-attempt receipt. Retain
-      // their historical progress/error projection only for backward compatibility.
       const hasProgress = COMPLETED_HANDLE_PROGRESS_KEYS.some((key) => {
         const value = summary[key];
         return typeof value === "number" && Number.isFinite(value) && value > 0;
@@ -230,11 +228,6 @@ export function getFreshCompletedAttemptHandles(
   }
 }
 
-/**
- * Rollback compatibility for older web images. New code reads compact source
- * receipts instead; keep this legacy function hard-bounded so a web rollback
- * cannot reintroduce unbounded Convex document reads.
- */
 export const listRecentFullScrapeAttemptMetadata = query({
   args: {
     minCreatedAt: v.number(),

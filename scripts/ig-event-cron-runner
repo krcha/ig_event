@@ -48,8 +48,6 @@ case "$JOB" in
   ingest-venues)
     PATH_SUFFIX="/api/cron/ingest-venues"
     CURL_TIMEOUT_SECONDS="${INGEST_CRON_TIMEOUT_SECONDS:-7200}"
-    # This is a pre-response loop guard, not a venue cap. After the first
-    # response it scales from the live active count and the server's chunk size.
     MAX_REQUESTS=25
     ;;
   discover-following)
@@ -197,8 +195,6 @@ while true; do
   if [[ "$JOB" == "ingest-venues" && "$HOST_RUN_MAX_HANDLES" -gt 0 ]]; then
     host_run_remaining=$(( HOST_RUN_MAX_HANDLES - TOTAL_SELECTED ))
     if [[ "$LAST_DONE" != "true" && "$LAST_SELECTED" -gt "$host_run_remaining" ]]; then
-      # The selected handles count against the aggregate budget on first sight,
-      # but a partial final job still needs enough allowance to be resumed.
       host_run_remaining="$LAST_SELECTED"
     fi
     if [[ "$host_run_remaining" -le 0 ]]; then
@@ -214,8 +210,6 @@ while true; do
       exit 1
     fi
   else
-    # Following discovery directly starts paid, non-idempotent provider work.
-    # An ambiguous 5xx/transport failure must not automatically start it again.
     if ! run_request "$request_index" "$request_url"; then
       exit 1
     fi
@@ -298,8 +292,6 @@ PY
       required_chunks=$(( (HOST_RUN_MAX_HANDLES + RESPONSE_JOB_CHUNK - 1) / RESPONSE_JOB_CHUNK ))
       handles_per_request=$(( RESPONSE_EFFECTIVE_BATCH_SIZE * RESPONSE_MAX_STEPS ))
       required_progress_requests=$(( (HOST_RUN_MAX_HANDLES + handles_per_request - 1) / handles_per_request ))
-      # Cover the advertised route throughput, then retain bounded slack for
-      # leases, interrupted requests, and repeated resumptions per job chunk.
       MAX_REQUESTS=$(( required_progress_requests + required_chunks * 12 + 10 ))
     fi
   fi

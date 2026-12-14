@@ -122,7 +122,6 @@ export function EmailAuthCard({ mode }: EmailAuthCardProps) {
     setSignInPassword("");
     setSignInCodeSent(false);
     setSignInView("verification-code");
-    // Preserve the password-verified attempt; do not create another sign-in.
     await result.prepareSecondFactor({ strategy: "email_code", emailAddressId: step.emailAddressId });
     setSignInCodeSent(true);
     setResendCountdown(30);

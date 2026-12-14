@@ -455,7 +455,6 @@ function dateConflictIsBenign(
   );
 }
 
-/** A program-month caption is context for a sibling's malformed row, not a competing date for this row. */
 export function sourceDateConflictBelongsToSiblingRow(
   conflict: EventEvidenceSourceConflict,
   context: EventEvidenceConflictContext,

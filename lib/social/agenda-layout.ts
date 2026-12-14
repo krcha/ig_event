@@ -91,8 +91,6 @@ function hasGlyphs(font: Font, text: string): boolean {
   );
 }
 
-// These larger faces are loaded only when the established design fonts cannot
-// preserve the complete event identity. Existing Latin/Serbian layouts stay exact.
 export function getExtendedFallbackFont(value: string): Font | undefined {
   japaneseFallback ||= loadFont("IPAGothic.ttf");
   if (hasGlyphs(japaneseFallback, value)) return japaneseFallback;
@@ -170,8 +168,6 @@ export function outlinedAgendaText(
     .join("");
 }
 
-// Wrap at measured word boundaries. Long unspaced identities are split across
-// lines without deleting characters; a name never becomes an ellipsis.
 function wrapText(
   value: string,
   font: Font,
@@ -256,8 +252,6 @@ function buildRows(events: PreparedAgendaEvent[], fonts: PosterFonts, fourEventR
     return { event, title, venue };
   });
 
-  // First remove optional detail when necessary. Only then reduce the title
-  // size. Names and venues are always complete, even for multi-artist lineups.
   for (const showDetails of [true, false]) {
     for (const titleSize of showDetails ? [76] : [76, 72, 68, 64, 60, 56]) {
       const rows = identities.map(({ event, title, venue }) => {

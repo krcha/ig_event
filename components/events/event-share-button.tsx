@@ -79,8 +79,6 @@ export function EventShareButton({ eventId, title, url }: { eventId: string; tit
     if (!preview || !canShareImage(preview)) return;
     setMessage(null);
     try {
-      // The file is prepared before this gesture so mobile share keeps its
-      // required user activation. Sharing destinations remain the user's choice.
       await navigator.share({ files: [preview.file], title, text: `${title}\n${url}` });
     } catch (shareError) {
       if (shareError instanceof DOMException && shareError.name === "AbortError") return;
@@ -118,7 +116,6 @@ export function EventShareButton({ eventId, title, url }: { eventId: string; tit
         <div className="space-y-4 p-5">
           <div aria-busy={loading} className="mx-auto flex aspect-[9/16] max-h-[46dvh] min-h-52 items-center justify-center overflow-hidden rounded-xl border border-border bg-card">
             {preview ? (
-              // A local object URL is already the final, bounded JPEG.
               // eslint-disable-next-line @next/next/no-img-element
               <img alt={`Share image for ${title}`} className="h-full w-full object-contain" height={1920} src={preview.url} width={1080} />
             ) : loading ? (

@@ -6,7 +6,6 @@ import {
   type ReviewedStructuredCorrectionVersionArgs,
 } from "./reviewedStructuredCorrections";
 
-/** Caption-only title/venue review keeps all existing timing and lineup facts. */
 export async function repairReviewedStructuredEventCaptionVenueHandler(
   ctx: MutationCtx,
   args: ReviewedStructuredCorrectionVersionArgs & {

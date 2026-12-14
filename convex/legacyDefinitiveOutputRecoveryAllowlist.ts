@@ -1,12 +1,3 @@
-/**
- * Frozen, redacted bridge for the 47 definite provider-output failures from
- * the 2026-08-11 morning ingestion. This is deliberately data, not a query:
- * adding a row requires a reviewed source change and a new manifest version.
- *
- * Captions, handles, post IDs/URLs, attempt owners, source keys, credentials,
- * and failure messages are intentionally absent. evidenceSha256 binds those
- * excluded audit inputs in the offline source manifest without exposing them.
- */
 export const LEGACY_DEFINITIVE_OUTPUT_RECOVERY_MANIFEST_VERSION =
   "legacy-definitive-output-2026-08-11:redacted-v1" as const;
 
@@ -737,12 +728,6 @@ export function getLegacyDefinitiveOutputRecoveryEntry(
   return entryByReceiptId.get(receiptId) ?? null;
 }
 
-/**
- * Separately reviewed initial cost-gated selection. Recovery execution may
- * process a subset of these three rows, but never any of the other 44 legacy
- * allowlist entries. Repeated invocations therefore cannot expand the paid AI
- * scope beyond this immutable set.
- */
 export const LEGACY_DEFINITIVE_OUTPUT_RECOVERY_INITIAL_SELECTION_VERSION =
   "legacy-definitive-output-recovery-selection-v1:initial-3" as const;
 export const LEGACY_DEFINITIVE_OUTPUT_RECOVERY_INITIAL_SELECTION_SHA256 =

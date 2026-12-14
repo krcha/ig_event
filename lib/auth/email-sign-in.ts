@@ -38,7 +38,6 @@ const LOCALIZED_CLERK_ERRORS: Record<string, Record<Locale, string>> = {
 };
 
 export function getEmailSignInError(error: unknown, fallback: string, locale?: Locale): string {
-  // Clerk API errors can be plain objects rather than Error instances.
   if (error && typeof error === "object" && "errors" in error && Array.isArray(error.errors)) {
     const first = error.errors[0];
     if (first && typeof first === "object") {

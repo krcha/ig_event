@@ -25,12 +25,10 @@ function parseObject(value: string | undefined, label: string): Record<string, u
       return parsed as Record<string, unknown>;
     }
   } catch {
-    // Give every invalid snapshot the same fail-closed error below.
   }
   throw new Error(`Reviewed Fabrika ${label} evidence changed.`);
 }
 
-/** One exact source-linked public update, with both occurrence receipts unchanged. */
 export async function enrichReviewedFabrikaProgramHandler(
   ctx: MutationCtx,
   args: {

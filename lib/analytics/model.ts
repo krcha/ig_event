@@ -66,7 +66,6 @@ export function validDay(day: string): boolean {
   return Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === day;
 }
 
-// Resolve civil midnight using the zone's actual offset, including DST changes.
 export function localMidnight(day: string): number {
   const base = Date.parse(`${day}T00:00:00Z`);
   let at = base;
@@ -96,7 +95,6 @@ export function getAnalyticsRange(start: string, end: string, group: AnalyticsGr
   const from = localMidnight(start);
   const to = Math.min(localMidnight(shiftDay(end, 1)), now + 1);
   const previousStart = shiftDay(start, -days);
-  // Compare the same elapsed civil-time portion when the selected period ends today.
   const previousEnd = localMidnight(start);
   const previousTo = end === localDay(now)
     ? Math.min(previousEnd, localMidnight(shiftDay(start, -1)) + (to - localMidnight(end)))
@@ -108,7 +106,6 @@ export function bucketKey(at: number, group: AnalyticsGroup): string {
   const day = localDay(at);
   if (group === "month") return day.slice(0, 7);
   if (group === "day") return day;
-  // Include the offset to keep the repeated autumn hour separate.
   const offset = new Intl.DateTimeFormat("en-GB", { timeZone: ANALYTICS_TIMEZONE, timeZoneName: "shortOffset" })
     .formatToParts(at).find((part) => part.type === "timeZoneName")?.value ?? "GMT";
   return `${day} ${hourFormatter.format(at)}:00 ${offset}`;

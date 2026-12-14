@@ -34,11 +34,6 @@ function readLegacyInstagramSourceAccount(
   }
 }
 
-/**
- * Legacy approval rows still carry their source account inside normalized
- * fields. Adapt that physical Instagram representation before entering the
- * provider-neutral reconciliation invariant.
- */
 function adaptLegacyApprovalOccurrence(
   candidate: ApprovalOccurrenceCandidate,
 ): ApprovalOccurrenceCandidate {
@@ -55,13 +50,6 @@ export function getNormalizedApprovalOccurrenceKey(
   return getNormalizedOccurrenceRelationshipKey(candidate);
 }
 
-/**
- * Classify only candidates already known to share the same event date.
- * "ambiguous" is intentionally distinct from "duplicate": ingestion can
- * persist it as pending instead of dropping a legitimate child occurrence.
- * When venue context is unavailable, strong cross-source identity overlap
- * must still fail closed instead of being treated as unrelated.
- */
 export function classifyApprovalOccurrenceRelation(options: {
   candidate: ApprovalOccurrenceCandidate;
   existing: ApprovalOccurrenceCandidate;

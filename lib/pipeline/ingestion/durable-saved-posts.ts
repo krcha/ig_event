@@ -24,12 +24,6 @@ export function isDurableSavedPostTerminal(record: SavedScrapedPostRecord): bool
   );
 }
 
-/**
- * Process only the post selected and linked by a durable fetch receipt. This
- * deliberately reuses the existing extraction pipeline, prompt, model,
- * scraped-post fence, and global OpenAI lease; it only narrows selection from
- * a handle page to one durable ID.
- */
 export async function processSavedScrapedPostForDurableReceipt(options: {
   handle: string;
   scrapedPostId: string;

@@ -489,8 +489,6 @@ for (const routeCase of routeCases) {
   assert.equal(tables.userSavedEvents.size, 0, "Legacy-only saves must be durably removed.");
 }
 
-// An interrupted save can commit before its response is lost. Replaying the
-// selection must send saved:true again, preserving unrelated existing saves.
 {
   const backendSaved = new Set(["already-saved-unrelated"]);
   const requests = [];

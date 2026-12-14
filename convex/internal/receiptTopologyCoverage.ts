@@ -6,13 +6,6 @@ import type { SourceOccurrenceTopologyEpochSnapshot } from "./sourceOccurrenceTo
 export const RECEIPT_TOPOLOGY_AUDIT_KEY =
   "source-occurrence-receipt-topology-v1" as const;
 
-/**
- * A clean full-table audit is the compatibility bridge that makes legacy
- * receipt satisfactions reverse-discoverable while the normalized occurrence
- * model is rolled out. Without it, an event can be named only inside a receipt
- * array and a destructive event operation cannot discover that provenance by
- * event ID.
- */
 export function isCompleteReceiptTopologyCoverage(
   state: Doc<"eventDomainMigrationState"> | null,
   liveTopologyEpoch: SourceOccurrenceTopologyEpochSnapshot | null,

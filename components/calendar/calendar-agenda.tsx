@@ -54,7 +54,6 @@ function PerformerGenreProvenance({ genres, research }: {
         sources.set(source.href, performer.trim() || source.hostname);
       }
     } catch {
-      // Keep the genre values even when a source link is unavailable.
     }
   }
 
@@ -127,7 +126,6 @@ function renderEventRow({ event, taxonomy }: AgendaItem, openNowActive: boolean)
   </article>;
 }
 
-/** Filter the selected day's sorted projection before measuring its virtual rows. */
 export function CalendarAgenda({ events, openNowActive, sortMode = "time", hasActiveFilters, clearFiltersHref }: Props) {
   const { categories, genre, time, format, hiddenCategories } = useCalendarDiscoveryFilters();
   const { position, status: locationStatus, error: locationError, requestLocation } = useUserLocation();

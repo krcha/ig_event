@@ -20,8 +20,6 @@ const MAX_SOURCE_IDENTITIES_PER_EVENT = 12;
 const MAX_SOURCE_OCCURRENCES_PER_IDENTITY = 64;
 const MAX_PUBLICATION_OCCURRENCE_READ_BUDGET = 96;
 export const MAX_PUBLICATION_REFRESH_EVENTS = 64;
-// Multi-occurrence receipts make each evaluation reread sibling occurrences
-// and representatives. Keep one mutation well below Convex's 16 MiB read cap.
 const MAX_INLINE_PUBLICATION_REFRESH_EVENTS = 4;
 const VENUE_PUBLICATION_REFRESH_PAGE_SIZE = 4;
 const MAX_LEGACY_EVENT_VENUE_IDENTITY_MATCHES = 8;
@@ -48,11 +46,6 @@ export function toPublicationPatch(
   } as const;
 }
 
-/**
- * Convex adapter for the single publication policy. Legacy events without
- * first-class occurrences retain their existing grounding behavior during the
- * migration; once occurrences exist, all must be satisfied.
- */
 export async function evaluateEventPublication(
   ctx: QueryCtx | MutationCtx,
   event: Doc<"events">,
@@ -68,10 +61,6 @@ export async function evaluateEventPublication(
     !event.venueId &&
     (await hasCompleteEventVenueBindingCoverage(ctx))
   ) {
-    // After the zero-exception binding migration, an approved event cannot
-    // become materialized-public through mutable legacy name/handle aliases.
-    // A canonical venue binding must be written first and will refresh this
-    // decision in the same mutation.
     return evaluatePublicationEligibility({
       canonicalSourceGroundingVerified: false,
       moderationStatus: event.status,
@@ -92,8 +81,6 @@ export async function evaluateEventPublication(
   if (attachedOccurrences.length > MAX_SOURCE_IDENTITIES_PER_EVENT) {
     occurrenceComplete = false;
   } else if (attachedOccurrences.length > 0 && sourceIdentities.length === 0) {
-    // Once first-class provenance exists, an all-superseded attachment set is
-    // not equivalent to a never-migrated legacy event.
     occurrenceComplete = false;
   } else if (sourceIdentities.length > 0) {
     const occurrenceBatches: Doc<"sourceOccurrences">[][] = [];
@@ -178,13 +165,6 @@ export async function evaluateEventPublication(
   });
 }
 
-/**
- * Authoritative public-read adapter during the strangler migration. A current
- * materialized decision is mandatory once either publication field exists,
- * and every publishable row must still pass its bounded live grounding proof.
- * Callers may explicitly preserve never-migrated approved rows, but stale or
- * non-publishable materialized rows always fail closed.
- */
 export async function isEventPubliclyVisible(
   ctx: QueryCtx | MutationCtx,
   event: Doc<"events">,
@@ -199,8 +179,6 @@ export async function isEventPubliclyVisible(
     (event.publicationPolicyVersion !== PUBLICATION_POLICY_VERSION ||
       event.publicationState !== "publishable")
   ) {
-    // This is the authoritative result for a materialized non-public row. Do
-    // not spend venue and source-grounding reads proving the same rejection.
     return false;
   }
   if (event.venueId) {
@@ -253,8 +231,6 @@ export async function isEventPubliclyVisible(
       const venue = await ctx.db.get(legacyVenueIds[0]!);
       if (!venue || !isVenuePublic(venue)) return false;
     } else if (await hasCompleteEventVenueBindingCoverage(ctx)) {
-      // Once the migration proves every eligible historical row was bound,
-      // an approved event without a venueId is an invariant violation.
       return false;
     }
   }
@@ -266,11 +242,6 @@ export async function isEventPubliclyVisible(
     : isCanonicallyGroundedApprovedEvent(ctx, event);
 }
 
-/**
- * Refreshes every canonical representative affected when a source occurrence
- * receipt advances. Publication fields are derived metadata, so this does not
- * alter the canonical event's optimistic `updatedAt` version.
- */
 async function refreshEventPublicationStatesInline(
   ctx: MutationCtx,
   eventIds: readonly Doc<"events">["_id"][],
@@ -373,7 +344,6 @@ export async function scheduleVenuePublicationRefresh(
   });
 }
 
-/** Bounded asynchronous refresh after a venue lifecycle transition. */
 export const refreshVenuePublicationPage = internalMutation({
   args: {
     cursor: v.union(v.string(), v.null()),

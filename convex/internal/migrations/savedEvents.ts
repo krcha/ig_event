@@ -108,11 +108,6 @@ async function loadMigrationState(
   return rows[0] ?? null;
 }
 
-/**
- * Additively mirrors legacy userSavedEvents rows into canonical savedEvents.
- * Apply mode owns a durable cursor and cumulative equivalence counters. It
- * never deletes legacy rows, and a timestamp mismatch blocks read cutover.
- */
 export const backfillLegacySavedEventsBatch = internalMutation({
   args: {
     cursor: v.optional(v.union(v.string(), v.null())),
@@ -332,11 +327,6 @@ export const backfillLegacySavedEventsBatch = internalMutation({
   },
 });
 
-/**
- * Audits canonical savedEvents uniqueness after the legacy backfill. This is a
- * separate durable pass so canonical-only duplicates can never be hidden by a
- * clean legacy equivalence count or by an operator review.
- */
 export const auditCanonicalSavedEventsBatch = internalMutation({
   args: {
     limit: v.optional(v.number()),
@@ -436,8 +426,6 @@ export const auditCanonicalSavedEventsBatch = internalMutation({
   },
 });
 
-/** Enables canonical-only reads only after a clean completed audit and an
- * optimistic, named operator review. No migration calls this automatically. */
 export const reviewSavedEventReadCutover = internalMutation({
   args: {
     enable: v.boolean(),
@@ -478,9 +466,6 @@ export const reviewSavedEventReadCutover = internalMutation({
     await ctx.db.patch(state._id, {
       cutoverEnabled: args.enable,
       readCutoverEnabled: args.enable,
-      // Read cutover and legacy-writer retirement are deliberately separate
-      // reviewed transitions. A read review can never inherit a stale write
-      // cutover bit.
       writeCutoverEnabled: false,
       cutoverGeneration: (state.cutoverGeneration ?? 0) + 1,
       phase,
@@ -493,12 +478,6 @@ export const reviewSavedEventReadCutover = internalMutation({
   },
 });
 
-/**
- * Separately retires the legacy write adapter after canonical-only reads have
- * already been reviewed. Existing compatibility callers fail closed instead
- * of silently recreating legacy rows. Disabling this mode is the exact write
- * rollback and does not alter either save table.
- */
 export const reviewSavedEventWriteCutover = internalMutation({
   args: {
     enable: v.boolean(),
@@ -554,7 +533,6 @@ export const reviewSavedEventWriteCutover = internalMutation({
   },
 });
 
-/** Exact non-destructive rollback to dual reads and compatibility writes. */
 export const rollbackSavedEventCutover = internalMutation({
   args: {
     expectedStateUpdatedAt: v.number(),

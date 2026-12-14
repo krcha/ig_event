@@ -73,8 +73,6 @@ assert.deepEqual(compassCandidates([techno], source, origin, "same", Date.parse(
 const locationSource = await readFile(new URL("../components/travel/user-location.tsx", import.meta.url), "utf8");
 assert.doesNotMatch(locationSource, /sessionStorage|console\.|sendBeacon/);
 
-// Execute the actual provider: browser permission state, automatic first visit,
-// fresh fixes after backgrounding, denial persistence and stale async cleanup.
 function locationHarness({ permission = "prompt", saved = null, deferred = false, permissionApi = true, hidden = false } = {}) {
   const slots = [], effects = [], documentListeners = new Map(), permissionListeners = new Map(), watches = new Map();
   const storage = new Map(saved ? [["eventzeka.location-permission.v1", saved]] : []), writes = [], calls = [], cleared = [];
@@ -163,8 +161,6 @@ assert.doesNotMatch(yandexSource, /target=["']_blank/);
 assert.match(yandexSource, /width=\{32\}/);
 assert.match(yandexSource, /h-11 w-11/);
 const flowSource = await readFile(new URL("../components/travel/compass-flow.tsx", import.meta.url), "utf8");
-// Exercise the shipped permission callback, not a separately reimplemented
-// permission helper. A compass needs the absolute/magnetometer grant.
 const flowAst = ts.createSourceFile("compass-flow.tsx", flowSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let permissionCallback;
 function findPermissionCallback(node) {

@@ -404,7 +404,6 @@ export function canonicalizeVenueCategory(
   return DEFAULT_VENUE_CATEGORY;
 }
 
-/** Organizer accounts do not represent a physical place with fixed hours. */
 export function venueRequiresPhysicalDetails(category: string | null | undefined): boolean {
   return canonicalizeVenueCategory(category) !== "promoter";
 }

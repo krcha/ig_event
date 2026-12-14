@@ -25,7 +25,7 @@ function RouteMapLoading() {
 function warmRouteMap() { void loadRouteMap().then(module => module.preloadLeaflet()).catch(() => {}); }
 const compassPreferenceKey = "eventzeka.compass-permission.v1";
 function rememberCompassPermission(value: "granted" | "denied") {
-  try { localStorage.setItem(compassPreferenceKey, value); } catch { /* Sensors do not require storage. */ }
+  try { localStorage.setItem(compassPreferenceKey, value); } catch {}
 }
 function rememberedCompassPermission() {
   try { return localStorage.getItem(compassPreferenceKey); } catch { return null; }
@@ -138,7 +138,6 @@ export function CompassFlow({ places, initialNow, loadFailed }: { places: Compas
   const carPreferred = (estimate?.walkMinutes ?? 0) > 10;
   const mode = carPreferred ? "car" : "foot";
   const bearing = position && destination ? bearingDegrees(position, destination) : 0;
-  // Keep the angular delta short across north, rather than spinning 359 degrees.
   const angle = useRef(0);
   const targetAngle = bearing - (heading ?? 0);
   const delta = ((targetAngle - angle.current + 540) % 360 + 360) % 360 - 180;
@@ -166,7 +165,6 @@ export function CompassFlow({ places, initialNow, loadFailed }: { places: Compas
     orientationState.current = "pending";
     try {
       if (OrientationEvent.requestPermission) {
-        // iOS needs an existing user gesture on the first grant, even though the sensor is on by default.
         if (!fromGesture && rememberedCompassPermission() !== "granted") { orientationState.current = "gesture"; return; }
         const permission = await OrientationEvent.requestPermission(true);
         if (generation !== orientationGeneration.current) return;
@@ -198,7 +196,6 @@ export function CompassFlow({ places, initialNow, loadFailed }: { places: Compas
       orientationTimer.current = setTimeout(() => { if (!orientationReading.current) setOrientationMessage(true); }, 2_000);
     } catch {
       if (generation !== orientationGeneration.current) return;
-      // A missing gesture is not a denial. Retry within the next Yes / vibe tap.
       orientationState.current = "gesture";
       if (fromGesture) setOrientationMessage(true);
     }

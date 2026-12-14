@@ -111,8 +111,6 @@ function fixture() {
   const run = (numItems = 5, cutoffUpdatedAt = CUTOFF) => deleteOrphanedPage._handler(ctx, {
     cutoffUpdatedAt, paginationOpts: { cursor: null, numItems },
   });
-  // A transactional mock stages writes for rollback tests. This is not a
-  // substitute for the production Convex mutation/storage atomicity check.
   const transaction = async (handler) => {
     const before = structuredClone(tables);
     const previousStorageDeletes = storageDeleted.length;
@@ -312,7 +310,6 @@ try {
     assert.equal(first.isDone, false);
     assert.equal(first.deletedAssetCount, 0);
     assert.equal(f.rows("mediaAssetRetentionCursors").size, 1);
-    // Simulate the next cron starting with no caller cursor and a later cutoff.
     const resumed = await f.run(1, NOW);
     assert.equal(resumed.cutoffUpdatedAt, CUTOFF);
     assert.equal(resumed.deletedAssetCount, 1);

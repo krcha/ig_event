@@ -146,11 +146,6 @@ function canonicalEventMatchesUpdatePlan(
   );
 }
 
-/**
- * Compares a current generic counterfactual with a separately observed legacy
- * action and its complete persisted final state. The audit writer is injected
- * so this module remains independent of the mutation entrypoint.
- */
 export async function verifyPreparedLegacyObservedOutcome(options: {
   candidateEvents: readonly Doc<"events">[];
   candidateSetTruncated: boolean;

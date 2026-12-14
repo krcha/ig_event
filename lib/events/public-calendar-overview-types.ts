@@ -43,7 +43,6 @@ export type PublicCalendarOverviewEvent = PublicEventSearchFields & {
   venueLocation?: string;
 };
 
-/** Aggregate authorized public rows without returning detailed event bodies. */
 export function buildPublicCalendarOverviewPage(
   events: readonly PublicCalendarOverviewEvent[],
   filters: { q?: string; venue?: string } = {},
@@ -67,8 +66,6 @@ export function buildPublicCalendarOverviewPage(
       });
     }
 
-    // The month venue selector includes all public venues, even when no event
-    // at that venue matches the current title/artist/venue search.
     if (!matchesPublicEventNameArtistOrVenue(event, filters.q)) continue;
     const category = getEventPrimaryCategory(event);
     const key = JSON.stringify([event.date, category, venueValue]);

@@ -62,8 +62,6 @@ function prepareAutomatedModerationDecision(
 ): DomainResult<AutomatedModerationDecision> {
   const autoApprovalBlockers = [...new Set(options.autoApprovalBlockers ?? [])];
   const timeTbdApplies = options.missingTime && options.hasDate;
-  // Confidence describes extraction quality, not whether a source-confirmed
-  // event deserves publication. Event/source and duplicate blockers decide.
   const structuredEvidenceApproval =
     options.structuredEvidenceVerified &&
     autoApprovalBlockers.length === 0 &&
@@ -97,8 +95,6 @@ function prepareAutomatedModerationDecision(
     structuredEvidenceApproval ||
     strictSourceGroundedApproval ||
     trustedSourceAnnouncementApproval;
-  // Once the event itself is proven, missing artwork is an optional detail.
-  // Keep the persisted permission and signals consistent with that decision.
   const allowMissingImage =
     options.allowMissingImage || (options.missingImage && autoApproved);
   const confidenceScore = calculateModerationConfidenceScore(
@@ -242,8 +238,6 @@ export function applyModerationDecision(
       status: decision.targetStatus,
       reviewedAt: options.now,
       reviewedBy: options.reviewedBy,
-      // Keep an explicit undefined so Convex preserves the legacy behavior of
-      // clearing an old optional note when a later decision supplies none.
       moderationNote: decision.moderationNote,
       updatedAt: Math.max(options.now, options.currentUpdatedAt + 1),
     },

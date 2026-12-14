@@ -22,9 +22,6 @@ export type ExplicitDiscoveryEvidence = {
   quote: string;
 };
 
-// Inputs are normalized (hyphens/diacritics included). Named compound styles
-// must not independently prove a broader token's bucket: post-punk is not punk,
-// and qualified experimental/indie folk is not this taxonomy's regional folk.
 export const genreProof: Record<MusicGenre, RegExp> = {
   electronic: /\b(?:electronic(?:a)?|elektronsk\w* muzik\w*|elektronik\w*|elektronn\w* muzy\w*|edm|electro|idm|hardstyle|hardcore techno|breakcore|breakbeat|break beat)\b/,
   house: /\b(?:house|haus)(?:a|u|om)?\b/,
@@ -72,8 +69,6 @@ const WEEKDAY = /^(?:pon|ponedeljak|uto|utorak|sre|sreda|cet|cetvrtak|pet|petak|
 type Clause = { quote: string; words: string };
 
 function activityWords(text: string): string {
-  // A parenthetical activity can be a speaker's affiliation or a work title.
-  // Look outside it for what attendees are actually invited to do.
   return normalizeTaxonomyText(text.replace(/\([^()]*\)|#[\p{L}\p{N}_-]+/gu, " "));
 }
 
@@ -112,7 +107,6 @@ export function discoveryQuoteMatchesOccurrence(quote: string, date: string | un
 }
 
 function clauses(text: string): Clause[] {
-  // Keep a dated programme line whole so its claims cannot lose their date.
   return programmeRows(text).flatMap((line) => readDatedProgrammeRow(line) ? [line] :
     line.split(/(?<=[.!?;])\s+|\s+(?=(?:but|ali|nego|while|dok)\b)|(?<=,)\s+(?=(?:this time|ovog puta|ve[cč]eras|tonight)\b)/iu))
     .map((value) => {
@@ -207,8 +201,6 @@ export function corroborateLiveProgrammeGenre(input: ExplicitDiscoveryInput, tax
   if (title === venue || !SPECIALIST_LIVE_HOST.test(venue) || !genreProof["jazz-blues"].test(title) ||
     GENRES.some((genre) => genre !== "jazz-blues" && genreProof[genre].test(title))) return;
 
-  // The exact dated bill must corroborate the performer and its name must
-  // carry the same genre family as the venue. This remains an estimate.
   const hasNamedAct = input.artists?.some((artist) => {
     const name = normalizeTaxonomyText(artist);
     return name !== venue && containsTerm(title, name) && genreProof["jazz-blues"].test(name);
@@ -270,7 +262,6 @@ function findJazzEveningHeadline(
   if (input.currentTaxonomy || (categories.size && !categories.has("live"))) return;
   const title = normalizeTaxonomyText(input.title);
   const venue = normalizeTaxonomyText(input.venue);
-  // A genre-themed evening needs separate live proof or a performer billed in the announcement.
   if (!categories.has("live")) {
     const hasBilledAct = (input.artists ?? []).map(normalizeTaxonomyText).some((name) =>
       name && name !== title && name !== venue && !UNCONFIRMED_LIVE_ACT.test(name) &&

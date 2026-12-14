@@ -1,9 +1,6 @@
 import crypto from "node:crypto";
 import { ConvexHttpClient } from "convex/browser";
 
-// One reviewed, exact-post recovery. Preview first, then pass its plan hash to
-// --apply. A retry after persistence processes the saved post without buying
-// another Apify result. Run with the production environment already loaded.
 const CONVEX_URL = "https://convex-events.ineedtofeedmyrabbit.com";
 const HANDLE = "faks_beograd";
 const SHORTCODE = "Ddo4DGsNlYf";
@@ -122,8 +119,6 @@ async function fetchExactPost(client, serviceSecret) {
   let persisted = null;
   let savedFromRace = null;
   try {
-    // Another worker may have persisted the post between preview and lease.
-    // If so, release the unused reservation and continue from its saved row.
     const newlySaved = await findSavedPost(client, serviceSecret);
     if (newlySaved) {
       savedFromRace = newlySaved;
@@ -164,8 +159,6 @@ async function fetchExactPost(client, serviceSecret) {
       persisted = rows[0];
     }
   } finally {
-    // The durable request-start marker charges an ambiguous transport after a
-    // crash. A still-live worker can release an unused reservation explicitly.
     const release = await client.mutation("scrapedPosts:releasePaidFetchLease", {
       owner,
       requestStarted: transportInvoked,

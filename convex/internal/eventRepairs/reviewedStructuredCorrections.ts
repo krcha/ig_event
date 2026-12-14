@@ -58,11 +58,6 @@ function retainedModerationNote(existing: string | undefined, correctionNote: st
     : `${existing}\n${correctionNote}`;
 }
 
-/**
- * An already-approved v2 event can age out of the machine policy's future-date
- * gate. For a reviewed repair, prove its unchanged source through the stricter
- * persisted human-reviewed public predicate before modifying its public fields.
- */
 export async function isReviewablySourceGroundedApprovedEvent(
   ctx: QueryCtx | MutationCtx,
   event: Doc<"events">,
@@ -943,8 +938,6 @@ export async function repairReviewedStructuredEventVenueHandler(
       "Reviewed structured venue correction did not bind all public fields.",
     );
   }
-  // Approved past events remain repairable. The public grounding check below
-  // performs the same persisted source and analysis comparison for them.
   if (hasHumanReviewableStructuredSourceAttestation(nextNormalizedFieldsJson, effectiveEvent)) {
     await assertPersistedServiceSourcePolicy(ctx, effectiveEvent, {
       allowHumanReviewedStructured: true,
@@ -1044,7 +1037,6 @@ export async function repairReviewedStructuredEventVenueHandler(
   };
 }
 
-/** Correct a source-attested title while preserving the bound occurrence. */
 export async function repairReviewedStructuredEventTitleHandler(
   ctx: MutationCtx,
   args: {
@@ -1217,11 +1209,6 @@ export async function repairReviewedStructuredEventTitleHandler(
   return { updated: true, updatedAt, receiptUpdatedAt, status: "approved" as const };
 }
 
-/**
- * Reviewed physical venue correction for a single canonical event that may
- * have more than one source post. Every source link and receipt is fenced, and
- * the compatibility receipts and first-class occurrences move atomically.
- */
 export async function repairReviewedMultiSourceEventVenueHandler(
   ctx: MutationCtx,
   args: {

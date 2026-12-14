@@ -520,8 +520,6 @@ assert.deepEqual([...retirementState.tables.events.values()], beforeBlockedDelet
 await retirementState.db.patch(proofBeforeCorruption._id, proofBeforeCorruption);
 
 const survivingReceipt = retirementState.tables.instagramSourceOccurrenceReceipts.get("receipt_b");
-// An unsatisfied future sibling is deliberately outside the retired campaign.
-// It must survive unchanged rather than having the entire source receipt erased.
 const expectedSurvivingChild = structuredClone(survivingReceipt.expectedOccurrences[0]);
 assert.equal(expectedSurvivingChild.date, "2026-12-31");
 for (let attempt = 0; ; attempt += 1) {

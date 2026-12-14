@@ -77,11 +77,6 @@ function normalizeOccurrenceText(value: string | undefined): string {
   );
 }
 
-/**
- * One semantic receipt/facts predicate shared by both admission verification
- * and the actual receipt writer. A verifier must never certify a row that the
- * executor will deterministically reject later.
- */
 export function receiptExpectedMatchesOccurrenceFacts(
   expected: {
     artists: string[];

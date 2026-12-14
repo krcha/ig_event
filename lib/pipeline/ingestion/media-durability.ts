@@ -131,7 +131,6 @@ export async function persistInstagramMediaCandidate(options: {
   }
 }
 
-/** Carousel storage never attaches a sibling to existing source events. */
 export async function retainInstagramCarouselImage(options: {
   client: ConvexHttpClient;
   post: InstagramScrapedPost;
@@ -181,8 +180,6 @@ export async function persistInstagramMediaCandidates(options: {
         expectedChecksumSha256: options.expectedChecksumSha256,
       })
     ) {
-      // Candidate failures are diagnostics, not a failed persistence operation,
-      // when a later candidate succeeds. Detailed per-candidate logs remain.
       options.summary.failedImagePersistence = failedBefore;
       options.summary.permanentImagePersistenceFailures = permanentFailedBefore;
       options.summary.errors.splice(errorsBefore);

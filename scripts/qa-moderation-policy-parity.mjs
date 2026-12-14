@@ -214,8 +214,6 @@ assert.ok(missingEvidence.signals.includes("time_tbd"));
 assert.ok(automated({ hasDate: false }).pendingReasons.includes("missing_date"));
 assert.ok(automated({ hasVenue: false }).pendingReasons.includes("missing_venue"));
 
-// Exercise the real preparation output at the service create/update boundary:
-// a low aggregate score is information, not a second publication veto.
 const confidenceValues = [null, 0, 0.2, 0.59, 0.64, 0.79, 0.8, 1];
 const futureDate = new Date();
 futureDate.setUTCDate(futureDate.getUTCDate() + 7);
@@ -376,8 +374,6 @@ for (const path of automaticPaths) {
 }
 assert.equal(automated({ baseConfidenceScore: 1 }).targetStatus, "pending");
 
-// Optional artwork, a confidence label, or an unstated time must not veto
-// source-confirmed events. The final source evidence still has to agree.
 let optionalDetailChecks = 0;
 for (const path of automaticPaths) {
   for (const dateConfidence of ["low", null, undefined]) {
@@ -441,9 +437,6 @@ for (const path of automaticPaths) {
   }
 }
 
-// The calendar intentionally keeps the previous night until 07:00 Belgrade.
-// Recheck both admission and the actual detail handler across that boundary:
-// an event must not become ungrounded merely because calendar midnight passed.
 function nightlifeFixture(path, date) {
   const dateText = date.split("-").reverse().join(".");
   const caption = `Koncert Open Air Festival ${dateText} at 20:00 at QA Trusted Venue`;
@@ -525,8 +518,6 @@ function nightlifeDetailContext(event, { changedCaption = false, hiddenVenue = f
           "sourceOccurrenceTopologyEpoch",
           "eventDomainMigrationState",
         ].includes(table)) {
-          // This fixture exercises the compatibility reader without an
-          // operator-reviewed materialized-publication cutover.
           return { withIndex() { return { async take() { return []; } }; } };
         }
         assert.equal(table, "scrapedPosts");

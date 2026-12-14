@@ -56,7 +56,6 @@ export function RouteMap({ origin, destination, coordinates, routePending = fals
     if (!instance || !L) return;
     routeLine.current?.remove();
     routeLine.current = null;
-    // The basemap and endpoints can appear immediately; only the real server route draws a line.
     if (!coordinates?.length) return;
     const line = L.polyline(coordinates.map(([lon, lat]) => [lat, lon]), { color: "#D5F56B", weight: 5, opacity: 1 }).addTo(instance);
     routeLine.current = line;

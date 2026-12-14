@@ -20,9 +20,6 @@ import { markSourceOccurrenceTopologyMutation } from "../convex/internal/sourceO
 process.env.ADMIN_CLERK_USER_IDS = "qa-merge-admin";
 process.env.CRON_SECRET = "qa-lineup-service-secret";
 
-// Keep the dated event-evidence fixtures deterministic. `isFutureIsoDate` intentionally
-// treats same-day events as eligible, so this suite must not start failing as wall time
-// moves past the fixture dates.
 const QA_NOW_MS = new Date("2026-08-22T12:00:00.000Z").getTime();
 Date.now = () => QA_NOW_MS;
 
@@ -1119,9 +1116,6 @@ const vrtoglavicaNextPlan = {
   previousSourceFingerprint: vrtoglavicaOldFingerprint,
 };
 
-// Recording one valid sibling must not carry an old K->event mapping into a
-// plan whose K now means a different event. Convex must abort before changing
-// the receipt, link ledger, or event row.
 const vrtoglavicaTransitionState = makeVrtoglavicaState({
   sourceFingerprint: vrtoglavicaOldFingerprint,
   bodiesExpectedBinding: vrtoglavicaBindings.chillout,
@@ -1158,9 +1152,6 @@ assert.deepEqual(
   "a retained-binding conflict must leave every provenance table unchanged",
 );
 
-// If a previous release already persisted the false-complete receipt, reads
-// must derive liveness from the immutable representative snapshot and expose K
-// as incomplete instead of trusting its collision key.
 const persistedCorruptVrtoglavicaState = makeVrtoglavicaState({
   sourceFingerprint: vrtoglavicaNextFingerprint,
   bodiesExpectedBinding: vrtoglavicaBindings.bodies,

@@ -135,9 +135,6 @@ export function getPreExtractionSourceDuplicateSkipDecision(
     return null;
   }
 
-  // A source post that advertised multiple occurrences is only complete when all
-  // deterministic child-row identities are already persisted. Re-extract a partial
-  // set so retries can recover a sibling that failed after an earlier insert.
   if (hasIncompleteSourceOccurrenceSet(matches, post)) {
     return null;
   }

@@ -5,7 +5,6 @@ import {
   getReviewedDrugstoreNovember2026ContextHandler,
 } from "./internal/eventRepairs/reviewedDrugstoreNovember2026Repairs";
 
-/** One frozen source-reviewed incident; callers cannot enroll more events. */
 export const getContext = query({
   args: { serviceSecret: v.string() },
   returns: v.any(),

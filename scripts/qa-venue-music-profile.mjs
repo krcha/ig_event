@@ -18,7 +18,6 @@ const neighbor = { ...venue, _id: "venue-neighbor", name: "Other Branch" };
 const queryArgs = { id: venue._id, today, beforeDate: before };
 const party = genres => ({ primaryCategory: "party", categories: ["party"], formats: ["dj-set"], genres });
 
-/** The real grounding adapter validates this against the persisted source post. */
 function event(id, overrides = {}, grounded = true) {
   const value = { _id: id, _creationTime: 1, title: `Music programme ${id}`, date: today, time: "22:00", timeStatus: "confirmed",
     venue: "Original Source Club Name", venueId: venue._id, venueInstagramHandle: venue.instagramHandle,

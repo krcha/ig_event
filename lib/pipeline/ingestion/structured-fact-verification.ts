@@ -85,8 +85,6 @@ export function isVerifiedDateEvidence(options: {
 }
 
 function readSourceClockEvidence(value: string, allowBareHourRange: boolean): ReturnType<typeof normalizeEventTime> | null {
-  // Markerless ranges need a distinct verified poster date before they can be
-  // interpreted as clocks. A typed model time alone cannot disambiguate a date.
   const clockRange = value.trim().match(
     /^([01]?\d|2[0-3])\s*h?\s*[-–—]\s*([01]?\d|2[0-4])\s*h?$/iu,
   );
@@ -103,8 +101,6 @@ function readSourceClockEvidence(value: string, allowBareHourRange: boolean): Re
   const extracted = extractEventTimeEvidenceFromText(withoutDoors);
   if (!extracted) return null;
 
-  // A quote containing multiple performance clocks cannot prove which one is
-  // this occurrence. A single range is returned as one matched clock snippet.
   const offset = withoutDoors.indexOf(extracted.evidence);
   if (offset < 0) return null;
   const remaining = withoutDoors.slice(0, offset) + withoutDoors.slice(offset + extracted.evidence.length);
@@ -131,10 +127,6 @@ export function isVerifiedTimeEvidence(options: {
     });
 
   if (options.evidence.status === "not_stated") {
-    // Absence has no source snippet to bind. Older event_evidence_v2 caches and
-    // some otherwise-valid model responses labeled that absence as caption or
-    // poster. Accept the empty absence semantics without rewriting the cached
-    // JSON bytes that Convex attests exactly.
     return !options.resolvedStartTime && !evidenceText;
   }
   if (options.evidence.status === "unreadable") {
@@ -160,9 +152,6 @@ export function isVerifiedTimeEvidence(options: {
   );
   const normalizedEvidenceTime = readSourceClockEvidence(evidenceText, allowBareHourRange);
   const normalizedResolvedTime = normalizeEventTime(options.resolvedStartTime);
-  // Independently attendable tours/screenings may state "u 13 i 15 sati".
-  // A selected session must match an explicitly enumerated clock, never an
-  // invented range or an earlier doors clock. Legacy analyses stay unchanged.
   const sessionList = options.allowSessionClockList && evidenceIsBound &&
     evidenceText.match(/(?:^|[^\p{L}\p{N}])(?:u|at)\s+((?:[01]?\d|2[0-3])(?::[0-5]\d)?(?:\s*(?:i|and|,)\s*(?:[01]?\d|2[0-3])(?::[0-5]\d)?)+)\s*(?:sati|h|hours?)\b/iu);
   const sessionClocks = sessionList
@@ -374,8 +363,6 @@ export function isVerifiedEventIdentityEvidence(options: {
   };
   const supportsTitle = (text: string): boolean => {
     if (titleIdentityAppearsInText(text, options.title)) return true;
-    // Serbian poster typography can print Đ as D. Keep the entire multiword
-    // title bound to this row; this does not rewrite or fuzzy-match identities.
     return options.extracted._carouselContractVersion === "carousel_evidence_v1" &&
       comparableTitleTokens(options.title).length >= 3 &&
       titleIdentityAppearsInText(text.replace(/[đĐ]/gu, "d"), options.title.replace(/[đĐ]/gu, "d"));

@@ -63,8 +63,6 @@ export async function GET(request: Request, context: RouteContext) {
 
   try {
     const convex = new ConvexHttpClient(convexUrl);
-    // Bounded exact-ID reads preserve the payload's selection and use the same
-    // publication/venue visibility policy as public event details.
     const records = await Promise.all(ids.map(async (id) =>
       await convex.query(getPublicApprovedEventQuery, { id }) as PublicEventRecord | null,
     ));

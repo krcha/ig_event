@@ -14,7 +14,6 @@ export type AutomaticRepairDiagnostic = {
 const RETRY_MS = 15 * 60_000;
 const MAX_REPAIRS_PER_SOURCE_GENERATION = 3;
 
-/** Called by the existing approval sweep after a failed, read-only preflight. */
 export async function attemptAutomaticPendingRepair(
   ctx: MutationCtx, event: Doc<"events">, diagnostic: AutomaticRepairDiagnostic,
 ): Promise<{ repaired: boolean; repairReason: string; queued: boolean }> {

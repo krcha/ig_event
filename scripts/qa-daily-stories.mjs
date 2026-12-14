@@ -70,8 +70,6 @@ const feedSvg = buildAgendaPosterSvg({ date, events: chosen.slice(0,3), position
 assert.ok(!svg.includes('aria-label="BEOGRAD / 01/04"'), "a single Story has no carousel page counter");
 assert.ok(feedSvg.includes('aria-label="BEOGRAD / 01/04"'), "the feed keeps its page counter");
 
-// Exercise an appended family through the actual Story payload and tag layout,
-// while retaining the older-date fixtures below as historical regressions.
 const appendedDate='2026-11-14',appendedEvents=events.slice(0,4).map((event,index)=>({...event,date:appendedDate,venueInstagramHandle:`space.${index}`}));
 const appended=buildDailyStoriesPayload({events:appendedEvents,publishDate:appendedDate,publicOrigin:'https://eventzeka.com'});
 assert.deepEqual([appended.design.id,appended.design.cycleLength,appended.selectedCount,appended.frames.length],['27',81,4,1]);

@@ -83,7 +83,6 @@ const exactConflictResult = v.object({
   reclassifiedCount: v.number(),
 });
 
-/** Dry run: same immutable evidence, source receipt and event version checks as recheckExact. */
 export const previewExact = internalQuery({
   args: exactConflictArgs,
   returns: exactConflictResult,
@@ -96,7 +95,6 @@ export const previewExact = internalQuery({
   },
 });
 
-/** Each call is fenced to one exact pending conflict; use the ordinary automatic publication gate. */
 export const recheckExact = internalMutation({
   args: exactConflictArgs,
   returns: exactConflictResult,
@@ -113,7 +111,6 @@ export const recheckExact = internalMutation({
   },
 });
 
-/** One explicitly reviewed display time; does not confirm the disputed clock. */
 export const approveReviewedEarlierStart = internalMutation({
   args: { ...exactConflictArgs, expectedVenueId: v.id("venues"), selectedTime: v.string(), moderationNote: v.string(), dryRun: v.boolean() },
   returns: v.object({ outcome: v.union(v.literal("verified"), v.literal("approved")), updatedAt: v.number(), time: v.string() }),

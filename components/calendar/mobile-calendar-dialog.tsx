@@ -18,7 +18,6 @@ type Props = {
   onClose: () => void;
 };
 
-/** This module and its month grid are loaded only when the picker is opened. */
 export default function MobileCalendarDialog({ month, selectedDayKey, todayKey, counts, onMonthChange, onSelect, onClose }: Props) {
   const locale = useLocale();
   const dialogRef = useRef<HTMLDialogElement>(null);

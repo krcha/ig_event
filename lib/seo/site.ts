@@ -190,8 +190,6 @@ function getBelgradeUtcOffsets(date: string, time: string): string[] {
     return [];
   }
 
-  // Check both sides of a clock change, then round-trip each candidate instant.
-  // An offset sampled at noon can differ from an event earlier that same day.
   const candidateOffsets = new Set<string>();
   for (const dayOffset of [-1, 0, 1]) {
     const offsetPart = belgradeDateTimeFormatter
@@ -224,12 +222,9 @@ export function buildEventStartDate(date: string, time?: string): string | null 
 
   const offsets = getBelgradeUtcOffsets(date, normalizedTime);
   if (offsets.length === 0) {
-    // A clock in the spring DST gap cannot identify a real event instant.
     return date;
   }
 
-  // The repeated autumn hour has two valid offsets. Keep the announced local
-  // clock without selecting a UTC instant that the source did not identify.
   return `${date}T${normalizedTime}:00${offsets.length === 1 ? offsets[0] : ""}`;
 }
 
@@ -241,8 +236,6 @@ function buildEventEndDate(date: string, time?: string): string | null {
   const start = readClockMinutes(range.start);
   const end = readClockMinutes(range.end);
   if (start === end) return null;
-  // During the repeated autumn hour a lower closing clock can refer to the
-  // second occurrence of that hour or to tomorrow. The source does not decide.
   if (end < start && getBelgradeUtcOffsets(date, range.start).length > 1 &&
     getBelgradeUtcOffsets(date, range.end).length > 1) return null;
   const dayTimestamp = Date.parse(`${date}T00:00:00Z`);
@@ -260,7 +253,6 @@ function readClockMinutes(value: string): number {
 
 const SCHEMA_WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-/** Publish sourced weekly place hours separately from an event's announced time. */
 export function buildVenueOpeningHoursSpecification(
   venueHours: VenueHoursCacheFields | null | undefined,
 ): OpeningHoursSpecification[] {
@@ -271,8 +263,6 @@ export function buildVenueOpeningHoursSpecification(
     (venueHours?.hoursTimezone && venueHours.hoursTimezone !== BELGRADE_TIME_ZONE)) {
     return [];
   }
-  // The shared display parser can discard malformed entries. Do not turn a
-  // partly unreadable source schedule into an assertion of complete hours.
   const raw = JSON.parse(venueHours!.hoursJson!) as {
     timezone?: unknown;
     weekly?: Array<{ closed?: unknown; day?: unknown; windows?: Array<{
@@ -286,8 +276,6 @@ export function buildVenueOpeningHoursSpecification(
       day.windows.length !== hours.weekly[index].windows.length ||
       day.windows.some((window) => window?.spansNextDay !== undefined &&
         typeof window.spansNextDay !== "boolean"))) return [];
-  // A conflicting day can affect the next day's overnight carry too; omit the
-  // whole schedule instead of declaring that next day closed from partial data.
   if (new Set(hours.weekly.map((day) => day.day)).size !== hours.weekly.length ||
     hours.weekly.some((day) => day.windows.some((window) => window.day !== day.day) ||
       (day.closed && day.windows.length > 0))) return [];
@@ -304,7 +292,6 @@ export function buildVenueOpeningHoursSpecification(
     });
   };
   for (const day of hours.weekly) {
-    // Missing days remain unknown, rather than closed.
     if (day.closed) {
       closedDays.push(day.day);
       continue;
@@ -316,22 +303,16 @@ export function buildVenueOpeningHoursSpecification(
       const nextDay = (day.day + 1) % 7;
       if (overnight && end > 0) carryDays.add(nextDay);
       if (start === 0 && end === 0) {
-        // Google's all-day convention avoids the 00:00/00:00 closed sentinel.
         append(day.day, "00:00", "23:59");
       } else if (overnight && end >= start) {
-        // Equal clocks or an explicit >24h period cannot be encoded as one
-        // same-day schema range; retain the two portions at midnight.
         append(day.day, window.start, start === 0 ? "23:59" : "00:00");
         append(nextDay, "00:00", window.end);
       } else {
-        // A closing clock before opening is Schema.org's overnight notation.
         append(day.day, window.start, window.end);
       }
     }
   }
   for (const day of closedDays) {
-    // Source "closed" can mean no session starts that day. An earlier night's
-    // continuing session must not also be marked as closed for the whole day.
     if (!carryDays.has(day)) append(day, "00:00", "00:00");
   }
   return specifications.filter((entry, index) => specifications.findIndex((candidate) =>
@@ -361,8 +342,6 @@ export function buildEventStructuredData(
 
   const startDate = buildEventStartDate(facts.date, facts.time);
   const streetAddress = getStreetAddress(event.venueLocation);
-  // A street number or the local no-number marker distinguishes a detailed
-  // address from a city, postal code, or neighborhood used as a map label.
   if (!startDate || !streetAddress ||
       !/\p{L}\.?\s+(?:\d{1,4}\p{L}?(?:[-/]\d{1,4}\p{L}?)?|bb|бб)(?=[\s,]|$)/iu.test(streetAddress)) return null;
 

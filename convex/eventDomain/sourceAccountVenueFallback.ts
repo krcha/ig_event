@@ -95,11 +95,6 @@ function fallbackVenueClaims(
   return unique;
 }
 
-/**
- * Defense at the source approval boundary for the account fallback selected by
- * ingestion. Existing unmarked evidence retains its original policy. This
- * helper validates the new inference; it never rewrites extracted claims.
- */
 export async function assertSourceAccountVenueFallbackPolicy(
   ctx: QueryCtx | MutationCtx,
   candidate: SourceAccountVenueFallbackCandidate,

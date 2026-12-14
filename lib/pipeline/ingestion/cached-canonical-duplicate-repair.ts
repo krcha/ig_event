@@ -14,11 +14,6 @@ import {
   logInfo,
 } from "@/lib/pipeline/ingestion/runtime";
 
-/**
- * Recovery-only persistence lane for a current poster cache. The Convex
- * mutation is explicitly forbidden from creating an event and returns only
- * after the full approved same-date cohort proves one canonical duplicate.
- */
 export async function persistCachedCanonicalApprovedDuplicateForRepair(input: {
   client: ProcessIngestionPostOptions["client"];
   extracted: ExtractedEventData;

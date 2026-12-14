@@ -525,9 +525,6 @@ function scannedCohortHasAutomaticCampaignProof(
 }
 
 function coalescingErrorMessage(error: unknown): string {
-  // With production redaction, the HTTP SDK preserves application-error data
-  // separately from its generic message. Trust only our exact public refusal,
-  // never arbitrary error.data strings or objects from another failure.
   if (
     error instanceof ConvexError &&
     error.data === CROSS_POST_VERIFIED_TOPOLOGY_COALESCING_REFUSAL

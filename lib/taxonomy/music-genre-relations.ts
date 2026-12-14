@@ -13,7 +13,6 @@ export type MusicGenreComparison = {
   unknownPairs: MusicGenrePair[];
 };
 
-/** Application buckets, not claims that all styles within a bucket are identical. */
 export const MUSIC_GENRE_DEFINITIONS = {
   electronic: "Broad or otherwise unnamed electronic music; examples: electronica, IDM, breakbeat. Prefer a named specific electronic bucket when supported; generic DJ/rave/party is not genre evidence.",
   house: "House music and explicitly named house subgenres; examples: deep house, tech house, acid house, soulful house.",
@@ -39,8 +38,6 @@ export const MUSIC_GENRE_DEFINITIONS = {
 
 const specificElectronic: readonly MusicGenre[] = ["house", "techno", "trance", "drum-and-bass"];
 
-// Every edge is an explicit product rule, symmetric and one hop only. In
-// particular house -> disco/funk -> R&B/soul -> jazz/blues is not a house/jazz edge.
 export const CLOSE_MUSIC_GENRE_PAIRS: readonly MusicGenrePair[] = [
   ["electronic", "house"], ["electronic", "techno"],
   ["electronic", "trance"], ["electronic", "drum-and-bass"],
@@ -51,14 +48,10 @@ export const CLOSE_MUSIC_GENRE_PAIRS: readonly MusicGenrePair[] = [
   ["folk", "etno-world"],
 ];
 
-// Different musical directions, not objective opposites. Broad/composite
-// labels deliberately have no inferred contrast merely because an edge is absent.
 const contrastDirections: readonly MusicGenre[] = ["rock", "metal-punk", "folk", "classical"];
 export const CONTRASTING_MUSIC_GENRE_PAIRS: readonly MusicGenrePair[] = [
   ...specificElectronic.flatMap((electronic): MusicGenrePair[] => contrastDirections.map(
     (other) => [electronic, other] as const)),
-  // These declared styles offer a different musical direction in this product.
-  // Crossover programmes containing both styles are handled as mixed below.
   ["electronic", "classical"], ["electronic", "folk"],
   ["electronic", "rock"], ["electronic", "hip-hop"],
   ["disco-funk", "classical"], ["disco-funk", "metal-punk"],
@@ -84,11 +77,9 @@ const genreKeys = new Set<string>(MUSIC_GENRES.map(({ key: genre }) => genre));
 function normalize(genres: readonly MusicGenre[]): MusicGenre[] {
   const known = new Set(genres.filter((genre) => genreKeys.has(genre)));
   if (specificElectronic.some((genre) => known.has(genre))) known.delete("electronic");
-  // Canonical order makes both directions deterministic without mutating inputs.
   return MUSIC_GENRES.map(({ key: genre }) => genre).filter((genre) => known.has(genre));
 }
 
-/** Unknown relationships never become contrast by negation or transitive closure. */
 export function compareMusicGenres(a: readonly MusicGenre[], b: readonly MusicGenre[]): MusicGenreComparison {
   const left = normalize(a), right = normalize(b);
   const result: MusicGenreComparison = { kind: "unknown", reason: "missing-genres", left, right,
@@ -115,7 +106,6 @@ export function compareMusicGenres(a: readonly MusicGenre[], b: readonly MusicGe
   return result;
 }
 
-/** One glossary for all existing agents; relationship metadata never enters canonical genre arrays. */
 export function getMusicGenreGuide(): string {
   return [
     "CANONICAL MUSIC GENRE GUIDE v1 (the existing 20 keys; no new output fields or labels):",

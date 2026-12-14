@@ -31,8 +31,6 @@ export function CalendarOverviewProvider({ options, selectedDay, openNow, childr
   const [resource, setResource] = useState<{ key: string; data: CalendarOverviewData } | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [refreshingKey, setRefreshingKey] = useState<string | null>(null);
-  // Date, sort and category changes retain this scope. Its request never blocks
-  // the independently rendered day, and rapid navigation shares pending reads.
   const { month, weekStart, q, venue } = options;
   useEffect(() => {
     let active = true;

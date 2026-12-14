@@ -72,8 +72,6 @@ for(let day=0;day<81;day++,cycleDate=getNextIsoDate(cycleDate)){
 }
 for(const used of Object.values(combinations))assert.equal(used.size,81);
 
-// Sparse and explicitly requested event windows cannot silently choose another
-// daily look. The publication date, rather than the first event date, owns it.
 const commonPublishDate='2026-10-21',tomorrow='2026-10-22';
 const customEvents=events.map((event,index)=>({...event,date:index<6?'2026-10-23':'2026-10-24'}));
 const customFeed=buildDailyCarouselPayload({events:customEvents,publishDate:commonPublishDate,publicOrigin,eventDates:['2026-10-23','2026-10-24']});

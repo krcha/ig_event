@@ -30,7 +30,6 @@ import {
 import { assertApprovalCandidatePolicy, assertPersistedServiceSourcePolicy } from "../../eventDomain/sourceApproval";
 import { withNovember2026ReadCache } from "./reviewedNovember2026Repairs";
 
-// Frozen operator review, not an extraction rule or generic same-day merge.
 export const DRUGSTORE_NOVEMBER_2026_REVIEW = {
   groupKey: "drugstore-antibo-nov7",
   operationId: "reviewed-drugstore-november-2026:antibo-nov7:v1",
@@ -153,8 +152,6 @@ async function loadContext(ctx: ReadCtx) {
       return fail("persisted source author, analysis, or revision changed.");
     }
     if (index === 3 && !source.caption?.includes("ANTIBO BEOGRAD ACID FOV")) return fail("ACID FOV is no longer bound to the reviewed ANTIBO announcement.");
-    // Independently prove every original source, including the pending guest
-    // variant. This transient review never publishes or edits a component.
     const sourceCandidate: Doc<"events"> = { ...event, status: "approved",
       normalizedFieldsJson: JSON.stringify({ ...fields, humanReviewedStructuredSourcePolicyVersion: HUMAN_REVIEWED_STRUCTURED_SOURCE_POLICY_VERSION }),
       humanReviewedStructuredSourcePolicyVersion: HUMAN_REVIEWED_STRUCTURED_SOURCE_POLICY_VERSION,
@@ -233,7 +230,6 @@ export async function consolidateReviewedDrugstoreNovember2026Handler(ctx: Mutat
   if (hasHumanReviewableStructuredSourceAttestation(effectivePrimary.normalizedFieldsJson, effectivePrimary)) {
     await assertPersistedServiceSourcePolicy(ctx, effectivePrimary, { allowHumanReviewedStructured: true });
   }
-  // Only the exact four reviewed source variants are excluded from collisions.
   await assertApprovalCandidatePolicy(ctx, effectivePrimary, context.events.map((event) => event._id));
   if (!(await isCanonicallyGroundedApprovedEvent(ctx, effectivePrimary))) return fail("final public source proof failed.");
   const topologies = [];

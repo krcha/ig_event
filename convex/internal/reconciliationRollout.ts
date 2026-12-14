@@ -100,7 +100,6 @@ function rolloutIsApplyReady(
   );
 }
 
-/** Non-throwing authority selector for ingress; every anomaly fails closed. */
 export async function reconciliationIngestionApplyIsEnabled(
   ctx: QueryCtx | MutationCtx,
 ): Promise<boolean> {
@@ -187,7 +186,6 @@ export async function assertReconciliationRolloutEnabled(
   }
 }
 
-/** Ingestion has a second operator gate beyond generic reviewed apply. */
 export async function assertReconciliationIngestionApplyEnabled(
   ctx: MutationCtx,
   requiredOperation: ReconciliationVerifiedOperationKind,
@@ -214,11 +212,6 @@ export async function assertReconciliationIngestionApplyEnabled(
   }
 }
 
-/**
- * Appends one bounded server-computed consolidation proof while the rollout is
- * still disabled. Operator reports cannot call this path, and the later human
- * authorization must review the resulting new digest and updatedAt fence.
- */
 export async function appendServerVerifiedConsolidationCapability(
   ctx: MutationCtx,
   args: {
@@ -311,12 +304,6 @@ const rolloutReviewResult = v.object({
   updatedAt: v.number(),
 });
 
-/**
- * Records an operator report as a disabled checkpoint. Current legacy shadows
- * do not yet contain a versioned full semantic outcome, so this boundary is
- * deliberately unable to enable apply. Only the bounded server verifier may
- * write `server_full_outcome_v1`; this report can never self-certify.
- */
 export const recordReconciliationRolloutReview = internalMutation({
   args: {
     comparedCount: v.number(),
@@ -456,11 +443,6 @@ const rolloutAuthorizationResult = v.object({
   verificationRunId: v.string(),
 });
 
-/**
- * Separate human review transition for a completed server attestation. The
- * verifier itself can only reach `ready_for_review`; it cannot self-enable.
- * Merely deploying this mutation leaves production disabled.
- */
 export const authorizeServerVerifiedReconciliationRollout = internalMutation({
   args: {
     expectedEvidenceDigestSha256: v.string(),
@@ -613,11 +595,6 @@ async function loadControlledRolloutState(
   return state;
 }
 
-/**
- * Separate ingestion write cutover after the generic apply authorization. It
- * repeats the immutable-input and topology fences instead of treating the
- * earlier authorization timestamp as sufficient.
- */
 export const enableServerVerifiedReconciliationIngestionApply =
   internalMutation({
     args: {
@@ -682,11 +659,6 @@ export const enableServerVerifiedReconciliationIngestionApply =
     },
   });
 
-/**
- * Emergency reverse transition for an authorized rollout. The authorization
- * evidence is retained for diagnosis, but re-enabling requires a new complete
- * verification because this transition deliberately finishes in `blocked`.
- */
 export const disableServerVerifiedReconciliationRollout = internalMutation({
   args: {
     disabledBy: v.string(),
@@ -737,11 +709,6 @@ export const disableServerVerifiedReconciliationRollout = internalMutation({
   },
 });
 
-/**
- * Abandons an interrupted or drifted scan without trusting the live topology.
- * The bounded evidence summary remains inspectable while clearing the cursor
- * and moving out of `scanning`, so a later verifier may explicitly restart.
- */
 export const abandonReconciliationRolloutVerification = internalMutation({
   args: {
     abandonedBy: v.string(),
@@ -836,10 +803,6 @@ const reconciliationRolloutStatusValidator = v.object({
   verifiedOperationKinds: v.array(verifiedOperationKindValidator),
 });
 
-/**
- * Bounded read-only orchestration snapshot. Every data access is a singleton
- * index lookup; duplicate state is reported as disabled rather than selected.
- */
 export const getReconciliationRolloutStatus = internalQuery({
   args: {},
   returns: reconciliationRolloutStatusValidator,

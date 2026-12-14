@@ -156,10 +156,6 @@ function buildExtracted(existing, normalizedFields) {
   };
   return {
     ...raw,
-    // This migration intentionally replays pre-event_evidence_v2 rows through
-    // the legacy normalization path. Keep the old semantic contract while
-    // supplying the evidence containers that the current pipeline reads for
-    // both legacy and v2 inputs.
     extraction_contract_version: raw.extraction_contract_version ?? "legacy_v1",
     is_event: raw.is_event ?? true,
     non_event_reason: raw.non_event_reason ?? "",

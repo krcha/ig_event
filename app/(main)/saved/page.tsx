@@ -75,8 +75,6 @@ async function loadSavedLibrary(): Promise<LibraryResult & { upcomingEvents: Sav
   const today = getPublicTodayKey();
   const upcomingEvents = library.savedEvents.filter(event => event.date >= today).map(withDisplayTime);
   let venueError: string | undefined;
-  // Only favourite venues need a next-event lookup. Saved event bodies already
-  // came from the authenticated library; never scan the whole city's 90 days.
   const ids = [...new Set(library.favoriteVenueIds)].slice(0, 100);
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(4, ids.length) }, async () => {

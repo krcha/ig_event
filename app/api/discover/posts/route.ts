@@ -20,7 +20,6 @@ export async function GET(request: NextRequest) {
   const parsedDate = parseDateKeyToUtcNoon(date);
   const today = getNightlifeDefaultDateKey();
 
-  // A tab opened before the 07:00 Belgrade rollover can still finish its old day.
   if (
     !parsedDate ||
     formatUtcDateKey(parsedDate) !== date ||

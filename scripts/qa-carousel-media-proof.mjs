@@ -247,8 +247,6 @@ try {
   assert.deepEqual(removedLegacyAssets, [legacyAsset._id, legacyAsset._id]);
   context.db.delete = priorDelete;
   tables.events = priorRepairEvents; context.db.patch = priorPatch;
-  // No receipt or event need exist yet: a currently processing owner protects
-  // its non-display sibling from the real retention handler.
   const priorEvents = tables.events; tables.events = [];
   const result = await deleteOrphanedPage._handler(context, { cutoffUpdatedAt: Date.now() + 1, paginationOpts: { numItems: 1, cursor: null } });
   assert.equal(result.retainedAssetCount, 1); assert.equal(result.deletedAssetCount, 0); tables.events = priorEvents;

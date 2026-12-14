@@ -118,7 +118,6 @@ const pendingState = structuredClone(test.state);
 const nextDay = setup({ state: pendingState, now: () => new Date('2026-10-16T08:00:00Z'), payload: makePayload('2026-10-16') });
 assert.equal((await nextDay.run())[0].json.status, 'blocked_reconciliation_required');
 assert.equal(nextDay.calls.length, 0, 'unresolved outcomes block all dates');
-// Simulate an operator confirming that the agenda publish did not happen.
 delete pendingState.pending;
 test = setup({ state: pendingState });
 result = (await test.run())[0].json;

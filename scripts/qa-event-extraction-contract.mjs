@@ -208,8 +208,6 @@ function makeFutureCrossMonthRange(now = semanticQaNow) {
     now.getUTCMonth() + monthOffset,
     1,
   ));
-  // Pick the nearest future same-year boundary. Skipping January must not
-  // push November fixtures beyond the production 90-day admission window.
   while (boundary.getUTCMonth() === 0 || boundary.getTime() - 6 * dayMs <= now.getTime()) {
     monthOffset += 1;
     boundary = new Date(Date.UTC(
@@ -671,8 +669,6 @@ function runSemanticNormalizationQa() {
       date_evidence: {
         exact_text: range.text,
         source: "caption",
-        // Deliberately reproduce the stale cached shape: one resolution and
-        // a relative flag are reused for a fully explicit daily range.
         is_relative: true,
         resolved_date: range.startDate,
       },
@@ -1322,8 +1318,6 @@ function runSemanticNormalizationQa() {
           date: firstDate,
           dateText: firstDateText,
           title: "Event One",
-          // Deliberately reproduce a model row-association mistake: Artist Two
-          // appears only in the other row of the persisted caption.
           artists: ["Artist Two"],
           sourceText: firstSourceLine,
         }),
@@ -4088,8 +4082,6 @@ try {
     responseNumber += 1;
 
     const extraction = structuredClone(validExtraction);
-    // Fresh compact outputs never echo source input; the transport wrapper
-    // restores both exact values before durable caching.
     extraction.source_caption = "";
     extraction.source_url = "";
     if (responseNumber === 2) {

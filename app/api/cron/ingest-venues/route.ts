@@ -143,7 +143,6 @@ function parseSummary(summaryJson: string, handles: string[]): IngestionSummary 
       return parsed;
     }
   } catch {
-    // fallback below
   }
   return createEmptyIngestionSummary(handles);
 }
@@ -272,9 +271,6 @@ export async function GET(request: Request) {
       skippedDueToRunLimit = resumableSummary.runContext?.skippedDueToRunLimit ?? 0;
       resumedJob = true;
     } else {
-      // A complete active-source snapshot is needed only when creating the next
-      // job. Resumed one-handle steps reuse the durable job snapshot instead of
-      // rescanning all global sources on every HTTP request.
       activeVenueCount = activeVenueHandles.length;
       hostRunMaxHandles = activeVenueCount;
       hostRunRemaining = normalizeHostRunRemaining(request, hostRunMaxHandles);
@@ -314,7 +310,6 @@ export async function GET(request: Request) {
       if (hostRunRemaining === 0 || activeVenueCount === 0) {
         hostRunCompletedThrough = hostRunMaxHandles;
       } else if (hostRunCompletedThrough === 0) {
-        // Every remaining active handle has a durable recent-attempt receipt.
         hostRunCompletedThrough = activeVenueCount;
       }
       return NextResponse.json({

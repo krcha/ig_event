@@ -42,7 +42,6 @@ import {
 const POLICY_VERSION = 1;
 const MAX_REVIEWED_SAVES = 100;
 const MAX_REVIEWED_AUDITS = 100;
-// Publication must refresh inline in this transaction, without deferred holds.
 const MAX_AFFECTED_REPRESENTATIVES = 4;
 
 export type ReviewedPromoterScheduleSourceVersion = {
@@ -166,7 +165,6 @@ async function exactSourceContext(
   return { ...context, topology, occurrence };
 }
 
-/** Complete bounded operator context, including first-class CAS revisions and audit recovery. */
 export async function getReviewedPromoterScheduleFoldContextHandler(
   ctx: QueryCtx,
   args: {
@@ -247,11 +245,6 @@ export async function getReviewedPromoterScheduleFoldContextHandler(
   return { primary, duplicate, targetVenue };
 }
 
-/**
- * Human-reviewed bridge between a promoter announcement and one exact venue
- * schedule row. It preserves unknown time and the promoter's complete artist
- * set, without relaxing automatic or general duplicate/venue repair rules.
- */
 export async function foldReviewedPromoterScheduleDuplicateHandler(
   ctx: MutationCtx,
   args: ReviewedPromoterScheduleFoldArgs,
@@ -389,7 +382,6 @@ export async function foldReviewedPromoterScheduleDuplicateHandler(
       "Reviewed promoter schedule row-local cross-source evidence is incomplete.",
     );
 
-  // Bound saved references before the first write, including deduplicated legacy references.
   await Promise.all(
     [primary._id, duplicate._id].map((id) =>
       savedEventRepository.loadEventReferences(ctx, id, {
@@ -554,7 +546,6 @@ export async function foldReviewedPromoterScheduleDuplicateHandler(
       }),
     });
   }
-  // The duplicate topology must be captured while both events/receipts still agree.
   const duplicateTopology =
     await prepareInstagramOccurrenceTopologyForDedicatedReattestation(
       ctx,
@@ -608,7 +599,6 @@ export async function foldReviewedPromoterScheduleDuplicateHandler(
       },
     );
 
-  // Certify all surviving compatibility and first-class bindings before the transaction can commit.
   const finalPrimaryTopology =
     await sourceOccurrenceProvenanceRepository.loadAndAssertEventOccurrenceTopology(
       ctx,

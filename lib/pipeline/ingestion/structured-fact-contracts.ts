@@ -54,10 +54,6 @@ export type StructuredFactSkipResult = {
   reason: StructuredFactSkipReason;
 };
 
-/**
- * Runtime result of provider extraction and normalization. Persistable events
- * cannot exist here without first crossing the typed `StructuredFacts` boundary.
- */
 export type StructuredFactExtractionResult =
   | StructuredFactEventResult
   | StructuredFactSkipResult;

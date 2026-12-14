@@ -1,7 +1,6 @@
 import { v } from "convex/values";
 import { internalAction } from "../_generated/server";
 
-/** Host execution reuses the existing server pipeline and its service auth. */
 export const advance = internalAction({
   args: {}, returns: v.object({ invoked: v.boolean(), reason: v.string() }),
   handler: async () => {

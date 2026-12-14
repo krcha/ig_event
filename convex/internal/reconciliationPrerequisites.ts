@@ -18,7 +18,6 @@ export type ReconciliationPrerequisiteStatus = {
   satisfied: boolean;
 };
 
-/** Bounded prerequisite status shared by admission and operator visibility. */
 export async function readReconciliationPrerequisiteStatus(
   ctx: ReadContext,
 ): Promise<ReconciliationPrerequisiteStatus> {
@@ -79,7 +78,6 @@ export async function readReconciliationPrerequisiteStatus(
   };
 }
 
-/** Shared migration admission used by both server verification and apply. */
 export async function assertReconciliationPrerequisites(
   ctx: ReadContext,
 ): Promise<void> {

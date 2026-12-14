@@ -138,7 +138,6 @@ function makeSource(analysis) {
     sourceRevision: 1,
     analysisRevision: 1,
     analysisContractVersion: "event_evidence_v2",
-    // Keep intentional whitespace: receipt-bound cache bytes must be unchanged.
     analysisResultJson: JSON.stringify(analysis, null, 2),
     analysisImageSourceUrl: COVER,
     analysisImageChecksumSha256: "a".repeat(64),

@@ -13,14 +13,11 @@ export async function POST(request: NextRequest) {
   const origin = request.headers.get("origin");
   let sameOrigin = origin === request.nextUrl.origin;
   try {
-    // Standalone Next.js can construct nextUrl with its internal container host.
-    // Host is the public host preserved by the ingress; do not trust arbitrary
-    // X-Forwarded-Host values supplied by clients.
     const parsed = new URL(origin ?? "");
     const publicHost = request.headers.get("host");
     sameOrigin ||= parsed.origin === origin && parsed.host === publicHost &&
       (parsed.protocol === "https:" || (process.env.NODE_ENV !== "production" && parsed.protocol === "http:"));
-  } catch { /* Missing or invalid Origin is rejected. */ }
+  } catch {}
   if (!sameOrigin || request.headers.get("sec-fetch-site") === "cross-site") {
     return new NextResponse(null, { status: 403, headers: noStore });
   }
@@ -33,7 +30,6 @@ export async function POST(request: NextRequest) {
   }
   if (Number(request.headers.get("content-length")) > 4096) return new NextResponse(null, { status: 413, headers: noStore });
   try {
-    // Bound streamed bodies too; a missing Content-Length cannot bypass the limit.
     const reader = request.body?.getReader();
     if (!reader) return new NextResponse(null, { status: 400, headers: noStore });
     const chunks: Uint8Array[] = [];
@@ -65,7 +61,6 @@ export async function POST(request: NextRequest) {
     });
     return new NextResponse(null, { status: 204, headers: noStore });
   } catch {
-    // No submitted body, identifiers, or service credentials in logs/responses.
     return new NextResponse(null, { status: 503, headers: noStore });
   }
 }

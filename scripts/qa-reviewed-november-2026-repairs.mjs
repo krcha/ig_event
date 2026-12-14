@@ -165,8 +165,6 @@ function fixture(groupKey) {
       sourceFingerprint: oldFingerprint, expectedKeys: [oldKey], expectedOccurrences: [{ key: oldKey, title: event.title, date: event.date, time: event.time, venue: event.venue, artists: event.artists }],
       satisfiedKeys: [oldKey], satisfiedOccurrences: [{ key: oldKey, eventId: event._id }], deferredChildCount: 0, deferredChildKeys: [], createdAt: 1, updatedAt: 1 });
   }
-  // Independent rows at the same venue, including a different-time performance,
-  // must survive exactly. A shared-receipt sibling also exercises source-wide reads.
   const original = seed.events[0];
   const sibling = { ...clone(original), _id: "qa-unrelated-performance", title: "Independent performance", time: "18:30", sourceOccurrenceKey: "qa-independent-key", status: "approved" };
   sibling.normalizedFieldsJson = JSON.stringify({ ...JSON.parse(sibling.normalizedFieldsJson), title: sibling.title, time: sibling.time, sourceOccurrenceKey: sibling.sourceOccurrenceKey });

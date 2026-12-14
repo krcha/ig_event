@@ -82,8 +82,6 @@ function venueMentionIsOnlyInRowTitle(
     return false;
   }
 
-  // A physical location stated in the title ("Night at Vinyl") is still a
-  // direct venue claim. "Open Vinyl Night" is only the name of the event.
   if (hasPhysicalVenuePlacement(venue, sourceText)) return false;
 
   const sourceWithoutTitle = sourceText.replace(titleText, " ");
@@ -466,9 +464,6 @@ export function buildStructuredFactVariants(input: BuildStructuredFactVariantsIn
           !physicalVenueIdentities.has(compactIdentity(artist)) &&
           artistIdentityAppearsInText(entry.sourceLine, artist),
         );
-        // A row-local caption can distinguish its billed act from the venue
-        // logo that vision placed in the lineup. Never remove a name that
-        // the same caption row actually bills, or borrow another day's act.
         const variantArtists = extracted._extractionPolicyVersion === "event_quality_v1" &&
           usesStructuredEvidence && sourceRole === "venue" &&
           normalizeVenueComparableText(variantVenue) === normalizeVenueComparableText(configuredCanonicalVenue) &&

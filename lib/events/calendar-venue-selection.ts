@@ -11,18 +11,13 @@ async function loadVenueLabel(id: string): Promise<string | undefined> {
   const convexUrl = getCalendarConvexUrl();
   if (!convexUrl || !id) return undefined;
   try {
-    // One public venue lookup also works on days without events. Never scan the
-    // directory or load the venue's event history just to render this label.
     const venues: { _id: string; name: string }[] = await new ConvexHttpClient(convexUrl).query(publicVenueFieldsQuery, { ids: [id] });
     return venues.find(venue => venue._id === id)?.name.trim() || undefined;
   } catch {
-    // Invalid, hidden or unavailable IDs keep their filter behavior, while the
-    // page can use its already loaded public event name or a readable fallback.
     return undefined;
   }
 }
 
-/** ID labels use one bounded public lookup; preserve month-wide legacy aliases. */
 export async function resolveCalendarVenueSelection(requested: string | undefined, range: { fromDate: string; beforeDate: string; q?: string }) {
   if (!requested) return { value: requested };
   if (requested.startsWith("id:")) return { value: requested, label: await loadVenueLabel(requested.slice(3)) };

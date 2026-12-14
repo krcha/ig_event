@@ -1,10 +1,5 @@
 const BELGRADE_TIME_ZONE = "Europe/Belgrade";
 
-/**
- * Calendar-day ownership for the autonomous ingestion timer. Formatting from
- * parts avoids relying on locale-specific date ordering while retaining the
- * IANA timezone's daylight-saving rules.
- */
 export function getBelgradeDayKey(timestampMs = Date.now()): string {
   if (!Number.isFinite(timestampMs)) {
     throw new Error("A finite timestamp is required for the Belgrade day key.");

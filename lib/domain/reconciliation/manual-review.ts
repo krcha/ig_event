@@ -5,7 +5,6 @@ import {
   type ReconciliationPlan,
 } from "./types";
 
-/** Builds the canonical non-mutating fallback used by every adapter. */
 export function buildManualReviewOutcome(
   reason: string,
   sourceOccurrenceId: string,

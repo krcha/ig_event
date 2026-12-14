@@ -31,7 +31,6 @@ type PublicVenueDisplayFields = {
   name: string;
 };
 
-/** Curated venue labels are read projections; source-bound event fields stay stored as received. */
 export function projectPublicEventVenueDisplay<
   T extends { venue: string; venueId?: string },
 >(event: T, venue: PublicVenueDisplayFields | undefined): T & {
@@ -56,8 +55,6 @@ export function projectPublicEventVenueDisplay<
     venueLocation?: string;
     venueLongitude?: number;
   };
-  // A current public venue supersedes old denormalized location fields, even
-  // when an operator has removed its coordinates or address.
   delete projected.venueLatitude;
   delete projected.venueLongitude;
   delete projected.venueLocation;
@@ -70,10 +67,6 @@ export function projectPublicEventVenueDisplay<
   return projected;
 }
 
-/**
- * Remove venue-owned denormalized data when an event points at a venue that is
- * not public. The event and its source fields remain visible.
- */
 export function sanitizeVenueLinkedPublicEventFields<
   T extends VenueLinkedPublicEventFields,
 >(event: T, isLinkedVenuePublic: boolean): T {

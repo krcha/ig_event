@@ -26,11 +26,6 @@ const APPROVAL_CONFLICT_MESSAGES = new Map<string, DomainErrorCode>([
   ],
 ]);
 
-/**
- * Temporary compatibility adapter for old helpers that still throw Error.
- * Callers branch on the stable code returned here; the exact-message mapping
- * remains isolated until those helpers are migrated.
- */
 export function toModerationDomainError(error: unknown): DomainError {
   if (isDomainError(error)) return error;
   if (!(error instanceof Error)) {

@@ -3,16 +3,6 @@ import { lstatSync, readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { ConvexHttpClient } from "convex/browser";
 
-/**
- * Two-phase, digest-gated operator for the reviewed 2026-08-27 venue and
- * cross-post duplicate corrections.
- *
- * Dry-run is read-only and emits the only plan accepted by apply/status.
- * Apply performs exact preimage checks, calls each mutation once, and then
- * verifies the exact semantic after-state. Only read queries have bounded
- * transient retries. The duplicate fold uses its dedicated service mutation;
- * it never falls back to a generic merge or delete.
- */
 
 const PLAN_ENVELOPE_SCHEMA =
   "event-zeka-reviewed-venue-dedupe-plan-envelope-v1";
@@ -815,8 +805,6 @@ async function applyConfigOperation(client, serviceSecret, operation) {
       `Source @${operation.specHandle} changed after plan review.`,
     );
   }
-  // Intentionally no mutation retry. A lost acknowledgement is reconciled by
-  // the exact read-only status path before any reviewed rerun.
   await client.mutation(operation.mutation.functionName, {
     ...operation.mutation.args,
     serviceSecret,
@@ -1646,8 +1634,6 @@ async function applyEventOperation(client, serviceSecret, operation) {
     return { key: operation.key, result: "already_exact" };
   }
   await assertEventOperationPreimage(client, serviceSecret, operation);
-  // Intentionally no mutation retry. Status reconciliation is the only safe
-  // response to an uncertain acknowledgement.
   await client.mutation(operation.mutation.functionName, {
     ...operation.mutation.args,
     serviceSecret,

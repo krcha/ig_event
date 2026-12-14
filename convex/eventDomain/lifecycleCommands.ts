@@ -520,8 +520,6 @@ export async function deleteExpiredEventsHandler(
   const effectiveSameDayCursor =
     persistedCursor?.sameDayCursor ?? args.sameDayCursor ?? null;
   const sameDayPage =
-    // Convex permits only one paginated query per mutation. Commit the
-    // earlier-date phase transition first, even when its terminal page is empty.
     beforeDateScanWasComplete &&
     shouldDeleteSameDayExpiredEvents &&
     !sameDayScanWasComplete &&

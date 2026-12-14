@@ -158,9 +158,6 @@ function skippedPastBindingsMatchCurrentSourceRows(
   return matchedRows.size === missingKeys.size;
 }
 
-/** The planner's coarse key may collide for two distinct poster schedule rows.
- * Only the exact current source row and distinct, satisfied receipt bindings
- * can discharge that ambiguity; an ordinal alone has no authority. */
 export function hasExactSourceCollisionOrdinalProof(
   event: Doc<"events">,
   fields: Record<string, unknown>,
@@ -242,17 +239,6 @@ export function hasExactSourceCollisionOrdinalProof(
   );
 }
 
-/**
- * A server-verified unique approval must remain bound to the current source
- * generation and an internally consistent occurrence receipt. An unsatisfied
- * sibling can be ignored only after its expected date is past on the
- * Belgrade calendar and strictly before this event's date, with a distinct
- * current source row proving its date and identity. The current child and
- * any collision-ambiguous receipt still need
- * complete proof.
- * Public grounding repeats this proof so later source or topology drift hides
- * the event instead of trusting a stale approval marker.
- */
 export async function diagnoseCompleteAutomaticUniqueSourceProof(
   ctx: ReadCtx, event: Doc<"events">, asOfMs = Date.now(),
 ): Promise<AutomaticUniqueSourceProofDiagnostic> {
@@ -325,7 +311,6 @@ export async function diagnoseCompleteAutomaticUniqueSourceProof(
   return result("complete");
 }
 
-/** Public grounding uses exactly the same proof as diagnostics and approval. */
 export async function hasCompleteAutomaticUniqueSourceProof(ctx: ReadCtx, event: Doc<"events">): Promise<boolean> {
   return (await diagnoseCompleteAutomaticUniqueSourceProof(ctx, event)).complete;
 }

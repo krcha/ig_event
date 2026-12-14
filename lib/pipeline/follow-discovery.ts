@@ -221,7 +221,6 @@ export function normalizeInstagramHandle(value: unknown): string {
       return normalizeHandleCandidate(candidate);
     }
   } catch {
-    // Fall back to treating the value as a raw handle.
   }
 
   const rawCandidate = trimmed

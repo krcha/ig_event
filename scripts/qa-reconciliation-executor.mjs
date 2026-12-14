@@ -961,9 +961,6 @@ assert.equal(
   "New canonical events must retain the source account used by teaser safety.",
 );
 
-// Future source inputs are separately retained. The actual generic create and
-// update writers must select the occurrence's detail slide instead of the
-// source-wide legacy cover, while preserving unrelated approved events.
 const carouselSourceDocument = {
   ...sourceDocument,
   analysisCarouselImages: [0, 1].map((slideIndex) => ({

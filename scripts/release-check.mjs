@@ -227,7 +227,6 @@ function runNpmScript(script, timeoutMs, nodeScript) {
           process.kill(-child.pid, signal);
           return;
         } catch {
-          // Fall back to killing the npm process directly below.
         }
       }
 

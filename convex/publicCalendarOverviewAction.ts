@@ -36,11 +36,6 @@ const venuesQuery = makeFunctionReference<"query", { ids: string[] }, PublicVenu
   "venues:listPublicVenueFieldsByIds",
 );
 
-/**
- * Additive adapter over the deployed public APIs. Keep source publication,
- * lifecycle, bounds and cursor authority in those existing read-only queries.
- * This module can be shipped without rebuilding ingestion or moderation code.
- */
 export const listWindow = action({
   args: {
     fromDate: v.string(),

@@ -28,8 +28,6 @@ import {
 } from "../../eventDomain/persistence";
 import { assertApprovalCandidatePolicy, assertPersistedServiceSourcePolicy } from "../../eventDomain/sourceApproval";
 
-// Exact user-reviewed November 6/7 incidents. No caller-supplied ID, date,
-// source, title, time, venue, or artist may enroll another occurrence here.
 export const NOVEMBER_2026_REVIEWS = {
   "bife-nov7": {
     date: "2026-11-07", venueId: "k178fbdgy1q0pw56qd5qphvfkn896008", handle: "bifebar",
@@ -115,7 +113,6 @@ const stableJson = (value: unknown): string => JSON.stringify(value, (_key, item
     ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
 const sorted = <T extends { _id: string }>(rows: T[]): T[] => [...rows].sort((a, b) => a._id.localeCompare(b._id));
 
-/** One transaction snapshot; every write discards all cached point reads. */
 export function withNovember2026ReadCache<T extends ReadCtx>(ctx: T): T {
   const reads = new Map<string, Promise<unknown>>();
   const queries = new Map<string, Promise<unknown>>();
@@ -160,8 +157,6 @@ export function withNovember2026ReadCache<T extends ReadCtx>(ctx: T): T {
           const args = typeof configure === "function"
             ? [name, (range: object) => Reflect.apply(configure, undefined, [wrapRange(range, bounds)])]
             : configure === undefined ? [name] : [name, configure];
-          // The native builder invokes the user's callback exactly once. The
-          // captured actual bounds distinguish closures with different IDs.
           const next: unknown = Reflect.apply(method, target, args);
           return next && typeof next === "object" ? wrapQuery(next, [...steps, [property, name, bounds]]) : next;
         };
@@ -180,11 +175,9 @@ export function withNovember2026ReadCache<T extends ReadCtx>(ctx: T): T {
             value = Reflect.apply(method, target, args) as Promise<unknown>;
             if (key) queries.set(key, value);
           }
-          // Callers may sort an array they read; its cached order is immutable.
           return value.then((result: unknown) => Array.isArray(result) ? [...result] : result);
         };
       }
-      // Unknown builder operations use the original, uncached native chain.
       return method.bind(target);
     },
   });
@@ -215,8 +208,6 @@ export function withNovember2026ReadCache<T extends ReadCtx>(ctx: T): T {
           finally { clear(); }
         };
       }
-      // Storage, authentication and all other APIs keep their original behavior.
-      // This cache never exists outside these two incident handlers.
       return method.bind(target);
     },
   });
@@ -309,8 +300,6 @@ async function loadContext(ctx: ReadCtx, groupKey: November2026GroupKey) {
             .withIndex("by_source_occurrence", (q) => q.eq("sourceIdentity", link.sourceIdentity)
               .eq("sourceOccurrenceKey", link.sourceOccurrenceKey)).take(2);
       const occurrence = occurrenceRows.length === 1 ? occurrenceRows[0] : null;
-      // A historical compatibility link can legitimately predate first-class
-      // materialization. Never invent an observed occurrence to repair it.
       if (occurrenceRows.length > 1 || (link.sourceOccurrenceId && !occurrence) ||
         (occurrence && (occurrence.state !== "satisfied" || occurrence.canonicalEventId !== (complete ? primary._id : event._id) ||
           occurrence.sourceIdentity !== link.sourceIdentity || occurrence.sourceOccurrenceKey !== link.sourceOccurrenceKey ||
@@ -445,8 +434,6 @@ export async function consolidateReviewedNovember2026Handler(ctx: MutationCtx,
   const removeTicketPrice = "removeTicketPrice" in review && review.removeTicketPrice;
   if (removeTicketPrice) {
     delete nextFields.ticketPrice;
-    // These model/extraction fields remain in immutable rawExtractionJson.
-    // The curated admission-price display must not reuse a food price.
     nextFields.reviewedFoodPrice = { amount: "700 RSD", item: "Pad Kra Pao", startTime: "17:00" };
   }
   const effectivePrimary: Doc<"events"> = { ...primary, title, artists,
@@ -458,14 +445,11 @@ export async function consolidateReviewedNovember2026Handler(ctx: MutationCtx,
   if (!hasHumanReviewedStructuredSourceAttestation(effectivePrimary.normalizedFieldsJson, effectivePrimary)) {
     return fail("review did not bind the complete final public payload.");
   }
-  // The public predicate below also proves historical reviewed events. The
-  // ordinary service-approval predicate intentionally accepts future dates only.
   if (hasHumanReviewableStructuredSourceAttestation(effectivePrimary.normalizedFieldsJson, effectivePrimary)) {
     await assertPersistedServiceSourcePolicy(ctx, effectivePrimary, { allowHumanReviewedStructured: true });
   }
   await assertApprovalCandidatePolicy(ctx, effectivePrimary, context.events.map((event) => event._id));
   if (!(await isCanonicallyGroundedApprovedEvent(ctx, effectivePrimary))) return fail("final public source proof failed.");
-  // Capture exact original topology before changing any expected bindings.
   const topologies = [];
   for (const component of components) topologies.push(await prepareInstagramOccurrenceTopologyForDedicatedReattestation(ctx, component._id));
   const siblingsBefore = [];
@@ -530,7 +514,6 @@ export async function consolidateReviewedNovember2026Handler(ctx: MutationCtx,
       return fail("immutable observed source evidence changed.");
     }
   }
-  // One at a time keeps every publication refresh synchronous; no deferred hold.
   for (const event of context.events) await refreshCanonicalEventDerivedStates(ctx, [event._id]);
   const publishedPrimary = await ctx.db.get(primary._id);
   if (!publishedPrimary || (await evaluateEventPublication(ctx, publishedPrimary)).state !== "publishable" ||
@@ -553,5 +536,4 @@ export async function consolidateReviewedNovember2026Handler(ctx: MutationCtx,
     primaryUpdatedAt, movedSaveCount, dedupedSaveCount };
 }
 
-/** Stable representation used only by deterministic incident regression tests. */
 export const stableNovember2026ContextJson = stableJson;

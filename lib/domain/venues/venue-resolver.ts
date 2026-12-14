@@ -45,7 +45,6 @@ export type VenueIdentityClaim = {
   rawValue: string;
 };
 
-/** Converts ordinary venue configuration into identity-table data. */
 export function buildVenueIdentityClaims(
   venue: Pick<VenueResolverRecord, "aliases" | "instagramHandle" | "name">,
 ): VenueIdentityClaim[] {
@@ -543,11 +542,6 @@ function resolveVenueClaims(
   };
 }
 
-/**
- * Universal, side-effect-free venue resolution entrypoint. A promoter's
- * legacy venue record is organizer identity, never a physical location.
- * Ambiguous claims remain unresolved instead of being guessed.
- */
 export function resolveVenue(
   snapshot: VenueSnapshot,
   input: ResolveVenueInput,
@@ -558,9 +552,6 @@ export function resolveVenue(
       candidatesForName(snapshot, value).length === 0 &&
       candidatesForHandle(snapshot, value).length === 0;
   };
-  // Reviewed organizer identities apply to every posting source. Retaining
-  // them separately from the physical directory also blocks unknown model
-  // claims from resurfacing as an unresolved proposed venue name.
   const filteredInput = {
     ...input,
     rawVenueClaim: isExcludedClaim(input.rawVenueClaim) ? "" : input.rawVenueClaim,

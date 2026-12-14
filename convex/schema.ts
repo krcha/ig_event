@@ -187,8 +187,6 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index("by_key", ["key"]),
 
-  // A rebuildable, epoch-fenced reverse index for expiry only. This is not
-  // semantic source-occurrence certification and is never an approval gate.
   eventRetentionReceiptReferences: defineTable({
     receiptId: v.id("instagramSourceOccurrenceReceipts"),
     eventId: v.id("events"),
@@ -521,9 +519,6 @@ export default defineSchema({
     osmElementType: v.optional(v.string()),
     googlePlaceId: v.optional(v.string()),
     hoursError: v.optional(v.string()),
-    // Optional during rollout so legacy rows remain readable before migration.
-    // New writes use scrapeActive and publicStatus; isActive remains only for
-    // backward-compatible reads and an exact rollback path.
     isActive: v.optional(v.boolean()),
     scrapeActive: v.optional(v.boolean()),
     publicStatus: v.optional(venuePublicStatus),
@@ -598,7 +593,6 @@ export default defineSchema({
     imageUrl: v.optional(v.string()),
     imageStorageId: v.optional(v.id("_storage")),
     imageUrls: v.array(v.string()),
-    // Acquisition metadata is additive; old analyses/receipts keep their exact bytes.
     imageSlides: v.optional(v.array(v.object({
       index: v.number(),
       imageUrls: v.array(v.string()),
@@ -632,8 +626,6 @@ export default defineSchema({
     analysisAttemptOwner: v.optional(v.string()),
     analysisAttemptProtocol: v.optional(v.string()),
     analysisAttemptBudgetDayKey: v.optional(v.string()),
-    // One reviewed HTTP 400 request was rejected before analysis. Preserve
-    // its exact saved attempt and the operator-observed error on requeue.
     analysisRejectedRequestRecoveryAt: v.optional(v.number()),
     analysisRejectedRequestRecoveryError: v.optional(v.string()),
     analysisRejectedRequestRecoveryAttemptStartedAt: v.optional(v.number()),
@@ -647,8 +639,6 @@ export default defineSchema({
     analysisModel: v.optional(v.string()),
     analysisImageSourceUrl: v.optional(v.string()),
     analysisImageChecksumSha256: v.optional(v.string()),
-    // Immutable, independently retained inputs for future carousel analyses.
-    // Legacy one-image cache and event documents retain their exact shape.
     analysisCarouselImages: v.optional(v.array(v.object({
       slideIndex: v.number(),
       sourceUrl: v.string(),
@@ -664,9 +654,6 @@ export default defineSchema({
     analysisOutputTokens: v.optional(v.number()),
     analysisReasoningTokens: v.optional(v.number()),
     analysisTotalTokens: v.optional(v.number()),
-    // A completed provider response with unusable structured output is
-    // materially different from a timeout or unknown transport result. These
-    // fields preserve that exact attestation for a narrowly fenced requeue.
     analysisDefinitiveOutputFailureRevision: v.optional(v.number()),
     analysisDefinitiveOutputFailureProtocol: v.optional(v.string()),
     analysisDefinitiveOutputFailureAttemptStartedAt: v.optional(v.number()),
@@ -684,8 +671,6 @@ export default defineSchema({
     analysisDefinitiveOutputRecoveryRevision: v.optional(v.number()),
     analysisDefinitiveOutputRecoveryFromProtocol: v.optional(v.string()),
     analysisDefinitiveOutputRecoveryProtocol: v.optional(v.string()),
-    // Immutable provenance for the frozen legacy recovery authorization. A
-    // source-revision change clears it together with the recovery markers.
     analysisDefinitiveOutputRecoveryEvidenceSha256: v.optional(v.string()),
     analysisDefinitiveOutputRecoveredAt: v.optional(v.number()),
     processingLeaseOwner: v.optional(v.string()),
@@ -766,8 +751,6 @@ export default defineSchema({
     instagramPostId: v.optional(v.string()),
     normalizedInstagramPostUrl: v.optional(v.string()),
     canonicalSourceUrl: v.optional(v.string()),
-    // Carousel assets use a separate immutable key and never participate in
-    // legacy source-wide image attachment or replacement.
     carouselSourceDocumentId: v.optional(v.id("scrapedPosts")),
     carouselSourceRevision: v.optional(v.number()),
     carouselSlideIndex: v.optional(v.number()),
@@ -815,24 +798,14 @@ export default defineSchema({
     .index("by_mode_createdAt", ["mode", "createdAt"])
     .index("by_source_createdAt", ["source", "createdAt"])
     .index("by_source_status_createdAt", ["source", "status", "createdAt"]),
-  // A durable controller owns large scheduled runs.  Existing ingestionJobs
-  // remain the processing implementation detail during rollout.
   ingestionRuns: defineTable({
     mode: durableIngestionRunMode,
     status: durableIngestionRunStatus,
     sourceSnapshotKey: v.string(),
-    // Optional for rollout compatibility. Every newly admitted daily run gets
-    // the Europe/Belgrade calendar day that owns it.
     dailyDayKey: v.optional(v.string()),
-    // The selected source snapshot is persisted on the parent before any
-    // receipt is created.  Large runs are then materialized in bounded,
-    // resumable batches without ever re-reading the active source list.
     selectedHandles: v.optional(v.array(v.string())),
     queueBuildCursor: v.optional(v.number()),
     queueBuildCompletedAt: v.optional(v.number()),
-    // Receipt dispatch is intentionally separate from queue construction. New
-    // runs get lanes while they are built; pre-lane legacy runs are paused
-    // until `prepareReceiptSlotsBatch` has assigned every existing receipt.
     dispatchReadyAt: v.optional(v.number()),
     selectedHandleCount: v.number(),
     terminalReceiptCount: v.number(),
@@ -864,9 +837,6 @@ export default defineSchema({
     .index("by_mode_createdAt", ["mode", "createdAt"])
     .index("by_mode_dailyDayKey", ["mode", "dailyDayKey"])
     .index("by_snapshot", ["sourceSnapshotKey"]),
-  // The host timer freezes one active-source snapshot for each Belgrade day.
-  // A pending row survives while an older durable run is resumed, so finishing
-  // yesterday's work cannot silently consume today's only timer invocation.
   ingestionDailySnapshots: defineTable({
     dayKey: v.string(),
     sourceSnapshotKey: v.string(),
@@ -897,20 +867,11 @@ export default defineSchema({
     handle: v.string(),
     status: durableIngestionReceiptStatus,
     attemptCount: v.number(),
-    // Provider attempts are separate from receipt claims: an interrupted
-    // receipt may be claimed again and every outbound paid request must remain
-    // auditable and chargeable.
     providerAttemptCount: v.optional(v.number()),
-    // This is written only after the fetched provider result has crossed the
-    // durable scraped-post boundary. A charge alone is never evidence that a
-    // post can safely be processed or reported as fetched after a crash.
     providerResultStatus: v.optional(
       v.union(v.literal("persisted"), v.literal("no_post")),
     ),
     persistedPostCount: v.optional(v.number()),
-    // The current saved post is tied to this receipt. Protocol 2 retains the
-    // complete bounded fetch window and advances one post at a time under the
-    // existing single AI lease. Fields remain optional for live v1 receipts.
     scrapedPostId: v.optional(v.id("scrapedPosts")),
     scrapedPostSourceRevision: v.optional(v.number()),
     savedPostLinks: v.optional(v.array(v.object({
@@ -926,12 +887,7 @@ export default defineSchema({
     chargedMicros: v.optional(v.number()),
     leaseOwner: v.optional(v.string()),
     leaseExpiresAt: v.optional(v.number()),
-    // A post can be safely fetched while its existing AI worker is still
-    // finishing. Keep the paid-fetch receipt retryable without hot-looping the
-    // AI lease or consuming its provider budget again.
     retryNotBeforeAt: v.optional(v.number()),
-    // A fixed execution lane prevents concurrent host workers from claiming
-    // the same first queued receipt and triggering Convex OCC retries.
     executionSlot: v.optional(v.number()),
     outcomeDetail: v.optional(v.string()),
     createdAt: v.number(),
@@ -1129,8 +1085,6 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_key", ["key"]),
-  // Diagnostics and bounded recovery live separately from event revisions.
-  // Observing a hold must not make a source-grounded event look edited.
   automaticApprovalHolds: defineTable({
     eventId: v.id("events"),
     expectedUpdatedAt: v.number(),
@@ -1152,7 +1106,6 @@ export default defineSchema({
     .index("by_event", ["eventId"])
     .index("by_status_nextRetryAt", ["status", "nextRetryAt"])
     .index("by_repairCategory_status_nextRetryAt", ["repairCategory", "status", "nextRetryAt"]),
-  // One immutable, bounded provider attempt for each exact source review key.
   sourceConflictReviews: defineTable({
     reviewKey: v.string(),
     sourcePostId: v.id("scrapedPosts"),

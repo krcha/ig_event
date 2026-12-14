@@ -153,10 +153,6 @@ function makeExtraction(overrides = {}) {
   };
 }
 
-// Every configured source handle has an exact canonical venue mapping, even
-// when its source role has not been classified yet. That trusted context must
-// reach both AI extraction and venue normalization; it must never fall back to
-// a venue belonging to a different handle.
 const unknownRoleSourcePost = makePost({
   username: "unknown.source",
   handle: "unknown.source",
@@ -197,9 +193,6 @@ if (unknownRoleSourceEvent?.kind === "ok") {
   );
 }
 
-// A venue account's exact canonical mapping is shared context for every row
-// in one structured schedule. The same mapping is account identity only for a
-// promoter, so it must not leak into otherwise venue-less schedule rows.
 const canonicalMultiRowCaption = [
   "Opening week schedule",
   "10.09.2026 — ALPHA",
@@ -787,7 +780,6 @@ const fromResults = prepareEventsForInsert(
           name: "frǾm",
         },
       ],
-      // The promoter's brand is not a historical name for its physical host.
       identities: [],
     },
   },
@@ -985,9 +977,6 @@ if (fromPrepared?.kind === "ok") {
   );
 }
 
-// A collision ordinal is not semantic provenance. This is the production
-// shape that previously allowed a Chillout extraction snapshot to satisfy the
-// Bodies Hit The Floor child merely because both carried the same key.
 const occupiedBodiesKey = `instagram-occurrence-v2:${"b".repeat(64)}`;
 const bodiesExpectedOccurrence = {
   key: occupiedBodiesKey,

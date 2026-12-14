@@ -13,21 +13,11 @@ const applicationSecurityHeaders = buildApplicationSecurityHeaders({
 
 const nextConfig = {
   serverExternalPackages: ["@napi-rs/canvas"],
-  // Resolve route metadata before streaming for every user agent so dynamic
-  // notFound() responses preserve real 404 status codes for crawlers and users.
   htmlLimitedBots: /.*/,
-  // Limit static-generation workers so release and Docker builds stay within the
-  // memory budget of the production VPS instead of stalling under swap pressure.
   experimental: {
     cpus: 1,
-    // Load unvisited admin/API dependency trees on demand instead of competing
-    // with the first public request and retaining every route in memory.
     preloadEntriesOnStart: false,
   },
-  // Release checks and Docker builds run `npm run lint` and `npm run typecheck`
-  // explicitly before `next build`. Skipping Next's duplicate internal checks
-  // prevents production builds from hanging in the post-compile validation phase
-  // while preserving the same lint/type gates in CI and image builds.
   eslint: {
     ignoreDuringBuilds: true,
   },
@@ -36,7 +26,6 @@ const nextConfig = {
   },
   webpack(config, { dev }) {
     if (!dev) {
-      // The local filesystem cache can hang or time out during production builds.
       config.cache = false;
     }
 
@@ -78,7 +67,6 @@ const nextConfig = {
       },
       {
         source: "/venues",
-        // A fresh query key bypasses previously cached /map -> /venues redirects.
         destination: "/map?view=calendar",
         permanent: true,
       },

@@ -33,7 +33,6 @@ export function getCompassMusicBasis(place: CompassPlace): CompassMusicProfile["
   return place.musicProfile?.basis ?? "programme";
 }
 
-/** Genres are existing AI/source taxonomy, never inferred from venue names. */
 export function matchesVibe(source: CompassPlace, candidate: CompassPlace, vibe: "same" | "different"): boolean {
   const a = source.event?.taxonomy;
   const b = candidate.event?.taxonomy;
@@ -44,7 +43,6 @@ export function matchesVibe(source: CompassPlace, candidate: CompassPlace, vibe:
     return vibe === "same" ? relation === "same" || relation === "close" : relation === "contrast";
   }
   const musical = (taxonomy: EventDiscoveryTaxonomy | undefined) => taxonomy?.categories.some(category => category === "party" || category === "live");
-  // Missing musical genres cannot prove a musical match or contrast.
   if ((left.length || musical(a)) && (right.length || musical(b))) return false;
   if (vibe === "different" && b && !musical(b) && (left.length || musical(a))) return true;
   if (vibe === "different" && a && !musical(a) && (right.length || musical(b))) return true;
@@ -53,7 +51,7 @@ export function matchesVibe(source: CompassPlace, candidate: CompassPlace, vibe:
 
 export function eventStartedBy(event: Pick<NonNullable<CompassPlace["event"]>, "date" | "time">, instant: number): boolean {
   const time = normalizeEventTime(event.time);
-  if (!time.startLabel) return true; // Announced for this outing; start time remains unknown.
+  if (!time.startLabel) return true;
   const current = getBelgradeNow(instant);
   const wall = Date.parse(`${current.date}T00:00:00Z`) + current.minuteOfDay * 60_000;
   const start = Date.parse(`${event.date}T00:00:00Z`) +

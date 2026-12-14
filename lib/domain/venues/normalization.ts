@@ -1,4 +1,3 @@
-/** Authoritative, provider-agnostic venue normalization and evidence policy. */
 export type CanonicalVenueRecord = {
   name: string;
   instagramHandle: string;
@@ -221,8 +220,6 @@ export function normalizeVenueStreetAddress(value: string): string {
     .replace(/^(?:ulica|ul)\s+/u, "")
     .replace(/\s+(?:(?:\d{5}\s+)?(?:beograd|belgrade)(?:\s+\d{5})?)(?:\s+(?:srbija|serbia))?$/u, "")
     .trim();
-  // A location needs a street and building number. City names, room labels,
-  // and coordinates alone are too broad to identify a venue.
   return !/^(?:hangar|hall|hala|paviljon|room|sala|stage|studio)\s+\d/u.test(address) &&
     /^[\p{L}][\p{L}\p{N} ]+\s\d{1,4}[a-z]?$/u.test(address)
     ? address
@@ -384,8 +381,6 @@ function canExpandVenueClaim(candidate: string, canonicalName: string, allowLong
   const canonical = normalizeVenueComparableText(canonicalName);
   if (allowLongerClaim && claim.length >= canonical.length) return true;
   const [longer, shorter] = claim.length >= canonical.length ? [claim, canonical] : [canonical, claim];
-  // Ordinary venue and city qualifiers can refine a confirmed account name.
-  // An extra brand or room label still needs a registered identity.
   const qualifiers = new Set([
     "bar", "beograd", "belgrade", "cafe", "club", "events", "kafe", "klub",
     "nightclub", "pub", "restaurant", "restoran",
@@ -537,8 +532,6 @@ export function canonicalizeVenueNameDetailed(
     normalizeVenueComparableText(entry.name) === normalizedCandidate,
   );
   if (exactMatches.length === 0 && options?.allowCompatible === false) {
-    // A registered display name can carry a decorative "& Events" suffix.
-    // Compare the entire remaining name, preserving every identifying word.
     exactMatches.push(...canonicalVenueEntries.filter((entry) => {
       const base = entry.name.replace(/\s+&\s+events$/iu, "");
       return !entry.matchedAlias && base !== entry.name &&
@@ -790,10 +783,6 @@ function hasImmediateLocativeHandleContext(
     return !hasRecentLocativeNegation(clause.slice(0, directCueMatch.index));
   }
 
-  // A venue tag commonly follows its printed name on a location line, e.g.
-  // "Garden of Club 20/44 @20_44.nightclub". Require the printed name to
-  // belong to the tagged account: a different printed venue beside an unrelated
-  // handle is a mention, not evidence that the event moves there.
   const searchableClause = toSearchableText(clause);
   if (
     venueNames.some((name) => {
@@ -1009,8 +998,6 @@ function findUniqueCanonicalVenueNameMention(
         evidenceTokens,
         venueTokens,
       )) {
-        // Beton Hala names the waterfront area shared by several venues.
-        // Its first word alone cannot relocate a Komitet announcement to Beton.
         if (
           normalizedName === "beton" &&
           evidenceTokens[startToken + venueTokens.length] === "hala"
@@ -1034,10 +1021,6 @@ function findUniqueCanonicalVenueNameMention(
 
   if (matches.length === 0) return { kind: "none" };
 
-  // Prefer the longest exact phrase at a given occurrence. This lets a precise
-  // compound venue name win over a separately configured shorter alias, while
-  // a second standalone occurrence of the short alias still makes the
-  // evidence ambiguous and therefore fails closed.
   const unshadowedMatches = matches.filter(
     (match) =>
       !matches.some(
@@ -1070,8 +1053,6 @@ function findAddressBoundVenueName(
   const names = new Map<string, string>();
   for (const evidence of evidenceTexts) {
     for (const line of normalizeString(evidence).split(/\r?\n/gu)) {
-      // A pinned "venue / street address" line is a physical-location claim.
-      // Require the slash to separate words, so names such as 20/44 stay intact.
       const match = /^\s*📍\s*(?:(?:location|lokacija|venue|mesto)\s*:\s*)?(.{3,80}?)\s*\/\s+(.+)$/iu.exec(line);
       if (!match) continue;
       const venue = trimWrappedPunctuation(match[1] ?? "");
@@ -1174,8 +1155,6 @@ export function normalizeVenueFromEvidence(
     };
   }
 
-  // A locative tag can identify a venue even on a promoter's post. A casual
-  // tag cannot replace a configured physical venue account.
   if (
     canonicalHandleMention.kind === "unique" &&
     (canonicalHandleMention.locative ||

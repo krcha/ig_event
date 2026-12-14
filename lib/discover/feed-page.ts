@@ -42,15 +42,11 @@ function mapPublicEvent(event: PublicEvent): DiscoverFeedEvent {
 }
 
 function mapMobileEvent(event: PublicEvent): MobileDiscoverEvent {
-  // Only deck metadata is hydrated for the whole day. Original captions and
-  // media still resolve on demand through the existing public post/image APIs.
   return projectMobileDiscoverEvent(event);
 }
 
 function mapDistanceEvent(event: PublicEvent): DiscoverFeedEvent {
   const projected = mapPublicEvent(event);
-  // The complete day's spatial index stays light. Original captions resolve
-  // through the same eligibility-checked endpoint when a card is inspected.
   delete projected.description;
   delete projected.sourceCaption;
   delete projected.venueHours;

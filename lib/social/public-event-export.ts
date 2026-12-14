@@ -20,8 +20,6 @@ type ExportDependencies = {
 
 export class EventExportBusyError extends Error {}
 
-// Bound source buffers as well as native renders. Identical renders are
-// coalesced by the JPEG cache; excess work is rejected without a waiting queue.
 export function createEventExportGate(limit = 2) {
   let active = 0;
   return async function run<T>(work: () => Promise<T>): Promise<T> {
@@ -57,14 +55,12 @@ export function createPublicEventExportHandler(dependencies: ExportDependencies)
       }
       const facts = getEventExportFacts(event, locale);
       const source = await dependencies.loadImageSource(eventId);
-      // Publication can change between reads; neither a cached image nor a
-      // source URL may bypass the second current public-event check.
       if (!source.eventExists) return eventExportError("This event is no longer public.", 404);
       return await dependencies.runWork(async () => {
         let poster: Buffer | undefined;
         if (source.kind === "stored" || source.kind === "upstream") {
           try { poster = (await dependencies.fetchRaster(source)).bytes; }
-          catch { /* Keep factual sharing available when the external poster expires. */ }
+          catch {}
         }
         const image = await dependencies.cachedJpeg({
           kind: "public-event-export",
@@ -80,7 +76,6 @@ export function createPublicEventExportHandler(dependencies: ExportDependencies)
         const attachment = new URL(request.url).searchParams.get("download") === "1";
         return new Response(request.method === "HEAD" ? null : new Uint8Array(image), {
           headers: {
-            // Always recheck publication on a new GET. Disk cache saves render CPU.
             "cache-control": "no-store",
             "content-type": "image/jpeg",
             "content-language": LOCALE_LANGUAGE_TAGS[locale],

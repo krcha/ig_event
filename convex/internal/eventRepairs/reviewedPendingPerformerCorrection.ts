@@ -52,7 +52,6 @@ async function loadPendingPerformerContext(ctx: ReadCtx, id: Id<"events">) {
   const proof = await loadPendingSourceConflictCandidateProof(ctx, receipt, event._id);
   const { source, occurrence } = proof;
   const fields = exact.currentFields;
-  // The saved analysis remains immutable even when its OCR spelling was wrong.
   if (fields.extractionMode !== "poster" || source.analysisCarouselImages?.length ||
       source.processingStatus === "processing" ||
       !source.analysisImageSourceUrl || !source.analysisImageChecksumSha256 ||
@@ -156,7 +155,6 @@ export async function repairReviewedPendingPerformerCorrectionHandler(ctx: Mutat
     { allowUnverifiedPending: true })) {
     throw new Error("Pending performer correction would invalidate the occurrence binding.");
   }
-  // Do not run approval, rewrite the analysis/facts, or reconstruct siblings.
   await ctx.db.patch(event._id, { artists: nextArtists, description: nextDescription,
     normalizedFieldsJson, reviewedAt, reviewedBy: authorization.actor, moderationNote, updatedAt });
   await ctx.db.patch(receipt._id, { expectedOccurrences: nextExpectedOccurrences, updatedAt: receiptUpdatedAt });

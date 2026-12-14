@@ -30,7 +30,6 @@ function reviewDailyLimit() {
   return Number.isSafeInteger(value) && value >= 1 ? Math.min(50, value) : 20;
 }
 
-/** One leased source per invocation; no Instagram fetch or fresh extraction. */
 export async function POST(request: Request) {
   if (!isAuthorizedCronRequestHeader(request.headers.get("authorization"))) {
     return NextResponse.json({ error: "Unauthorized moderation request." }, { status: 401 });
@@ -107,10 +106,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ processed: true, eventId: work.eventId, state: review.status });
   } catch (error) {
     const reason = error instanceof Error ? error.message.slice(0, 512) : "Automatic moderation state unavailable.";
-    // Never repeat an uncertain paid request. The persisted review marker and
-    // expiring work lease govern the next invocation.
     if (work) {
-      try { await complete("retry", reason); } catch { /* Keep the lease for durable readback. */ }
+      try { await complete("retry", reason); } catch {}
     }
     return NextResponse.json({ processed: Boolean(work), state: "deferred", error: reason }, { status: 202 });
   }

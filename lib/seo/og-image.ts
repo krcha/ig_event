@@ -102,7 +102,6 @@ export async function renderOgImage(locale: Locale): Promise<Buffer> {
   return image;
 }
 
-/** Exactly three possible immutable brand images; concurrent requests coalesce. */
 export function createLocalizedOgRenderer(render: (locale: Locale) => Promise<Buffer> = renderOgImage) {
   const entries = new Map<Locale, Promise<Buffer>>();
   return (locale: Locale): Promise<Buffer> => {

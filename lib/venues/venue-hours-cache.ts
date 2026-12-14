@@ -90,7 +90,6 @@ function isEvidenceUrl(value: unknown): value is string {
   }
 }
 
-/** A listing label alone is not proof that the current venue is closed. */
 export function getVenueOperatingStatus(
   hours: VenueHoursJson | null,
   now: Date | number = Date.now(),

@@ -119,9 +119,6 @@ export function canonicalPatchFromSourceOccurrence(
     ...projectCanonicalSourceFieldsForOccurrence(sourceDocument, normalizedFieldsJson),
     ...storedOccurrenceIndexFields(occurrence),
     sourceOccurrenceKey: occurrence.sourceOccurrenceKey,
-    // `undefined` deliberately removes a previously stored optional time. The
-    // occurrence-signature fields describe this incoming no-time value, so
-    // retaining an old time would make the canonical lookup indexes stale.
     ...(canonicalPayload
       ? {
           dateEvidenceIsRelative:
@@ -159,11 +156,6 @@ export function canonicalPatchFromSourceOccurrence(
   };
 }
 
-/**
- * A present payload is authoritative and must parse. Missing payloads are
- * tolerated only for migrated compatibility occurrences created before the
- * canonical-event contract existed.
- */
 export function readCanonicalEventPayload(
   occurrence: Pick<Doc<"sourceOccurrences">, "canonicalEventJson" | "factsJson">,
 ): CanonicalEventPayload | null {

@@ -24,8 +24,6 @@ function context({ events = [event, second, workshop], venues = [publicVenue], c
   return {
     calls,
     ctx: {
-      // All authority stays in the existing API; the adapter cannot read or
-      // write tables, inspect private evidence, schedule or mutate anything.
       db: new Proxy({}, { get() { throw new Error("Direct DB access is forbidden."); } }),
       async runQuery(reference, args) {
         const name = getFunctionName(reference);

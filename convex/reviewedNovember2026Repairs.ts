@@ -15,7 +15,6 @@ const groupKey = v.union(
   v.literal("tranzit-nov6"),
 );
 
-/** Frozen incident review, never an automatic ingestion or merge policy. */
 export const getContext = query({
   args: { groupKey, serviceSecret: v.string() },
   returns: v.any(),

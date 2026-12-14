@@ -3,12 +3,6 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 
-// Frozen from six failed, persisted Sep 29 receipts. All seven saved posts
-// with valid, current event-evidence caches are version-fenced. Teatar,
-// Mama Shelter, both Lozionica posts, and Dardaneli remain held; only the
-// independent Cajger Bar and Bitef Teatar handles can be processed. The
-// uncached ligapub.bg post is excluded. This operator never calls Apify,
-// opens a fetch receipt, scans a backlog, or sends content to OpenAI.
 export const RUN_ID = "n170c5ea1c5ag0etc57qzc4ry58fa87v";
 export const CONVEX_URL = "https://convex-events.ineedtofeedmyrabbit.com";
 export const TARGETS = Object.freeze([
@@ -33,8 +27,8 @@ export const LOZIONICA_DUPLICATE_RETRY_AT = 1790745091286;
 export const LOZIONICA_SHARED_RECEIPT_RETRY_AT = 1790678693502;
 export const DARDANELI_RETRY_AT = 1790745928493;
 export const PROCESS_SAVED_POST_IDS = Object.freeze([
-  "jn71pmqjyd9jynk2vxddmrbw4x8fbjys", // cajgerbar
-  "jn71vbf4qmfqb25hemnfe9bwj98faa9w", // bitefteatar
+  "jn71pmqjyd9jynk2vxddmrbw4x8fbjys",
+  "jn71vbf4qmfqb25hemnfe9bwj98faa9w",
 ]);
 const PROCESS_SAVED_POST_ID_SET = new Set(PROCESS_SAVED_POST_IDS);
 
@@ -287,9 +281,6 @@ async function main() {
     return;
   }
   assert(before.planSha256 === expectedHash, "Live plan changed after preview. Run preview again.");
-  // The callback below rejects an OpenAI request immediately before fetch.
-  // Removing the key in this process independently stops an unexpected cache
-  // miss at getRequiredEnv, even if a future call path skips the callback.
   disableOpenAiCredential(process.env);
   const { processSavedScrapedPostForDurableReceipt } = await import(
     "../lib/pipeline/ingestion/durable-saved-posts.ts"

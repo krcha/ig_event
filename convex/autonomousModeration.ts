@@ -8,7 +8,6 @@ const workResult = v.union(v.null(), v.object({
   category: v.string(), sourcePostId: v.id("scrapedPosts"), sourceRevision: v.number(), handle: v.string(),
 }));
 
-/** A claim never fetches Instagram or changes immutable analysis bytes. */
 export const claimNextWork = mutation({
   args: { owner: v.string(), allowFocusedReviews: v.optional(v.boolean()), serviceSecret: v.optional(v.string()) }, returns: workResult,
   handler: async (ctx, args) => {
@@ -34,7 +33,6 @@ export const claimNextWork = mutation({
         continue;
       }
       if (hold.repairAttemptCount >= MAX_SOURCE_RECOVERY_ATTEMPTS) {
-        // Retry budgets never override a human decision.
         await ctx.db.patch(hold._id, { status: "held", lastRepairReason: "repair_attempt_limit", updatedAt: now });
         continue;
       }
@@ -42,7 +40,7 @@ export const claimNextWork = mutation({
       try {
         const parsed: unknown = JSON.parse(event.normalizedFieldsJson ?? "null");
         normalizedFields = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
-      } catch { /* Invalid evidence stays held. */ }
+      } catch {}
       if (event.reviewedAt !== undefined || event.reviewedBy !== undefined ||
           event.humanReviewedLegacySourcePolicyVersion !== undefined || event.humanReviewedStructuredSourcePolicyVersion !== undefined ||
           normalizedFields?.humanReviewedLegacySourcePolicyVersion !== undefined || normalizedFields?.humanReviewedStructuredSourcePolicyVersion !== undefined) {
@@ -68,8 +66,6 @@ export const claimNextWork = mutation({
         await ctx.db.patch(hold._id, { status: "held", lastRepairReason: "unread_source_media_requires_review", updatedAt: now });
         continue;
       }
-      // An expired external claim is counted: its transport may have happened.
-      // Cached processing can resume safely under the ordinary source lease.
       await ctx.db.patch(hold._id, { status: "processing", leaseOwner: owner, leaseExpiresAt: now + 5 * 60_000,
         nextRetryAt: now + 5 * 60_000, repairAttemptCount: hold.repairAttemptCount + 1, updatedAt: now });
       if (needsCachedProcessing && source.processingStatus === "completed") {

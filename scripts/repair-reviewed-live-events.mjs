@@ -3,15 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConvexHttpClient } from "convex/browser";
 
-// Run with the production NEXT_PUBLIC_CONVEX_URL and CRON_SECRET in the
-// environment. Preview: node scripts/repair-reviewed-live-events.mjs
-// Apply one step: node scripts/repair-reviewed-live-events.mjs --apply
-//   --expect-plan-sha256 <hash from the immediately preceding preview>
-// Repeat preview/apply until nextStep is null. Each step is independently
-// version-fenced; a failed step should be re-previewed before retrying.
 
-// One reviewed production incident. Every identifier is pinned; revisions are
-// always read again from Convex and included in the preview hash.
 const CONVEX_URL = "https://convex-events.ineedtofeedmyrabbit.com";
 const SPELL_VENUE_ID = "k177w270ac6n1ee7q1bac1mxbh8964p9";
 const UMAMI_VENUE_ID = "k178nb6yx5e9mca56zkc05mp5n897t6j";

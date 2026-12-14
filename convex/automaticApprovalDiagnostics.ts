@@ -4,7 +4,6 @@ import { requireAdminOrServiceSecret } from "./authz";
 import { buildPendingModerationUniquenessReview } from "./eventDomain/moderationUniqueness";
 import { automaticUniqueApprovalDiagnosticValidator, evaluateAutomaticUniqueApproval, type AutomaticUniqueApprovalDiagnostic } from "./internal/automaticUniqueApprovalPreflight";
 
-/** Reads exact pending versions; never patches events, source rows, or holds. */
 export const diagnosePending = query({
   args: { items: v.array(v.object({ id: v.id("events"), expectedUpdatedAt: v.number() })), asOfMs: v.optional(v.number()), serviceSecret: v.optional(v.string()) },
   returns: v.object({ observedAt: v.number(), items: v.array(automaticUniqueApprovalDiagnosticValidator) }),

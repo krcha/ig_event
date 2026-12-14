@@ -318,7 +318,6 @@ function reviewedItem(row, expectedUpdatedAt = row.updatedAt) {
   return { id: row._id, expectedUpdatedAt };
 }
 
-// Authentication is enforced by Convex itself, not only by the Next.js route.
 const unauthorizedEvent = event("unauthorized");
 const unauthorized = makeCtx({ events: [unauthorizedEvent], authenticated: false });
 await assert.rejects(
@@ -336,10 +335,6 @@ await assert.rejects(
 assert.equal(unauthorized.patches.length, 0);
 assert.equal(unauthorized.audits.length, 0);
 
-// The long-running Next.js operation authenticates the admin once, then uses
-// the server-only service credential so a short-lived OIDC token cannot expire
-// midway through bounded classification or publication. The reviewed admin
-// remains the recorded human actor.
 const serviceEvent = event("service-authorized");
 const serviceFixture = makeCtx({
   events: [serviceEvent],
@@ -381,8 +376,6 @@ await assert.rejects(
 assert.equal(forgedServiceFixture.patches.length, 0);
 assert.equal(forgedServiceFixture.audits.length, 0);
 
-// The classifier uses the caller's explicit clock, so a row can deterministically
-// become ineligible without consulting wall-clock time inside the query.
 const expiredEvent = event("expired", { date: "2034-12-20" });
 const expired = makeCtx({ events: [expiredEvent] });
 const expiredResult = await classify(expired, [reviewedItem(expiredEvent)], AS_OF_MS);
@@ -394,9 +387,6 @@ assert.deepEqual(expiredResult.items[0], {
   conflictIds: [],
 });
 
-// The eligibility boundary is the current Europe/Belgrade calendar day, not
-// the UTC day and not the public-feed retention grace period. In January,
-// 23:00Z is midnight in Belgrade.
 const belgradeDayOneEvent = event("belgrade-day-one", {
   date: "2035-01-01",
   title: "Belgrade Boundary Day One",
@@ -471,7 +461,6 @@ await assert.rejects(
   /non-negative safe integer/iu,
 );
 
-// A proven approved duplicate is never relabeled unique.
 const approvedDuplicateTarget = event("approved-duplicate-target", {
   title: "Neon Harbor Live",
   venue: "QA Hall",
@@ -508,8 +497,6 @@ const pendingDuplicateResult = await classify(pendingDuplicateFixture, [
 assert.equal(pendingDuplicateResult.items[0].disposition, "duplicate");
 assert.deepEqual(pendingDuplicateResult.items[0].conflictIds, [pendingDuplicate._id]);
 
-// Same-date/same-venue evidence that is not strong enough to prove distinct
-// remains ambiguous whether the competing row is approved or pending.
 const ambiguousTarget = event("ambiguous-target", {
   title: "Afterglow",
   venue: "QA Hall",
@@ -731,8 +718,6 @@ assert.deepEqual(persistedVenueResult.items[0].conflictIds, [
   persistedVenueApproved._id,
 ]);
 
-// Every bounded directory/cohort read takes one sentinel and fails closed if
-// that sentinel exists.
 const venueLimitTarget = event("venue-limit-target");
 const venueLimitFixture = makeCtx({
   events: [venueLimitTarget],
@@ -832,7 +817,6 @@ assert.ok(
   ),
 );
 
-// The newly visible tail of an approved cohort must still block a duplicate.
 const approvedTailDuplicate = event("approved-tail-duplicate", {
   date: approvedLimitTarget.date,
   title: approvedLimitTarget.title,
@@ -903,7 +887,6 @@ assert.equal(
   "indeterminate_approved_cohort_limit",
 );
 
-// A multi-date request is bounded independently of the per-date approved cap.
 const budgetDates = ["2035-01-15", "2035-01-16", "2035-01-17"];
 const budgetTargets = budgetDates.map((date, index) =>
   event(`cohort-budget-target-${index}`, { date }),
@@ -945,8 +928,6 @@ const originalDateNow = Date.now;
 try {
   Date.now = () => AS_OF_MS;
 
-  // A stale version anywhere in the requested batch rejects before the first
-  // status patch or audit insert.
   const staleA = event("stale-a");
   const staleB = event("stale-b", { updatedAt: 200 });
   const staleFixture = makeCtx({ events: [staleA, staleB] });
@@ -1012,7 +993,6 @@ try {
   assert.equal(invalidMutationFixture.patches.length, 0);
   assert.equal(invalidMutationFixture.audits.length, 0);
 
-  // A safety-limit result for any item makes the whole mutation no-write.
   const incompleteFixture = makeCtx({
     events: [venueLimitTarget],
     venues: Array.from({ length: 4_001 }, (_, index) => makeVenue(index)),
@@ -1048,7 +1028,6 @@ try {
     assert.equal(fixture.audits.length, 0);
   }
 
-  // Duplicate and ambiguous rows are classified/skipped and remain pending.
   const conflictFixture = makeCtx({
     events: [approvedDuplicateTarget, approvedDuplicate, ambiguousTarget, approvedAmbiguous],
     sourceEvents: [approvedDuplicateTarget, ambiguousTarget],
@@ -1099,8 +1078,6 @@ try {
   assert.equal(pendingConflictFixture.patches.length, 0);
   assert.equal(pendingConflictFixture.audits.length, 0);
 
-  // The only approval path is an exact-version, source-grounded row with a
-  // complete bounded cohort; it produces both the status patch and audit.
   const uniqueEvent = event("unique-source-grounded", {
     title: "Celestial Quartet",
     venue: "QA Observatory",
@@ -1132,8 +1109,6 @@ try {
     policy: "unique_pending",
   });
 
-  // A low or absent model score cannot exclude an otherwise source-confirmed
-  // unique event. Exercise the registered approval mutation, including its audit.
   for (const confidence of [0, 0.2, 0.79, null]) {
     const candidate = event(
       `unique-confidence-${confidence === null ? "missing" : confidence * 100}`,
@@ -1287,9 +1262,6 @@ assert.match(moderationCommandsSource, /isAdminSubject\(reviewedBy\)/);
 assert.match(moderationCommandsSource, /review\.result\.complete/);
 assert.match(moderationCommandsSource, /writeEventAuditLog/);
 
-// The admin GET route paginates at <=25 up to a hard 200, classifies in <=10,
-// forwards one explicit clock, and degrades classifier failures into a visible
-// incomplete queue instead of turning the entire moderation request into 500.
 assert.match(adminRouteSource, /const MODERATION_PAGE_SIZE = 25/);
 assert.match(adminRouteSource, /const MAX_MODERATION_EVENTS = 200/);
 assert.match(
@@ -1328,9 +1300,6 @@ assert.match(approvalRouteSource, /approvedIds\.length \+ skipped\.length !== ex
 assert.match(approvalRouteSource, /approvedIds\.some\(\(id\) => skippedIds\.has\(id\)\)/);
 assert.match(approvalRouteSource, /item\.expectedUpdatedAt !== expectedVersionById\.get\(item\.id\)/);
 
-// The full-queue route keeps Clerk admin identity, freezes a bounded complete
-// pending snapshot, classifies every exact version before the first mutation,
-// and reuses the same <=10 item authoritative mutation for publication.
 assert.match(fullApprovalRouteSource, /requireAdminApiAccess\(\)/);
 assert.match(fullApprovalRouteSource, /requireServiceSecret\(\)/);
 assert.match(fullApprovalRouteSource, /createConvexHttpClient\(\)/);
@@ -1389,8 +1358,6 @@ assert.ok(fullClassificationIndex >= 0);
 assert.ok(fullUniqueItemsIndex > fullClassificationIndex);
 assert.ok(fullApprovalMutationIndex > fullUniqueItemsIndex);
 
-// The dashboard may display local duplicate context, but unique_pending and its
-// bulk action must trust only the server disposition/version contract.
 assert.match(dashboardSource, /unique_pending/);
 assert.match(dashboardSource, /MODERATION_QUEUE_FETCH_LIMIT/);
 assert.match(
@@ -1548,7 +1515,6 @@ function makeBulkHandlers({ response, throwTransport = false, refreshSucceeds = 
   const context = {
     uniqueApprovalPhaseRef: phase, isAnyActionInFlight: false, actionInFlightFor: null,
     isLoading: false, hasLoadedQueue: true, status: "pending",
-    // Zero ready rows in a truncated view must still permit the separate scan.
     eventListComplete: false, pendingUniquenessComplete: false, uniquePendingEvents: [],
     uniqueApprovalNote: "", UNIQUE_BULK_APPROVE_ACTION_ID: "bulk",
     buildVerifiedApprovalNote, readModerationResponse,
@@ -1629,9 +1595,6 @@ completedWithoutRefresh.request(); await completedWithoutRefresh.confirm();
 assert.match(completedWithoutRefresh.states.success, /Approved 2/);
 assert.match(completedWithoutRefresh.states.error, /Approval completed, but the queue could not be refreshed/);
 
-// Run the actual component's ready-row handler against a fake transport. This
-// verifies request identity/version, refresh after uncertain writes, and no
-// prompt or retry without duplicating the implementation in a test helper.
 const readyHandlerSource = ts.transpileModule(section(
   dashboardSource, "async function approveReadyEvent", "async function removeApprovedEvent",
 ), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;

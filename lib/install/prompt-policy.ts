@@ -20,7 +20,6 @@ export type InstallPromptState = {
 };
 
 export function getInstallDayKey(now: Date = new Date()): string {
-  // Installation uses the calendar day, without the events' 07:00 rollover.
   return getCalendarDateKeyInTimeZone(now);
 }
 

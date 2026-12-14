@@ -345,8 +345,6 @@ for (const table of ["publicationMigrationState", "sourceOccurrenceTopologyEpoch
   assert.deepEqual(harness.tables, before);
 }
 
-// Established authority does not prohibit safe new, unchanged, or single-child
-// writes: each can certify all affected fingerprint bindings within this write.
 for (const branch of ["new", "unchanged", "single-child", "retired-sibling"]) {
   const harness = makeHarness();
   enableAuthority(harness, "both");
@@ -391,9 +389,6 @@ for (const branch of ["new", "unchanged", "single-child", "retired-sibling"]) {
   assert.equal(epoch.lastUnverifiedEpoch, epoch.currentEpoch);
 }
 
-// Call the real registered mutation handlers, staging database/scheduler writes
-// in an isolated transaction. A failure discards the staged state, modeling the
-// single Convex mutation rollback boundary; this is not a live-server test.
 async function invokeRegisteredMutationAtomically(mutation, harness, args) {
   assert.equal(mutation.isMutation, true);
   const transaction = makeHarness(structuredClone(harness.tables));
@@ -417,8 +412,6 @@ try {
     for (const branch of ["attach", "update", "create", "create-existing"]) {
       const harness = makeHarness();
       enableAuthority(harness, authority);
-      // Pending representatives avoid invoking unrelated approval policy gates;
-      // they still have the exact semantic bindings required by the shared guard.
       harness.tables.events.get(eventA._id).status = "pending";
       harness.tables.events.get(eventA._id).updatedAt = 1;
       if (branch === "create-existing") {
@@ -485,9 +478,6 @@ try {
   else process.env.CRON_SECRET = previousCronSecret;
 }
 
-// A refused current revision leaves the prior receipt incomplete for the new
-// fingerprint. Existing completion policy must retry it, not report a clean
-// duplicate or terminal no-event success even when duplicate counters changed.
 const priorPost = { ...sourceDocument, caption: "Previous caption" };
 const currentPost = { ...priorPost, caption: "Revised caption" };
 const priorReceipt = {

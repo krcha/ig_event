@@ -86,7 +86,6 @@ function parseSummary(summaryJson: string, handles: string[]): IngestionSummary 
       return parsed;
     }
   } catch {
-    // no-op fallback below
   }
   return createEmptyIngestionSummary(handles);
 }

@@ -274,8 +274,6 @@ export async function resolveEventGenresBatch(
         }
       } catch (error) {
         for (const { result } of group) if (result.method === "unknown") result.deferred = true;
-        // Split a failed combined request once. A stubborn or throttled single
-        // event cannot consume the rest of the ingestion's time and call budget.
         const status = (error as { status?: number } | null)?.status;
         if (!retried && group.length > 1 && status === undefined && Date.now() + 25_000 < deadlineAt) {
           groups.push(...group.map((lookup) => ({ lookups: [lookup], retried: true })));

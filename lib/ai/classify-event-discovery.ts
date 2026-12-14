@@ -366,8 +366,6 @@ export function revalidateEventDiscoveryClassification(
 ): EventDiscoveryClassification {
   if (input.key !== prior.key) throw new Error("Event discovery replay key does not match its source row.");
   const firstFormat = prior.evidence.findIndex(({ kind }) => kind === "format");
-  // The initial decoder recorded model-proposed categories before format
-  // claims, and its automatically derived categories after format claims.
   const direct = prior.evidence.slice(0, firstFormat < 0 ? undefined : firstFormat)
     .filter(({ kind }) => kind === "category");
   const replayed = decodeClaims({

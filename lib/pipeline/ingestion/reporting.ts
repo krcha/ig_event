@@ -263,11 +263,6 @@ export async function runApprovedDuplicateCleanupForIngestion(
   }
 }
 
-/**
- * Durable ingestion processes one saved post per executor request. Cleanup is
- * therefore owned by the single request that completes the frozen run, not by
- * every terminal post/handle request.
- */
 export async function runApprovedDuplicateCleanupForCompletedDurableRun(options: {
   client: ConvexHttpClient;
   runId: string;

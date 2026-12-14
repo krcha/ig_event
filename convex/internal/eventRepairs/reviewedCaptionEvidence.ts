@@ -1,7 +1,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import { normalizeHandle } from "../../../lib/pipeline/venue-normalization";
 
-/** Replace an account inference only after an exact reviewed physical venue change. */
 export function supersedeReviewedAccountVenueFallback(args: {
   currentFields: Record<string, unknown>;
   event: Pick<Doc<"events">, "venue" | "venueId" | "venueInstagramHandle">;
@@ -44,7 +43,6 @@ export function supersedeReviewedAccountVenueFallback(args: {
   return { fields: nextFields, audit: { reviewedVenueAccountFallbackSupersession: supersession } };
 }
 
-/** Compare two explicit calendar dates without inferring an omitted year/day. */
 export function reviewedScheduleDateMatchesEventDate(sourceDate: unknown, eventDate: string): boolean {
   if (typeof sourceDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(eventDate)) return false;
   const localDate = sourceDate.match(/^(\d{2})\.(\d{2})\.(\d{4})$/u);
@@ -54,7 +52,6 @@ export function reviewedScheduleDateMatchesEventDate(sourceDate: unknown, eventD
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === eventDate;
 }
 
-/** Match a corrected title to the exact persisted row for its calendar day. */
 export function reviewedTitleEvidenceMatchesBoundScheduleRow(args: {
   currentFields: Record<string, unknown>;
   rawExtraction: Record<string, unknown>;

@@ -4,8 +4,6 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 
-// Execute the shipped presentation boundaries and their pure dependencies.
-// Only React/browser integrations are fixtures; translation behavior is real.
 export function loadPublicTextFixture({ react, jsx, getLocale }) {
   const root = fileURLToPath(new URL("../../", import.meta.url));
   const cache = new Map();

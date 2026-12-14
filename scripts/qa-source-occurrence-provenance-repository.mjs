@@ -91,7 +91,6 @@ function receiptExpectedForOccurrence(occurrence) {
         return { ...parsed, key: occurrence.sourceOccurrenceKey };
       }
     } catch {
-      // The topology remains valid so malformed first-class facts are tested.
     }
   }
   return {

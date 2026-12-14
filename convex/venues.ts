@@ -671,8 +671,6 @@ export const listScrapeActiveVenues = query({
   },
 });
 
-// Backward-compatible function name for callers deployed during the rollout.
-// Its behavior now follows scrape activation only, never publication state.
 export const listActiveVenues = query({
   args: {
     serviceSecret: v.optional(v.string()),
@@ -799,7 +797,6 @@ export const listPublicVenueFields = query({
   },
 });
 
-// Backward-compatible name retained while older web builds are drained.
 export const listPublicActiveVenueFields = query({
   args: {
     limit: v.optional(v.number()),
@@ -870,7 +867,6 @@ export const getPublicVenuePage = query({
   },
 });
 
-/** Narrow read for the confirmed venue; no AI work or whole-calendar scan. */
 export const getPublicVenueMusicEvents = query({
   args: { id: v.id("venues"), today: v.string(), beforeDate: v.string() },
   returns: v.union(v.null(), v.object({
@@ -896,8 +892,6 @@ export const getPublicVenueMusicEvents = query({
     };
     const span = readDate(beforeDate) - readDate(today);
     if (span !== 86_400_000 && span !== 172_800_000) throw new Error("Invalid programme date window.");
-    // Explicit Belgrade date arguments invalidate the cached date window at
-    // midnight/outing rollover even when no event document has changed.
     const now = Date.now();
     const since = addDaysToDateKey(today, -30);
     const [history, upcoming] = await Promise.all([
@@ -935,7 +929,6 @@ export const listPublicVenueDirectory = query({
     return venues
       .map((venue) => ({
         ...toPublicVenue(venue),
-        // Compatibility shape only. New clients do not expose this incomplete total.
         upcomingEventCount: 0,
       }))
       .sort((left, right) =>
@@ -957,8 +950,6 @@ export const createVenue = mutation({
     longitude: v.optional(v.number()),
     neighborhood: v.optional(v.string()),
     lastFullScrapeAttemptAt: v.optional(v.number()),
-    // Accepted during rollout so older callers map their one state to both
-    // independent lifecycle fields. New callers must use the explicit fields.
     isActive: v.optional(v.boolean()),
     scrapeActive: v.optional(v.boolean()),
     publicStatus: v.optional(venuePublicStatus),
@@ -1057,7 +1048,6 @@ export const updateVenue = mutation({
       longitude: v.optional(v.number()),
       neighborhood: v.optional(v.string()),
       lastFullScrapeAttemptAt: v.optional(v.number()),
-      // Backward-compatible legacy input; it maps to both explicit states.
       isActive: v.optional(v.boolean()),
       scrapeActive: v.optional(v.boolean()),
       publicStatus: v.optional(venuePublicStatus),
@@ -1141,11 +1131,6 @@ export const updateVenue = mutation({
         ? { category: canonicalizeVenueCategory(explicitPatch.category) }
         : {}),
     };
-    // Public event reads project the current curated venue name. Renaming that
-    // label must not rewrite source-bound event facts or require a rebind.
-    // Classifying an account as a promoter removes it from physical-place
-    // projections without rewriting historical events or source occurrences.
-    // Every other stored physical field still requires the migration guard.
     const denormalizedFields = [
       "instagramHandle",
       "category",
@@ -1247,7 +1232,6 @@ export const updateVenue = mutation({
   },
 });
 
-/** Exact bounded occurrence snapshots for a service-reviewed venue rename. */
 export const getReviewedReferencedVenueRenameOccurrences = query({
   args: { id: v.id("venues"), serviceSecret: v.string() },
   returns: v.array(v.object({
@@ -1282,11 +1266,6 @@ export const getReviewedReferencedVenueRenameOccurrences = query({
   },
 });
 
-/**
- * Renames a public venue and its exact approved event set in one transaction.
- * Independently acknowledged unbound source occurrences retain their original
- * facts and state; each reviewed event advances its receipt and occurrence.
- */
 export const renameReferencedVenueWithReviewedEvents = mutation({
   args: {
     id: v.id("venues"),
@@ -1780,7 +1759,6 @@ export const applyVenueLifecycleMigrationBatch = mutation({
   },
 });
 
-/** Reviewed catalog metadata never rewrites canonical events or source facts. */
 export const applyReviewedVenueDetails = mutation({
   args: {
     id: v.id("venues"),
@@ -1815,8 +1793,6 @@ export const applyReviewedVenueDetails = mutation({
       throw new Error("Reviewed physical details cannot be assigned to a promoter.");
     }
     const before = reviewedDetailsSnapshot(current);
-    // Hours writers do not all advance updatedAt, so compare every cache field
-    // as well as catalog identity in this same OCC-protected transaction.
     if (REVIEWED_VENUE_DETAILS_FIELDS.some((field) => before[field] !== args.expected[field]) ||
       reviewedDetailsFingerprint(args.expected) !== args.expectedFingerprint ||
       reviewedDetailsFingerprint(before) !== args.expectedFingerprint) {

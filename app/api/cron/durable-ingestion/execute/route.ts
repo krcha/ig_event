@@ -67,7 +67,6 @@ function deferredApprovedCleanupResponse(
   }, { status: 202 });
 }
 
-/** One receipt per request. The VPS starts one worker per fixed lane. */
 export async function POST(request: Request) {
   if (!isAuthorizedCronRequestHeader(request.headers.get("authorization"))) {
     return NextResponse.json({ error: "Unauthorized cron request." }, { status: 401 });
@@ -81,9 +80,6 @@ export async function POST(request: Request) {
   }
   const serviceSecret = requireServiceSecret();
   const convex = createConvexHttpClient();
-  // The owner is persisted with every OpenAI attempt. Binding it to this
-  // durable run lets authenticated accounting distinguish work performed by
-  // this run from a concurrent or previously cached analysis of the same post.
   const workerId = `vps:${runId}:${workerSlot}:${randomUUID()}`;
   const runCompletionCleanup = async (completion: unknown) => {
     if (
@@ -93,8 +89,6 @@ export async function POST(request: Request) {
     ) {
       return null;
     }
-    // Fixed lane 0 owns the completion side effect. Other lanes may exit once
-    // the run is terminal; lane 0 remains supervised until cleanup succeeds.
     if (workerSlot !== 0) return null;
     try {
       const completionState =
@@ -107,9 +101,6 @@ export async function POST(request: Request) {
       if (!completionState || completionState.complete !== true) {
         throw new Error("Completed durable run could not be re-probed before cleanup.");
       }
-      // A 16-profile canary is allowed to mutate only artifacts attributable
-      // to its frozen receipts. The global approved-catalog merge remains a
-      // required completion side effect for catch-up and daily production runs.
       if (completionState.mode === "canary") return null;
       if (completionState.mode !== "catch_up" && completionState.mode !== "daily") {
         throw new Error("Completed durable run has an unsupported cleanup mode.");
@@ -140,9 +131,6 @@ export async function POST(request: Request) {
       : null;
   };
 
-  // Convex elects fixed slot 0 as the one global AI consumer before reading
-  // shared queue state. The other five requests remain fetch-capable without
-  // contending on the same processing-pending receipt.
   let processingClaim: {
     receiptId: string;
     handle: string;
@@ -251,8 +239,6 @@ export async function POST(request: Request) {
           claimed: true,
         });
       }
-      // The failure has crossed a durable retry/terminal boundary. Return 202
-      // while it remains pending so curl --fail never restarts all six lanes.
       return NextResponse.json({
         claimed: true,
         work: "processing",
@@ -296,9 +282,6 @@ export async function POST(request: Request) {
     let posts: Awaited<ReturnType<typeof scrapeInstagramAccount>> = [];
     const alreadyFetched = (claimed.providerAttemptCount ?? 0) > 0;
     if (alreadyFetched && claimed.providerResultStatus === undefined) {
-      // Apify may have charged before the process crashed, but no durable
-      // post-persistence receipt exists. Do not re-fetch and do not pretend a
-      // post was saved; surface the exact uncertainty for operator recovery.
       const completion = await convex.mutation(complete, {
         runId,
         receiptId: claimed.receiptId,
@@ -325,9 +308,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ claimed: true, handle: claimed.handle, outcome: "no_post" });
     }
     if (alreadyFetched && claimed.providerResultStatus === "persisted") {
-      // This can occur only during an old-web/new-Convex rolling overlap. Keep
-      // it queued for the processing migration; never enter Apify or report a
-      // fetched terminal result from this compatibility branch.
       await convex.mutation(retry, {
         runId,
         receiptId: claimed.receiptId,
@@ -344,12 +324,10 @@ export async function POST(request: Request) {
       }, { status: 202 });
     }
     if (!alreadyFetched) {
-      // Session/configuration/circuit holds do not consume a crawl attempt.
-      // Once actual acquisition starts, the existing unknown-outcome fence stays.
       if (getInstagramScraperProvider() === "instaloader") {
         let ready = false;
         let paused = false;
-        try { ({ ready, paused } = await getInstaloaderReadiness()); } catch { /* Retry readiness, never crawl blind. */ }
+        try { ({ ready, paused } = await getInstaloaderReadiness()); } catch {}
         if (!ready) {
           await convex.mutation(retry, {
             runId,
@@ -363,8 +341,6 @@ export async function POST(request: Request) {
           return NextResponse.json({ claimed: true, handle: claimed.handle, work: "collector_wait" }, { status: 202 });
         }
       }
-      // This is immediately before the outbound provider call. It consumes the
-      // frozen one-cent reservation or charges a retry only if run budget remains.
       const providerAttempt = await convex.mutation(markProviderAttempt, {
         runId,
         receiptId: claimed.receiptId,
@@ -384,7 +360,6 @@ export async function POST(request: Request) {
         if (cleanupDeferred) return cleanupDeferred;
         return NextResponse.json({ claimed: true, handle: claimed.handle, outcome: "deferred" });
       }
-      // The controller owns the provider reservation and eight-slot semaphore.
       // Do not enter the legacy singleton paid-fetch lease here: that old safety
       // layer serializes all accounts and would turn eight workers into one.
       posts = await scrapeInstagramAccount({
@@ -414,8 +389,6 @@ export async function POST(request: Request) {
           resultsLimit: claimed.controls.resultsLimit,
         }));
       }
-      // Controller receipts fence this new path. Omit the legacy global lease
-      // owner so persistence accepts the controller-owned concurrent fetch.
       const persistedPosts = await persistScrapedPostsForHandle(
         convex,
         claimed.handle,
@@ -478,8 +451,6 @@ export async function POST(request: Request) {
   } catch (error) {
     const reason = error instanceof Error ? error.message : "unknown execution failure";
     const preserveAttempt = isTransientSavedPostProcessingError(error);
-    // A provider/network failure remains explicit and retryable; it does not
-    // become a false "checked" receipt.
     try {
       await convex.mutation(retry, {
         runId,

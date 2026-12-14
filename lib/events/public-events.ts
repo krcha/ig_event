@@ -548,8 +548,6 @@ async function loadAllPublicCalendarEventsWindow(
 
   return sortPublicEventsByDateVenueTimeTitle(
     events.map((event) =>
-      // Calendar day details and month counters must share exact canonical
-      // bindings. An unrelated event in a wider window cannot supply one.
       normalizePublicEvent(event, venueLookup, { inferLegacyVenue: false }),
     ),
   );

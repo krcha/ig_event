@@ -78,7 +78,6 @@ function buildHiddenCategoriesUrl(categories: readonly EventCategoryKind[], path
     url.searchParams.delete("hide");
   }
 
-  // Remove the previous include-only category query if it exists from older links.
   url.searchParams.delete("category");
   return `${url.pathname}${url.search}${url.hash}`;
 }
@@ -182,7 +181,6 @@ function applyAgendaVisibility(categories: readonly EventCategoryKind[]) {
   const hiddenSet = new Set(categories);
 
   document.querySelectorAll<HTMLElement>("[data-calendar-agenda-scope]").forEach((scope) => {
-    // Virtual rows are only a viewport sample; React derives their full counts.
     if (scope.dataset.calendarVirtualizedAgenda === "true") return;
     const rows = Array.from(scope.querySelectorAll<HTMLElement>("[data-calendar-event-kind]"));
     let visibleCount = 0;
@@ -296,8 +294,6 @@ export function EventKindToggleChips({
 
   useEffect(() => {
     const nextCategories = normalizeHiddenCategories(initialHiddenCategoryKey);
-    // The server already applied this state to rows, metrics and date strips.
-    // Do not replace nodes owned by another island while it is hydrating.
     appliedCategoryKey.current = initialHiddenCategoryKey;
     setHiddenCategories((currentCategories) => {
       const currentKey = formatHiddenCategories(currentCategories) ?? "";

@@ -18,17 +18,17 @@ function identity(search: URLSearchParams) {
   try {
     const stored = JSON.parse(localStorage.getItem(VISITOR_KEY) ?? "null");
     if (stored && typeof stored.id === "string" && ID_PATTERN.test(stored.id) && Number.isFinite(stored.expires)) memoryVisitor = stored;
-  } catch { /* Storage may be disabled; keep the in-memory identity. */ }
+  } catch {}
   if (!memoryVisitor?.id || memoryVisitor.expires <= now) memoryVisitor = { id: crypto.randomUUID(), expires: now + 365 * 86_400_000 };
-  try { localStorage.setItem(VISITOR_KEY, JSON.stringify(memoryVisitor)); } catch { /* Use in-memory identity for this tab. */ }
+  try { localStorage.setItem(VISITOR_KEY, JSON.stringify(memoryVisitor)); } catch {}
   try {
     const stored = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "null");
     if (stored && typeof stored.id === "string" && ID_PATTERN.test(stored.id) && Number.isFinite(stored.lastSeen) &&
       [stored.source, stored.medium, stored.campaign].every((value) => typeof value === "string")) memorySession = stored;
-  } catch { /* Use in-memory session. */ }
+  } catch {}
   if (!memorySession?.id || now - memorySession.lastSeen > SESSION_IDLE_MS) {
     let referrer = "";
-    try { const url = new URL(document.referrer); if (url.origin !== location.origin) referrer = url.hostname; } catch { /* Direct visit. */ }
+    try { const url = new URL(document.referrer); if (url.origin !== location.origin) referrer = url.hostname; } catch {}
     memorySession = {
       id: crypto.randomUUID(), lastSeen: now,
       source: cleanLabel(search.get("utm_source")) || referrer || "Direct",
@@ -36,14 +36,12 @@ function identity(search: URLSearchParams) {
     };
   }
   memorySession.lastSeen = now;
-  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(memorySession)); } catch { /* In-memory session remains available. */ }
+  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(memorySession)); } catch {}
   return { visitorId: memoryVisitor.id, sessionId: memorySession.id, source: memorySession.source, medium: memorySession.medium, campaign: memorySession.campaign };
 }
 
 export function VisitorTracker() {
   const visiblePath = usePathname();
-  // The existing collector stores canonical public routes. Language prefixes
-  // are presentation state and do not require a backend analytics migration.
   const path = stripLocalePrefix(visiblePath);
   const search = useSearchParams();
   const lastPage = useRef("");
@@ -55,8 +53,8 @@ export function VisitorTracker() {
         void fetch("/api/analytics", {
           method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
           body: JSON.stringify({ ...identity(search), eventId: crypto.randomUUID(), kind, path, target }),
-        }).catch(() => { /* Analytics never blocks browsing. */ });
-      } catch { /* Unsupported browser features must not affect the public site. */ }
+        }).catch(() => {});
+      } catch {}
     };
     if (lastPage.current !== path) { lastPage.current = path; send("pageview"); }
     const click = (event: MouseEvent) => {

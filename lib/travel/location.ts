@@ -25,8 +25,6 @@ export function bearingDegrees(from: Coordinates, to: Coordinates): number {
   return (Math.atan2(y, x) / rad + 360) % 360;
 }
 
-// Immediate estimates avoid routing every card. Actual street geometry is
-// requested separately, only when the visitor opens a route.
 export function estimateTravel(from: Coordinates, to: Coordinates) {
   const meters = haversineMeters(from, to);
   return {

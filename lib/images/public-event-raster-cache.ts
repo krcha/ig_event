@@ -4,7 +4,6 @@ import type { AvailablePublicEventImageSource, PublicEventRaster } from "./publi
 type RasterLoader = (source: AvailablePublicEventImageSource) => Promise<PublicEventRaster>;
 type CacheOptions = { maxEntries?: number; maxBytes?: number; maxInFlight?: number; now?: () => number };
 
-/** Only call after resolving this request's current public media source. */
 export function createPublicEventRasterCache(options: CacheOptions = {}) {
   const maxEntries = options.maxEntries ?? 24;
   const maxBytes = options.maxBytes ?? 24 * 1024 * 1024;
@@ -21,8 +20,6 @@ export function createPublicEventRasterCache(options: CacheOptions = {}) {
     if (entry) { bytes -= entry.raster.bytes.byteLength; entries.delete(key); }
   }
   return function cachedRaster(source: AvailablePublicEventImageSource, load: RasterLoader): Promise<PublicEventRaster> {
-    // Neither event IDs nor caller-controlled version strings identify bytes.
-    // Include the validated URL so a changed authoritative source is never reused.
     const key = JSON.stringify([source.kind, source.kind === "stored" ? source.storageId : null, source.url]);
     for (const [expiredKey, entry] of entries) if (entry.until <= now()) remove(expiredKey);
     const hit = entries.get(key);

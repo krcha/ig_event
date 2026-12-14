@@ -28,7 +28,6 @@ function database() {
     get: async (id) => get(id), query, normalizeId: (_name, id) => typeof id === "string" && id.length ? id : null,
     patch: async (id, patch) => { const row = get(id); assert.ok(row); for (const table of tables.values()) if (table.has(id)) table.set(id, { ...row, ...patch }); },
     insert: async (name, value) => put(name, { ...value, _id: `${name}-${++sequence}`, _creationTime: now }) } };
-  // This is synthetic transaction staging, not a live Convex rollback test.
   const invoke = async (registered, args) => { const snapshot = structuredClone(tables);
     try { return await registered._handler(ctx, { ...args, serviceSecret: secret }); } catch (error) { tables = snapshot; throw error; } };
   const caption = "Orbit Night\n17.10.2026\nStarts 22:00", fingerprint = buildInstagramSourceOccurrenceFingerprint({ caption });

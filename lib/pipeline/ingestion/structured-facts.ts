@@ -56,10 +56,6 @@ export function normalizeVenue(
     sourceRole,
   });
 
-  // A promoter series may have a legacy venue record for its brand. If the
-  // extractor puts that brand in `venue` but names a different canonical
-  // physical venue as the title, require an exact matching source hashtag
-  // before interpreting the title as a venue claim.
   const ownBrand = resolver.canonicalVenueNamesByHandle[normalizedSourceHandle] ?? "";
   if (
     options.allowOwnLocativeVenueEvidence &&
@@ -250,8 +246,6 @@ function produceStructuredFactsForScope(
         canonicalVenueAliasesByHandle: ingestionVenueResolver.canonicalVenueAliasesByHandle,
       })
     : null;
-  // A named room or offsite venue is not the account's venue merely because
-  // its name contains the parent venue's name.
   const normalizedRawModelVenue = rawModelVenueCanonicalization &&
     rawModelVenueCanonicalization.reason !== "compatible"
     ? rawModelVenueCanonicalization.venue
@@ -271,13 +265,7 @@ function produceStructuredFactsForScope(
       normalizeVenueComparableText(normalizedVenue) ===
         normalizeVenueComparableText(configuredVenueName),
   );
-  // Only an explicitly configured venue account can use this relaxed
-  // publication path. Promoters and unknown accounts must keep the stricter
-  // source-grounding rules because their posts can advertise another venue.
   const trustedVenueSource =
-    // Older source records can still be `unknown`; an exact configured
-    // canonical handle mapping is sufficient. Promoter accounts are never
-    // trusted as the venue for this relaxed path.
     (sourceRole === "venue" || sourceRole === "unknown") &&
     exactCanonicalVenueSource &&
     (rawModelVenueMatchesConfiguredVenue ||
@@ -585,9 +573,6 @@ function produceStructuredFactsForScope(
     ];
   }
 
-  // Legacy cached/test payloads retain the original venue requirement. The
-  // evidence-v2 contract deliberately permits a real event whose venue was
-  // not stated, as long as its event/date evidence is otherwise verified.
   if (!normalizedVenue && !usesStructuredEvidence) {
     const normalizedFields: Record<string, unknown> = {
       ...normalizedFieldsCommon,
@@ -747,7 +732,6 @@ function produceStructuredFactsForScope(
   });
 }
 
-/** Legacy caller compatibility. New ingestion code uses typed fact results. */
 export function prepareEventsForInsert(
   ...args: Parameters<typeof produceStructuredFactsForInsert>
 ): PrepareEventResult[] {

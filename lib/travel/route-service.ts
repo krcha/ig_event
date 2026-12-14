@@ -89,8 +89,6 @@ function streetRoute(value: unknown): TravelRoute {
   return { distance: first.distance, coordinates };
 }
 
-// One process-wide service is shared by all visitors. Coordinates live only in
-// this bounded memory cache; neither Next's data cache nor logs receive GPS.
 export function createTravelRouteService(options: {
   fetcher?: typeof fetch;
   now?: () => number;
@@ -152,8 +150,6 @@ export function createTravelRouteService(options: {
       throw new TravelRouteError("Routing is busy. Try again shortly.", 429, Math.max(1, Math.ceil((nextUpstreamAt - now()) / 1_000)));
     }
     nextUpstreamAt = now() + UPSTREAM_INTERVAL_MS;
-    // Only these two fixed upstream profiles can be selected. No caller URL,
-    // hostname, path or query parameter ever reaches the upstream request.
     const url = `https://routing.openstreetmap.de/routed-${mode}/route/v1/driving/${points}?overview=full&geometries=geojson&steps=false`;
     const promise = upstream(url).then(route => {
       const timer = setTimeout(() => { cache.delete(key); }, CACHE_TTL_MS);
@@ -184,7 +180,7 @@ export async function handleTravelRouteRequest(request: Request, service: RouteS
     const allowedProtocol = parsed.protocol === "https:" || (process.env.NODE_ENV !== "production" && parsed.protocol === "http:");
     sameOrigin = parsed.origin === origin && allowedProtocol &&
       (parsed.origin === new URL(request.url).origin || parsed.host === request.headers.get("host"));
-  } catch { /* An absent or malformed Origin is rejected. */ }
+  } catch {}
   if (!sameOrigin || request.headers.get("sec-fetch-site") === "cross-site") return reply("Same-origin requests only.", 403);
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return reply("Use an application/json body.", 415);

@@ -241,7 +241,6 @@ function coalesceExplicitPartySlots(results: StructuredFactExtractionResult[]): 
   return results.flatMap((result, index) => consumed.has(index) ? [] : [replacements.get(index) ?? result]);
 }
 
-/** Derive row-local facts while retaining the original immutable analysis bytes. */
 export function produceCarouselStructuredFacts(options: {
   post: InstagramScrapedPost;
   extracted: ExtractedEventData;

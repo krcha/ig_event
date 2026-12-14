@@ -20,21 +20,10 @@ import type { Doc } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { requireAdminOrServiceSecret } from "./authz";
 
-// A chunk is an accounting shard, not an execution batch. Keeping one receipt
-// per shard prevents eight executors from repeatedly patching the same chunk
-// counter (and therefore fighting Convex's optimistic-concurrency retries).
 const MAX_HANDLES_PER_CHUNK = 1;
 const MAX_HANDLES_PER_RUN = 2_000;
-// Convex mutations are deliberately kept small.  The HTTP route repeatedly
-// calls buildQueueBatch; provider execution remains impossible until the
-// frozen snapshot is fully materialized.
 const QUEUE_BUILD_BATCH_SIZE = 32;
-// Six independent lanes are deliberately below the VPS/provider comfort
-// ceiling. More importantly, each lane owns a disjoint receipt set, so
-// multiple workers never race to patch the same "first queued" receipt.
 const MAX_CONCURRENCY = 6;
-// Actor-side pinned filtering is advisory. Fetch this bounded window, then
-// choose the newest dated non-pinned item locally in the web executor.
 const CANARY_SOURCE_RESULTS_LIMIT = 4;
 const SOURCE_RESULTS_LIMIT = 6;
 const COST_PER_PROFILE_MICROS = 10_000;
@@ -244,8 +233,6 @@ function uniqueNormalizedHandles(handles: string[]): string[] {
 }
 
 function stableExecutionSlot(handle: string): number {
-  // A stable non-cryptographic hash is sufficient for lane distribution. It
-  // must be deterministic across a restart so a receipt never changes owner.
   let hash = 0;
   for (let index = 0; index < handle.length; index += 1) {
     hash = (Math.imul(hash, 31) + handle.charCodeAt(index)) | 0;
@@ -266,8 +253,6 @@ function controlsFor(mode: RunMode) {
     return {
       resultsLimit: CANARY_SOURCE_RESULTS_LIMIT,
       daysBack: 1,
-      // Keep fresh pins in the bounded actor output; selection below the actor
-      // only admits pins that are genuinely <=24h old for canary/daily runs.
       skipPinnedPosts: false,
       pinnedPostPolicy: "include_recent" as const,
       concurrency: MAX_CONCURRENCY,
@@ -329,9 +314,6 @@ const receiptStatuses = [
 ] as const;
 
 async function terminalCountsForRun(ctx: { db: any }, runId: string, selectedHandleCount: number) {
-  // A run is admitted only when every selected handle fits inside its frozen
-  // budget, which bounds newly admitted full runs to 1000 receipts. Query each
-  // indexed terminal state rather than maintaining a hot master counter.
   const perState = await Promise.all(
     terminalStatuses.map((status) =>
       ctx.db
@@ -348,8 +330,6 @@ async function terminalCountsForRun(ctx: { db: any }, runId: string, selectedHan
 async function finishRunIfTerminal(ctx: { db: any }, run: any, now: number) {
   const counts = await terminalCountsForRun(ctx, run._id, run.selectedHandleCount);
   if (counts.terminalReceiptCount !== run.selectedHandleCount) return false;
-  // This is the only executor-path write to the master run. It happens once,
-  // after all receipt rows are terminal, instead of on every one of 632 jobs.
   await ctx.db.patch(run._id, {
     status: "completed",
     terminalReceiptCount: counts.terminalReceiptCount,
@@ -481,9 +461,6 @@ async function fenceExpiredProcessingForAbort(ctx: { db: any }, run: any, now: n
     throw new Error("Cannot abort a durable run with an active receipt lease.");
   }
   if (processing) {
-    // Atomically revoke an expired AI owner before failing the run. Completion
-    // and release also check run status and lease expiry, so the stale worker
-    // cannot commit after this operator action.
     await revokeReceiptScrapedPostProcessingLease(
       ctx,
       processing,
@@ -530,9 +507,6 @@ async function getDailyRunForDay(
   }
   if (runs[0]) return runs[0];
 
-  // Rollout bridge: runs created before dailyDayKey existed can still be the
-  // current day's one legitimate daily run. Adopt only a bounded recent row
-  // based on its immutable creation time; older completed history stays as-is.
   const recentLegacyRuns = await ctx.db
     .query("ingestionRuns")
     .withIndex("by_mode_createdAt", (q) => q.eq("mode", "daily"))
@@ -605,8 +579,6 @@ export const queueRun = mutation({
     mode: modeValidator,
     sourceSnapshotKey: v.string(),
     handles: v.array(v.string()),
-    // Only the host-owned daily entry point may opt into resuming a previous
-    // daily run.  Canaries and catch-ups must always be explicit operations.
     resumeDaily: v.optional(v.boolean()),
     serviceSecret: v.optional(v.string()),
   },
@@ -620,25 +592,14 @@ export const queueRun = mutation({
     if (!sourceSnapshotKey) throw new Error("A frozen source snapshot key is required.");
     const dailyDayKey = args.mode === "daily" ? getBelgradeDayKey() : undefined;
 
-    // Every daily admission path shares this indexed day fence. A retry after
-    // completion, an admin request, and the host timer all resolve to the same
-    // immutable run for the Europe/Belgrade calendar day.
     if (dailyDayKey) {
       const existingForDay = await getDailyRunForDay(ctx, dailyDayKey);
       if (existingForDay) return existingForDay._id;
     }
 
-    // Building, daily and catch-up runs must never overlap. The indexed reads are bounded
-    // and make a second paid run an explicit operator decision instead of a
-    // hidden double-spend race.
     const active = await getActiveRuns(ctx);
     if (active.length > 0) {
       const existingDaily = active.length === 1 && active[0].mode === "daily";
-      // Queue requests may be retried by the admin UI after a network error.
-      // For an identical frozen canary, return the original queued run instead
-      // of making the caller interpret the overlap guard as a server failure.
-      // This is deliberately limited to the same snapshot and handle count;
-      // a changed selection must remain an explicit new operator action.
       const existingCanary =
         active.length === 1 &&
         active[0].mode === "canary" &&
@@ -655,9 +616,6 @@ export const queueRun = mutation({
       if (args.mode === "canary" && existingCanary) {
         return active[0]._id;
       }
-      // Network retries of a catch-up queue request must continue materializing
-      // the same frozen run, rather than fail with an overlap error or create
-      // a second snapshot.
       if (existingEquivalent) return active[0]._id;
       throw new Error("Another durable ingestion run is already active.");
     }
@@ -673,12 +631,6 @@ export const queueRun = mutation({
   },
 });
 
-/**
- * Persist today's frozen source snapshot before resuming older work. The host
- * launcher calls this again after each returned run; once the active run is
- * terminal, the oldest pending daily snapshot is admitted behind the same
- * global active-run fence used by every other mode.
- */
 export const queueDailyRun = mutation({
   args: {
     sourceSnapshotKey: v.string(),
@@ -746,9 +698,6 @@ export const queueDailyRun = mutation({
     }
 
     if (active.length === 1) {
-      // Do not overlap or replace the prior run. Its controls, receipts, paid
-      // attempt boundaries, and provider leases remain the only executable
-      // work until it reaches a terminal state.
       return dailyAdmission(active[0], currentDayKey, false);
     }
 
@@ -791,13 +740,6 @@ export const queueDailyRun = mutation({
   },
 });
 
-/**
- * Materialize one bounded slice of the already-frozen parent snapshot. This
- * is idempotent: Convex commits the receipt inserts and cursor patch together,
- * so a crash or HTTP retry either repeats no work or advances from the next
- * ordinal. Execution refuses `building` runs, therefore no provider request
- * can escape before every selected handle has an auditable receipt.
- */
 export const buildQueueBatch = mutation({
   args: {
     runId: v.id("ingestionRuns"),
@@ -853,8 +795,6 @@ export const buildQueueBatch = mutation({
   },
 });
 
-// A probe is intentionally read-only. Hosts use it to decide whether work is
-// available; only executeNext may take a paid-work lease.
 export const probeRun = query({
   args: { runId: v.id("ingestionRuns"), serviceSecret: v.optional(v.string()) },
   returns: v.any(),
@@ -890,11 +830,6 @@ export const probeRun = query({
   },
 });
 
-/**
- * Authenticated deployment fence for the host-owned paid canary operator.
- * Changing the canary protocol, accounting contract, or cleanup boundary
- * requires rotating this identity and re-pinning the production operator.
- */
 export const getCanaryDeploymentIdentity = query({
   args: { serviceSecret: v.optional(v.string()) },
   returns: v.object({
@@ -914,12 +849,6 @@ export const getCanaryDeploymentIdentity = query({
   },
 });
 
-/**
- * Authenticated, read-only ledger used to prove a paid canary stayed inside
- * its provider-attempt and token budget. Token totals include only analyses
- * completed after this run was created; older cached analyses remain visible
- * per receipt but are not attributed as new spend.
- */
 export const getCanaryAccounting = query({
   args: { runId: v.id("ingestionRuns"), serviceSecret: v.optional(v.string()) },
   returns: v.any(),
@@ -1047,9 +976,6 @@ export const getCanaryAccounting = query({
   },
 });
 
-// Operational escape hatch for a legacy run that was stopped before a
-// controller repair was deployed. It intentionally preserves all receipts and
-// refuses to close a run while a worker still owns a receipt.
 export const abortInactiveRun = mutation({
   args: {
     runId: v.id("ingestionRuns"),
@@ -1084,8 +1010,6 @@ export const abortInactiveRun = mutation({
   },
 });
 
-// A narrow operational helper for the single stalled catch-up recovery path.
-// It preserves receipt history and refuses to act if a worker is still active.
 export const abortOnlyInactiveCatchUpRun = mutation({
   args: {
     reason: v.string(),
@@ -1135,12 +1059,6 @@ export const abortOnlyInactiveCatchUpRun = mutation({
   },
 });
 
-/**
- * Add fixed execution lanes to an already-materialized run from the preceding
- * release. This is an offline, bounded migration: execution refuses the run
- * until every receipt is slotted, so its existing paid receipts are preserved
- * and cannot be accidentally re-fetched during the upgrade.
- */
 export const prepareReceiptSlotsBatch = mutation({
   args: { runId: v.id("ingestionRuns"), serviceSecret: v.optional(v.string()) },
   returns: v.object({ assignedCount: v.number(), complete: v.boolean() }),
@@ -1178,8 +1096,6 @@ export const executeNext = mutation({
     if (!run || run.status === "building" || run.status === "completed" || run.status === "failed" || run.queueBuildCompletedAt === undefined || run.dispatchReadyAt === undefined) return null;
     const workerSlot = assertExecutionSlot(args.workerSlot, args.workerId);
     const now = Date.now();
-    // Recover one expired receipt before looking at the semaphore. Without
-    // this a crashed set of eight workers could hold the run forever.
     const expired = await ctx.db
       .query("ingestionRunHandleReceipts")
       .withIndex("by_run_status_executionSlot_leaseExpiresAt", (q) =>
@@ -1188,9 +1104,6 @@ export const executeNext = mutation({
       .order("asc")
       .first();
     if (expired) {
-      // Durable provider evidence is authoritative even on the final receipt
-      // claim: persisted work goes to AI, a durable empty result is no_post,
-      // and a charged-but-unconfirmed boundary is explicitly deferred.
       if (await settleReceiptAfterProviderBoundary(ctx, run, expired, now)) {
         return null;
       }
@@ -1202,9 +1115,6 @@ export const executeNext = mutation({
       }
       return null;
     }
-    // Migrate one already-live queued receipt that has a persisted provider
-    // result. Keeping this state out of the fetch selector is the no-refetch
-    // fence during an additive web/Convex rollout.
     const legacyProviderBoundary = (
       await ctx.db
         .query("ingestionRunHandleReceipts")
@@ -1223,10 +1133,6 @@ export const executeNext = mutation({
     ) {
       return null;
     }
-    // A fixed host worker owns at most one receipt at a time. Without this
-    // guard, a duplicate/restarted worker for the same slot could claim a
-    // second queued receipt in that lane while the first one is still running.
-    // That reintroduces the shared-run concurrency we deliberately removed.
     const activeInLane = await ctx.db
       .query("ingestionRunHandleReceipts")
       .withIndex("by_run_status_executionSlot", (q) =>
@@ -1242,9 +1148,6 @@ export const executeNext = mutation({
       .order("asc")
       .first();
     if (!receipt) {
-      // Runs queued by the immediately preceding release do not have the new
-      // optional retry timestamp. Resume those bounded existing receipts
-      // instead of forcing a second paid canary after deployment.
       receipt = (
         await ctx.db
           .query("ingestionRunHandleReceipts")
@@ -1269,8 +1172,6 @@ export const executeNext = mutation({
       return null;
     }
     await ctx.db.patch(receipt._id, { status: "running", leaseOwner: args.workerId, leaseExpiresAt: now + LEASE_MS, retryNotBeforeAt: undefined, attemptCount: receipt.attemptCount + 1, updatedAt: now });
-    // Admission proved the frozen snapshot fits the immutable run budget.
-    // Keep reservation/charge accounting on this receipt, not the hot run row.
     if (receipt.reservedMicros === undefined) {
       await ctx.db.patch(receipt._id, { reservedMicros: run.controls.costPerProfileMicros, updatedAt: now });
     }
@@ -1279,21 +1180,12 @@ export const executeNext = mutation({
       handle: receipt.handle,
       mode: run.mode,
       controls: run.controls,
-      // Once the provider boundary has been crossed, retries must resume from
-      // the persisted post. Re-fetching would double-charge the same profile.
       providerAttemptCount: receipt.providerAttemptCount ?? 0,
       providerResultStatus: receipt.providerResultStatus,
     };
   },
 });
 
-/**
- * Cross the paid-provider boundary atomically. The first outbound attempt
- * consumes the claim-time reservation. Admission already proves the frozen
- * snapshot fits the run budget, and the executor never re-fetches a charged
- * receipt automatically, so this mutation must not update a shared run
- * counter that eight workers would contend on.
- */
 export const markReceiptProviderAttemptStarted = mutation({
   args: {
     runId: v.id("ingestionRuns"),
@@ -1338,12 +1230,6 @@ export const completeReceipt = mutation({
   },
 });
 
-/**
- * Record the durable boundary after `scrapedPosts:upsertManyByHandle` succeeds.
- * It is deliberately separate from charging the provider: if a process dies
- * between those two operations, the receipt remains explicitly unconfirmed
- * instead of being allowed to report a fictitious fetched result.
- */
 export const markReceiptPostsPersisted = mutation({
   args: {
     runId: v.id("ingestionRuns"),
@@ -1501,11 +1387,6 @@ export const markReceiptPostsPersisted = mutation({
   },
 });
 
-/**
- * Claim exactly one persisted post for the shared AI lane. Fetch workers call
- * this before asking for another paid receipt, so the current six-process host
- * runner also acts as a durable consumer without a seventh process or restart.
- */
 export const claimNextProcessingReceipt = mutation({
   args: {
     runId: v.id("ingestionRuns"),
@@ -1526,11 +1407,6 @@ export const claimNextProcessingReceipt = mutation({
   ),
   handler: async (ctx, args) => {
     await requireAdminOrServiceSecret(ctx, args.serviceSecret);
-    // The processing queue has one global AI lease, unlike the six sharded
-    // fetch lanes. Elect one fixed runner before reading shared queue rows so
-    // the other five requests cannot contend on the same pending receipt.
-    // Keep the argument optional while an older web executor may overlap this
-    // backend during a rolling deployment.
     if (
       args.workerSlot !== undefined &&
       assertExecutionSlot(args.workerSlot, args.workerId) !== 0
@@ -1576,10 +1452,6 @@ export const claimNextProcessingReceipt = mutation({
     let expiredPost = null;
     for (const candidate of expiredCandidates) {
       const candidatePost = await getLinkedReceiptScrapedPost(ctx, candidate);
-      // Lost acknowledgements on the dedicated exact lane are reconciled only
-      // by its manifest-bound claimant. The daily consumer must skip those
-      // expired rows and continue so an ordinary expired receipt is not
-      // starved behind them.
       if (
         candidatePost &&
         hasDedicatedLegacyDefinitiveOutputRecoveryMarker(candidate, candidatePost)
@@ -1629,9 +1501,6 @@ export const claimNextProcessingReceipt = mutation({
       return null;
     }
 
-    // This indexed guard is the global one-worker semaphore for the run. A
-    // duplicate host request can continue fetching, but cannot own a second AI
-    // receipt while the first lease is valid.
     const activeCandidates = await ctx.db
       .query("ingestionRunHandleReceipts")
       .withIndex("by_run_status", (q) =>
@@ -1666,9 +1535,6 @@ export const claimNextProcessingReceipt = mutation({
       if (!candidate.scrapedPostId) continue;
       const linkedPost = await getLinkedReceiptScrapedPost(ctx, candidate);
       if (!linkedPost) {
-        // A deleted or mismatched explicit link is an operator-recovery state,
-        // never evidence that the paid receipt failed. Delay this row so it
-        // cannot starve other valid processing receipts.
         await ctx.db.patch(candidate._id, {
           retryNotBeforeAt: now + 6 * 60 * 60_000,
           outcomeDetail: "persisted_post_link_invalid_recovery_required",
@@ -1676,11 +1542,6 @@ export const claimNextProcessingReceipt = mutation({
         });
         return null;
       }
-      // A frozen legacy definitive-output recovery is operator-selected work.
-      // Its durable recovery marker, exact allowlist identity, and persisted
-      // post link reserve it for the processing-only recovery endpoint below.
-      // Ordinary workers must leave it untouched even if outcomeDetail later
-      // changes while a recovery retry is being reconciled.
       if (hasDedicatedLegacyDefinitiveOutputRecoveryMarker(candidate, linkedPost)) {
         continue;
       }
@@ -1691,10 +1552,6 @@ export const claimNextProcessingReceipt = mutation({
     }
 
     if (!receipt) {
-      // Additive rollout compatibility: older web executors left paid,
-      // persisted receipts queued. Only a receipt carrying an immutable post
-      // ID may enter the AI lane; unlinked paid rows remain fenced from Apify
-      // until the authenticated recovery mutation supplies the exact ID.
       const queuedCandidates = await ctx.db
         .query("ingestionRunHandleReceipts")
         .withIndex("by_run_status_providerResultStatus", (q) =>
@@ -1718,10 +1575,6 @@ export const claimNextProcessingReceipt = mutation({
       }
     }
     if (!receipt) {
-      // The previous web release could terminalize AI contention as deferred
-      // after the post was already saved. Automatically recover only the
-      // narrow signature that already carries an immutable post ID. Unlinked
-      // historical receipts require an explicit authenticated recovery call.
       const deferredCandidates = await ctx.db
         .query("ingestionRunHandleReceipts")
         .withIndex("by_run_status", (q) =>
@@ -1863,13 +1716,6 @@ async function terminalizeDedicatedLegacyRecoveryReceipt(
   await finishRunIfTerminal(ctx, run, now);
 }
 
-/**
- * Claim only one operator-selected member of a frozen 1-3 receipt batch. The
- * caller supplies receipt IDs only; run, saved-post, and revision identities
- * are derived from the compiled legacy manifest. This mutation cannot enter
- * the Instagram fetch lane and ordinary processing claims explicitly skip the
- * same exact durable recovery marker above.
- */
 export const claimLegacyDefinitiveOutputRecoveryReceipt = mutation({
   args: {
     selectedReceiptIds: v.array(v.id("ingestionRunHandleReceipts")),
@@ -2164,9 +2010,6 @@ export const claimLegacyDefinitiveOutputRecoveryReceipt = mutation({
       throw new Error("Legacy recovery saved post is not processable.");
     }
 
-    // An expired exact-lane owner can be reconciled safely. A current analysis
-    // will be reused without transport; no attempt marker means the previous
-    // request died before OpenAI. The ambiguous case was terminalized above.
     await ctx.db.patch(savedPost._id, {
       processingStatus: "pending",
       blocksPaidFetch: true,
@@ -2239,10 +2082,6 @@ export const releaseProcessingReceiptForRetry = mutation({
         status: receipt.status as "fetched" | "no_post" | "deferred" | "failed",
       };
     }
-    // A mutation can commit even when its HTTP acknowledgement is lost. The
-    // route retries this release from its catch path, so make that replay
-    // read-only and successful once the exact receipt is already pending.
-    // Active receipts still require the original live owner below.
     if (receipt.status === "processing_pending") {
       return { terminal: false, status: "processing_pending" as const };
     }
@@ -2254,9 +2093,6 @@ export const releaseProcessingReceiptForRetry = mutation({
     ) {
       throw new Error("Processing receipt lease mismatch.");
     }
-    // The scraped-post lease may outlive this shorter receipt lease. Revoke
-    // the exact owner/revision before either requeueing or terminalizing so a
-    // worker that resumes after this mutation cannot still write events/media.
     await revokeReceiptScrapedPostProcessingLease(
       ctx,
       receipt,
@@ -2349,9 +2185,6 @@ export const completeProcessingReceipt = mutation({
         processingOutcome: scrapedPost.processingOutcome,
       };
     }
-    // A processed non-event is a truthful successful skip of a fetched post;
-    // a permanent extraction/media failure must remain visible in run failure
-    // accounting instead of being flattened into the same receipt status.
     const status =
       currentPostFailed || (receipt.processingFailedPostCount ?? 0) > 0
         ? ("failed" as const)
@@ -2459,9 +2292,6 @@ async function linkPersistedReceiptPostForRecoveryHandler(
   }
 
   if (wasDeferred && run.status === "completed") {
-    // Reopening a completed run is admission, not merely a row repair. Apply
-    // the same indexed overlap fence as queueRun in this transaction so an
-    // operator cannot resurrect paid work beside a newer active snapshot.
     const otherActiveRuns = (await Promise.all(
       (["building", "queued", "running"] as const).map((status) =>
         ctx.db
@@ -2517,12 +2347,6 @@ async function linkPersistedReceiptPostForRecoveryHandler(
   };
 }
 
-/**
- * Link an already-paid legacy receipt to the exact selected scraped-post row.
- * This explicit operator/service action is the only migration path for old
- * receipts that predate `scrapedPostId`; timestamp proximity is never treated
- * as identity, and this mutation never calls the paid provider.
- */
 export const linkPersistedReceiptPostForRecovery = mutation({
   args: {
     runId: v.id("ingestionRuns"),
@@ -2537,10 +2361,6 @@ export const linkPersistedReceiptPostForRecovery = mutation({
   },
 });
 
-/**
- * Backward-compatible operator entry point for the narrower terminal deferred
- * case. It now requires the same exact immutable post ID as general recovery.
- */
 export const reopenDeferredReceiptFromSavedPost = mutation({
   args: {
     runId: v.id("ingestionRuns"),
@@ -2561,11 +2381,6 @@ const definitiveOutputRequeueResultValidator = v.object({
   reason: v.union(v.literal("requeued"), v.literal("already_requeued")),
 });
 
-/**
- * Reopen one definitively invalid extraction response without re-entering the
- * paid Instagram-fetch lane. Eligibility is based on the current protocol's
- * durable output-failure attestation, never on free-form error text.
- */
 export const requeueDefinitiveOutputFailure = mutation({
   args: {
     runId: v.id("ingestionRuns"),
@@ -2958,8 +2773,6 @@ export const releaseReceiptForRetry = mutation({
     workerId: v.string(),
     reason: v.string(),
     retryAfterMs: v.optional(v.number()),
-    // Waiting for another AI worker is not a failed provider attempt. Do not
-    // burn this receipt's retry limit while preserving its paid-fetch record.
     preserveAttempt: v.optional(v.boolean()),
     serviceSecret: v.optional(v.string()),
   },

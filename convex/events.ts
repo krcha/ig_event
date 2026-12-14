@@ -411,15 +411,6 @@ export const updateSourceOccurrenceExpectedCount = mutation({
   handler: updateSourceOccurrenceExpectedCountHandler,
 });
 
-/**
- * Repairs the narrowly scoped event-evidence-v2 venue-loss bug without
- * reopening a paid fetch or weakening the generic service update policy.
- *
- * The mutation only accepts an empty current venue, an exact optimistic
- * version/JSON snapshot, and the canonical venue bound to the persisted
- * source handle. Account fallback may also attest its verified provenance. Approved
- * rows must still pass the complete v2 source and duplicate policies.
- */
 export const repairTrustedV2EventVenue = mutation({
   args: {
     id: v.id("events"),
@@ -435,9 +426,6 @@ export const repairTrustedV2EventVenue = mutation({
   handler: repairTrustedV2EventVenueHandler,
 });
 
-/** Repairs Sep 25-29 approved empty-venue v2 rows whose saved post, exact
- * venue source, matching schedule rows, and receipt still support one public
- * catalog venue. The handler recomputes the next normalized JSON itself. */
 export const repairSourceBoundEmptyV2Venue = mutation({
   args: {
     id: v.id("events"),

@@ -41,8 +41,6 @@ export type ExpiredEventGroupTopology = {
 
 declare const preparedReconciliationTopologyBrand: unique symbol;
 
-/** Opaque proof consumed by canonical reconciliation without exposing the
- * physical compatibility-link or receipt documents owned by this repository. */
 export type PreparedReconciliationEventTopology = Readonly<{
   eventId: Id<"events">;
   [preparedReconciliationTopologyBrand]: true;
@@ -106,7 +104,6 @@ function parseExpectedOccurrence(
         venue: value.venue,
       };
     } catch {
-      // Try the immutable facts representation before failing closed.
     }
   }
   return null;
@@ -169,15 +166,6 @@ function throwTopologyConflict(
   );
 }
 
-/**
- * Loads the complete bounded compatibility topology for one canonical event.
- *
- * Every current first-class occurrence must have exactly one legacy link and
- * exactly one matching receipt satisfaction. Legacy-only links remain valid
- * during rollout, but a link that names a first-class row must name the exact
- * satisfied row. Callers can retain the returned value as a transaction-local
- * proof that destructive writes were preceded by this fail-closed audit.
- */
 async function loadAndAssertEventOccurrenceTopology(
   ctx: ReadContext,
   eventId: Id<"events">,
@@ -387,8 +375,6 @@ async function loadAndAssertEventOccurrenceTopology(
   };
 }
 
-/** Expiry is not permission to discard a future source child attached to an
- * incorrectly dated public row. Check the immutable receipt bindings too. */
 function eventTopologyIsExpired(
   topology: EventOccurrenceTopology,
   cutoff: EventExpiryCutoff,
@@ -405,9 +391,6 @@ function eventTopologyIsExpired(
   );
 }
 
-/** An old normalized date cannot override an explicit future date in immutable
- * facts or saved canonical evidence. Legacy deferred placeholders have no date
- * claim; their normalized binding and receipt still have to prove expiry. */
 function serializedExpiryEvidenceIsSafe(
   encoded: string | undefined,
   cutoff: EventExpiryCutoff,
@@ -438,9 +421,6 @@ function serializedExpiryEvidenceIsSafe(
   return true;
 }
 
-/** The retention-only reverse index supplies every receipt naming this group.
- * Unlike reconciliation, expiry does not invent missing legacy links or attest
- * old semantic extraction. It checks all dates and retires only exact refs. */
 async function prepareExpiredEventGroupTopology(
   ctx: ReadContext,
   events: readonly Doc<"events">[],
@@ -486,8 +466,6 @@ async function prepareExpiredEventGroupTopology(
     if (matchingReceipts.length !== 1) return null;
     const receipt = matchingReceipts[0]!;
     const matching = receipt.satisfiedOccurrences.filter((item) => item.key === link.sourceOccurrenceKey);
-    // Do not tear down a legacy link still satisfying a retained event, even
-    // when the public variant happens to have an old date.
     if (matching.length !== 1 || !eventIds.has(matching[0]!.eventId) || receipt.sourceFingerprint !== link.sourceFingerprint) return null;
     const exactLinks = await ctx.db.query("instagramEventSources")
       .withIndex("by_source_occurrence", (q) => q.eq("sourceIdentity", link.sourceIdentity).eq("sourceOccurrenceKey", link.sourceOccurrenceKey))
@@ -508,9 +486,6 @@ async function prepareExpiredEventGroupTopology(
   const remainingIds = new Set(receipts.flatMap((receipt) => receipt.satisfiedOccurrences
     .filter((item) => !eventIds.has(item.eventId)).map((item) => item.eventId)));
   if (remainingIds.size > MAX_SOURCE_OCCURRENCES_PER_EVENT_OPERATION) return null;
-  // Publication reads all first-class siblings for a source identity. Legacy
-  // gaps can leave a sibling outside receipt arrays, so receipt refs alone do
-  // not close the set of retained representatives whose visibility can change.
   const sourceIdentities = new Set([
     ...receipts.map((receipt) => receipt.sourceIdentity),
     ...occurrences.map((occurrence) => occurrence.sourceIdentity),
@@ -562,12 +537,6 @@ async function retirePreparedExpiredEventGroup(
   return { topologyMutated, remainingRepresentativeEventIds: [...remainingIds] };
 }
 
-/**
- * Campaigns intentionally keep source links on rejected variant rows. They
- * must retire as one complete, already verified group, never by weakening the
- * ordinary event topology validator. Every group member and represented source
- * child must be expired; unrelated links/occurrences abort before any write.
- */
 async function prepareExpiredCampaignRetirement(
   ctx: MutationCtx,
   event: Doc<"events">,
@@ -903,11 +872,6 @@ async function removeLegacyBindingsForDeletedEvent(
   };
 }
 
-/**
- * Applies a previously validated event topology after any dedicated receipt
- * re-attestation in the same mutation. Receipt rows may already name the
- * target, but may never point at a third event or lose a prepared source key.
- */
 async function reassignPreparedEventTopology(
   ctx: WriteContext,
   preparedTopology: EventOccurrenceTopology,
@@ -1156,17 +1120,6 @@ function occurrenceVenueIdentityChanged(
   );
 }
 
-/**
- * Re-attests a human-authorized venue canonicalization across the compatibility
- * receipt and the first-class occurrence in one bounded transaction.
- *
- * A venue write with no provenance remains a plain moderation edit. Once an
- * event has either legacy or first-class provenance, however, the complete
- * legacy link/receipt topology must be coherent and every current first-class
- * occurrence must be reachable from one of those exact links. This prevents a
- * moderation write from silently changing public identity while leaving the
- * duplicate/reconciliation identity stale.
- */
 async function rebindCanonicalVenue(
   ctx: WriteContext,
   currentEvent: VenueRebindEvent,

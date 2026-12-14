@@ -52,7 +52,6 @@ function repairCategoryForProof(proof: AutomaticUniqueSourceProofDiagnostic | nu
     default: return "none";
   }
 }
-/** Read-only preflight shared by the queue and exact-version diagnostics. */
 export async function evaluateAutomaticUniqueApproval(
   ctx: QueryCtx | MutationCtx, event: Doc<"events">,
   options: { asOfMs?: number; prebuiltReview?: PendingModerationUniquenessBuild } = {},

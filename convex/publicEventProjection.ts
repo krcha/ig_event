@@ -15,8 +15,6 @@ export function projectPublicEvent(
     hasPublicLinkedVenue && !isLinkedPromoter,
   );
   const venueClaim = normalizeVenueComparableText(event.venue);
-  // Reclassification must not rewrite source facts. Only the public location
-  // label changes when the old claim names the linked nonphysical organizer.
   const claimsLinkedPromoter = linkedVenue && isLinkedPromoter &&
     Boolean(venueClaim) &&
     [linkedVenue.name, linkedVenue.instagramHandle, ...(linkedVenue.aliases ?? [])]

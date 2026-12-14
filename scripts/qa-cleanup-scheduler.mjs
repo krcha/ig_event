@@ -7,8 +7,6 @@ import {
   deleteExpiredEventsUntilDone,
 } from "../convex/maintenance.ts";
 
-// Exercise the registered handlers with deterministic mutation results. Actual
-// deletion/cursor atomicity is covered by the retention and media handler QA.
 const jobs = JSON.parse(crons.export());
 assert.deepEqual(Object.keys(jobs).sort(), [
   "approve server-verified unique events",
@@ -192,7 +190,6 @@ try {
     async runMutation(ref, args) {
       assert.equal(getFunctionName(ref), "mediaAssets:deleteOrphanedPage");
       mediaCalls.push(structuredClone(args));
-      // Simulate the durable mutation checkpoint, which survives a new action.
       mediaPosition += 1;
       return {
         continueCursor: `media-${mediaPosition}`,

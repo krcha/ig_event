@@ -21,11 +21,6 @@ function rotateRight(value: number, count: number): number {
   return (value >>> count) | (value << (32 - count));
 }
 
-/**
- * Runtime-portable SHA-256 for durable server attestations. This intentionally
- * avoids Node-only crypto APIs so the same evidence digest is available in the
- * Convex V8 runtime and in local characterization tests.
- */
 export function sha256Hex(input: string): string {
   const bytes = new TextEncoder().encode(input);
   const bitLength = bytes.length * 8;

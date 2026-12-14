@@ -593,14 +593,7 @@ export type ProcessIngestionPostOptions = {
   onSourceCoveragePartial?: () => void;
   providerExecution?: ProviderExecutionControl;
   onOpenAiTransportStarted?: () => void;
-  /**
-   * Recovery-only fail-closed mode. A caller may reuse one current poster
-   * cache only to prove that the prepared occurrence is already represented
-   * by exactly one approved canonical event. The mode performs no media
-   * persistence and the server refuses to create or update an event.
-   */
   requireCachedCanonicalApprovedDuplicate?: boolean;
-  /** Automatic recovery may consume current saved analysis, never buy another extraction. */
   requireCachedAnalysisOnly?: boolean;
   eventDateFilterNow?: Date;
 };

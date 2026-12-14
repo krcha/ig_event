@@ -45,8 +45,6 @@ for (const reduced of [false, true]) {
   h.cleanup(); assert.equal(h.listeners.size, 0); assert.equal(h.classes.size, 0);
 }
 
-// Reproduce the production streaming race: Discover mounts before its toolbar,
-// then the header shifts the stage without a browser resize event.
 {
   const listeners = new Map(), viewportListeners = new Map(), documentListeners = new Map(), fontListeners = new Map();
   const frames = new Map(), values = new Map(), observed = new Set();

@@ -19,7 +19,6 @@ function programmeProfile(event: PublicEvent): CompassMusicProfile {
   };
 }
 
-/** Historical context is never a claim about the music playing tonight. */
 export function buildRecentVenueMusicProfile(events: readonly PublicEvent[], now: number): CompassMusicProfile | undefined {
   const today = getNightlifeDefaultDateKey(new Date(now));
   const since = addDaysToDateKey(today, -COMPASS_HISTORY_DAYS);
@@ -30,8 +29,6 @@ export function buildRecentVenueMusicProfile(events: readonly PublicEvent[], now
     if (!rows.some(row => row._id === event._id)) rows.push(event);
     byDate.set(event.date, rows);
   }
-  // Unknown nights count against coverage; three labeled nights among many
-  // unknown programmes cannot establish a typical musical direction.
   const dates = [...byDate.keys()].sort().reverse().slice(0, 12);
   if (dates.length < 3) return;
   const samples = dates.map(date => ({ date, rows: byDate.get(date)!, genres: [...new Set(byDate.get(date)!.flatMap(row => getEventDiscoveryTaxonomy(row).genres))] }));

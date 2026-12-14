@@ -1,6 +1,3 @@
-// Read-only smoke/timing harness for `next start`. No authenticated storage is
-// loaded. Pass --playwright=/absolute/index.mjs and optionally --executable=... .
-// These are automated action-to-visible-result timings, not field INP.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -41,7 +38,7 @@ try {
               if (!sessionStorage.getItem("eventzeka-performance-input")) {
                 sessionStorage.setItem("eventzeka-performance-input", String(performance.timeOrigin + performance.now()));
               }
-            } catch { /* Action wall time remains available without storage. */ }
+            } catch {}
           }, true);
         }
       });

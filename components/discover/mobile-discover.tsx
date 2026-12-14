@@ -126,7 +126,6 @@ function SwipeDiscover({authEnabled,error,events,selectedDate,today,identity}:Mo
     if (locked || showSummary || !event || !card || detail || restartDialog.current?.open) return;
     const token = generation.current, direction = decision === "like" ? 1 : -1;
     gesture.current = null; setBusy(true); setExiting(event);
-    // Persist before animation so a route change or closed tab cannot lose a swipe.
     selection.decide(selectedDate,{eventId:event._id,category:getDiscoverCategory(event),decision},scope,queue.map(item=>item._id));
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     card.getAnimations().forEach(animation=>animation.cancel());

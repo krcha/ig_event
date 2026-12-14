@@ -50,11 +50,9 @@ function LoadingDayCount() {
 
 function preserveDayFocus(event: KeyboardEvent<HTMLAnchorElement>, date: string) {
   if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-    // The app uses document navigation for same-page query changes.
     try {
       window.sessionStorage.setItem(MAP_KEYBOARD_DATE_KEY, date);
     } catch {
-      // Browsing dates still works when browser storage is disabled.
     }
   }
 }
@@ -104,8 +102,6 @@ export function EventCalendarMap({ initialNow, openNowActive, selectedDate, toda
   const eligibleEventIds = useMemo(() => JSON.stringify(
     filterEventMapEvents(events, { selectedDate, openNow: openNowActive, now: filterNow }).map((event) => event._id),
   ), [events, filterNow, openNowActive, selectedDate]);
-  // Keep the map and open popups intact while the clock advances without any
-  // event entering or leaving the current result set.
   const visibleEvents = useMemo(() => {
     const ids = new Set<string>(JSON.parse(eligibleEventIds));
     return events.filter((event) => ids.has(event._id));
@@ -126,7 +122,6 @@ export function EventCalendarMap({ initialNow, openNowActive, selectedDate, toda
         selectedDayRef.current?.focus({ preventScroll: true });
       }
     } catch {
-      // Browsing dates still works when browser storage is disabled.
     }
   }, [selectedDate]);
   const selectFromMap = useCallback((id: string) => {

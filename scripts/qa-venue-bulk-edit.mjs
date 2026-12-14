@@ -133,7 +133,6 @@ for (const reply of [() => { throw new Error("Lost response"); }, () => new Resp
   assert.equal(fake.requests.length, 0, "already matching venues do not trigger writes");
 }
 
-// Execute the shipped component handlers, mocking React setters and HTTP only.
 const componentSource = readFileSync("components/admin/venue-bulk-edit.tsx", "utf8");
 const handlerStart = componentSource.indexOf("  function setBusy(");
 const handlerEnd = componentSource.indexOf("  async function refreshBeforeRetry(");

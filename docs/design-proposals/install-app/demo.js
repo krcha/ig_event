@@ -3,8 +3,8 @@
   const params = new URLSearchParams(location.search);
   const storageKey = "ez.installProposal.v2.lastShownDay";
   const safeRead = (storage, key) => { try { return window[storage].getItem(key); } catch { return null; } };
-  const safeWrite = (storage, key, value) => { try { window[storage].setItem(key, value); } catch { /* Demo works without browser storage. */ } };
-  const safeRemove = (storage, key) => { try { window[storage].removeItem(key); } catch { /* Storage is optional. */ } };
+  const safeWrite = (storage, key, value) => { try { window[storage].setItem(key, value); } catch {} };
+  const safeRemove = (storage, key) => { try { window[storage].removeItem(key); } catch {} };
   const toast = (message) => {
     const el = document.getElementById("demo-toast");
     if (!el) return;
@@ -25,7 +25,6 @@
       const part = type => parts.find(value => value.type === type).value;
       return `${part("year")}-${part("month")}-${part("day")}`;
     };
-    // A new document is a new visit; midnight alone must not reopen the popup.
     const visitDay = calendarDay();
     let elapsed = 0;
     let lastTick = performance.now();

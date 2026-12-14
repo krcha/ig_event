@@ -32,12 +32,6 @@ function normalizedEventVersions(
   );
 }
 
-/**
- * Compares every decision-shaping and mutation-shaping field. Descriptive
- * reasons/evidence may grow without invalidating a plan, but a changed action,
- * relation, target, source fence, venue fence, topology epoch, candidate set,
- * candidate version, patch, or reassignment makes the earlier plan stale.
- */
 export function reconciliationPlansHaveSameOutcome(
   expected: ReconciliationPlan,
   current: ReconciliationPlan,

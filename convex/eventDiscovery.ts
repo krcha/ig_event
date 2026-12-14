@@ -121,8 +121,6 @@ async function readScopedInstagramCaption(
   };
   if (!sharedByEvidence && !await sharedByIndex()) return raw;
 
-  // Shared posts can contain several lineups. Reuse only evidence assigned to
-  // this occurrence during extraction and present verbatim in the source.
   const excerpts = [fields.rowSourceText, fields.splitSourceLine];
   if (Array.isArray(fields.carouselTextEvidence)) {
     for (const item of fields.carouselTextEvidence.slice(0, 8)) {
@@ -154,7 +152,6 @@ function occurrenceTextFromEvidence(evidence: Record<string, unknown>) {
 }
 
 function readEstimatedGenres(auditJson: string): MusicGenre[] {
-  // Legacy classifier and web research audits keep their original structure.
   if (!auditJson.startsWith('{"estimatedGenres":')) return [];
   const { estimatedGenres } = readEventEvidenceRecord(auditJson);
   return Array.isArray(estimatedGenres)
@@ -386,8 +383,6 @@ export const recordBatch = mutation({
 async function completedDailyWindow(ctx: Pick<QueryCtx, "db">, runId: Id<"ingestionRuns">) {
   const run = await ctx.db.get(runId);
   if (run?.mode !== "daily" || run.status !== "completed" || !run.dailyDayKey) return;
-  // The durable executor can dispatch only after the queue is ready. Daily
-  // runs do not necessarily write the older optional startedAt field.
   const from = run.startedAt ?? run.dispatchReadyAt ?? run.queueBuildCompletedAt ?? run.createdAt;
   if (!Number.isFinite(from) || typeof run.finishedAt !== "number" || !Number.isFinite(run.finishedAt) || from > run.finishedAt) return;
   return { from, to: run.finishedAt };
@@ -400,8 +395,6 @@ async function cameFromDailyRun(
   if (!postId || event.status !== "approved" || event.publicationState !== "publishable" ||
     event._creationTime < window.from || event._creationTime > window.to ||
     event.createdAt < window.from || event.createdAt > window.to) return false;
-  // A time window alone would also pick up manual imports or a concurrent
-  // recovery. Match this exact Instagram post against the run's saved receipt.
   const posts = await ctx.db.query("scrapedPosts").withIndex("by_postId", (q) => q.eq("postId", postId)).take(8);
   const receipts = await Promise.all(posts.map((post) => ctx.db.query("ingestionRunHandleReceipts")
     .withIndex("by_run_handle", (q) => q.eq("runId", runId).eq("handle", post.handle)).unique()));
@@ -530,7 +523,6 @@ export const recordDailyBatch = mutation({
         continue;
       }
       if (!await captionClaimsAreCurrent(ctx, event, readCaptionClaims(auditJson))) {
-        // Another occurrence may have been added while the model was working.
         counts.stale++;
         continue;
       }
@@ -685,8 +677,6 @@ async function upcomingDiscoveryChange(ctx: Pick<QueryCtx, "db">, event: Doc<"ev
     return { outcome: "inconclusive" } as const;
   }
   if (sameCategoryState(before, after)) return { outcome: "unchanged", after } as const;
-  // A partial excerpt may confirm one activity without describing everything
-  // on the program. Leave removals of existing specific labels for review.
   if (before.formats.some((format) => !after.formats.includes(format)) ||
     (before.categories.length > 1 && before.categories.some((category) => category !== "other" && !after.categories.includes(category)))) {
     return { outcome: "needsReview" } as const;
@@ -699,9 +689,6 @@ async function upcomingDiscoveryChange(ctx: Pick<QueryCtx, "db">, event: Doc<"ev
       return { outcome: "needsReview" } as const;
     }
   }
-  // A former talk-only label with no program format can be corrected in one
-  // write when the title explicitly bills live music and names its genre.
-  // Other category refreshes continue to preserve genres as recorded.
   const titleGenreEvidence = before.primaryCategory === "talk" && before.categories.length === 1 &&
     !before.formats.length && !current.genres.length && classified.titleCategory === "live" &&
     !after.categories.includes("talk")

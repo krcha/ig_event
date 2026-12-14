@@ -21,8 +21,6 @@ const PALETTES=[
   {id:'07',name:'Rđa / zaliv / pistać',paper:'#F2EADB',ink:'#303426',accent:'#B14B31',badge:'#FFF4E1',bands:[
     ['#B5452A','#FFF9EE','cutpaper'],['#9BC4D3','#233943','zigzag'],['#C7D5A0','#2C3927','starfield']]},
 ] as const;
-// A fourth, complementary color is reserved for four-event Reels. Feed and
-// Story palettes keep their existing three bands and exact render versions.
 const REEL_FOURTH_BANDS = [
   ["#C6B9E9", "#30233F"], ["#F2A7BC", "#35212E"],
   ["#365B89", "#FFF5E8"], ["#A8D8D0", "#203B37"],

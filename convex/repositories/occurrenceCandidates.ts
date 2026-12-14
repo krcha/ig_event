@@ -24,12 +24,6 @@ function normalizeLimit(value: number | undefined): number {
   return Math.max(1, Math.min(MAX_OCCURRENCE_CANDIDATES, Math.trunc(value as number)));
 }
 
-/**
- * The one bounded event-candidate repository. A signature narrows the search;
- * the caller must still run semantic reconciliation before treating rows as
- * duplicates. `truncated` is conservative, because uncertainty must not cause
- * an automatic merge.
- */
 export async function loadOccurrenceCandidates(
   db: DatabaseReader,
   signature: OccurrenceCandidateLookupFields,

@@ -6,7 +6,6 @@ import {
 } from "../lib/install/prompt-policy.ts";
 import { startInstallGuideLanding } from "../lib/install/guide-landing.ts";
 
-// The daily cap follows Belgrade midnight, regardless of the visitor's timezone.
 const originalTimeZone = process.env.TZ;
 try {
   process.env.TZ = "America/Los_Angeles";
@@ -51,7 +50,6 @@ for (const activeMs of [Number.NaN, Number.POSITIVE_INFINITY, -1]) {
   assert.equal(decide({ activeMs }), false, "Invalid or negative elapsed time cannot trigger a display.");
 }
 
-// Recording the actual first display suppresses later visits, not just dismissal.
 assert.equal(decide({ lastShownDay: firstVisit.entryDay }), false, "Same-day reload/new-tab visits remain suppressed.");
 assert.equal(decide({ hasShown: true, lastShownDay: null }), false, "In-memory suppression survives storage failure in this visit.");
 assert.equal(decide({ lastShownDay: "2026-11-05" }), true, "Yesterday's marker does not suppress today's first visit.");

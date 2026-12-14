@@ -9,9 +9,6 @@ import {
   mergeModerationDuplicateContextEvents,
 } from "../lib/events/moderation-duplicate-context.ts";
 
-// Date-window moderation reads return stored event documents unchanged.
-// A missing optional field in the return contract makes the entire page fail
-// when even one row has a newer approval or provenance marker.
 const { _id, _creationTime, ...returnedEventFields } = eventDocument.fields;
 const { default: schema } = await import("../convex/schema.ts");
 assert.deepEqual(

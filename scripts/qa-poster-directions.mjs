@@ -36,8 +36,6 @@ const originalHashes=[
  '6103c34e4cef1c78bddf15f22108bb8c3bb67b906ce3b3ba4d3015632e9d261f',
 ];
 const originalBytes=[834783,440404,793505,749326,715961,594772,627816,340944,673569,780574,395931,711290,555487,604456,768076,456009,819017,648389,672620,446941];
-// These hashes and byte counts are pinned from the user's approved pack03,
-// including its final refined Karminski odjek rather than an earlier study.
 const approvedPack03=[
  ['crni-kadar','6faa3637a3419200c27f3b3233035e97fc8fe71e7eb10ea26afd868324c19b54',1236194],
  ['crvena-margina','60773093834146b08f5b9e8b1ac5b5e0da4cd3369162f4c693369f0430a4c901',1479364],
@@ -125,8 +123,6 @@ for(let n=0;n<81;n++,publishDate=getNextIsoDate(publishDate)) {
   const bytes=await sharp(art.svg).jpeg({quality:93,chromaSubsampling:'4:4:4'}).toBuffer(),m=await sharp(bytes).metadata();
   assert.equal(m.width,1080);assert.equal(m.height,format==='feed'?1350:1920);assert(bytes.length<8_000_000);
   const file=`${art.theme.id}-${art.theme.composition}-${format}.jpg`;await writeFile(path.join(root,file),bytes);textChecks+=art.bounds.length;rasterProofs++;
-  // A raster background must actually decode in librsvg; unsupported image
-  // formats can silently disappear. The right bleed contains only artwork.
   if(format!=='feed') {
     const area={left:950,top:0,width:130,height:1920};
     const target=manifest.assets.find(a=>a.id===art.theme.id),position=art.theme.composition===1?'left':art.theme.composition===2?'right':'centre';
@@ -143,8 +139,6 @@ for(let n=0;n<81;n++,publishDate=getNextIsoDate(publishDate)) {
    const k=art.theme.id+'/'+(format==='feed'?'feed':'vertical');
    if(!bareHashes.has(k))bareHashes.set(k,new Set());bareHashes.get(k).add(await bareHash(svg));
   }
-  // Long names and Cyrillic exercise every family and composition without
-  // abbreviating a factual identity. Optional detail can yield to full names.
   const long=buildPosterArtwork({date,events:fixture(date,format==='feed'?3:4,true),position:0,format,publishDate});
   checkLayout(long,fixture(date,format==='feed'?3:4,true),format);
   for(const event of fixture(date,format==='feed'?3:4,true)){

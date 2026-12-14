@@ -43,8 +43,6 @@ export function isEventAvailableForMorningStory(event: DailyCarouselEvent, date:
   if (event.date !== date) return false;
   const time = getAgendaEventTime(event);
   const announcedStart = time.match(/^(\d{1,2}):(\d{2})(?:\b|\s|\u2013|-)/);
-  // Only a confirmed start is evidence that an event has already begun before
-  // the scheduled 10:00 publication. Unknown times remain unknown.
   return !announcedStart || Number(announcedStart[1]) * 60 + Number(announcedStart[2]) >= 600;
 }
 

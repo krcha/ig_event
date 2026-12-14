@@ -86,8 +86,6 @@ export function CalendarEventPreviews({ children }: { children: ReactNode }) {
     anchor.current = null;
     if (!previous?.element.isConnected) return;
 
-    // Closing a post above the clicked row must not move that row out from
-    // under the user's pointer. Native scroll anchoring may already do this.
     const delta = previous.element.getBoundingClientRect().top - previous.top;
     if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: "instant" });
   }, [activeId]);

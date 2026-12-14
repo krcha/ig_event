@@ -187,10 +187,6 @@ async function loadClaimIdentities(
   ctx: MutationCtx,
   claim: VenueIdentityClaim,
 ): Promise<ReviewedVenueIdentity[]> {
-  // The runtime resolver interprets every raw claim both as venue text and as
-  // a possible Instagram handle. Mirror that cross-family lookup here so an
-  // orphan/manual provider identity cannot become ambiguous with a new name
-  // alias (or vice versa) after this migration commits.
   const normalizedName = normalizeVenueComparableText(claim.rawValue);
   const normalizedProvider = normalizeHandle(claim.rawValue);
   const batches = await Promise.all([
@@ -415,10 +411,6 @@ async function inspectReviewedOfficialVenueDirectoryAdditions(
   };
 }
 
-/**
- * Adds only two exact, independently verified official venues. Publication is
- * enabled, but ingestion enrollment remains a separate source-directory act.
- */
 export async function addReviewedOfficialVenueDirectoryEntriesHandler(
   ctx: MutationCtx,
   args: EventDomainMigrationBatchArgs,

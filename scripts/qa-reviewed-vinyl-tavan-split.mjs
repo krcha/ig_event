@@ -21,7 +21,6 @@ process.env.ADMIN_CLERK_USER_IDS = "qa-admin";
 Date.now = () => Date.parse("2026-11-06T20:00:00.000Z");
 
 export function vinylTavanFixture() {
-  // Public caption is a regression fixture; no live export or credentials.
   const caption = "CLUB VINYL & TAVAN BELGRADE \u2014 NEW YEAR 2027\ud83c\udf85\n\n\u260e\ufe0f Info&reservation: +381 69 8300 770\n\ud83d\udcc6 Thursday | 31.12. | 21-05h\n\ud83d\udccd Club Vinyl&Tavan | Bra\u0107e Krsmanovi\u0107 8, Savamala\n\nVidimo se na podijumu!\ud83c\udf8a";
   assert.equal(buildInstagramSourceOccurrenceFingerprint({ caption, altText: "", locationName: "" }), review.sourceFingerprint);
   const artists = review.programs.flatMap((program) => [...program.artists]);

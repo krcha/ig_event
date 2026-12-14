@@ -84,8 +84,6 @@ const reviewedEvent = {
     id: "event-1", expectedUpdatedAt: 123, disposition: "unique", reason: "unique_same_date_cohort",
   },
 };
-// Only a fresh server decision determines the action, including when local
-// diagnostics find low scores, missing optional fields, or similar wording.
 for (const confidenceScore of [0, 0.2, 0.79, 0.95, null]) {
   assert.equal(getModerationReviewDecision({
     ...reviewedEvent, confidenceScore, missingImage: true, missingTime: true,

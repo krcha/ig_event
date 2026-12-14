@@ -148,7 +148,6 @@ export function buildPatch(event) {
   ]);
   const suspiciousYear = readBoolean(normalizedFields, "dateSuspiciousYear");
   const lowConfidence = confidenceScore !== null && confidenceScore < 0.7;
-  // Time normalization is metadata-only; it never publishes an event.
   const autoApproved = false;
   const moderationSignals = uniqueStrings([
     HUMAN_REVIEW_REQUIRED_REASON,

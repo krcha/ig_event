@@ -22,7 +22,6 @@ function buildMapHref(searchParams?: RedirectSearchParams): string {
     }
   }
 
-  // Bypass previously cached permanent /map -> /venues redirects.
   params.set("view", "calendar");
   return `/map?${params.toString()}`;
 }

@@ -329,16 +329,10 @@ function formatExtractedTimeCandidate(candidate: ExtractedEventTimeCandidate): s
   return candidate.endLabel ? `${candidate.startLabel}-${candidate.endLabel}` : candidate.startLabel;
 }
 
-/**
- * Extract a clock start time from free-form event text. This intentionally accepts
- * Balkan/English caption phrasing ("od 9", "početak 21h", "u 20.30",
- * bare "22:30") while rejecting common dates, prices, and age limits.
- */
 export function extractEventTimeFromText(value: string | null | undefined): string | undefined {
   return extractEventTimeEvidenceFromText(value)?.time;
 }
 
-/** Return a normalized clock value together with the exact matched source snippet. */
 export function extractEventTimeEvidenceFromText(
   value: string | null | undefined,
 ): ExtractedEventTimeEvidence | undefined {
@@ -567,7 +561,6 @@ export function resolveEventTimeDisplay(options: {
   time?: string | null;
   venueHours?: VenueHoursCacheFields | null;
 }): ResolvedEventTimeDisplay {
-  // Venue opening hours are separate venue context, never event start-time evidence.
   const eventTime = normalizeEventTime(options.time);
   if (eventTime.startLabel) {
     return {

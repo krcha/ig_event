@@ -26,8 +26,6 @@ function snapshotKey(handles: string[]): string {
     .digest("hex");
 }
 
-/** Queue only. A separate authenticated executor must claim receipts before it
- * can call Apify, keeping queue/probe/paid execution independently auditable. */
 export async function POST(request: Request) {
   const adminAccess = await requireAdminApiAccess();
   if (!adminAccess.ok) return adminAccess.response;
@@ -40,8 +38,6 @@ export async function POST(request: Request) {
   if (!isMode(body.mode)) {
     return NextResponse.json({ error: "mode must be canary, catch_up, or daily." }, { status: 400 });
   }
-  // An explicit handle list is permitted only for the deterministic canary;
-  // catch-up and daily must snapshot the active source list at queue time.
   const activeHandles = body.mode === "canary" && Array.isArray(body.handles)
     ? body.handles
     : await getActiveVenueHandles();
@@ -53,9 +49,6 @@ export async function POST(request: Request) {
       sourceSnapshotKey: snapshotKey(handles),
       handles,
     });
-    // Queue construction is bounded inside Convex so a 633-profile snapshot
-    // cannot hit an isolate timeout. This route owns the short resumable loop;
-    // execute workers are not started until `complete` is true.
     let built: { builtCount: number; selectedHandleCount: number; complete: boolean } | null = null;
     for (let attempt = 0; attempt < 128; attempt += 1) {
       built = await convex.mutation(buildQueueBatchMutation, { runId }) as { builtCount: number; selectedHandleCount: number; complete: boolean };

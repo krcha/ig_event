@@ -1,4 +1,3 @@
-// Isolated provider evaluation. Never invokes ingestion, Convex clients or writes.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
@@ -63,8 +62,6 @@ if (!offline) {
   if (!process.env.OPENAI_API_KEY) throw new Error("The protected key file is empty.");
 }
 register(pathToFileURL(path.join(codeRoot, "scripts/ts-paths-loader.mjs")));
-// The established QA entrypoint order avoids the ingestion module's circular
-// initialization. Merely importing registered Convex functions performs no IO.
 await import(pathToFileURL(path.join(codeRoot, "convex/events.ts")));
 const { extractEventDataFromInstagramPost } = await import(pathToFileURL(path.join(codeRoot, "lib/ai/extract-event-data.ts")));
 const { prepareEventsForInsert } = await import(pathToFileURL(path.join(codeRoot, "lib/pipeline/run-instagram-ingestion.ts")));
@@ -174,8 +171,6 @@ async function evaluate(entry) {
   const resultFile = path.join(outputRoot, variant, `${entry.id}.json`);
   let previous;
   try { previous = JSON.parse(await readFile(resultFile, "utf8")); } catch (error) { if (error.code !== "ENOENT") throw error; }
-  // A durable record is created before transport. Re-running resumes saved
-  // responses and never silently repeats an ambiguous or failed paid call.
   if (previous) {
     if (previous.extracted) {
       previous.prepared = plan(entry, previous.extracted);
@@ -227,8 +222,6 @@ async function evaluate(entry) {
         extractionMode: imageDataUrl ? "poster" : "caption_only",
         ...entry.context,
         beforeTransport: async () => {
-          // Reserve the only attempt before sending, so process interruption
-          // cannot become an invisible automatic paid retry.
           result.status = "transport_reserved";
           result.transportAttempts = 1;
           await writeFile(resultFile, JSON.stringify(result, null, 2));

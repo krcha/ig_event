@@ -39,19 +39,13 @@ export type InstagramScrapedPost = {
   altText: string | null;
   imageUrl: string | null;
   imageUrls: string[];
-  /** Ordered provider slides; each slide's URLs are alternate representations. */
   imageSlides?: InstagramImageSlide[];
-  /** Includes provider slides beyond the bounded retained manifest. */
   imageSlideCount?: number;
   postType: string | null;
   locationName: string | null;
   instagramPostUrl: string;
   postedAt: string | null;
   username: string;
-  /**
-   * Kept only while selecting the current profile's newest post. Pinned posts
-   * are deliberately never persisted into the normal ingestion path.
-   */
   isPinned?: boolean;
 };
 
@@ -78,18 +72,14 @@ type ScrapeInstagramAccountOptions = {
   handle: string;
   resultsLimit?: number;
   daysBack?: number;
-  /** Controller-only catch-up switch. Never infer this from a missing daysBack. */
   noAgeCutoff?: boolean;
   skipPinnedPosts?: boolean;
   pinnedPostPolicy?: InstagramPinnedPostPolicy;
-  /** Durable daily/catch-up runs retain every eligible post in their paid window. */
   selectAllEligiblePosts?: boolean;
   maxTotalChargeUsd?: number;
   onlyPostsNewerThan?: string;
   abortAtMs?: number;
-  /** Stable controller/lease identity for the collector's acquisition journal. */
   requestId?: string;
-  /** Controller-only: readiness was checked before committing its attempt. */
   collectorReadinessChecked?: boolean;
   onRequestStarted?: () => void | Promise<void>;
   onTransportInvoked?: () => void;
@@ -228,7 +218,6 @@ function normalizeHandle(handle: string): string {
       }
     }
   } catch {
-    // Fall back to treating the input as a raw handle.
   }
 
   return (
@@ -346,9 +335,6 @@ export function buildApifyInstagramScrapeRequest(options: {
   const parsedOnlyPostsNewerThan = options.onlyPostsNewerThan
     ? Date.parse(options.onlyPostsNewerThan)
     : Number.NaN;
-  // Every paid profile acquisition has a hard 24-hour provider-side boundary.
-  // Historical checkpoints, manual daysBack and catch-up switches may narrow
-  // this window, but must never expand it into a paid backfill.
   const cutoffMs = Math.max(
     (options.nowMs ?? Date.now()) - APIFY_RECENT_WINDOW_MS,
     Number.isFinite(parsedOnlyPostsNewerThan) ? parsedOnlyPostsNewerThan : Number.NEGATIVE_INFINITY,
@@ -360,8 +346,6 @@ export function buildApifyInstagramScrapeRequest(options: {
       username: [options.actorUsernameInput],
       resultsLimit,
       onlyPostsNewerThan,
-      // Apify retains recent pins with the date filter and skips older pins.
-      // The caller's local recent-pin policy still decides source admission.
       skipPinnedPosts: true,
       dataDetailLevel: DEFAULT_APIFY_DATA_DETAIL_LEVEL,
     },
@@ -560,7 +544,6 @@ function parseInstagramActorTarget(value: string): {
       }
     }
   } catch {
-    // Fall back to handle normalization for plain usernames.
   }
 
   const handle = normalizeHandle(trimmed);
@@ -618,8 +601,6 @@ function collectImageSlideManifest(item: ApifyInstagramItem): {
       ? item.images
       : undefined;
   if (!slides) {
-    // Flat URLs and image_versions2 can be alternate resolutions. They never
-    // establish a carousel's slide count by themselves.
     return {};
   }
   return {
@@ -639,8 +620,6 @@ function pickImageCandidate(image: ApifyInstagramImage): string | null {
     return asHttpUrl(image);
   }
 
-  // Preserve the legacy source candidate priority. Additional resolutions live
-  // in the diagnostic manifest without invalidating a saved analysis revision.
   return collectSlideImageUrls(image)[0] ?? null;
 }
 
@@ -695,8 +674,6 @@ function normalizePostType(type: string | undefined): string | null {
 function resolvePostType(item: ApifyInstagramItem): string | null {
   const describedTypes = [item.type, item.productType, item.mediaType, item.__typename].map(normalizePostType);
   const describedType = describedTypes.find(Boolean) ?? null;
-  // Mixed carousels sometimes have isVideo=true for their cover. Their parent
-  // remains a sidecar, otherwise video siblings could disappear from coverage.
   if (describedTypes.includes("sidecar") || (declaredCarouselCount(item) ?? 0) > 1 ||
     (item.childPosts?.length ?? 0) > 1 || (item.sidecarImages?.length ?? 0) > 1) return "sidecar";
   if (item.isVideo === true || item.is_video === true) {
@@ -769,8 +746,6 @@ function collectImageUrls(item: ApifyInstagramItem): string[] {
       candidates.add(candidate);
     }
   }
-  // Basic image lists can omit video siblings. Keep every explicit child's
-  // preview in the legacy flat URL contract as well as the ordered manifest.
   for (const entry of item.childPosts ?? item.sidecarImages ?? []) {
     appendCandidate(pickImageCandidate(entry));
   }
@@ -837,13 +812,10 @@ function declaredCarouselCount(item: ApifyInstagramItem): number | null {
 function verifiedCarouselChildren(item: ApifyInstagramItem): ApifyInstagramImage[] | undefined {
   if (item.childPosts?.length) return item.childPosts;
   if (item.sidecarImages?.length) return item.sidecarImages;
-  // A flat photo list alone can omit video siblings. An independent total
-  // count matching every entry makes its full ordered coverage explicit.
   const count = declaredCarouselCount(item);
   return count !== null && count === item.images?.length ? item.images : undefined;
 }
 
-/** Require ordered child evidence, or a photo list with a matching total count. */
 export function hasCompleteApifyCarousel(item: ApifyInstagramItem): boolean {
   const children = verifiedCarouselChildren(item);
   const count = declaredCarouselCount(item);
@@ -863,7 +835,6 @@ function hasCaptionField(item: ApifyInstagramItem): boolean {
     typeof item.captionText === "string" || typeof item.caption_text === "string";
 }
 
-/** Request only fields needed to preserve the ingestion source contract. */
 export function needsApifyPostDetails(item: ApifyInstagramItem): boolean {
   const type = resolvePostType(item);
   return !hasCaptionField(item) || !["image", "video", "sidecar"].includes(type ?? "") || !selectPrimaryImageUrl(item) ||
@@ -888,7 +859,6 @@ function hasConsistentInstagramPostCode(item: ApifyInstagramItem): boolean {
     .every((candidate) => !candidate || candidate === code));
 }
 
-/** A detail response may enrich a source, never replace its identity or date. */
 export function mergeApifyPostDetails(
   basic: ApifyInstagramItem,
   detail: ApifyInstagramItem,
@@ -932,7 +902,6 @@ export function mergeApifyPostDetails(
   const merged: ApifyInstagramItem = {
     ...basic,
     ...detail,
-    // Source identity and profile pin status belong to the basic acquisition.
     id: basic.id,
     pk: basic.pk,
     postId: basic.postId,
@@ -952,12 +921,6 @@ export function mergeApifyPostDetails(
   return merged;
 }
 
-/**
- * Apify's skipPinnedPosts input is advisory. Select locally from a small
- * over-fetch so a pinned profile header can never become the chosen post.
- * A missing/invalid original post date is intentionally not eligible: there
- * is no honest way to call it the newest post by date.
- */
 export function selectLatestOriginalNonPinnedPost(
   posts: InstagramScrapedPost[],
   options: {
@@ -1096,10 +1059,6 @@ export async function loadRecentApifyRunPosts(
 
     for (const datasetItems of datasetItemsBatch) {
       for (const item of datasetItems) {
-        // Basic discovery runs also appear in free history imports. A failed
-        // hydration must never re-enter ingestion as a cover-only source or
-        // shadow a complete older dataset for the same post. History keeps its
-        // full date range; only source completeness is required here.
         if (!item || typeof item !== "object" || needsApifyPostDetails(item)) {
           continue;
         }
@@ -1165,8 +1124,6 @@ export async function scrapeInstagramAccount(
       skipPinnedPosts: options.skipPinnedPosts,
       maxTotalChargeUsd: options.maxTotalChargeUsd,
     });
-    // The collector keeps its established catch-up and pin behavior. The hard
-    // 24-hour restriction applies only to paid Apify profile acquisitions.
     settings.daysBack = normalizeDaysBack(options.daysBack);
     settings.input.skipPinnedPosts = options.skipPinnedPosts ??
       normalizeApifySkipPinnedPosts(process.env.APIFY_SKIP_PINNED_POSTS);
@@ -1195,8 +1152,6 @@ export async function scrapeInstagramAccount(
   );
   const actorIdForPath = normalizeApifyActorIdForPath(actorId);
   const target = parseInstagramActorTarget(options.handle);
-  // Apify ignores onlyPostsNewerThan for direct post URLs. Freshness must be
-  // established by a profile acquisition before we pay for URL hydration.
   if (!target.fallbackUsername) {
     throw new Error("Direct paid Apify post fetches require a verified fresh profile source.");
   }
@@ -1220,14 +1175,9 @@ export async function scrapeInstagramAccount(
     throw new Error(`Apify scraper lease deadline is too close for ${target.label}.`);
   }
   const abortController = new AbortController();
-  // One deadline covers the marker, both paid phases, billing settlement and
-  // storage reads. Hydration cannot reset a nearly expired daily receipt lease.
   const deadlineMs = Math.min(options.abortAtMs ?? Number.POSITIVE_INFINITY, Date.now() + providerRequestTimeoutMs);
   let abortTimer: ReturnType<typeof setTimeout> | undefined;
   try {
-    // The awaited hook commits a crash-safe marker, not proof of provider
-    // transport. Re-check the absolute lease deadline after it returns: a slow
-    // marker must never reset an expired deadline into a new paid window.
     await options.onRequestStarted?.();
     const remainingLeaseMs = deadlineMs - Date.now();
     if (remainingLeaseMs < 5_000) {
@@ -1282,8 +1232,6 @@ export async function scrapeInstagramAccount(
         headers: { ...getApifyHeaders(apiToken), "content-type": "application/json" },
         body: JSON.stringify(phaseInput), cache: "no-store", signal: abortController.signal,
       };
-      // The durable logical-attempt marker is already committed. Each paid
-      // transport also retains the process-local invocation receipt.
       options.onTransportInvoked?.();
       const response = await fetch(endpoint, requestInit);
       if (!response.ok) {
@@ -1292,8 +1240,6 @@ export async function scrapeInstagramAccount(
       let run = (await response.json() as { data?: ApifyActorRun }).data;
       if (!run?.id) throw new Error("Apify did not return a paid run receipt.");
       const activeStatuses = new Set(["READY", "RUNNING", "TIMING-OUT", "ABORTING"]);
-      // One paid start only; subsequent calls wait for that same run. The
-      // attempt count and absolute deadline both bound these read-only waits.
       for (let attempt = 0; activeStatuses.has(run.status ?? "") && attempt < Math.ceil(runOptions.timeout / 60) + 1; attempt += 1) {
         ensureDeadline();
         run = await readRun(run.id as string, Math.min(60, Math.max(1, Math.floor((deadlineMs - Date.now()) / 1_000) - 1)));
@@ -1323,9 +1269,6 @@ export async function scrapeInstagramAccount(
     const hydrationCandidates = uniqueCandidates.filter(needsApifyPostDetails);
     let completeItems = uniqueCandidates;
     if (hydrationCandidates.length > 0) {
-      // Immediate terminal metadata may still have preliminary costs. Apify
-      // documents a 10-second settlement interval before the authenticated
-      // receipt read. Missing/ambiguous costs cannot authorize another charge.
       const finishedAtMs = basic.run.finishedAt ? Date.parse(basic.run.finishedAt) : Number.NaN;
       if (!Number.isFinite(finishedAtMs)) throw new Error("Apify billing receipt has no settled completion time; details were not fetched.");
       const settlementDelayMs = Math.max(0, finishedAtMs + 10_000 - Date.now());
@@ -1342,7 +1285,6 @@ export async function scrapeInstagramAccount(
       if (settledRun.status !== "SUCCEEDED" || typeof actualCharge !== "number" || !Number.isFinite(actualCharge) || actualCharge < 0) {
         throw new Error("Apify billing receipt has no verified total charge; details were not fetched.");
       }
-      // Integer microdollars round the remaining authorization down, never up.
       const remainingChargeUsd = Math.max(0, Math.floor((runOptions.maxTotalChargeUsd - actualCharge) * 1_000_000 + 0.000001) / 1_000_000);
       if (remainingChargeUsd < MIN_APIFY_PAID_RUN_CHARGE_USD) {
         throw new Error("Apify logical scrape budget cannot fund complete post details; refusing an incomplete source.");
@@ -1366,7 +1308,6 @@ export async function scrapeInstagramAccount(
   }
 }
 
-/** Both transports retain the same source identity, owner, date and pin rules. */
 function normalizeInstagramCollection(
   rawItems: ApifyInstagramItem[],
   target: ReturnType<typeof parseInstagramActorTarget>,
@@ -1385,10 +1326,6 @@ function normalizeInstagramCollection(
       if (!item) {
         return false;
       }
-      // Profile scrapes can contain collaboration rows whose durable owner is
-      // another account. Never let a newer foreign row win
-      // selection and then be persisted under the requested profile. Direct
-      // post targets intentionally have no fallback owner and remain unchanged.
       if (
         expectedProfileOwner &&
         normalizeHandle(item.username) !== expectedProfileOwner
@@ -1412,9 +1349,6 @@ function normalizeInstagramCollection(
       parsePostedAtTimestamp(right.postedAt) - parsePostedAtTimestamp(left.postedAt),
   );
 
-  // Request a bounded over-fetch so local pinned-post filtering can choose the
-  // latest genuine post. The durable caller asks for four; legacy callers keep
-  // their explicit result count semantics.
   const result = options.selectAllEligiblePosts
     ? selectRecentOriginalNonPinnedPosts(normalizedTopLevelPosts, {
         pinnedPostPolicy: options.pinnedPostPolicy,

@@ -32,8 +32,6 @@ export async function scheduleSourceOccurrenceShadow(
   sourceOccurrenceId: Id<"sourceOccurrences">,
   legacyOutcome: "attach" | "create" | "update",
 ): Promise<void> {
-  // Convex always supplies a scheduler. Direct handler characterization tests
-  // intentionally use a minimal context, so scheduling is skipped there.
   const scheduler = (ctx as { scheduler?: MutationCtx["scheduler"] }).scheduler;
   if (!scheduler) return;
   await scheduler.runAfter(0, executeLatestSourceOccurrenceShadowMutation, {

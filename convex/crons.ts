@@ -4,9 +4,6 @@ import { internal } from "./_generated/api";
 
 const crons = cronJobs();
 
-// Each invocation performs a small amount of real work and returns its counts.
-// The underlying mutations persist their cutoff and cursor atomically, so later
-// ticks resume interrupted or capped scans without a long-running action loop.
 crons.interval(
   "delete expired events",
   {
@@ -43,9 +40,6 @@ crons.interval(
   },
 );
 
-// Scan a bounded slice of pending rows on each tick. The mutation rechecks
-// source, full occurrence topology, and same-date uniqueness before a write;
-// the durable cursor eventually revisits rows that were not yet eligible.
 const automaticUniqueSweep =
   "internal/automaticUniqueApproval:sweepUntilDone" as unknown as FunctionReference<
     "action",

@@ -124,7 +124,6 @@ assert.equal(JSON.parse(auditRetentionReceiptCoverageBatch.exportReturns()).type
   assert.equal((await audit(ctx)).ready, true);
   assert.equal(ctx.writes.length, writes, "ready exact-epoch coverage is a read-only fast path");
 
-  // Simulate the expiry transaction's already-validated topology mutation.
   ctx.table("sourceOccurrenceTopologyEpoch")[0].currentEpoch = 11;
   await advanceRetentionReceiptCoverage(ctx, proof);
   const advanced = await assertCompleteRetentionReceiptCoverage(ctx);

@@ -58,8 +58,6 @@ function buildArtistFingerprint(values: readonly string[]): string {
     .join("+") || "unknown-artists";
 }
 
-/** Stable non-cryptographic digest. It only bounds an index key; every
- * candidate still goes through semantic reconciliation. */
 export function digestOccurrenceSignature(value: string): string {
   let left = 0x811c9dc5;
   let right = 0x9e3779b9;

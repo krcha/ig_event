@@ -3,9 +3,6 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { ConvexHttpClient } from "convex/browser";
 
-// One-time, source-bound repair of exact IDs from an audited read-only
-// manifest. Preview and apply both re-read live versions; the server mutation
-// independently verifies the source post, venue claims, and occurrence proof.
 const PRODUCTION_CONVEX_URL = "https://convex-events.ineedtofeedmyrabbit.com";
 const MUTATION = "events:repairSourceBoundEmptyV2Venue";
 

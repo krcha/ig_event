@@ -17,8 +17,6 @@ const validRaster = (bytes: Buffer, format: ResponsiveImageFormat) => bytes.leng
     : bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP"
 );
 
-// Live public/source validation belongs before this cache. v/query strings do
-// not form cache keys: only the authoritative source identity and fixed variant.
 export function createResponsiveImageCache(options: CacheOptions = {}) {
   const maxEntries = options.maxEntries ?? 512;
   const maxBytes = options.maxBytes ?? 64 * 1024 * 1024;
@@ -35,7 +33,7 @@ export function createResponsiveImageCache(options: CacheOptions = {}) {
         if (!info.isFile()) continue;
         if (name !== current && now() - info.mtimeMs > MAX_CACHE_AGE_MS) await rm(filename, { force: true });
         else entries.push({ name, filename, size: info.size, modified: info.mtimeMs });
-      } catch { /* Another process may have evicted the file. */ }
+      } catch {}
     }
     entries.sort((a, b) => a.modified - b.modified);
     let bytes = entries.reduce((total, entry) => total + entry.size, 0), count = entries.length;
@@ -72,7 +70,7 @@ export function createResponsiveImageCache(options: CacheOptions = {}) {
           const bytes = await readFile(target);
           if (validRaster(bytes, format)) return bytes;
         }
-      } catch { /* Optional cache miss; valid delivery must not depend on disk. */ }
+      } catch {}
       const bytes = await render();
       if (!validRaster(bytes, format)) throw new Error("Invalid responsive image output.");
       const temporary = path.join(directory, `${key}-${randomUUID()}.tmp`);
@@ -81,7 +79,7 @@ export function createResponsiveImageCache(options: CacheOptions = {}) {
         await writeFile(temporary, bytes, { mode: 0o600, flag: "wx" });
         await rename(temporary, target);
         await trim(directory, name);
-      } catch { /* An unwritable cache should still return the rendered image. */ }
+      } catch {}
       finally { await rm(temporary, { force: true }).catch(() => undefined); }
       return bytes;
     })();

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { buildRecentVenueMusicProfile, projectCompassPlaces, selectCompassProgramme } from "../lib/travel/compass-projection.ts";
 import { compassCandidates, getCompassGenres, getCompassMusicBasis, matchesVibe } from "../lib/travel/compass.ts";
 
-const now = Date.parse("2026-11-17T20:00:00Z"); // 21:00 Belgrade.
+const now = Date.parse("2026-11-17T20:00:00Z");
 const hoursJson = JSON.stringify({ version: 1, timezone: "Europe/Belgrade", source: "manual", generatedAt: "2026-11-17T00:00:00Z", weekly: Array.from({ length: 7 }, (_, day) => ({ day, closed: false, windows: [{ day, start: "16:00", end: "04:00", spansNextDay: true }] })) });
 const venue = (id, latitude = 44.815) => ({ _id: id, name: id, instagramHandle: id, latitude, longitude: 20.46, hoursJson, hoursSource: "manual", hoursTimezone: "Europe/Belgrade" });
 const event = (id, genres, { date = "2026-11-17", time = "20:00", venueId = "source", category = "party", ...rest } = {}) => ({

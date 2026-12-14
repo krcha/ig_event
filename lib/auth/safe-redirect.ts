@@ -1,7 +1,5 @@
 import { localizeHref, stripLocalePrefix, type Locale } from "@/i18n/config";
 
-/** Accept only same-origin relative destinations, excluding localized auth
- * routes as well as their encoded equivalents to prevent return loops. */
 export function getSafeRedirectPath(value: string | null, locale?: Locale): string | null {
   if (!value || !value.startsWith("/") || value.startsWith("//") || /[\\\u0000-\u001f\u007f]/u.test(value)) return null;
   try {

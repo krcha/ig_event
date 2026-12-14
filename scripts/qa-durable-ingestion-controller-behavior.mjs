@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import { durableControlsFor } from "../lib/pipeline/durable-ingestion-controller.ts";
 
-// This deliberately calls the registered Convex mutation handlers through a
-// tiny in-memory DB.  Static source checks are useful, but they cannot prove
-// that queueing, leases, chunks, and terminal accounting keep their promises
-// together when a run is interrupted.
 process.env.CRON_SECRET = "qa-durable-controller-secret";
 
 const {
@@ -179,9 +175,6 @@ async function claimProcessing(db, runId, workerId, workerSlot) {
   });
 }
 
-// The six host workers share one AI queue. Only the elected primary may even
-// read that queue; otherwise simultaneous requests all select the same first
-// processing-pending receipt and trigger Convex OCC retries.
 {
   let databaseReadCount = 0;
   const noQueueAccessDb = new Proxy(
@@ -256,8 +249,6 @@ async function linkPersistedPost(db, runId, receiptId, scrapedPostId) {
 
 const handles = Array.from({ length: 632 }, (_, index) => `venue_${String(index).padStart(3, "0")}`);
 
-// Future daily runs may retain six distinct eligible posts from one paid
-// profile fetch. Each run's frozen provider limit remains the persistence cap.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", ["six_post_venue"]);
@@ -309,9 +300,6 @@ const handles = Array.from({ length: 632 }, (_, index) => `venue_${String(index)
   );
 }
 
-// A large snapshot is created as a durable parent first, then materialized in
-// small idempotent transactions. A crash between batches neither creates a
-// second run nor permits an executor to make a provider call early.
 {
   const db = new MemoryDb();
   const fullHandles = Array.from({ length: 1000 }, (_, index) => `full_${String(index).padStart(3, "0")}`);
@@ -321,8 +309,6 @@ const handles = Array.from({ length: 632 }, (_, index) => `venue_${String(index)
   const first = await buildQueueBatch._handler(ctx(db), { runId, serviceSecret: process.env.CRON_SECRET });
   assert.equal(first.builtCount, 32, "construction must be bounded");
   assert.equal(db.rows("ingestionRunHandleReceipts").length, 32);
-  // Retrying the initial queue call after a client crash returns this same
-  // frozen parent. It must not create a second receipt set.
   assert.equal(await createBuildingRun(db, "catch_up", fullHandles), runId);
   let built = first;
   while (!built.complete) {
@@ -347,8 +333,6 @@ for (const mode of ["daily", "catch_up"]) {
   assert.equal(rejectedDb.rows("ingestionRuns").length, 0);
 }
 
-// The canary contract is exact: sixteen frozen rows and no room for a broad
-// paid request to appear because a caller supplied too many handles.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "canary", handles.slice(0, 16));
@@ -359,16 +343,12 @@ for (const mode of ["daily", "catch_up"]) {
   assert.equal(db.rows("ingestionRunHandleReceipts").length, 16);
   await assert.rejects(() => queue(db, "canary", handles.slice(0, 17)), /already active|exactly 16/i);
 
-  // Each concurrent host worker owns one fixed lane. They do not contend for
-  // the same first queued receipt or a shared run counter.
   const claims = [];
   for (let index = 0; index < 6; index += 1) claims.push(await claim(db, runId, `worker-${index}`));
   assert.equal(claims.filter(Boolean).length, 6, "six fixed lanes must be claimable concurrently");
   assert.equal(new Set(claims.filter(Boolean).map((claim) => claim.receiptId)).size, 6, "concurrent lanes must never double-claim a receipt");
   assert.equal(await claim(db, runId, "worker-overflow"), null, "ninth worker must not exceed the semaphore");
 
-  // A restarted worker must requeue an expired lease, then continue it rather
-  // than losing the selected venue.
   const expired = db.rows("ingestionRunHandleReceipts").find((row) => row.status === "running");
   await db.patch(expired._id, { leaseExpiresAt: Date.now() - 1 });
   assert.equal(await claim(db, runId, `worker-${expired.executionSlot}`), null);
@@ -377,10 +357,6 @@ for (const mode of ["daily", "catch_up"]) {
 
 }
 
-// An already-started run from the preceding release has five provider-paid
-// receipts. The lane migration must preserve those receipts and make the run
-// dispatchable without re-fetching them. Six workers can then claim distinct
-// remaining receipts without an OCC-prone shared queue head.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "canary", handles.slice(0, 16));
@@ -436,8 +412,6 @@ for (const mode of ["daily", "catch_up"]) {
   assert.equal(exactProcessing.providerAttemptCount, 1, "AI recovery must retain the original paid attempt");
 }
 
-// A release upgrade must resume an already-paid canary receipt row that
-// predates retryNotBeforeAt. It must not require a second paid canary.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "canary", handles.slice(0, 16));
@@ -477,9 +451,6 @@ for (const mode of ["daily", "catch_up"]) {
   assert.equal(processing.providerAttemptCount, 1, "resumed work must retain its original paid attempt");
 }
 
-// A crash after the paid provider boundary but before persistence has no proof
-// of a saved post. The executor must see an explicit unconfirmed state, never
-// convert it to `fetched`, and never make a second paid request automatically.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "canary", handles.slice(0, 16));
@@ -504,9 +475,6 @@ for (const mode of ["daily", "catch_up"]) {
   assert.equal(uncertain.providerAttemptCount, 1);
 }
 
-// If persistence committed but its receipt marker did not, the exact-ID
-// attestation path can recover the charged boundary without an Apify replay or
-// a manual database edit. Timing and source revision are captured atomically.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", ["persistence_marker_crash"]);
@@ -527,9 +495,6 @@ for (const mode of ["daily", "catch_up"]) {
   assert.equal(recovered.scrapedPostSourceRevision, 1);
 }
 
-// Provider evidence is classified before receipt retry exhaustion. A crash on
-// the third claim must preserve a durable no-post truth and an unconfirmed
-// charged boundary instead of misreporting either as a generic failure.
 for (const boundary of ["no_post", "unconfirmed"]) {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", [`third_claim_${boundary}`]);
@@ -555,9 +520,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal(terminal.providerAttemptCount, 1);
 }
 
-// A live receipt terminalized by the immediately preceding busy-AI patch must
-// stay terminal until an authenticated caller supplies the exact saved row.
-// Same-handle recency is not immutable identity and must never be inferred.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", ["legacy_deferred_ai"]);
@@ -590,9 +552,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal((await db.get(runId)).status, "queued");
 }
 
-// Exact-ID recovery of a completed run is new admission. It must refuse to
-// overlap a newer active run; recovery inside the already-active queued run
-// remains valid and does not require a second provider call.
 {
   const db = new MemoryDb();
   const completedRunId = await queue(db, "daily", ["completed_recovery"]);
@@ -663,7 +622,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal((await db.get(activeFetch.receiptId)).providerAttemptCount, 1);
 }
 
-// The persistence marker is only accepted from the currently leased receipt.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "canary", handles.slice(0, 16));
@@ -694,10 +652,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal(receipt.status, "processing_pending", "persistence must stay nonterminal until AI finishes");
 }
 
-// Backend-first rolling deployment remains compatible with an old web worker:
-// without the explicit lane protocol opt-in, persistence records its durable
-// boundary but keeps the old running lease so that worker can truthfully finish
-// or release instead of receiving a lease-mismatch 5xx.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", ["rolling_old_web"]);
@@ -720,10 +674,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal((await db.get(fetched.receiptId)).status, "fetched");
 }
 
-// End-to-end durable AI lane: paid fetch -> exact saved post -> busy/pending ->
-// one consumer -> terminal saved-post outcome -> original receipt terminal.
-// Duplicate consumers and a stale prior owner are fenced throughout, and no
-// transition can increment or repeat the paid provider attempt.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", ["durable_ai_venue"]);
@@ -856,8 +806,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
     "a stale prior consumer must not terminalize the receipt",
   );
 
-  // This represents either a successful extraction or the valid-skip path
-  // where the exact scraped post was already terminal when the consumer ran.
   await db.patch(scrapedPostId, {
     processingStatus: "completed",
     processingOutcome: "terminal_no_event",
@@ -880,9 +828,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal((await db.get(runId)).status, "completed");
 }
 
-// A paid daily window may contain several posts from the same venue. Every
-// exact saved identity must be processed in order under one receipt, including
-// after a single child reaches its retry limit.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", ["multi_post_venue"]);
@@ -997,10 +942,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal((await db.get(runId)).failedReceiptCount, 1);
 }
 
-// If the exact saved post became terminal before the receipt consumer (for
-// example, a prior worker committed the result and crashed before receipt
-// completion), the next consumer performs a valid skip and terminalizes the
-// original receipt without another AI or Apify attempt.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", ["valid_skip_venue"]);
@@ -1026,8 +967,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal(terminal.processingAttemptCount, 1);
 }
 
-// A crashed AI consumer is recovered only after its lease expires. A duplicate
-// cannot claim early, and the stale owner cannot finish after recovery.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", ["stale_ai_venue"]);
@@ -1052,9 +991,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   );
 }
 
-// Permanent saved-post extraction/media failure is terminal but not success.
-// Server-side mapping must surface it in failed receipt/run accounting, while
-// terminal_no_event above remains an explicit successful fetched-post skip.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", ["permanent_processing_failure"]);
@@ -1079,9 +1015,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal((await db.get(runId)).failedReceiptCount, 1);
 }
 
-// Receipt retry exhaustion also revokes the still-valid exact post fence
-// before terminalizing. The old worker cannot commit a post result or event in
-// the interval where the scraped-post lease would otherwise outlive receipt.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", ["released_terminal_ai"]);
@@ -1125,7 +1058,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   );
 }
 
-// Receipt lease expiry follows the same exact-fence revocation rule.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", ["expired_terminal_ai"]);
@@ -1183,9 +1115,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   );
 }
 
-// The source revision recorded at persistence is immutable for this receipt.
-// If an upsert changes the row after claim, neither a newer terminal outcome
-// nor a stale worker may be credited to the older fetched payload.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", ["revision_race_venue"]);
@@ -1233,9 +1162,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   );
 }
 
-// Run aborts are fenced against live AI workers. Once the AI lease is stale,
-// abort atomically revokes its owner; completion and release both reject the
-// failed parent run even if that worker resumes afterward.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", ["abort_ai_venue"]);
@@ -1359,8 +1285,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal((await db.get(scrapedPostId)).processingLeaseOwner, undefined);
 }
 
-// A clean "no post" response is terminal and must advance run completion;
-// this distinguishes a real empty provider result from a retryable error.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "canary", handles.slice(0, 16));
@@ -1376,8 +1300,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal(db.rows("ingestionRunHandleReceipts").filter((row) => row.status === "no_post").length, 16);
 }
 
-// The paid canary exposes a served, read-only receipt/token ledger so the
-// operator can prove max-one provider attempts and calculate actual model cost.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "canary", handles.slice(0, 16));
@@ -1426,9 +1348,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   );
 }
 
-// A fresh timestamp alone is not run provenance: accounting must reject an
-// analysis owned by another execution, even when it completes after this run
-// was queued and is linked to this run's saved post.
 {
   const db = new MemoryDb();
   const runId = await queue(db, "canary", handles.slice(0, 16));
@@ -1459,8 +1378,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal(accounting.attributedTotalTokens, 0);
 }
 
-// Catch-up is one all-profile snapshot with no time cutoff/checkpoint.  Daily
-// remains an isolated 24-hour mode and must not inherit catch-up bypasses.
 {
   const catchUpDb = new MemoryDb();
   const runId = await queue(catchUpDb, "catch_up", handles);
@@ -1484,9 +1401,6 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   );
 }
 
-// Retry accounting must be explicit. The controller must mark a provider
-// attempt immediately before the outbound request and charge it exactly once;
-// a release-for-retry must never make a second paid request look free.
 const controllerSource = await (await import("node:fs/promises")).readFile("convex/durableIngestionRuns.ts", "utf8");
 const executorSource = await (await import("node:fs/promises")).readFile("app/api/cron/durable-ingestion/execute/route.ts", "utf8");
 assert.ok(/markReceiptProviderAttemptStarted/.test(controllerSource), "controller needs a durable pre-transport attempt receipt");
@@ -1495,9 +1409,6 @@ assert.ok(/providerAttemptCount/.test(controllerSource), "each receipt must reta
 assert.ok(/executionSlot/.test(controllerSource), "receipt claims need fixed execution lanes to avoid OCC contention");
 assert.ok(/workerSlot/.test(executorSource), "the VPS executor must identify its fixed lane");
 
-// Admission validates the entire frozen snapshot against budget before any
-// receipt exists. This avoids a shared live budget counter and prevents a run
-// from charging a selected profile beyond its immutable allowance.
 assert.ok(/Selected profiles exceed this run's frozen budget/.test(controllerSource), "queue admission must reject a snapshot that exceeds budget");
 
 console.log("Durable ingestion controller behavioral QA passed.");

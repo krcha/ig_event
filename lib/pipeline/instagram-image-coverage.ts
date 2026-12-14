@@ -13,7 +13,6 @@ export type InstagramImageCoverage = {
 
 type ImageSlideObservations = { imageSlides?: InstagramImageSlide[]; imageSlideCount?: number };
 
-/** Later partial provider responses cannot erase already observed siblings. */
 export function mergeInstagramImageSlideObservations(
   existing: ImageSlideObservations | undefined,
   incoming: ImageSlideObservations,
@@ -53,8 +52,6 @@ export function buildInstagramImageCoverage(
   }
   const urls = new Set(analyzedSourceUrls.map((url) => url.trim()));
   const analyzed = new Set<number>();
-  // A URL shared by multiple declared slides is ambiguous; do not pretend it
-  // attests both independently attendable programs.
   for (const url of urls) {
     const matchingSlides = slides.filter((slide) => slide.imageUrls.includes(url));
     if (matchingSlides.length === 1) analyzed.add(matchingSlides[0].index);
@@ -71,7 +68,6 @@ export function buildInstagramImageCoverage(
   };
 }
 
-/** Explicit inputs attest declared indexes independently, including repeated slide URLs. */
 export function buildInstagramCarouselImageCoverage(
   post: ImageSlideObservations,
   images: readonly CarouselImageBinding[],
@@ -89,7 +85,6 @@ export function buildInstagramCarouselImageCoverage(
     complete: knownSlideCount > 0 && knownSlideCount === new Set(analyzedSlideIndexes).size && videoSlideIndexes.length === 0 };
 }
 
-/** Future wrapper-owned diagnostics alone affect source completion, never old cached evidence. */
 export function hasKnownUnanalyzedInstagramSlides(analysis: unknown): boolean {
   if (!analysis || typeof analysis !== "object" || Array.isArray(analysis)) return false;
   const result = analysis as Record<string, unknown>;
@@ -127,8 +122,6 @@ export function parseCachedInstagramImageCoveragePartial(
   if (currentObservations?.imageSlides?.length) {
     const carousel = carouselMediaBindingSchema.safeParse(result._carouselMedia);
     if (carousel.success) {
-      // Saved, independently attested inputs remain valid after CDN URL rotation.
-      // New indexes still make an old bundle partial; immutable raw bytes stay intact.
       const knownSlideCount = Math.max(currentObservations.imageSlideCount ?? 0,
         currentObservations.imageSlides.length, carousel.data.knownSlideCount);
       const analyzed = new Set(carousel.data.images.map((image) => image.slideIndex));

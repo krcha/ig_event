@@ -23,13 +23,6 @@ import {
   type VenueDenormalizedFields,
 } from "../../venueResolver";
 
-/**
- * Frozen command contract for the historical address-as-venue repair.
- *
- * Keeping this validator beside the implementation prevents the compatibility
- * export in `convex/events.ts` from drifting away from the transaction it
- * invokes.
- */
 export const approvedLegacyVenueRepairArgs = {
   id: v.id("events"),
   expectedUpdatedAt: v.number(),
@@ -101,13 +94,6 @@ function normalizeSourceCaption(value: string | undefined): string {
   return value?.normalize("NFKC").replace(/\s+/gu, " ").trim() ?? "";
 }
 
-/**
- * Atomically repairs the historical address-as-venue extraction shape for an
- * already-approved event and its immutable source-occurrence receipt.
- *
- * This remains deliberately narrow: every event, source, venue, extraction,
- * link, and receipt revision is revalidated before either document is patched.
- */
 export async function repairApprovedLegacyEventVenueAndOccurrenceHandler(
   ctx: MutationCtx,
   args: ApprovedLegacyVenueRepairArgs,

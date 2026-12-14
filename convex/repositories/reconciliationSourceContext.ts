@@ -31,12 +31,6 @@ export type ReconciliationCanonicalSourceFields = Readonly<{
   sourcePostedAt?: string;
 }>;
 
-/**
- * Provider-neutral source-document view consumed by reconciliation. The
- * current adapter still projects compatibility event columns and persistence
- * coordinates for the physical Instagram tables, but canonical code neither
- * reads those rows nor performs provider normalization itself.
- */
 export type ReconciliationSourceDocument = SourceDocument & {
   accountIdentity?: string;
   canonicalEventFields: ReconciliationCanonicalSourceFields;
@@ -72,22 +66,12 @@ function normalizedProviderAccount(value: unknown): string | undefined {
   return /^[a-z0-9._]{1,30}$/u.test(normalized) ? normalized : undefined;
 }
 
-/**
- * Compatibility projection for canonical rows written before venue identities
- * became provider-neutral. Reconciliation consumes only the returned account
- * identity; ownership of the physical Instagram column stays in this adapter.
- */
 export function readReconciliationVenueAccountIdentity(
   event: Pick<Doc<"events">, "normalizedVenueInstagramHandle">,
 ): string | undefined {
   return normalizedProviderAccount(event.normalizedVenueInstagramHandle);
 }
 
-/**
- * Projects a provider-tagged unresolved venue identity onto the legacy event
- * compatibility columns. Canonical reconciliation receives only the returned
- * neutral event-field projection.
- */
 export function projectUnresolvedVenueIdentityFields(
   occurrenceVenueIdentity: string,
 ): Readonly<{
@@ -161,8 +145,6 @@ function adaptStoredSourceDocument(
   };
 }
 
-/** The reconciler chooses each future occurrence's poster from independently
- * recorded inputs. It must not reuse the post-wide legacy cover for siblings. */
 export function projectCanonicalSourceFieldsForOccurrence(
   source: ReconciliationSourceDocument,
   normalizedFieldsJson: string | undefined,

@@ -28,8 +28,6 @@ function rasterImageResponse(bytes: Buffer, contentType: string, source: "stored
 }
 
 export function createPublicEventImageHandler(dependencies: ImageDeliveryDependencies) {
-  // Blur, display and full-poster requests share original bytes, while each
-  // request still resolves its own live public/source eligibility below.
   const rasterCache = createPublicEventRasterCache();
   return async function publicEventImage(request: Request, eventId: string): Promise<Response> {
     let variant: ReturnType<typeof parseResponsiveImageRequest>;
@@ -40,8 +38,6 @@ export function createPublicEventImageHandler(dependencies: ImageDeliveryDepende
     let source: PublicEventImageSource;
     try { source = await dependencies.loadSource(eventId); }
     catch { return dependencies.placeholderResponse(); }
-    // This runs before ALL cache reads. Revoked, hidden, or deleted events may
-    // never expose a previously rendered derivative through this origin route.
     if (source.kind === "none") return dependencies.placeholderResponse({ authoritativeNoImage: source.eventExists });
     const fetchRaster = dependencies.fetchRaster ?? fetchPublicEventRaster;
     try {

@@ -1,14 +1,9 @@
 export const LEGACY_EVENT_EXTRACTION_ANALYSIS_PROTOCOL =
   "openai-responses:event-extraction:event_evidence_v2" as const;
 
-// Completed caches and definitive failures produced by the previous bounded
-// generation remain explicitly identifiable after the cap changes.
 export const PREVIOUS_EVENT_EXTRACTION_ANALYSIS_PROTOCOL =
   "openai-responses:event-extraction:event_evidence_v2:compact_medium:max_output_tokens_8192:v1" as const;
 
-// This protocol generation is intentionally tied to the structured-output
-// cap. A saved-post attempt can therefore prove the exact request boundary it
-// used without relaxing the one-transport or strict-schema contract.
 export const EVENT_EXTRACTION_ANALYSIS_PROTOCOL =
   "openai-responses:event-extraction:event_evidence_v2:compact_medium:max_output_tokens_16384:v2" as const;
 

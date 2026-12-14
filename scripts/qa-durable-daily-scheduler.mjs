@@ -126,8 +126,6 @@ const originalDateNow = Date.now;
 let currentNowMs = Date.parse("2026-08-11T07:00:00.000Z");
 Date.now = () => currentNowMs;
 try {
-  // The production snapshot may grow past the former 700-profile budget.
-  // Admission must cover all 1000 profiles, while retaining a strict ceiling.
   {
     const db = new MemoryDb();
     const handles = Array.from({ length: 1000 }, (_, index) => `daily_${index}`);
@@ -143,7 +141,6 @@ try {
     const handles = Array.from({ length: 600 }, (_, index) => `legacy_daily_${index}`);
     const admission = await queueDaily(db, handles, "snapshot:legacy-budget");
     const run = await db.get(admission.runId);
-    // Retrying a previously admitted run must preserve its frozen budget.
     await db.patch(run._id, { controls: { ...run.controls, budgetMicros: 7_000_000 } });
     const resumed = await queueDaily(db, ["changed_after_admission"], "snapshot:changed");
     assert.equal(resumed.runId, run._id);
@@ -158,8 +155,6 @@ try {
     assert.equal(db.rows("ingestionRuns").length, 0);
   }
 
-  // The generic/admin admission path shares the same day fence. Even after a
-  // run is terminal, a changed snapshot cannot create a second daily run.
   {
     const db = new MemoryDb();
     const firstRunId = await queueGeneric(db, "daily", ["venue_a"], "snapshot:first");
@@ -177,9 +172,6 @@ try {
     assert.equal(db.rows("ingestionDailySnapshots")[0].runId, firstRunId);
   }
 
-  // Today's source set is frozen before an older run is returned. Once that
-  // run finishes, the next admission consumes the persisted snapshot rather
-  // than the caller's newer/changing list.
   {
     const db = new MemoryDb();
     const priorRunId = await queueGeneric(db, "catch_up", ["old_work"], "snapshot:prior");
@@ -208,8 +200,6 @@ try {
     assert.equal(db.rows("ingestionDailySnapshots").length, 1);
   }
 
-  // A daily run created immediately before rollout has no day key. Its
-  // creation timestamp is adopted once, avoiding a second run on deploy day.
   {
     const db = new MemoryDb();
     const legacyRunId = await queueGeneric(db, "daily", ["legacy_today"], "snapshot:legacy");
@@ -222,8 +212,6 @@ try {
     assert.equal((await db.get(legacyRunId)).dailyDayKey, "2026-08-11");
   }
 
-  // If an older run spans another timer occurrence, both daily snapshots stay
-  // ordered and the launcher-facing follow-up bit drains them oldest first.
   {
     const db = new MemoryDb();
     const priorRunId = await queueGeneric(db, "catch_up", ["long_running"], "snapshot:long");

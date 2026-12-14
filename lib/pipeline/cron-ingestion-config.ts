@@ -91,9 +91,6 @@ export function selectCronIngestionHandles(options: {
   afterHandle?: string;
 }): CronHandleSelection {
   const recentlyAttemptedHandleSet = new Set(options.recentlyAttemptedHandles);
-  // Active handles are returned in stable lexical order by the ingestion loader.
-  // A host-run cursor advances even when an earlier chunk performed only saved
-  // backlog maintenance and therefore created no provider-attempt cooldown.
   const afterHandle = options.afterHandle;
   const candidateHandles = afterHandle
     ? options.activeVenueHandles.filter((handle) => handle.localeCompare(afterHandle) > 0)

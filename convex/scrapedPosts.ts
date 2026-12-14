@@ -215,11 +215,6 @@ function assertBoundedInvalidationRead(
   }
 }
 
-/**
- * Resolves every canonical representative whose public grounding depends on a
- * source document before that document advances revision. All reads and the
- * event-ID union are hard bounded across the complete upsert mutation.
- */
 async function preflightSourceRevisionPublicationInvalidation(
   ctx: MutationCtx,
   sourceDocuments: readonly Doc<"scrapedPosts">[],
@@ -1087,19 +1082,11 @@ const REVIEWED_FABRIKA_REJECTED_POST_ID =
   "jn79z8b64q8jkt89a5frcthjg58f0bd8";
 const REVIEWED_FABRIKA_REJECTED_POST_URL =
   "https://www.instagram.com/p/Ddo4DGsNlYf/";
-// Observed in the exact direct operator's stdout. The saved row did not retain
-// this HTTP body, so the mutation also requires the current row to have no
-// persisted processing error; this is an operator-reviewed, one-post recovery.
 const REVIEWED_FABRIKA_REJECTED_REQUEST_ERROR =
   'OpenAI extraction failed: 400 Bad Request - {"error":{"message":"Unsupported parameter: \'reasoning.effort\' is not supported with this model.","type":"invalid_request_error","param":"reasoning.effort","code":"unsupported_parameter"}}';
 const REVIEWED_FABRIKA_REJECTED_REQUEST_EVIDENCE_SHA256 =
   "2d9e751127d249ad115c1c18b7ca6c96771b0e963199e607d89a91d1f7292cd2";
 
-/**
- * The reviewed Fabrika post received a definite HTTP 400 for a model/request
- * mismatch. Requeue only that exact saved row once, retaining the rejected
- * attempt and operator evidence for audit without changing source or budgets.
- */
 export const requeueReviewedFabrikaRejectedOpenAiRequest = mutation({
   args: {
     scrapedPostId: v.id("scrapedPosts"),
@@ -1452,11 +1439,6 @@ const definitiveOutputFailureRecordValidator = v.object({
   reason: v.union(v.literal("recorded"), v.literal("already_recorded")),
 });
 
-/**
- * Attest only failures proven by a completed OpenAI HTTP response. Timeouts,
- * connection errors, and HTTP error responses never call this mutation, so a
- * future recovery cannot mistake transport ambiguity for a replayable output.
- */
 export const recordOpenAiDefinitiveOutputFailure = mutation({
   args: {
     handle: v.string(),
@@ -1744,9 +1726,6 @@ export const recordOpenAiAnalysis = mutation({
           return { recorded: false, reason: "already_recorded" as const };
         }
       } catch {
-        // Replace a malformed same-revision cache while the caller still owns
-        // the current processing fence. Otherwise every retry would pay for
-        // another analysis without ever repairing the durable cache.
       }
     }
     await ctx.db.patch(existing._id, {
@@ -2115,8 +2094,6 @@ export const claimPaidFetchLease = mutation({
     const horizonCutoffMs = Number.isFinite(args.horizonCutoffMs)
       ? Math.trunc(args.horizonCutoffMs as number)
       : null;
-    // Backlog admission is source-scoped. A saved post from an inactive or
-    // unrelated handle must not starve fresh acquisition for every venue.
     const findBlocker = () =>
       ctx.db
         .query("scrapedPosts")
@@ -2231,9 +2208,6 @@ export const claimPaidFetchLease = mutation({
       };
     }
 
-    // A crashed owner cannot strand reserved budget forever. The reservation's
-    // durable request-start receipt separates a pre-boundary crash (release) from
-    // a transport-ambiguous post-boundary crash (charge).
     if (
       (control.leaseExpiresAt ?? 0) <= now &&
       control.leaseReservationId &&
@@ -2435,9 +2409,6 @@ export const claimPaidFetchLease = mutation({
       leaseWindowStatus: "active",
       updatedAt: now,
     });
-    // During backend-first rollout or rollback, older web images do not know
-    // about the explicit request-boundary mutation. Preserve their conservative
-    // claim-time receipt, while boundary-aware callers defer it until fetch.
     if (args.requestBoundaryVersion !== 1) {
       const compatibilityPatch = {
         lastFetchAttemptAt: now,
@@ -2806,11 +2777,6 @@ export const releasePaidFetchLease = mutation({
       }
       if (reservation?.status === "active") {
         const durableRequestStarted = typeof reservation.requestStartedAt === "number";
-        // Boundary-aware callers distinguish the crash-safe marker from actual
-        // transport invocation. An explicit false from the still-owning worker
-        // proves that fetch was never called and may retract the marker. If the
-        // worker crashes, no release arrives and stale reconciliation continues
-        // to treat the durable marker conservatively as chargeable.
         const requestStarted = args.requestStarted ?? durableRequestStarted;
         chargedMicros = requestStarted
           ? args.actualChargeUsd === undefined
@@ -2934,9 +2900,6 @@ export const claimProviderLease = mutation({
       if (!dayKey || dailyLimit <= 0 || used >= dailyLimit) {
         return { claimed: false, reason: "budget_exhausted" as const, used, dailyLimit };
       }
-      // This is only a capacity preflight. The daily counter is charged by
-      // markOpenAiAnalysisAttemptStarted at the durable pre-transport boundary.
-      // A lease that is released before that marker therefore costs nothing.
     }
     const leaseMs = Math.max(
       30_000,
@@ -3094,17 +3057,12 @@ export const recordProcessingResult = mutation({
       throw new Error("Completed scraped-post processing requires an explicit terminal outcome.");
     }
 
-    // A satisfied occurrence receipt proves the rows we extracted. It does
-    // not prove that independently announced events on unread slides were seen.
-    // Keep known rows public while preserving a truthful partial source state.
     const sourceMediaPartial = existing.analysisRevision === args.sourceRevision &&
       parseCachedInstagramImageCoveragePartial(existing.analysisResultJson, existing, existing.analysisImageSourceUrl);
     const rejectWholeSourceCompletion = sourceMediaPartial && args.status === "completed";
     const isRetryable = args.status === "retryable_failure" || rejectWholeSourceCompletion;
     await ctx.db.patch(existing._id, {
       processingStatus: rejectWholeSourceCompletion ? "retryable_failure" : args.status,
-      // Retryable work remains durable but is circuit-delayed instead of
-      // globally deadlocking every subsequent paid source fetch.
       blocksPaidFetch: false,
       processingOutcome: rejectWholeSourceCompletion ? "source_media_partial" : args.outcome.slice(0, 160),
       processingError: rejectWholeSourceCompletion
@@ -3189,9 +3147,6 @@ export const deleteOlderThan = internalMutation({
           canonicalizeSourceUrlOrEmpty("instagram", post.normalizedInstagramPostUrl) !==
             canonicalSourceUrl)
       ) {
-        // Retention is destructive. A malformed or contradictory source URL
-        // cannot prove that no canonical provenance link exists, so preserve
-        // the source document until its identity has been repaired.
         retainedReferencedCount += 1;
         continue;
       }
@@ -3258,9 +3213,6 @@ export const deleteOlderThan = internalMutation({
         directCanonicalSourceEvent.length > 0 ||
         directNormalizedSourceEvent.length > 0
       ) {
-        // Superseded occurrences are deliberate dedupe/replay tombstones.
-        // Keep their source document and immutable evidence; media retention
-        // separately releases only files belonging to fully retired sources.
         retainedReferencedCount += 1;
         continue;
       }

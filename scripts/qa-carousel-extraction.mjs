@@ -157,8 +157,6 @@ assert.deepEqual(events(independent).map((event) => [event.title, event.date, ev
 ]);
 assert.deepEqual(events(independent).map((event) => event.eventType), ["nightlife", "learning"]);
 
-// Reviewed programme boundaries from the November 6/7 reports. These labelled
-// responses exercise the actual ingestion planner, not model vision accuracy.
 const hospitalityProgram = prepare([row({
   title: "PAD KRA PAO", date: "2026-11-07", dateText: "07.11.2026", time: "17:00", venue: "Bife Bar",
   artists: ["AUX OF PAIN"], description: "Food special from 17:00; DJ AUX OF PAIN from 20:00.",

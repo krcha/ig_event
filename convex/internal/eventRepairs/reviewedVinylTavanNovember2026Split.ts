@@ -210,7 +210,6 @@ export async function splitReviewedVinylTavanHandler(ctx: MutationCtx, args: { e
       sourceOccurrenceKey: key, sourceOccurrencePlanUnverified: false, moderationAutoApproved: false, moderationAutoApproveRule: null,
       humanReviewedStructuredSourcePolicyVersion: HUMAN_REVIEWED_STRUCTURED_SOURCE_POLICY_VERSION,
       reviewedVinylTavanSplit: { ...baseMarker, role: program.role, secondaryEventId: secondaryId },
-      // Existing generic update/merge/replay guards recognize this reviewed-only lineage.
       reviewedNovember2026Repair: { policyVersion: 1, groupKey: "vinyl-tavan-nye-split", operationId: review.operationId, role: program.role, primaryId: primary._id, componentIds: secondaryId ? [secondaryId] : [] } };
     const result: Doc<"events"> = { ...primary, ...venueFields, venue: program.venue, artists: [...program.artists], description: program.description,
       sourceOccurrenceKey: key, normalizedFieldsJson: JSON.stringify(nextFields), humanReviewedStructuredSourcePolicyVersion: 1,

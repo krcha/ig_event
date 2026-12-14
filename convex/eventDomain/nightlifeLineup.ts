@@ -483,10 +483,6 @@ export async function coalesceApprovedNightlifeLineupOccurrencesHandler(
         expectedOccurrence.venue === "" &&
         sourceOccurrenceRepresentativeMatchesExpected(event, {
           ...expectedOccurrence,
-          // Legacy receipts could preserve the extraction-time empty venue
-          // even after a later, source-backed venue canonicalization updated
-          // both the event and its immutable normalized snapshot. The cohort
-          // checks above already prove one exact nonempty venue for every row.
           venue: event.venue,
         }),
       );

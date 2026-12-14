@@ -120,8 +120,6 @@ for (const field of ["hoursSource", "hoursJson", "hoursFetchedAt", "hoursExpires
   const row = { ...base, [field]: value };
   await skipped(row, "hours_changed", args(base));
 }
-// Another writer can add hours without bumping updatedAt. The complete hours
-// snapshot, rather than general venue revision alone, must prevent overwrite.
 await skipped({ ...base, hoursJson: JSON.stringify(schedule("manual")), hoursSource: "manual" }, "hours_changed", args(base));
 await skipped({ ...base, category: "promoter" }, "not_physical");
 await skipped(null, "not_found");

@@ -105,9 +105,8 @@ export function InstallPrompt() {
     function reveal() {
       if (!canShow()) return;
       hasShown = true;
-      // Record the impression, not dismissal, so a reload cannot repeat it today.
       try { window.localStorage.setItem(INSTALL_PROMPT_STORAGE_KEY, entryDay); }
-      catch { /* The current document still remembers the display. */ }
+      catch {}
       previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setIsOpen(true);
       setAnnouncement(t("install.announcement"));
@@ -118,7 +117,6 @@ export function InstallPrompt() {
       if (claimInFlight || !canShow()) return;
       claimInFlight = true;
       try {
-        // Serialize simultaneous tabs where supported; storage events cover fallback browsers.
         if (navigator.locks?.request) {
           await navigator.locks.request(INSTALL_PROMPT_STORAGE_KEY, { ifAvailable: true }, lock => {
             if (lock) reveal();

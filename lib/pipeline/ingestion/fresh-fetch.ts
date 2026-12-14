@@ -126,9 +126,6 @@ export async function fetchFreshPostsForHandlesInParallel(
         let saturation: { nextResultsLimit?: number; hardBlocked?: boolean } | null = null;
 
         try {
-          // Persist every provider item before evaluating completeness. Saturated
-          // windows remain checkpoint-incomplete, but their posts are still durable
-          // and can be processed before another paid request.
           await persistScrapedPostsForHandle(
             client,
             handle,

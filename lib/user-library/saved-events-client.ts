@@ -21,8 +21,6 @@ export function failedSavedEventResult(
   return { authenticationRequired, error, eventId, saved: null, success: false };
 }
 
-// An explicit desired state makes interrupted requests safe to retry. A toggle
-// would undo an earlier save when its response was lost.
 export async function requestSavedEventState(
   eventId: string,
   saved: boolean,
@@ -80,8 +78,6 @@ export async function saveEventSelection(
         if (result.success && result.saved === true) saved.add(eventId);
         if (result.authenticationRequired) authenticationRequired = true;
       } catch {
-        // Keep failed IDs available for an explicit retry, including a request
-        // whose server response was lost after it committed.
       }
     }
   }

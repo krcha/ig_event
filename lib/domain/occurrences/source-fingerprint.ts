@@ -13,11 +13,6 @@ function normalizeEvidence(value: string | null | undefined): string {
   return (value ?? "").trim();
 }
 
-/**
- * Provider-portable source-generation fingerprint. Both the ingestion worker
- * and the Convex write boundary use this exact implementation so a leased
- * SourceDocument cannot be paired with a stale or unrelated occurrence plan.
- */
 export function buildInstagramSourceOccurrenceFingerprint(
   evidence: InstagramSourceFingerprintEvidence,
 ): string {

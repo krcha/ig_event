@@ -35,7 +35,6 @@ export function getReadinessStatus() {
     checkEnv("APIFY_API_TOKEN", false),
   ];
 
-  // Configuration readiness is separate from the collector's live Instagram login.
   try {
     if (getInstagramScraperProvider() === "instaloader") {
       checks.push(checkEnv("INSTALOADER_API_URL", true), checkEnv("INSTALOADER_API_TOKEN", true));

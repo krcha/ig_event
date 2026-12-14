@@ -77,7 +77,6 @@ function hasExactPosterArtistQuote(raw: Record<string, unknown>, credit: string)
   });
 }
 
-/** Display separately billed credits without treating them as a verified identity pair. */
 export function getEventArtistDisplayCredits(event: EventArtistDisplayEvidence): string[] {
   if (!event.artists.length || !event.rawExtractionJson || !event.normalizedFieldsJson || !event.sourceCaption) return event.artists;
 

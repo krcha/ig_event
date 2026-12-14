@@ -15,9 +15,6 @@ function countryCode(value: unknown): string | null {
 
 export function getTrustedVisitorIp(headers: Headers, trusted: boolean): string | null {
   if (!trusted) return null;
-  // The private listener is reached directly through Traefik, which appends the
-  // socket peer to the right of X-Forwarded-For. Client-supplied left entries
-  // cannot override it. Review this boundary before adding another proxy/CDN.
   const ip = headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
   return ip && isIP(ip) ? ip : null;
 }
@@ -28,7 +25,6 @@ export async function getVisitorCountry(headers: Headers, env: Record<string, st
   return edgeCountry ?? getVisitorIpCountry(headers, env);
 }
 
-// Access decisions always use the trusted proxy IP and the local database.
 export async function getVisitorIpCountry(headers: Headers, env: Record<string, string | undefined> = process.env): Promise<string> {
   const path = env.ANALYTICS_COUNTRY_DB_PATH?.trim();
   const ip = getTrustedVisitorIp(headers, env.ANALYTICS_TRUST_PROXY === "true");
@@ -42,7 +38,6 @@ export async function getVisitorIpCountry(headers: Headers, env: Record<string, 
     const record = reader?.get(ip);
     return countryCode(record?.country_code) || countryCode(record?.country?.iso_code) || countryCode(record?.registered_country?.iso_code) || "Unknown";
   } catch {
-    // Never retain or log the lookup IP. Geography failure cannot lose a view.
     return "Unknown";
   }
 }

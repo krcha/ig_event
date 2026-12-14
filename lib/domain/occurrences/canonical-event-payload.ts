@@ -23,11 +23,6 @@ export type CanonicalEventDateEvidenceSource =
   | "alt_text"
   | "unknown";
 
-/**
- * Fact-owned presentation and moderation inputs required to materialize a
- * CanonicalEvent. Source identity and immutable extraction evidence remain on
- * SourceDocument; occurrence identity remains on SourceOccurrence.
- */
 export type CanonicalEventPayload = Readonly<{
   dateEvidenceIsRelative?: boolean;
   dateEvidenceResolvedDate?: string;

@@ -11,7 +11,6 @@ import {
 } from "@/lib/venues/venue-hours-cache";
 import { cn } from "@/lib/utils";
 
-// Venue-friendly order, Monday first. Underlying weekly array is 0 = Sunday.
 const DISPLAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 const SOURCE_LABELS: Partial<Record<VenueHoursSource, string>> = {

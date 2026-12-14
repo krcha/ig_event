@@ -40,8 +40,6 @@ async function loadOverview(convex: ConvexHttpClient, options: Options): Promise
       let cursor: string | null = null;
       const seenCursors = new Set<string>();
       try {
-        // Cursors stay sequential; background scopes share a single RPC budget
-        // so independent month/week work cannot crowd out selected-day reads.
         while (!failed) {
           const result: PublicCalendarOverviewPage = await runCalendarOverviewRead(() => convex.action(overviewAction, {
             ...window,
@@ -69,8 +67,6 @@ async function loadOverview(convex: ConvexHttpClient, options: Options): Promise
 
   const groups = new Map<string, PublicCalendarOverviewGroup>();
   const venues = new Map<string, PublicCalendarOverviewVenue>();
-  // Merge in date-window/page order, independent of response timing, so venue
-  // aliases, labels and fallback locations retain deterministic precedence.
   for (const pages of windowPages) {
     for (const result of pages) {
       for (const group of result.page) {
@@ -107,7 +103,6 @@ async function loadOverview(convex: ConvexHttpClient, options: Options): Promise
   return { groups: [...groups.values()], venues: optionsList };
 }
 
-/** Counters and venue choices only; event details are loaded separately for one day. */
 export async function loadPublicCalendarOverviewWindow(options: Options): Promise<Overview & { error?: string }> {
   const convexUrl = getCalendarConvexUrl();
   if (!convexUrl) return { groups: [], venues: [], error: "Convex is not configured yet." };

@@ -19,7 +19,6 @@ type InstaloaderRequest = {
   skipPinnedPosts: boolean;
   pinnedPostPolicy?: "exclude_all" | "include_recent";
   requestId?: string;
-  /** Internal controller preflight already completed before its attempt marker. */
   collectorReadinessChecked?: boolean;
   abortAtMs?: number;
   onRequestStarted?: () => void | Promise<void>;
@@ -97,7 +96,6 @@ function validateCollectorPost(value: unknown): asserts value is CollectorPost {
   }
 }
 
-/** Cheap internal readiness check; never performs an Instagram request. */
 export async function getInstaloaderReadiness(): Promise<{ ready: boolean; paused: boolean }> {
   const configuredUrl = process.env.INSTALOADER_API_URL?.trim();
   const token = process.env.INSTALOADER_API_TOKEN?.trim();
@@ -120,7 +118,6 @@ export async function getInstaloaderReadiness(): Promise<{ ready: boolean; pause
   return { ready: response.ok && payload.ready && payload.sessionAvailable && !paused, paused };
 }
 
-/** Private collector transport; no implicit paid fallback after uncertain outcomes. */
 export async function fetchInstaloaderItems(options: InstaloaderRequest): Promise<CollectorPost[]> {
   const configuredUrl = process.env.INSTALOADER_API_URL?.trim();
   const token = process.env.INSTALOADER_API_TOKEN?.trim();

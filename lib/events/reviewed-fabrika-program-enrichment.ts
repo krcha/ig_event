@@ -100,7 +100,6 @@ function comparable(value: string | undefined): string {
   return (value ?? "").normalize("NFKC").trim().toLocaleLowerCase("sr-Latn");
 }
 
-/** Exact reviewed direct posts can enrich a weekly card without changing its occurrence identity. */
 export function buildReviewedFabrikaProgramEnrichmentPatch(
   night: ReviewedFabrikaProgramNight,
   primary: ReviewedEvent,

@@ -311,7 +311,6 @@ export const auditMaterializedPublicationBatch = internalMutation({
   },
 });
 
-/** Enables or rolls back indexed reads; it never changes event data. */
 export const reviewMaterializedPublicationReadCutover = internalMutation({
   args: {
     enable: v.boolean(),

@@ -31,7 +31,6 @@ assert.deepEqual(getMobileWeekOverviewWindows("2026-10-15", {fromDate:"2026-10-0
 assert.deepEqual(getMobileWeekOverviewWindows(today), [{fromDate:today,beforeDate:"2026-11-05"}]);
 assert.deepEqual(getMobileWeekOverviewWindows(today, {fromDate:"2027-01-01",beforeDate:"2027-02-01"}), [{fromDate:today,beforeDate:"2026-11-05"}]);
 assert.deepEqual(getMobileWeekOverviewWindows("2026-12-29", {fromDate:"2026-12-01",beforeDate:"2027-01-01"}), [{fromDate:"2027-01-01",beforeDate:"2027-01-05"}]);
-// The combined counters must neither double count nor omit a week date.
 for (const covered of [undefined, {fromDate:"2026-10-01",beforeDate:"2026-11-01"}, {fromDate:"2026-11-01",beforeDate:"2026-12-01"}, {fromDate:"2026-10-31",beforeDate:"2026-11-02"}]) {
   const ranges = [...(covered ? [covered] : []), ...getMobileWeekOverviewWindows(today, covered)];
   for (const date of getMobileWeekDateKeys(today)) {
@@ -45,7 +44,6 @@ assert.equal(searchUrl.searchParams.get("hide"), "live,culture,event", "Search m
 assert.equal(searchUrl.searchParams.get("q"), "jazz");
 assert.equal(searchUrl.searchParams.get("sort"), "venue", "Searching retains the selected venue-name sort.");
 assert.equal(searchUrl.searchParams.get("open"), "now", "Search must preserve active Open now alongside the selected category.");
-// Belgrade DST and the existing 07:00 nightlife rollover remain the source of today.
 assert.equal(getNightlifeDefaultDateKey(new Date("2026-10-25T05:59:00Z")), "2026-10-24");
 assert.equal(getNightlifeDefaultDateKey(new Date("2026-10-25T06:00:00Z")), "2026-10-25");
 

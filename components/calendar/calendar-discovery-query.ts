@@ -9,7 +9,6 @@ export function copyCalendarDiscoveryFilters(target: URLSearchParams, source: Pi
   }
 }
 
-/** These facets only refine data already in the selected-day payload. */
 export function replaceCalendarDiscoveryFilters(values: Partial<Record<DiscoveryQueryKey, string | null>>) {
   const url = new URL(window.location.href);
   for (const [key, value] of Object.entries(values)) {

@@ -91,7 +91,6 @@ function createHoursJson(day) {
   assert.equal(getVenueOperatingStatus(noSchedule, NOW), "temporarily_closed",
     "A verified closure does not require fabricated opening hours or a provider schedule.");
 
-  // Render the shipped hours component with a fixed clock and real React markup.
   let locale = "en";
   const publicTextComponents = loadPublicTextFixture({ react: React, jsx: jsxRuntime.jsx, getLocale: () => locale });
   const componentModule = { exports: {} };
@@ -406,7 +405,6 @@ assert.equal(
   const hours = (weekly) => ({ hoursSource: "google", hoursTimezone: BELGRADE_TIMEZONE,
     hoursJson: serializeVenueHoursJson({ version: 1, source: "google", timezone: BELGRADE_TIMEZONE,
       generatedAt: "2026-11-06T12:00:00.000Z", weekly }) });
-  // Actual Karmakoma provider shape: one continuous night clipped into civil days.
   const karmakoma = hours([
     day(0, [["00:00", "06:00"]]),
     day(5, [["23:00", "00:00", true]]),

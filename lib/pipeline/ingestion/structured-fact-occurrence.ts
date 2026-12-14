@@ -20,7 +20,6 @@ function readStringArray(
     : [...fallback];
 }
 
-/** Bind durable occurrence identity directly onto typed fact results. */
 export function bindStructuredFactOccurrenceMetadata(
   post: InstagramScrapedPost,
   results: readonly StructuredFactExtractionResult[],
@@ -28,11 +27,6 @@ export function bindStructuredFactOccurrenceMetadata(
   return bindSourceOccurrenceFactMetadata(post, results);
 }
 
-/**
- * Reconciliation may reassign only occurrence metadata on the compatibility
- * persistence command. Copy that metadata back to facts before planning so the
- * source-occurrence writer never needs the command as a second authority.
- */
 export function applyPreparedOccurrenceMetadataToStructuredFacts(
   factsResults: readonly StructuredFactExtractionResult[],
   reconciledCommands: readonly PrepareEventResult[],

@@ -54,7 +54,6 @@ function isEvidenceReference(value: unknown): value is EvidenceReference {
   );
 }
 
-/** Runtime fence for the exact fact payload written beside an occurrence. */
 export function isStructuredFacts(value: unknown): value is StructuredFacts {
   if (!isRecord(value) || !isRecord(value.policy)) {
     return false;
@@ -140,7 +139,6 @@ export function serializeStructuredFacts(facts: StructuredFacts): string {
   return encoded;
 }
 
-/** Stable compatibility value used only at the occurrence/persistence edge. */
 export function getStructuredFactsOccurrenceTime(
   facts: StructuredFacts,
 ): string {

@@ -4,8 +4,6 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { loadPublicTextFixture } from "./qa-support/public-text-fixture.mjs";
 
-// Execute the shipped components with deterministic hooks, layout and HTTP.
-// Browser QA separately verifies hit testing and the actual responsive CSS.
 function createHarness({ fetchPost, ids = ["event-a", "event-b"], locale = "en", connection, readyState = "complete", idleSupported = true } = {}) {
   let currentScope;
   let now = 1_000;

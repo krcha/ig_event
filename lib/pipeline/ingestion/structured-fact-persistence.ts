@@ -64,7 +64,6 @@ function prepareStructuredFactEventForPersistence(
   };
 }
 
-/** Typed-fact -> legacy persistence command adapter. */
 export function prepareStructuredFactsForPersistence(
   results: readonly StructuredFactExtractionResult[],
 ): PrepareEventResult[] {

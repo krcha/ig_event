@@ -113,8 +113,6 @@ assert.match(projected[0].sessionLabel, /5\u20138/);
 assert.equal(projected[7].band, "time-not-announced");
 assert.equal(events[0].description, "For ages 5-8. Art workshop.", "Compact projection must not mutate the server/SEO snapshot.");
 
-// The actual compact agenda must display its server-computed hours fallback,
-// including split and overnight openings, without claiming an event start.
 {
   const hours = windows => ({ hoursJson: JSON.stringify({
     version: 1, source: "manual", timezone: "Europe/Belgrade", generatedAt: "2026-10-31T12:00:00.000Z",
@@ -433,7 +431,6 @@ const unavailable = await unavailableApi.GET(new NextRequest("https://eventzeka.
 assert.equal(unavailable.status, 503);
 assert.ok(!(await unavailable.text()).includes("Internal backend failure"));
 
-// A new day must reset Suspense before the day-data promise is resolved.
 const home = compile("app/page.tsx", {
   react: { Suspense: "suspense" }, "./(main)/events-browse-page": { __esModule: true, default: "DayPage" },
   "@/lib/seo/site": seo,
@@ -473,7 +470,6 @@ releaseBudget(); await monthRead; await weekFailure;
 assert.equal(await retryRead, "ok");
 assert.deepEqual(budgetOrder, ["month", "week", "retry"], "A rejected counter read must release the slot in FIFO order.");
 
-// Independent venue batches overlap, keep deterministic order, and stop scheduling on failure.
 const batches = chunkPublicVenueIds(Array.from({ length: 350 }, (_, index) => String(index)));
 const releases = new Map(); let active = 0; let maximum = 0;
 const batchRead = loadPublicVenueBatches(batches, async ids => {
@@ -506,8 +502,6 @@ try {
   if (previousPrivate === undefined) delete process.env.CONVEX_PUBLIC_READ_URL; else process.env.CONVEX_PUBLIC_READ_URL = previousPrivate;
   if (previousPublic === undefined) delete process.env.NEXT_PUBLIC_CONVEX_URL; else process.env.NEXT_PUBLIC_CONVEX_URL = previousPublic;
 }
-// Exercise the shipped loader: distant-date traffic must not evict a fresh or
-// in-flight near-term day, while its existing TTL/error behavior stays intact.
 let dayCalls = 0; let failDay = false; let pendingDay;
 const dayQueryArgs = [];
 const dayLoader = compile("lib/events/public-events.ts", {

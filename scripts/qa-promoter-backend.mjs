@@ -79,7 +79,6 @@ function identity(id, owner, kind, rawValue, overrides = {}) {
   };
 }
 
-/** Run the actual handlers against bounded indexed reads and recorded writes. */
 function fixture(initial = {}, { subject = null, writable = [] } = {}) {
   const tables = {
     events: [],
@@ -201,8 +200,6 @@ try {
     category: "promoter", name: "Pending Organizer", publicStatus: "pending",
   });
 
-  // Category is authoritative for source context, without overriding activation
-  // or reclassifying an explicitly reviewed promoter as a physical venue.
   for (const [label, candidate, source, expected] of [
     ["legacy venue role", organizer, { role: "venue", active: true }, "promoter"],
     ["unknown discovered role", organizer, { role: "unknown", active: true }, "promoter"],

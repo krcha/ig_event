@@ -51,9 +51,5 @@ export function normalizeInstagramPostUrl(value: string | null | undefined): str
     return "";
   }
   const canonical = canonicalizeSourceUrl("instagram", raw);
-  // Compatibility callers historically retain malformed/non-Instagram input
-  // so equality checks fail against valid evidence instead of collapsing two
-  // invalid values to an empty identity. Valid provider identity is owned only
-  // by `lib/domain/source-url`.
   return canonical.ok ? canonical.value.canonicalUrl : raw;
 }

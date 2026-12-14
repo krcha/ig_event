@@ -23,9 +23,6 @@ import {
   refreshEventPublicationStates,
 } from "../publicationPolicy";
 
-// One candidate can expand to a whole (at most eight-event) campaign, and each
-// member can own 250 saved references. Keep the transactional fan-out bounded
-// even when an operator asks for an oversized catch-up batch.
 const DEFAULT_EXPIRED_EVENT_DELETE_BATCH_SIZE = 1;
 
 export async function writeEventAuditLog(
@@ -140,8 +137,6 @@ export async function deleteEventWithSavedReferences(
   return { deletedReferenceCount, topologyMutated };
 }
 
-/** Separate retention policy: expiry may retire a complete audited campaign,
- * but never broadens the generic admin deletion/reconciliation permission. */
 export async function deleteExpiredEventWithSavedReferences(
   ctx: MutationCtx,
   event: Doc<"events">,
@@ -181,12 +176,6 @@ export async function deleteExpiredEventWithSavedReferences(
     ctx, events, reverseReferences.flatMap((item) => item.receipts), cutoff,
   );
   if (!topology) return retained;
-  // Completeness is invariant for ordinary siblings: every retired current
-  // occurrence is satisfied and points at an existing retired event. Removing
-  // only these true conjuncts preserves the source-wide every() decision;
-  // superseding (not deleting) also preserves indexed counts/read budgets.
-  // Remaining event/post/media/venue fields and per-child receipt projections
-  // stay exact. Full-receipt campaign/fold proofs need explicit reevaluation.
   const remainingIds = topology.remainingRepresentativeEventIds;
   const retainedDecisions = new Map<Id<"events">, { event: Doc<"events">; decision: string }>();
   const specialRepresentatives: Doc<"events">[] = [];
@@ -194,8 +183,6 @@ export async function deleteExpiredEventWithSavedReferences(
     const remaining = await ctx.db.get(id);
     if (remaining && (isCrossPostCampaignLineageEvent(remaining) || remaining.legacySourceOccurrenceAdmissionPolicyVersion === 1)) specialRepresentatives.push(remaining);
   }
-  // One full publication evaluation can itself expand to 96 source rows and
-  // representatives. Never multiply that fan-out by an entire monthly schedule.
   if (specialRepresentatives.length > MAX_RETENTION_RETAINED_PUBLICATION_CHECKS) return retained;
   for (const remaining of specialRepresentatives) {
     retainedDecisions.set(remaining._id, {
@@ -215,8 +202,6 @@ export async function deleteExpiredEventWithSavedReferences(
     for (const row of references.referenceRows) await ctx.db.delete(row._id);
   }
   for (const member of events) await ctx.db.delete(member._id);
-  // Removing an expired sibling must not rewrite or deapprove a current row.
-  // An unexpected visibility change aborts the whole Convex transaction.
   for (const { event: remaining, decision } of retainedDecisions.values()) {
     if (JSON.stringify(await evaluateEventPublication(ctx, remaining)) !== decision) {
       throw new DomainError("RECONCILIATION_CONFLICT", "Expiry would change a retained event's publication decision.");

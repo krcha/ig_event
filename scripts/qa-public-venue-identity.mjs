@@ -88,7 +88,6 @@ function makeEvent(overrides) {
     updatedAt: 1,
     venue: "ZAPPA BAZA",
     venueId: zappa._id,
-    // A stale handle must not supersede the exact physical venue binding.
     venueInstagramHandle: barka.instagramHandle,
     venueLatitude: 45.25,
     venueLocation: "Old source address 99",

@@ -6,7 +6,6 @@ const gzipAsync = promisify(gzip);
 const MIN_COMPRESS_BYTES = 1024;
 type Coding = "br" | "gzip" | "identity";
 
-/** Public JSON only: preserve the caller's cache/privacy policy. */
 export function negotiateJsonEncoding(value: string | null): {
   coding: Coding | null;
   identityAllowed: boolean;
@@ -40,7 +39,6 @@ export async function compressedPublicJson(
 ): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
-  // Encoding is a transport concern, not permission to share/cache a response.
   const vary = new Set((headers.get("Vary") ?? "").split(",").map(value => value.trim()).filter(Boolean));
   if (![...vary].some(value => value.toLowerCase() === "accept-encoding")) vary.add("Accept-Encoding");
   headers.set("Vary", [...vary].join(", "));

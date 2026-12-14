@@ -355,11 +355,6 @@ async function isAuditBackedCrossPostCampaignAggregate(
   );
 }
 
-/**
- * Reconstruct the public-approval decision from the canonical persisted
- * Instagram post. Event fields and normalized flags are necessary, but never
- * sufficient authority for public visibility.
- */
 async function isCanonicallyGroundedApprovedEventInternal(
   ctx: QueryCtx | MutationCtx,
   event: Doc<"events">,
@@ -482,9 +477,6 @@ async function isCanonicallyGroundedApprovedEventInternal(
   }
 
   if (crossPostAggregateAuthorized || legacyOccurrenceAdmissionAuthorized) {
-    // The dedicated service-only migration bound the event, source document,
-    // compatibility receipt, and link into a drift-sensitive audit proof.
-    // Later mutable provider state must not erase that reviewed lineage.
     return true;
   }
 

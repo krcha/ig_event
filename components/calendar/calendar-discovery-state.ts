@@ -30,7 +30,6 @@ export function useCalendarDiscoveryFilters() {
     const hiddenCategories = normalizeHiddenEventCategories(hide?.split(",") ?? []);
     const categoryValues = new Set(category?.split(","));
     return {
-      // Older links can carry both keys. Their exclusions are authoritative.
       categories: hiddenCategories.length ? [] : DISCOVERY_CATEGORIES.filter(({ key }) => categoryValues.has(key)).map(({ key }) => key),
       genre: genre === "unknown" ? "unknown" as const : MUSIC_GENRES.find(({ key }) => key === genre)?.key,
       time: CALENDAR_TIME_BANDS.find(({ key }) => key === time)?.key,

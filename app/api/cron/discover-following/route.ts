@@ -82,8 +82,6 @@ async function runFollowingSynchronization(request: NextRequest) {
         discovered: synchronization.discoveredCount,
         activated: synchronization.activatedCount,
         deactivated: synchronization.deactivatedCount,
-        // Following discovery is deliberately separate from post ingestion.
-        // The durable daily controller owns all fetching, including new sources.
         bootstrapDeferred: synchronization.activatedHandles.length,
       },
       bootstrap: {

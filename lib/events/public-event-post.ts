@@ -74,8 +74,6 @@ function getSourceRef(event: PublicEventPostRecord): PublicEventPostSourceRef | 
   const postUrl = instagramPostUrl(event.instagramPostUrl);
   if (!postId && !postUrl) return null;
 
-  // This existing public lookup uses global exact source indexes. The public
-  // event does not establish a post owner, so do not invent a venue/source handle.
   return {
     handle: "",
     ...(postId ? { postId } : {}),
@@ -109,8 +107,6 @@ function projectPublicEventPost(
     eventId: event._id,
     title: event.title,
     venue: event.venue,
-    // A canonical physical venue's account is not proof of the original post's
-    // owner; promoter-sourced posts must not be attributed to that venue.
     instagramHandle: null,
     instagramPostUrl: sourceUrl,
     imageUrl: hasDiscoverImageSource(imageEvent, post) ? buildDiscoverImageUrl(event) : null,
@@ -133,8 +129,6 @@ export function createPublicEventPostHandler({
         });
       }
 
-      // Resolve eligibility first. Never expose a source post or even perform
-      // its lookup when the selected event is missing, hidden or unapproved.
       const event = await loadEvent(eventId);
       if (!event || event._id !== eventId || event.status !== "approved") {
         return Response.json({ error: "Event not found." }, {
@@ -150,8 +144,6 @@ export function createPublicEventPostHandler({
           const source = await loadSourcePost(ref);
           post = source && matchesSourceRef(ref, source) ? source : null;
         } catch {
-          // Original media still resolves independently through the image proxy.
-          // Any generated description remains explicitly labeled as event text.
         }
       }
 
@@ -159,7 +151,6 @@ export function createPublicEventPostHandler({
         headers: RESPONSE_HEADERS,
       });
     } catch {
-      // A backend/configuration failure is not an authoritative missing event.
       return Response.json({ error: "Event post is temporarily unavailable." }, {
         headers: RESPONSE_HEADERS,
         status: 503,

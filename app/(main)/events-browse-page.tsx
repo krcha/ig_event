@@ -36,9 +36,6 @@ import {
   matchesPublicEventVenueFilter,
 } from "@/lib/events/public-event-venue-filter";
 
-// Keep the public calendar out of Next.js' persisted route cache. The page data
-// comes from Convex and must reflect completed ingestion runs without manual
-// cache purges.
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
 
@@ -139,8 +136,6 @@ function isWeekendDate(date: Date): boolean {
   return day === 0 || day === 6;
 }
 
-// These formats are fixed for this page. Reuse ICU formatters instead of
-// rebuilding their locale data for every calendar cell and every request.
 
 function eventMatchesSearch(event: PublicEvent, query: string | undefined): boolean {
   return matchesPublicEventNameArtistOrVenue(event, query);
@@ -263,8 +258,6 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   );
   const selectedSearchQuery = getSingleValue(resolvedSearchParams?.q)?.trim() || undefined;
   const requestedVenue = getSingleValue(resolvedSearchParams?.venue)?.trim() || undefined;
-  // Only the selected day's details cross the backend boundary. Overnight
-  // "open now" also needs yesterday's sessions; month chips use counters only.
   const eventWindow = openNowActive ? getOpenNowEventWindow(now) : {
     fromDate: selectedDayKey,
     beforeDate: addDaysToDateKey(selectedDayKey, 1),
@@ -278,7 +271,6 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
     ?? loaded.events.find(event => matchesPublicEventVenueFilter(event, venueSelection.value))?.venue
     ?? venueSelection.label
     ?? "Mesto nije dostupno" : undefined;
-  // Keep cached event data independent of the clock; reevaluate openings per request.
   const openNowStates = new Map<string, OpenNowEventState>();
   const events = openNowActive ? loaded.events.filter((event) => {
     const state = getOpenNowEventState(event, now);
@@ -379,7 +371,6 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   });
   const weekDayBuckets = new Map<string, CalendarDayBucket>();
   if (!openNowActive && selectedDayKey >= todayKey && selectedDayKey < weekBeforeDate) {
-    // The active date uses the same detail snapshot as its list.
     weekDayBuckets.set(selectedDayKey, monthDayBuckets.get(selectedDayKey) ?? {
       categoryCounts: createEmptyDayCategoryCounts(), eventCount: 0,
     });

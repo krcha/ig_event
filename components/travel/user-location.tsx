@@ -16,14 +16,13 @@ const LocationContext = createContext<LocationState & { requestLocation: () => v
 const permissionPreferenceKey = "eventzeka.location-permission.v1";
 
 function rememberPermission(value: "granted" | "denied") {
-  try { localStorage.setItem(permissionPreferenceKey, value); } catch { /* GPS also works without storage. */ }
+  try { localStorage.setItem(permissionPreferenceKey, value); } catch {}
 }
 
 function rememberedPermission() {
   try { return localStorage.getItem(permissionPreferenceKey); } catch { return null; }
 }
 
-/** Coordinates stay in memory; storage contains only the permission preference. */
 export function UserLocationProvider({ children }: { children: ReactNode }) {
   const locale = useLocale();
   const currentLocale = useRef(locale);
@@ -83,11 +82,10 @@ export function UserLocationProvider({ children }: { children: ReactNode }) {
       } else { resume.current = false; invalidate(); setState(initialState); }
     }
     async function start() {
-      try { permission = await navigator.permissions?.query({ name: "geolocation" }); } catch { /* Safari may omit the permission query. */ }
+      try { permission = await navigator.permissions?.query({ name: "geolocation" }); } catch {}
       if (disposed) return;
       permission?.addEventListener("change", permissionChanged);
       if (permission?.state === "denied") { blocked(); return; }
-      // A browser grant is authoritative if the user changed settings since last visit.
       if (permission?.state !== "granted" && rememberedPermission() === "denied") { blocked(); return; }
       if (initialRequest === request.current) requestLocation();
     }

@@ -11,24 +11,9 @@ import { getErrorMessage, isIncompleteSourceIdentityLookup, logError } from "@/l
 import { extractShortcodeFromPostUrl } from "@/lib/pipeline/ingestion/source-documents";
 import { normalizeString, parseJsonRecord, readJsonString } from "@/lib/pipeline/ingestion/values";
 
-/**
- * This selector is a compatibility authority only for the legacy ingestion
- * write path. It assigns ambiguous multi-row receipt keys and permits the
- * narrowly fenced `allowUnverifiedPending` representative check before the
- * generic executor owns the write. Those operations are intentionally absent
- * from the canonical occurrence-relation strategy, so calling that strategy
- * here would change retry/idempotency behavior rather than share an invariant.
- */
 export const LEGACY_INGESTION_OCCURRENCE_MATCHER_CLASSIFICATION =
   "compatibility_pre_generic_reconciliation_apply_cutover" as const;
 
-/**
- * Concrete retirement gate: the production reconciliation rollout must have
- * clean full-outcome evidence and reviewed create/attach/update capability, and
- * ingestion must atomically write through executeSourceOccurrence. Until all
- * three operations cross that cutover, this module must remain isolated to the
- * legacy ingestion persister and must not become a moderation/merge authority.
- */
 export const LEGACY_INGESTION_OCCURRENCE_MATCHER_CUTOVER_CONDITION =
   "source-occurrence-reconciliation-apply-v1 reviewed for create, attach, and update; ingestion writes switched atomically to reconciliation:executeSourceOccurrence" as const;
 
@@ -64,9 +49,6 @@ export async function listExistingEventsBySourceIdentity(
         error: getErrorMessage(listError),
       });
 
-      // The single-row compatibility lookup is useful for a transient query
-      // failure, but it must never turn an explicitly incomplete bounded
-      // result into a false unique match.
       if (isIncompleteSourceIdentityLookup(listError)) {
         throw listError;
       }
@@ -347,10 +329,6 @@ export function findBestExistingMatchForPreparedEvent(
       title: nextEvent.title,
       artists: nextEvent.artists,
     };
-    // Duplicate scoring may locate a plausible candidate, but only the same
-    // semantic predicate used by the atomic Convex receipt write may select a
-    // representative. This prevents a fuzzy same-date/source match from being
-    // sent to a mutation that must reject it (or from rebinding an ordinal key).
     existingMatches = existingMatches.filter((existing) =>
       sourceOccurrenceRepresentativeMatchesExpected(
         existing.existingEvent,
@@ -478,8 +456,6 @@ export function findBestExistingMatchForPreparedEvent(
     return bestSemanticMatch;
   }
 
-  // Same-date and same-venue collisions are rarely legitimate duplicates here.
-  // If there is only one strong candidate for that date/venue, allow an artist-led match.
   if (bestSemanticScore >= 3 && comparableSemanticMatches === 1) {
     return bestSemanticMatch;
   }
@@ -580,9 +556,6 @@ export function reconcileAmbiguousOccurrenceKeysWithExistingEvents(
       usedExistingIds.add(match.existingEvent._id);
       usedKeys.add(existingKey);
     }
-    // A key is free only if no persisted same-source event owns it. Merely not
-    // choosing an incompatible existing row during this pass does not make its
-    // collision ordinal available for a different semantic child.
     const availableKeys = collisionKeyPool.filter(
       (key) => !usedKeys.has(key) && !occupiedExistingKeys.has(key),
     );

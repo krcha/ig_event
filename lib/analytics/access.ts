@@ -1,4 +1,3 @@
-// Shared by Next.js and Convex so both enforce the same single-owner policy.
 export function getAnalyticsOwnerId(env: Record<string, string | undefined>): string | null {
   const admins = [...new Set((env.ADMIN_CLERK_USER_IDS ?? "").split(/[\s,]+/).filter(Boolean))];
   const configured = env.ANALYTICS_OWNER_CLERK_USER_ID?.trim();

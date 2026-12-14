@@ -61,11 +61,6 @@ function sourceTransitionIsStrictlyAdditive(
   );
 }
 
-/**
- * Campaign re-attestation is allowed to advance only the primary event version
- * and the source-link versions needed to add first-class occurrence pointers.
- * Every semantic, source, receipt, and public-binding field remains immutable.
- */
 export function isExactCampaignLineageReattestationTransition(
   before: CrossPostCampaignAggregateAttestation,
   after: CrossPostCampaignAggregateAttestation,

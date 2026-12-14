@@ -63,9 +63,6 @@ function isExactSingleOccurrencePlan(
       plan.deferredChildCount === 0 &&
       plan.deferredChildKeys.length === 0 &&
       plan.observedChildKeys.length === 1 &&
-      // The planner tracks an ordinary single source child separately from
-      // its occurrence. Schedule children deliberately remain outside this
-      // bridge, even if only one schedule occurrence survived preparation.
       plan.observedChildKeys[0] ===
         `instagram-source-child-v1:${sha256Hex(JSON.stringify({
           sourceIdentity: fencedSourceIdentity,

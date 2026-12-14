@@ -10,7 +10,6 @@ export function parseCoalescingJsonRecord(
       return parsed as Record<string, unknown>;
     }
   } catch {
-    // Fall through to the fail-closed error below.
   }
   throw new Error(`${label} must be a JSON object.`);
 }

@@ -3,18 +3,6 @@ import { lstatSync, readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { ConvexHttpClient } from "convex/browser";
 
-/**
- * Audited production operator for the reviewed 2026-08-27 poster/venue fixes.
- *
- * Phase 1 (`config`) canonicalizes the reviewed venue/source identities.
- * Phase 2 (`events`) performs receipt-aware event corrections/folds and only
- * then retires the historical INFUSE-as-venue record.
- *
- * A dry-run plan is immutable and digest-gated. Apply reads that same plan from disk,
- * checks every exact preimage and revision, and accepts only an exact verified
- * after-state when resuming after a lost acknowledgement. This script never
- * calls the legacy generic trusted-venue repair mutation.
- */
 
 const PLAN_ENVELOPE_SCHEMA =
   "event-zeka-reviewed-poster-venue-plan-envelope-v2";
@@ -38,8 +26,6 @@ const EVENT_CONFIRMATION = "APPLY_EVENT_ZEKA_REVIEWED_EVENTS_2026_08_27";
 const REVIEWED_VENUE_NOTE =
   "Human-reviewed exact venue correction after the historical venue-normalization loss; public fields and source receipt remain coherent.";
 
-// All backend calls are isolated here so a reviewed function rename changes
-// one line rather than touching the safety/state-machine logic.
 const API = Object.freeze({
   correctionContext: "events:getReviewedStructuredEvidenceCorrectionContext",
   receipt: "events:getInstagramSourceOccurrenceReceipt",
@@ -134,8 +120,6 @@ const SOURCE_SPECS = Object.freeze([
   { handle: INFUSE_SPEC.handle, role: "promoter", venueId: null },
 ]);
 
-// This is the complete non-expired approved inventory for the reviewed venue
-// handles, excluding rows handled atomically by the fold operations below.
 const VENUE_REPAIR_GROUPS = Object.freeze([
   {
     venueId: "k17fwkwaz0z0pttbardftynzrx8ba9gh",

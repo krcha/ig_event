@@ -70,11 +70,8 @@ export function readUpcomingVenueRepairClaims(
   if (entries.length > 0 && (matches.length === 0 ||
       (matches.length > 1 && selectedVenues.some((venue) => !venue)))) return null;
 
-  // A poster may repeat the same show text on different dates. Each row must
-  // name a venue and all claims must resolve alike. The receipt binds the date.
   const shared = object(object(raw.shared_schedule_context)?.venue);
   const sharedVenue = shared?.applies_to_all === true ? text(shared.value) : "";
-  // A roundup header can name its host without describing a specific row's room.
   const rawVenue = entries.length === 0 || (!selectedVenues.some(Boolean) && !sharedVenue) ? text(raw.venue) : "";
   return [...new Set([...selectedVenues, sharedVenue, rawVenue].filter(Boolean))];
 }
@@ -213,8 +210,6 @@ export async function persistUpcomingVenueRepair(
   await refreshCanonicalEventDerivedStates(ctx, affectedRepresentativeIds);
   let repaired = await ctx.db.get(event._id);
   if (event.status === "approved" && repaired?.publicationReason === "derived_state_refresh_deferred") {
-    // Large receipts still defer their siblings. This exact repair must pass
-    // the same publication evaluator before the transaction can commit.
     await refreshEventPublicationStates(ctx, [event._id]);
     repaired = await ctx.db.get(event._id);
   }

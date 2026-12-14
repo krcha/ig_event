@@ -108,11 +108,6 @@ export function readPersistedSourceOccurrenceBinding(
   };
 }
 
-/**
- * Automatic deletion may only rely on the immutable extraction snapshot, not
- * mutable public fields. Missing or malformed snapshots therefore fail
- * closed, even when a broader duplicate classifier finds strong similarity.
- */
 export function immutableSourceOccurrenceBindingsMatch(
   left: ImmutableSourceOccurrenceBindingCandidate,
   right: ImmutableSourceOccurrenceBindingCandidate,
@@ -155,12 +150,6 @@ export function immutableSourceOccurrenceBindingsHaveEqualReliableTime(
   return leftMinutes !== null && rightMinutes !== null && leftMinutes === rightMinutes;
 }
 
-/**
- * Proves that an event can represent one source child. Public event fields are
- * mutable through moderation, so a machine-created occurrence uses the
- * immutable normalized extraction snapshot as its semantic authority. A key
- * alone is not proof because it does not encode title, artists, or venue.
- */
 export function sourceOccurrenceRepresentativeMatchesExpected(
   event: SourceOccurrenceRepresentative | null,
   expected: ExpectedSourceOccurrence | undefined,
@@ -177,8 +166,6 @@ export function sourceOccurrenceRepresentativeMatchesExpected(
   }
   const snapshot = readPersistedSourceOccurrenceBinding(normalizedFields);
   if (snapshot) {
-    // Date-range keys are intentionally date-based; a later normalization may
-    // improve the displayed time without changing which date child this is.
     return bindingMatchesExpected(snapshot, expected, {
       ignoreTime: normalizedFields?.dateRangeExpanded === true,
     });

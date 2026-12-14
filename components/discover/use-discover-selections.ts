@@ -27,17 +27,16 @@ export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:bo
   useEffect(()=>{
     activeKey.current=storageKey; attempted.current.clear(); setFailedIds([]); unpersisted.current={};
     let next=partitions.current.get(storageKey) ?? {};
-    try { next=readDiscoverSessions(localStorage.getItem(storageKey)); } catch { /* Preserve this identity's memory partition. */ }
+    try { next=readDiscoverSessions(localStorage.getItem(storageKey)); } catch {}
     if(isSignedIn && userId){
       const guestKey=discoverSessionStorageKey(null);
       let guest=partitions.current.get(guestKey) ?? {};
-      try { guest=readDiscoverSessions(localStorage.getItem(guestKey)); } catch { /* Guest memory can still be claimed once. */ }
+      try { guest=readDiscoverSessions(localStorage.getItem(guestKey)); } catch {}
       if(Object.keys(guest).length){
         next=mergeGuestDiscoverSessions(next,guest);
         try { localStorage.setItem(storageKey,JSON.stringify(next)); } catch { unpersisted.current=next; }
-        // A guest selection is claimed once, by the first authenticated account.
         partitions.current.delete(guestKey);
-        try { localStorage.removeItem(guestKey); } catch { /* Storage may be entirely unavailable. */ }
+        try { localStorage.removeItem(guestKey); } catch {}
       }
     }
     memory.current=next; partitions.current.set(storageKey,next); setSessions(next); setLoadedKey(storageKey); setHydrated(true);
@@ -53,11 +52,11 @@ export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:bo
   const commit=useCallback((date:string,update:(day:DiscoverDayChoices|undefined)=>DiscoverDayChoices)=>{
     const key=activeKey.current;
     let latest=memory.current;
-    try{latest=readDiscoverSessions(localStorage.getItem(key));}catch{/* Use this account's memory if storage is blocked. */}
+    try{latest=readDiscoverSessions(localStorage.getItem(key));}catch{ }
     latest={...latest,...unpersisted.current};
     const next={...latest,[date]:update(latest[date])};
     memory.current=next;partitions.current.set(key,next);setSessions(next);unpersisted.current[date]=next[date];
-    try{localStorage.setItem(key,JSON.stringify(next));unpersisted.current={};}catch{/* Choices stay interactive in memory. */}
+    try{localStorage.setItem(key,JSON.stringify(next));unpersisted.current={};}catch{ }
   },[]);
   const decide=useCallback((date:string,choice:DiscoverChoice,scope:DiscoverScope,scopeIds:readonly string[])=>{
     attempted.current.delete(choice.eventId);
@@ -73,7 +72,7 @@ export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:bo
     void saveEvents(pending, events).then(result=>{
       if(result.savedEventIds.length){
         let source=partitions.current.get(key) ?? {};
-        try{source=readDiscoverSessions(localStorage.getItem(key));}catch{/* The originating account's memory is still isolated. */}
+        try{source=readDiscoverSessions(localStorage.getItem(key));}catch{ }
         if(activeKey.current===key)source={...source,...unpersisted.current};
         const next=acknowledgeDiscoverSaves(source,result.savedEventIds);
         partitions.current.set(key,next);

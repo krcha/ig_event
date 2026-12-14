@@ -84,7 +84,6 @@ export async function patchVenueForBulkEdit(
       payload = value as { ok?: unknown; error?: unknown };
     }
   } catch {
-    // A login page or lost/invalid response is not proof that a write succeeded.
   }
   if (!response.ok) {
     const fallback = response.status === 401 || response.status === 403
@@ -93,8 +92,6 @@ export async function patchVenueForBulkEdit(
         ? "Too many requests. Wait before retrying."
         : "Venue update failed.";
     const message = typeof payload?.error === "string" ? payload.error : fallback;
-    // These existing guards reject the single metadata mutation before any write.
-    // Other 5xx responses can also mean that a proxy lost a committed write's reply.
     const knownRejection = [
       "Referenced venue identity/public fields require a bounded venue-rebind migration; no venue was changed.",
       "Venue publication cannot be reduced until event-venue-bindings-v1 proves complete zero-exception coverage.",
@@ -108,7 +105,6 @@ export async function patchVenueForBulkEdit(
   }
 }
 
-/** Each venue is one existing atomic metadata mutation; a batch can partially succeed. */
 export async function executeVenueBulkEdit(
   targets: readonly VenueBulkTarget[],
   requestedPatch: VenueBulkPatch,

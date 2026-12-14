@@ -19,10 +19,6 @@ export type DomainErrorCode =
 
 export type DomainErrorDetails = Readonly<Record<string, unknown>>;
 
-/**
- * Stable machine-readable domain failure. UI/API layers may translate the
- * message, but branching must use `code` rather than parsing human text.
- */
 export class DomainError extends Error {
   readonly code: DomainErrorCode;
   readonly details?: DomainErrorDetails;
