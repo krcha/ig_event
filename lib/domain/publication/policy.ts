@@ -1,5 +1,11 @@
 export const PUBLICATION_POLICY_VERSION = 1 as const;
 
+export type ReviewedVenueNoticeReason = "reviewed_venue_cancellation" | "reviewed_venue_duplicate";
+
+export function isReviewedVenueNotice(reason: string | undefined): reason is ReviewedVenueNoticeReason {
+  return reason === "reviewed_venue_cancellation" || reason === "reviewed_venue_duplicate";
+}
+
 export type PublicationState =
   | "publishable"
   | "hidden"
@@ -36,6 +42,7 @@ export function firstPublicationPatch(
 export type PublicationDecision = {
   policyVersion: typeof PUBLICATION_POLICY_VERSION;
   reason:
+    | ReviewedVenueNoticeReason
     | "reviewed_duplicate_represented"
     | "moderation_not_approved"
     | "canonical_source_grounding_verified"

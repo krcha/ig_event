@@ -7,6 +7,7 @@ import { internalMutation } from "./_generated/server";
 import {
   evaluatePublicationEligibility,
   firstPublicationPatch,
+  isReviewedVenueNotice,
   PUBLICATION_POLICY_VERSION,
   type PublicationDecision,
 } from "../lib/domain/publication/policy";
@@ -55,6 +56,9 @@ export async function evaluateEventPublication(
   event: Doc<"events">,
   options: { venueOverride?: Doc<"venues"> } = {},
 ): Promise<PublicationDecision> {
+  if (isReviewedVenueNotice(event.publicationReason)) {
+    return { policyVersion: PUBLICATION_POLICY_VERSION, reason: event.publicationReason, state: "hidden" };
+  }
   if (event.reviewedDuplicateOf) {
     return { policyVersion: PUBLICATION_POLICY_VERSION, reason: "reviewed_duplicate_represented", state: "hidden" };
   }
@@ -191,7 +195,7 @@ export async function isEventPubliclyVisible(
   event: Doc<"events">,
   options: { allowNeverMigratedApproved?: boolean; venueCache?: PublicationVenueCache } = {},
 ): Promise<boolean> {
-  if (event.status !== "approved" || event.reviewedDuplicateOf) return false;
+  if (event.status !== "approved" || event.reviewedDuplicateOf || isReviewedVenueNotice(event.publicationReason)) return false;
   const hasMaterializedDecision =
     event.publicationPolicyVersion !== undefined ||
     event.publicationState !== undefined;
@@ -303,7 +307,7 @@ export async function refreshEventPublicationStates(
   const events = await Promise.all(uniqueIds.map((eventId) => ctx.db.get(eventId)));
   const evaluatedAt = Date.now();
   for (const event of events) {
-    if (!event) continue;
+    if (!event || isReviewedVenueNotice(event.publicationReason)) continue;
     await ctx.db.patch(event._id, {
       ...firstPublicationPatch(event, "pending_verification", evaluatedAt),
       publicationEvaluatedAt: evaluatedAt,

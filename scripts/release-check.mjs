@@ -54,6 +54,7 @@ const checks = [
   { script: "qa:event-source-url-write-boundaries", timeoutMs: 60_000 },
   { script: "qa:source-occurrence-model", timeoutMs: 60_000 },
   { script: "qa:reviewed-receipt-compaction", timeoutMs: 60_000 },
+  { script: "qa:reviewed-venue-notices", nodeScript: "scripts/qa-reviewed-venue-notices.mjs", timeoutMs: 60_000 },
   { script: "qa:source-occurrence-epoch-integrity", timeoutMs: 60_000 },
   { script: "qa:source-occurrence-provenance-repository", timeoutMs: 60_000 },
   { script: "qa:source-occurrence-topology-writer-boundary", timeoutMs: 60_000 },

@@ -221,6 +221,28 @@ at most eight event rows atomically; this keeps the saved-reference writes and
 provenance checks bounded. The mutation atomically persists the cutoff and
 cursor so a later tick resumes interrupted or capped work.
 
+### Reviewed venue notices
+
+Use the internal reviewedVenueNotices preview only after checking an official
+venue notice against the exact dated performance and its original source.
+Supply an affirmative dated statement, the original URL, the official URL and
+the current listing version. For a cast-list duplicate, also pin the canonical
+performance and verify every name and time against the official billing.
+Include "one performance only" in the confirmed duplicate review.
+The operator verifies the venue source independently. The functions do not
+fetch the URL. Review the preview fingerprints and digest before apply. Keep
+the audit ID and held fingerprint private. Recheck public and bookmark reads,
+including after caches expire. The hold changes publication only. Keep this
+policy deployed while holds exist, including during application rollback.
+
+Use rollback only for a new, later, affirmative confirmation of reinstatement
+or a separate performance. It requires the latest matching audit, an unchanged
+listing, fresh publication proof and a distinct slot. For a duplicate, first
+verify a separately corrected primary with its current version and fingerprint.
+Never change event facts to release a hold. A changed row requires a new review.
+
+### Reverse-receipt check
+
 Expiry has its own reverse-receipt completeness check. The native action first
 resumes `internal/retentionReceiptCoverage:auditRetentionReceiptCoverageBatch`
 in at most 20 small transactions (four source receipts per transaction, or 100

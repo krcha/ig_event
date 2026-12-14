@@ -28,7 +28,7 @@ import {
   EVENT_EXTRACTION_ANALYSIS_PROTOCOL,
   OPENAI_DEFINITIVE_OUTPUT_FAILURE_KINDS,
 } from "../lib/ai/openai-analysis-protocol";
-import { firstPublicationPatch, PUBLICATION_POLICY_VERSION } from "../lib/domain/publication/policy";
+import { firstPublicationPatch, isReviewedVenueNotice, PUBLICATION_POLICY_VERSION } from "../lib/domain/publication/policy";
 import { isCrossPostCampaignLineageEvent } from "../lib/events/cross-post-campaign-aggregate-attestation";
 import {
   assertExistingSourceOccurrenceReceiptWithinBounds,
@@ -422,6 +422,7 @@ async function preflightSourceRevisionPublicationInvalidation(
         Boolean(
           event &&
             event.status === "approved" &&
+            !isReviewedVenueNotice(event.publicationReason) &&
             !isCrossPostCampaignLineageEvent(event),
         ),
     );
