@@ -503,7 +503,7 @@ assert.match(reclassifySource, /serviceSecret/);
 const duplicateClassificationSource = section(
   publicReadsSource,
   "export async function getPublicDuplicateEventIds",
-  "/**\n * Single public-window storage boundary.",
+  "async function loadApprovedWindowRawPage(",
 );
 assert.match(
   duplicateClassificationSource,

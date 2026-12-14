@@ -79,7 +79,9 @@ assert.match(executor, /noAgeCutoff/);
 assert.match(executor, /skipPinnedPosts/);
 assert.match(executor, /ignoreCheckpoint/);
 assert.match(executor, /ignoreCooldown/);
-assert.match(executor, /legacy singleton paid-fetch lease/);
+assert.match(executor, /posts = await scrapeInstagramAccount\(\{\s*requestId: `durable:\$\{runId\}:\$\{claimed\.receiptId\}`/u,
+  "Paid acquisition must be scoped to this run and handle receipt");
+assert.doesNotMatch(executor, /acquire(?:Global|PaidFetch|IngestionJob)Lease/u);
 assert.match(executor, /persistScrapedPostsForHandle/);
 assert.match(executor, /provider_completed_without_post/);
 assert.match(executor, /markReceiptProviderAttemptStarted/);

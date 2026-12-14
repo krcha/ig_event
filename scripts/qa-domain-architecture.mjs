@@ -52,7 +52,8 @@ assert.match(providerSource, /document\.evidence\.mediaUrls/u);
 assert.match(sourceDocumentsSource, /mapSavedScrapedPostToSourceDocument/u);
 assert.match(
   sourceDocumentsSource,
-  /scrapedPosts` is the persisted Instagram implementation/u,
+  /function mapSavedScrapedPostToSourceDocument\(\s*record: SavedScrapedPostRecord,?\s*\): SourceDocument \{\s*return instagramSourceProviderAdapter\.adaptPersistedDocument\(record\);\s*\}/u,
+  "The persisted Instagram adapter must map the saved record into a SourceDocument.",
 );
 assert.match(
   sourceDocumentsSource,
@@ -280,10 +281,10 @@ const ingestionVenueContextSource = read(
 );
 const publicEventsSource = read("lib/events/public-events.ts");
 const venueMigrationSource = migrationResponsibilityModules.venueIdentity;
-assert.match(venueSeedSource, /LEGACY COMPATIBILITY ONLY/u);
+assert.match(venueSeedSource, /export const LEGACY_VENUE_ALIAS_SEEDS: readonly LegacyVenueAliasSeed\[\]/u);
 assert.match(
   legacyVenueOverrideSource,
-  /MIGRATION \/ OPERATOR COMPATIBILITY ONLY/u,
+  /const VENUE_NAME_OVERRIDES_CSV_PATH = path\.join\([\s\S]*?"venue-name-overrides\.csv"/u,
 );
 assert.doesNotMatch(
   ingestionVenueContextSource,
@@ -325,7 +326,8 @@ for (const path of sourceFiles("lib/pipeline/ingestion")) {
 assert.match(venueMigrationSource, /LEGACY_VENUE_ALIAS_SEEDS/u);
 assert.match(
   venueMigrationSource,
-  /Reviewed compatibility aliases become durable manual identity data/u,
+  /compatibilityClaimKeys\.has\(desiredKey\) &&\s*\["migration", "observed_source"\]\.includes\(existing.source\)\s*\? "manual"\s*: existing.source/u,
+  "Only a reviewed compatibility claim may promote a migrated or observed identity to manual.",
 );
 assert.match(venueMigrationSource, /\? "manual"/u);
 assert.match(venueMigrationSource, /auditVenueCompatibilitySeeds/u);
