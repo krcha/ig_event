@@ -9,7 +9,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start --keepAliveTimeout 120000",
-    "lint": "eslint",
+    "lint": "eslint --ext .ts,.tsx,.mts,.js,.mjs app components lib convex i18n types scripts ops docs/design-proposals middleware.ts next.config.mjs postcss.config.mjs --ignore-pattern 'convex/_generated/**'",
     "typecheck": "tsc --noEmit",
     "qa:repo-hygiene": "node scripts/check-repository-hygiene.mjs",
     "qa:dedupe": "node --import ./scripts/register-ts-paths.mjs --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/qa-deduplication.mjs",

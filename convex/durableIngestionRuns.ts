@@ -16,8 +16,8 @@ import {
   LEGACY_DEFINITIVE_OUTPUT_RECOVERY_MANIFEST_VERSION,
   type LegacyDefinitiveOutputRecoveryEntry,
 } from "./legacyDefinitiveOutputRecoveryAllowlist";
-import type { Doc } from "./_generated/dataModel";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { requireAdminOrServiceSecret } from "./authz";
 
 const MAX_HANDLES_PER_CHUNK = 1;
@@ -90,18 +90,22 @@ const dailyRunAdmissionValidator = v.object({
   builtCount: v.number(),
 });
 
-function isTerminalScrapedPost(post: any): boolean {
+type SavedPost = Doc<"scrapedPosts">;
+type RunReceipt = Doc<"ingestionRunHandleReceipts">;
+type IngestionRun = Doc<"ingestionRuns">;
+
+function isTerminalScrapedPost(post: SavedPost | null): post is SavedPost & { processingStatus: "completed"; processingOutcome: string } {
   return (
     post?.processingStatus === "completed" &&
     terminalScrapedPostOutcomes.has(post.processingOutcome ?? "")
   );
 }
 
-function getScrapedPostSourceRevision(post: any): number {
+function getScrapedPostSourceRevision(post: SavedPost | null): number {
   return post?.sourceRevision ?? 1;
 }
 
-function receiptRevisionMatchesPost(receipt: any, post: any): boolean {
+function receiptRevisionMatchesPost(receipt: RunReceipt, post: SavedPost | null): boolean {
   return (
     post !== null &&
     receipt.scrapedPostSourceRevision !== undefined &&
@@ -110,8 +114,8 @@ function receiptRevisionMatchesPost(receipt: any, post: any): boolean {
 }
 
 function hasDedicatedLegacyDefinitiveOutputRecoveryMarker(
-  receipt: any,
-  post: any,
+  receipt: RunReceipt,
+  post: SavedPost,
 ): boolean {
   const legacyEntry = getLegacyDefinitiveOutputRecoveryEntry(
     String(receipt?._id ?? ""),
@@ -133,8 +137,8 @@ function hasDedicatedLegacyDefinitiveOutputRecoveryMarker(
 }
 
 function isDedicatedLegacyDefinitiveOutputRecoveryReceipt(
-  receipt: any,
-  post: any,
+  receipt: RunReceipt,
+  post: SavedPost,
 ): boolean {
   const legacyEntry = getLegacyDefinitiveOutputRecoveryEntry(
     String(receipt?._id ?? ""),
@@ -154,13 +158,13 @@ function isDedicatedLegacyDefinitiveOutputRecoveryReceipt(
   );
 }
 
-async function getLinkedReceiptScrapedPost(ctx: { db: any }, receipt: any) {
+async function getLinkedReceiptScrapedPost(ctx: QueryCtx, receipt: RunReceipt) {
   if (!receipt.scrapedPostId) return null;
   const linked = await ctx.db.get(receipt.scrapedPostId);
   if (linked?.handle !== receipt.handle) return null;
   if (receipt.savedPostLinks) {
     const index = receipt.processingPostIndex;
-    const expected = Number.isSafeInteger(index) ? receipt.savedPostLinks[index] : null;
+    const expected = typeof index === "number" && Number.isSafeInteger(index) ? receipt.savedPostLinks[index] : null;
     if (
       !expected ||
       expected.scrapedPostId !== linked._id ||
@@ -313,12 +317,12 @@ const receiptStatuses = [
   ...terminalStatuses,
 ] as const;
 
-async function terminalCountsForRun(ctx: { db: any }, runId: string, selectedHandleCount: number) {
+async function terminalCountsForRun(ctx: QueryCtx, runId: Id<"ingestionRuns">, selectedHandleCount: number) {
   const perState = await Promise.all(
     terminalStatuses.map((status) =>
       ctx.db
         .query("ingestionRunHandleReceipts")
-        .withIndex("by_run_status", (q: any) => q.eq("runId", runId).eq("status", status))
+        .withIndex("by_run_status", (q) => q.eq("runId", runId).eq("status", status))
         .take(selectedHandleCount + 1),
     ),
   );
@@ -327,7 +331,7 @@ async function terminalCountsForRun(ctx: { db: any }, runId: string, selectedHan
   return { terminalReceiptCount, failedReceiptCount };
 }
 
-async function finishRunIfTerminal(ctx: { db: any }, run: any, now: number) {
+async function finishRunIfTerminal(ctx: MutationCtx, run: IngestionRun, now: number) {
   const counts = await terminalCountsForRun(ctx, run._id, run.selectedHandleCount);
   if (counts.terminalReceiptCount !== run.selectedHandleCount) return false;
   await ctx.db.patch(run._id, {
@@ -342,9 +346,9 @@ async function finishRunIfTerminal(ctx: { db: any }, run: any, now: number) {
 }
 
 async function settleReceiptAfterProviderBoundary(
-  ctx: { db: any },
-  run: any,
-  receipt: any,
+  ctx: MutationCtx,
+  run: IngestionRun,
+  receipt: RunReceipt,
   now: number,
 ): Promise<boolean> {
   if (receipt.providerResultStatus === "persisted") {
@@ -390,8 +394,8 @@ async function settleReceiptAfterProviderBoundary(
 }
 
 async function revokeReceiptScrapedPostProcessingLease(
-  ctx: { db: any },
-  receipt: any,
+  ctx: MutationCtx,
+  receipt: RunReceipt,
   now: number,
   outcome: string,
 ) {
@@ -420,8 +424,8 @@ async function revokeReceiptScrapedPostProcessingLease(
 }
 
 async function markReceiptChunkTerminal(
-  ctx: { db: any },
-  receipt: any,
+  ctx: MutationCtx,
+  receipt: RunReceipt,
   now: number,
 ) {
   const chunk = await ctx.db.get(receipt.chunkId);
@@ -442,17 +446,17 @@ async function markReceiptChunkTerminal(
   });
 }
 
-async function fenceExpiredProcessingForAbort(ctx: { db: any }, run: any, now: number) {
+async function fenceExpiredProcessingForAbort(ctx: MutationCtx, run: IngestionRun, now: number) {
   const [activeFetch, processing] = await Promise.all([
     ctx.db
       .query("ingestionRunHandleReceipts")
-      .withIndex("by_run_status", (q: any) =>
+      .withIndex("by_run_status", (q) =>
         q.eq("runId", run._id).eq("status", "running"),
       )
       .take(1),
     ctx.db
       .query("ingestionRunHandleReceipts")
-      .withIndex("by_run_status", (q: any) =>
+      .withIndex("by_run_status", (q) =>
         q.eq("runId", run._id).eq("status", "processing"),
       )
       .first(),
@@ -1426,7 +1430,7 @@ export const claimNextProcessingReceipt = mutation({
     }
     const now = Date.now();
 
-    const rejectChangedRevision = async (receipt: any, post: any) => {
+    const rejectChangedRevision = async (receipt: RunReceipt, post: SavedPost | null) => {
       if (receiptRevisionMatchesPost(receipt, post)) return false;
       if (receipt.status !== "deferred") {
         await ctx.db.patch(receipt._id, {
@@ -1661,7 +1665,7 @@ const legacyDefinitiveOutputRecoveryClaimValidator = v.object({
   providerAttemptCount: v.number(),
 });
 
-function hasUsableCurrentEventEvidence(post: any, sourceRevision: number): boolean {
+function hasUsableCurrentEventEvidence(post: SavedPost, sourceRevision: number): boolean {
   if (
     post.analysisRevision !== sourceRevision ||
     post.analysisAttemptRevision !== sourceRevision ||
@@ -1692,9 +1696,9 @@ function hasUsableCurrentEventEvidence(post: any, sourceRevision: number): boole
 }
 
 async function terminalizeDedicatedLegacyRecoveryReceipt(
-  ctx: { db: any },
-  run: any,
-  receipt: any,
+  ctx: MutationCtx,
+  run: IngestionRun,
+  receipt: RunReceipt,
   now: number,
   status: "fetched" | "failed",
   detail: string,
@@ -2220,8 +2224,8 @@ const recoveredReceiptValidator = v.object({
 });
 
 async function linkPersistedReceiptPostForRecoveryHandler(
-  ctx: { db: any },
-  args: { runId: any; receiptId: any; scrapedPostId: any },
+  ctx: MutationCtx,
+  args: { runId: Id<"ingestionRuns">; receiptId: Id<"ingestionRunHandleReceipts">; scrapedPostId: Id<"scrapedPosts"> },
   deferredOnly: boolean,
 ) {
   const [run, receipt, savedPost] = await Promise.all([
@@ -2296,13 +2300,13 @@ async function linkPersistedReceiptPostForRecoveryHandler(
       (["building", "queued", "running"] as const).map((status) =>
         ctx.db
           .query("ingestionRuns")
-          .withIndex("by_status_createdAt", (q: any) => q.eq("status", status))
+          .withIndex("by_status_createdAt", (q) => q.eq("status", status))
           .order("desc")
           .take(2),
       ),
     ))
       .flat()
-      .filter((activeRun: any) => activeRun._id !== run._id);
+      .filter((activeRun) => activeRun._id !== run._id);
     if (otherActiveRuns.length > 0) {
       throw new Error(
         "Another durable ingestion run is already active; completed-run recovery cannot overlap it.",
@@ -2326,7 +2330,7 @@ async function linkPersistedReceiptPostForRecoveryHandler(
     retryNotBeforeAt: now,
     updatedAt: now,
   });
-  if (wasDeferred) {
+  if (wasDeferred && chunk) {
     await ctx.db.patch(chunk._id, {
       terminalReceiptCount: Math.max(0, chunk.terminalReceiptCount - 1),
       status: "running",

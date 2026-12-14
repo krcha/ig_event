@@ -12,11 +12,11 @@ const [routeSource, runnerSource] = await Promise.all([readFile(routePath, "utf8
 function compile(source, fileName) { return ts.transpileModule(source, { compilerOptions: { esModuleInterop: true, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }, fileName }).outputText; }
 const compiledRoute = compile(routeSource, routePath), compiledRunner = compile(runnerSource, runnerPath);
 function load(compiled, filename, mocks, env) {
-  const module = { exports: {} };
-  vm.runInNewContext(compiled, { Error, URL, Request, Response, process: { env }, exports: module.exports, module,
+  const loadedModule = { exports: {} };
+  vm.runInNewContext(compiled, { Error, URL, Request, Response, process: { env }, exports: loadedModule.exports, module: loadedModule,
     require(name) { if (!mocks.has(name)) throw new Error("Unexpected QA dependency: " + name); return mocks.get(name); },
     fetch() { throw new Error("Route QA must never access a provider network."); } }, { filename });
-  return module.exports;
+  return loadedModule.exports;
 }
 const conflict = { field: "time", poster_value: "21:00", caption_value: "22:00", reason: "Different stated times." };
 const caption = "Orbit Night\n17.10.2026\nStarts 22:00";

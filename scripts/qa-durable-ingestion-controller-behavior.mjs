@@ -60,7 +60,7 @@ class MemoryDb {
   }
 
   query(tableName) {
-    const db = this;
+    const readTable = () => this.table(tableName);
     const conditions = [];
     const query = {
       withIndex(_name, callback) {
@@ -86,7 +86,7 @@ class MemoryDb {
         return query;
       },
       rows() {
-        const rows = [...db.table(tableName).values()].filter((row) => conditions.every((test) => test(row)));
+        const rows = [...readTable().values()].filter((row) => conditions.every((test) => test(row)));
         rows.sort((a, b) => String(a._id).localeCompare(String(b._id)) * (query.direction === "desc" ? -1 : 1));
         return rows.map((row) => structuredClone(row));
       },

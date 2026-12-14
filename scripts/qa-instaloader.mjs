@@ -39,7 +39,7 @@ const payload = items => ({ schemaVersion: 1, items, rawItemCount: items.length 
 let calls = [];
 let marked = false;
 let invoked = false;
-const useResponse = (value, status = 200) => {
+const mockResponse = (value, status = 200) => {
   globalThis.fetch = async (url, init) => {
     if (String(url).endsWith("/ready")) {
       return Response.json({ ready: true, sessionAvailable: true, paused: false });
@@ -57,7 +57,7 @@ try {
   process.env.INSTALOADER_API_URL = "http://eventzeka-instaloader:8080";
   process.env.INSTALOADER_API_TOKEN = "fixture-private-collector-token-0000000";
   delete process.env.APIFY_API_TOKEN;
-  useResponse(payload([oldPin, carousel, second, foreign]));
+  mockResponse(payload([oldPin, carousel, second, foreign]));
   const posts = await scrapeInstagramAccount({
     handle: "@fixture_venue", ...durableControlsFor("daily"), selectAllEligiblePosts: true,
     requestId: "durable:fixture:receipt", onRequestStarted: () => { marked = true; },
@@ -78,18 +78,18 @@ try {
   assert.equal(calls[0].init.redirect, "error");
   assert.ok(!calls.some(c => c.url.includes("apify.com")));
 
-  useResponse(payload([carousel, second, second]));
+  mockResponse(payload([carousel, second, second]));
   const latest = await scrapeInstagramAccount({ handle: "fixture_venue", ...durableControlsFor("canary") });
   assert.deepEqual(latest.map(p => p.postId), [carousel.id]);
   const bounded = await scrapeInstagramAccount({ handle: "fixture_venue", resultsLimit: 3, selectAllEligiblePosts: true,
     pinnedPostPolicy: "include_recent", onlyPostsNewerThan: "2026-10-12T09:30:00.000Z" });
   assert.deepEqual(bounded.map(p => p.postId), [carousel.id], "saved checkpoint must remain effective locally");
 
-  useResponse(payload([foreign]));
+  mockResponse(payload([foreign]));
   const direct = await scrapeInstagramAccount({ handle: foreign.url, resultsLimit: 1, noAgeCutoff: true });
   assert.equal(direct[0].username, "other_organizer", "direct URLs preserve original owner");
   assert.equal(calls.at(-1).request.onlyPostsNewerThan, null);
-  useResponse(payload([]));
+  mockResponse(payload([]));
   assert.equal((await scrapeInstagramAccount({ handle: "fixture_venue" })).length, 0);
 
   for (const [bad, status] of [
@@ -103,11 +103,11 @@ try {
     [{ schemaVersion: 1, error: { code: "session_unavailable", message: "private" } }, 503],
     ["not JSON", 200],
   ]) {
-    useResponse(bad, status);
+    mockResponse(bad, status);
     await assert.rejects(() => scrapeInstagramAccount({ handle: "fixture_venue" }));
   }
   calls = [];
-  useResponse(payload([]));
+  mockResponse(payload([]));
   await assert.rejects(() => fetchInstaloaderItems({ target: "fixture_venue", resultsLimit: 6,
     onlyPostsNewerThan: null, skipPinnedPosts: false, abortAtMs: now + 10_000,
     onRequestStarted: () => { Date.now = () => now + 9_000; },

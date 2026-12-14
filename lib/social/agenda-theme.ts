@@ -42,7 +42,7 @@ export function renderAgendaPattern(motif: string,row: Pick<AgendaLayoutRow, "to
     case'echo':art=`<g ${stroke}>${lines.map(i=>`<circle cx="1090" cy="${center}" r="${45+i*22}"/>`).join('')}</g>`;break;
     case'checker':art=`<g transform="translate(775 ${y-50}) rotate(13)" fill="${text}">${Array.from({length:72},(_,i)=>{const x=i%8,yy=Math.floor(i/8);return (x+yy)%2?`<rect x="${x*43}" y="${yy*43}" width="43" height="43"/>`:'';}).join('')}</g>`;break;
     case'scallops':art=`<g ${stroke}>${Array.from({length:30},(_,i)=>`<path d="M${750+i%6*72} ${y-40+Math.floor(i/6)*72}a36 36 0 1 0 72 0"/>`).join('')}</g>`;break;
-    case'spiral':{let points=[];for(let i=0;i<420;i++){const a=i*.13,r=i*.7;points.push(`${1000+Math.cos(a)*r},${center+Math.sin(a)*r}`);}art=`<polyline points="${points.join(' ')}" ${stroke} stroke-width="5"/>`;break;}
+    case'spiral':{const points=[];for(let i=0;i<420;i++){const a=i*.13,r=i*.7;points.push(`${1000+Math.cos(a)*r},${center+Math.sin(a)*r}`);}art=`<polyline points="${points.join(' ')}" ${stroke} stroke-width="5"/>`;break;}
     case'stamps':art=`<g transform="rotate(-12 1000 ${center})" ${stroke}>${Array.from({length:12},(_,i)=>`<rect x="${780+i%3*112}" y="${y-70+Math.floor(i/3)*112}" width="88" height="88" rx="6" stroke-dasharray="4 5"/><rect x="${789+i%3*112}" y="${y-61+Math.floor(i/3)*112}" width="70" height="70" rx="2"/>`).join('')}</g>`;break;
     case'seismic':art=`<g ${stroke}>${lines.map(i=>`<path d="M750 ${y+i*27-35}q45-55 85 0t85 0t85 0t85 0"/>`).join('')}</g>`;break;
     case'honeycomb':art=`<g ${stroke}>${Array.from({length:36},(_,i)=>{const x=780+(i%6)*60,yy=y-32+Math.floor(i/6)*69+(i%2)*34;return `<path d="M${x} ${yy-35}l30 17v35l-30 17-30-17v-35Z"/>`;}).join('')}</g>`;break;

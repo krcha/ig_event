@@ -238,7 +238,7 @@ export async function GET(request: Request) {
       loadActiveHandles: () => getActiveVenueHandles({ serviceSecret }),
     });
     const resumableJob = candidateSnapshot.resumableJob;
-    let activeVenueHandles = candidateSnapshot.activeHandles;
+    const activeVenueHandles = candidateSnapshot.activeHandles;
     let activeVenueCount = 0;
     let hostRunMaxHandles = 0;
     let hostRunRemaining = resumeCapacity;
