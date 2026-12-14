@@ -153,6 +153,15 @@ const projectedEvents = [
 ];
 const projectedSnapshot = structuredClone(projectedEvents);
 const projectedAddresses = attachReviewedEventMapAddresses(projectedEvents, reviewedLocations);
+for (const address of ["Čumićevo sokače 5, Beograd", "Savski kej bb, Novi Beograd", "Karađorđeva 2-4, Beton hala, Beograd"]) {
+  const current = { ...projectedEvents[0], venueLocation: address };
+  assert.equal(attachReviewedEventMapAddresses([current], reviewedLocations)[0].venueLocation, address,
+    "A reviewed map point cannot replace the current street number at unchanged coordinates.");
+}
+for (const incomplete of [undefined, "Belgrade", "Beograd 11000"]) {
+  const current = { ...projectedEvents[0], venueLocation: incomplete };
+  assert.equal(attachReviewedEventMapAddresses([current], reviewedLocations)[0].venueLocation, "Verified venue address");
+}
 assert.equal(projectedAddresses[0].venueLocation, "Verified venue address",
   "An exact projected venue ID and coordinate pair may retain its reviewed address without a full directory read.");
 assert.equal(projectedAddresses[1].venueLocation, "Updated address",
