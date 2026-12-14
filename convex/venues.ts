@@ -1,5 +1,5 @@
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { paginationOptsValidator } from "convex/server";
 import { v, type Infer } from "convex/values";
 import { eventDiscoveryTaxonomy } from "./eventDiscoveryValues";
@@ -45,6 +45,7 @@ import {
   repairReviewedStructuredEventVenueHandler,
 } from "./internal/eventRepairs/reviewedStructuredCorrections";
 import { sha256Hex } from "../lib/domain/reconciliation/evidence-digest";
+import { exactJsonValue } from "../lib/events/exact-json-value";
 import { compactCompassHoursJson } from "../lib/venues/venue-hours-cache";
 import { isCoordinates } from "../lib/travel/location";
 import { getVenueCoordinates } from "../lib/venues/coordinates";
@@ -1895,6 +1896,94 @@ export const applyReviewedVenueDetails = mutation({
       createdAt: now,
     });
     return { id: current._id, updated: true, updatedAt, fingerprint, auditLogId };
+  },
+});
+
+export const rollbackReviewedVenueHours = internalMutation({
+  args: {
+    id: v.id("venues"),
+    auditLogId: v.id("venueAuditLog"),
+    importId: v.string(),
+    importActor: v.string(),
+    sourceUrls: v.array(v.string()),
+    expectedBefore: reviewedVenueDetailsExpected,
+    beforeFingerprint: v.string(),
+    expectedAfter: reviewedVenueDetailsExpected,
+    afterFingerprint: v.string(),
+    reviewNote: v.string(),
+    serviceSecret: v.optional(v.string()),
+  },
+  returns: v.object({
+    id: v.id("venues"), updatedAt: v.number(), fingerprint: v.string(),
+    auditLogId: v.id("venueAuditLog"), revertedAuditLogId: v.id("venueAuditLog"),
+  }),
+  handler: async (ctx, args) => {
+    const { actor } = await requireAdminOrServiceSecret(ctx, args.serviceSecret);
+    const { expectedBefore, expectedAfter, beforeFingerprint, afterFingerprint, importId, sourceUrls } = args;
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._:-]{2,159}$/.test(importId) || !args.importActor.trim() ||
+      args.reviewNote.trim().length < 20 || args.reviewNote.length > 4_000 || !reviewedDetailsSourceUrls(sourceUrls) ||
+      !Number.isSafeInteger(expectedBefore.updatedAt) || !Number.isSafeInteger(expectedAfter.updatedAt) ||
+      JSON.stringify(expectedBefore).length > 196_608 || JSON.stringify(expectedAfter).length > 262_144 ||
+      reviewedDetailsFingerprint(expectedBefore) !== beforeFingerprint ||
+      reviewedDetailsFingerprint(expectedAfter) !== afterFingerprint) {
+      throw new Error("Rollback requires the complete original reviewed hours receipts.");
+    }
+    const [venue, [audit]] = await Promise.all([
+      ctx.db.get(args.id),
+      ctx.db.query("venueAuditLog").withIndex("by_venue", q => q.eq("venueId", args.id)).order("desc").take(1),
+    ]);
+    if (!venue || !venueRequiresPhysicalDetails(venue.category) || !audit || audit._id !== args.auditLogId ||
+      audit.venueId !== venue._id || audit.action !== "venue.reviewed_details_imported" ||
+      audit.actor !== args.importActor || !Number.isSafeInteger(audit.createdAt) ||
+      expectedAfter.updatedAt !== Math.max(audit.createdAt, expectedBefore.updatedAt + 1)) {
+      throw new Error("Rollback requires the latest matching venue import and exact version.");
+    }
+    const previousHours = {
+      hoursSource: expectedBefore.hoursSource ?? undefined,
+      hoursJson: expectedBefore.hoursJson ?? undefined,
+      hoursFetchedAt: expectedBefore.hoursFetchedAt ?? undefined,
+      hoursExpiresAt: expectedBefore.hoursExpiresAt ?? undefined,
+      hoursTimezone: expectedBefore.hoursTimezone ?? undefined,
+      hoursError: expectedBefore.hoursError ?? undefined,
+    };
+    const before = reviewedDetailsSnapshot({ ...venue, ...previousHours, updatedAt: expectedBefore.updatedAt });
+    const after = reviewedDetailsSnapshot(venue);
+    if (!exactJsonValue(before, expectedBefore) || !exactJsonValue(after, expectedAfter) ||
+      audit.beforeJson !== JSON.stringify({ fingerprint: beforeFingerprint, snapshot: before }) ||
+      audit.afterJson !== JSON.stringify({ fingerprint: afterFingerprint, snapshot: after, importId, sourceUrls })) {
+      throw new Error("The audited venue, source, hours or current details changed after review.");
+    }
+    if ((before.hoursExpiresAt !== null && before.hoursExpiresAt > audit.createdAt) ||
+      !REVIEWED_VENUE_HOURS_GROUP.some(field => before[field] !== after[field]) ||
+      after.hoursSource === null || after.hoursJson === null || after.hoursFetchedAt === null ||
+      after.hoursExpiresAt === null || after.hoursTimezone !== "Europe/Belgrade" ||
+      (after.hoursError === null && before.hoursError !== null)) {
+      throw new Error("Rollback is limited to a complete reviewed replacement of stale or missing hours.");
+    }
+    validateReviewedVenueDetailsPatch({
+      hoursSource: after.hoursSource, hoursJson: after.hoursJson, hoursFetchedAt: after.hoursFetchedAt,
+      hoursExpiresAt: after.hoursExpiresAt, hoursTimezone: after.hoursTimezone,
+      ...(after.hoursError === null ? {} : { hoursError: after.hoursError }),
+    }, sourceUrls, audit.createdAt);
+    const now = Date.now();
+    const updatedAt = Math.max(now, venue.updatedAt + 1);
+    if (!Number.isSafeInteger(updatedAt)) throw new Error("Venue version exhausted.");
+    const patch = { ...previousHours, updatedAt };
+    const expectedRow = Object.fromEntries(Object.entries({ ...venue, ...patch }).filter(([, value]) => value !== undefined));
+    await ctx.db.patch(venue._id, patch);
+    const restored = await ctx.db.get(venue._id);
+    if (!restored || !exactJsonValue(restored, expectedRow)) throw new Error("Hours restoration readback failed.");
+    const snapshot = reviewedDetailsSnapshot(restored);
+    const fingerprint = reviewedDetailsFingerprint(snapshot);
+    const auditLogId = await ctx.db.insert("venueAuditLog", {
+      venueId: venue._id, action: "venue.reviewed_hours_rolled_back", actor,
+      beforeJson: JSON.stringify({ fingerprint: afterFingerprint, snapshot: after }),
+      afterJson: JSON.stringify({
+        fingerprint, snapshot, revertedAuditLogId: audit._id, importId, originalFingerprint: beforeFingerprint,
+      }),
+      note: args.reviewNote.trim(), createdAt: now,
+    });
+    return { id: venue._id, updatedAt, fingerprint, auditLogId, revertedAuditLogId: audit._id };
   },
 });
 
