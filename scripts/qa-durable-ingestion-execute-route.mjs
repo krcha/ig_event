@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import ts from "typescript";
 import { readIngestionArchitectureSource } from "./qa-support/ingestion-architecture-source.mjs";
+import { persistInstagramFollowerObservations } from "../lib/pipeline/ingestion/follower-observations.ts";
 
 process.env.CRON_SECRET = "qa-durable-execute-route-secret";
 
@@ -255,6 +256,7 @@ function loadRouteWithMocks({
         isTransientSavedPostProcessingError,
       },
     ],
+    ["@/lib/pipeline/ingestion/follower-observations", { persistInstagramFollowerObservations }],
   ]);
   const routeModule = { exports: {} };
   const sandbox = {
@@ -632,6 +634,8 @@ async function assertDeferredExecutorResponse(response, claimState, message) {
   Object.defineProperty(providerPosts, "rawItemCount", { value: 6 });
   let providerCalls = 0;
   let markerCalls = 0;
+  const followerWrites = [];
+  const followerObservation = { handle: "multi_venue", count: 0, observedAt: 1_789_000_000_000 };
   const warnings = [];
   const POST = loadRouteWithMocks({
     logger: { ...console, warn: (message) => warnings.push(JSON.parse(message)) },
@@ -659,6 +663,11 @@ async function assertDeferredExecutorResponse(response, claimState, message) {
         assert.deepEqual(Array.from(args.savedPostLinks, (link) => link.sourceRevision), [1, 1, 1]);
         return { processingPending: true };
       }
+      if (reference === "venues:recordInstagramFollowerCounts") {
+        assert.equal(markerCalls, 1, "optional follower metadata must follow the durable post receipt");
+        followerWrites.push(args);
+        return { written: 1, existing: 0, unresolved: 0 };
+      }
       throw new Error(`Unexpected mutation in multi-post fetch test: ${reference}`);
     },
     scrape: async (request) => {
@@ -666,6 +675,7 @@ async function assertDeferredExecutorResponse(response, claimState, message) {
       assert.equal(request.selectAllEligiblePosts, true);
       assert.equal(request.resultsLimit, 6);
       assert.equal(request.maxTotalChargeUsd, 0.01);
+      request.onFollowerObservation(followerObservation);
       return providerPosts;
     },
     persist: async (_client, _handle, posts, _secret, fence) => {
@@ -684,6 +694,7 @@ async function assertDeferredExecutorResponse(response, claimState, message) {
   assert.equal((await response.json()).processingPending, true);
   assert.equal(providerCalls, 1, "three saved posts share one paid provider request");
   assert.equal(markerCalls, 1, "three identities cross one durable persistence marker");
+  assert.deepEqual(followerWrites, [{ observations: [followerObservation], serviceSecret: "qa-service-secret" }]);
   assert.deepEqual(warnings.map((warning) => ({
     event: warning.event,
     rawItemCount: warning.rawItemCount,
@@ -756,6 +767,47 @@ for (const state of [
   assert.equal(attempts, 0, "unready collector must not consume a durable acquisition attempt");
   assert.equal(crawls, 0);
   assert.equal(releases, 1);
+}
+
+for (const outcome of ["error", "empty", "partial"]) {
+  const savedReceipt = { basic: { runId: "accepted", datasetId: "known" }, onlyPostsNewerThan: "2026-10-16T12:00:00.000Z" };
+  const issue = { reason: "provider_error_row" };
+  const submitted = [];
+  const post = { postId: "123", instagramPostUrl: "https://www.instagram.com/p/QA123/" };
+  const POST = loadRouteWithMocks({
+    mutation: async (reference, args) => {
+      if (reference === claimProcessingReference) return null;
+      if (reference === claimFetchReference) return { receiptId: "retry-receipt", handle: "qa", mode: "daily",
+        supportsApifyRecovery: true, providerAttemptCount: 1, apifyAcquisition: savedReceipt,
+        controls: { resultsLimit: 6, daysBack: 1, costPerProfileMicros: 10_000, skipPinnedPosts: true } };
+      assert.notEqual(reference, markProviderAttemptReference, "A read-only replay must never reserve another paid start.");
+      if (reference === markPostsPersistedReference || reference === "durableIngestionRuns:completeReceipt") {
+        submitted.push({ reference, args });
+        return { complete: false };
+      }
+      assert.fail("Unexpected mutation during replay: " + reference);
+    },
+    scrape: async (options) => {
+      assert.deepEqual(options.resumeApify, savedReceipt);
+      if (outcome !== "empty") options.onAcquisitionIssue(issue);
+      return outcome === "partial" ? [post] : [];
+    },
+    persist: async (_client, _handle, posts) => posts.map((p) => ({ ...p, scrapedPostId: "saved", sourceRevision: 1 })),
+  });
+  const response = await (await executeRequest(POST)).json();
+  if (outcome === "empty") {
+    assert.equal(response.outcome, "no_post");
+    assert.equal(submitted.at(-1).args.outcome, "no_post");
+  } else if (outcome === "error") {
+    assert.equal(response.outcome, "failed");
+    assert.equal(submitted.length, 1);
+    assert.equal(submitted[0].args.acquisitionIssues[0].reason, issue.reason);
+  } else {
+    assert.equal(response.processingPending, true);
+    assert.equal(submitted.length, 1);
+    assert.equal(submitted[0].args.savedPostLinks.length, 1);
+    assert.equal(submitted[0].args.acquisitionIssues[0].reason, issue.reason);
+  }
 }
 
 console.log("durable execute-route lease classification and resilience QA passed");

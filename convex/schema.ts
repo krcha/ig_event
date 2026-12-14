@@ -1,7 +1,10 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { analyticsEventFields } from "./analyticsValidators";
-import { eventDiscoveryTaxonomy, performerGenreMatch } from "./eventDiscoveryValues";
+import { acquisitionIssue, apifyAcquisitionReceipt } from "./internal/durableAcquisitionValues";
+import { analyticsEventFields, travelCounts } from "./analyticsValidators";
+import { accountEvidence, accountRank, accountWork, directoryFields, performerBackfillPhase, performerEvidence, performerSupport } from "./performerRegistryValues";
+import { directorySearchCredits } from "./eventDomain/contracts";
+import { eventDiscoveryTaxonomy, musicGenre, performerGenreMatch } from "./eventDiscoveryValues";
 
 const eventStatus = v.union(
   v.literal("pending"),
@@ -112,6 +115,7 @@ const reconciliationVerifiedOperationKind = v.union(
 );
 
 export default defineSchema({
+  travelDailyMetrics: defineTable({ day: v.string(), ...travelCounts }).index("by_day_stage", ["day", "stage"]),
   analyticsEvents: defineTable(analyticsEventFields)
     .index("by_at", ["at"])
     .index("by_eventId", ["eventId"])
@@ -273,6 +277,7 @@ export default defineSchema({
     .index("by_source_occurrence_id", ["sourceOccurrenceId"]),
 
   events: defineTable({
+    directorySearchCredits: v.optional(directorySearchCredits),
     title: v.string(),
     date: v.string(),
     time: v.optional(v.string()),
@@ -297,6 +302,7 @@ export default defineSchema({
     venueLongitude: v.optional(v.number()),
     artists: v.array(v.string()),
     description: v.optional(v.string()),
+    reviewedDuplicateOf: v.optional(v.id("events")),
     reviewedSourceUpdate: v.optional(v.object({
       text: v.string(),
       sourceUrl: v.string(),
@@ -331,6 +337,7 @@ export default defineSchema({
     publicationReason: v.optional(v.string()),
     publicationPolicyVersion: v.optional(v.number()),
     publicationEvaluatedAt: v.optional(v.number()),
+    firstPublishableAt: v.optional(v.union(v.number(), v.null())),
     promotionTier: v.optional(
       v.union(v.literal("featured"), v.literal("promoted")),
     ),
@@ -403,6 +410,71 @@ export default defineSchema({
     matches: v.array(performerGenreMatch),
     auditJson: v.string(),
   }).index("by_eventId", ["eventId"]),
+  performerRegistryProfiles: defineTable({
+    identityKey: v.string(), name: v.string(), nameKey: v.string(),
+    instagramHandle: v.optional(v.string()),
+    accountEvidence: v.optional(accountEvidence), accountRank: v.optional(accountRank), accountWork: v.optional(accountWork),
+    support: v.array(performerSupport), primaryGenre: v.optional(musicGenre),
+    independentAppearances: v.number(),
+  }).index("by_identity", ["identityKey"]).index("by_name", ["nameKey", "independentAppearances"])
+    .index("by_instagram_handle", ["instagramHandle"])
+    .index("by_account_pending", ["accountRank.ready"])
+    .index("by_account_refresh", ["accountRank.refreshAt"])
+    .index("by_account_retry", ["accountWork.retryAt"])
+    .index("by_account_priority", ["accountRank.ready", "accountWork.stage", "accountRank.tier", "accountRank.order"]),
+  performerDirectoryLinks: defineTable({ ...directoryFields, creditKey: v.string() })
+    .index("by_source_credit", ["url", "creditKey"])
+    .index("by_kind_credit", ["kind", "creditKey"])
+    .index("by_profile_kind", ["profileId", "kind"]),
+  performerRegistryAppearances: defineTable({
+    eventId: v.id("events"), eventUpdatedAt: v.number(), name: v.string(), nameKey: v.string(),
+    handle: v.optional(v.string()), confirmedBilling: v.optional(v.literal(true)), profileId: v.optional(v.id("performerRegistryProfiles")),
+    venue: v.string(), venueId: v.optional(v.id("venues")), date: v.string(),
+    status: v.literal("announced"), listingUrl: v.optional(v.string()),
+    independent: v.boolean(), evidence: v.optional(performerEvidence),
+  }).index("by_event", ["eventId"]).index("by_profile_date", ["profileId", "date"])
+    .index("by_profile_evidence", ["profileId", "independent", "date"])
+    .index("by_profile_verified_handle", ["profileId", "evidence.verifiedHandle"])
+    .index("by_profile_billing", ["profileId", "handle", "confirmedBilling"])
+    .index("by_profile_billing_name", ["profileId", "handle", "nameKey", "confirmedBilling"])
+    .index("by_profile_date_event", ["profileId", "date", "eventId"])
+    .index("by_profile_venue_evidence", ["profileId", "venueId", "independent", "date"])
+    .index("by_name_date", ["nameKey", "date"]).index("by_handle_date", ["handle", "date"]),
+  performerRegistryBackfill: defineTable({
+    key: v.literal("v1"), phase: performerBackfillPhase, cursor: v.union(v.string(), v.null()),
+    fromDate: v.string(), throughDate: v.string(), startedAt: v.number(), updatedAt: v.number(),
+    generation: v.number(), step: v.number(), examined: v.number(),
+  }).index("by_key", ["key"]),
+  eventDiscoveryIngestionQueue: defineTable({
+    eventId: v.id("events"), eventUpdatedAt: v.number(), date: v.string(),
+    priority: v.number(), readyAt: v.number(), lastAttemptAt: v.optional(v.number()),
+    reason: v.union(v.literal("category"), v.literal("performer_genre"), v.literal("listing_genre")),
+  }).index("by_eventId", ["eventId"]).index("by_priority_readyAt", ["priority", "readyAt"])
+    .index("by_reason_priority_attempt_readyAt", ["reason", "priority", "lastAttemptAt", "readyAt"]),
+  eventDiscoveryEnrichmentState: defineTable({
+    key: v.literal("upcoming"),
+    fromDate: v.string(),
+    cursor: v.union(v.string(), v.null()),
+    dayKey: v.string(),
+    attempted: v.number(),
+    lastUrgentWakeAt: v.optional(v.number()),
+    categoryScan: v.optional(v.object({
+      phase: v.optional(v.union(v.literal("confirmed"), v.literal("undated"), v.literal("boundary"))),
+      reserveUntil: v.optional(v.number()),
+      fromDate: v.string(), throughDate: v.string(), cursor: v.union(v.string(), v.null()), completedAt: v.optional(v.number()),
+    })),
+    categoryBudget: v.optional(v.object({ dayKey: v.string(), attempted: v.number(), consecutive: v.number() })),
+    categoryAttempts: v.optional(v.array(v.object({
+      eventId: v.id("events"), updatedAt: v.number(), version: v.number(), at: v.number(), tries: v.number(),
+    }))),
+    lease: v.optional(v.object({
+      categoryOnly: v.optional(v.literal(true)),
+      owner: v.string(),
+      until: v.number(),
+      nextCursor: v.union(v.string(), v.null()),
+      events: v.array(v.object({ eventId: v.id("events"), expectedUpdatedAt: v.number() })),
+    })),
+  }).index("by_key", ["key"]),
   instagramSourceOccurrenceReceipts: defineTable({
     sourceIdentity: v.string(),
     sourceFingerprint: v.string(),
@@ -837,6 +909,11 @@ export default defineSchema({
     .index("by_mode_createdAt", ["mode", "createdAt"])
     .index("by_mode_dailyDayKey", ["mode", "dailyDayKey"])
     .index("by_snapshot", ["sourceSnapshotKey"]),
+  ingestionRunProgress: defineTable({
+    runId: v.id("ingestionRuns"),
+    terminalReceiptCount: v.number(),
+    failedReceiptCount: v.number(),
+  }).index("by_runId", ["runId"]),
   ingestionDailySnapshots: defineTable({
     dayKey: v.string(),
     sourceSnapshotKey: v.string(),
@@ -868,6 +945,9 @@ export default defineSchema({
     status: durableIngestionReceiptStatus,
     attemptCount: v.number(),
     providerAttemptCount: v.optional(v.number()),
+    apifyAcquisition: v.optional(apifyAcquisitionReceipt),
+    acquisitionIssues: v.optional(v.array(acquisitionIssue)),
+    failedSavedPosts: v.optional(v.array(v.object({ scrapedPostId: v.id("scrapedPosts"), reason: v.string() }))),
     providerResultStatus: v.optional(
       v.union(v.literal("persisted"), v.literal("no_post")),
     ),

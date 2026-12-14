@@ -1,4 +1,5 @@
-import { getEventPrimaryCategory, type EventCategoryInput } from "./event-categories";
+import { getEventPrimaryCategory, type EventCategoryInput, type EventPrimaryCategory } from "./event-categories";
+import { classifyExplicitEventDiscovery, summaryCancelsEvent } from "./explicit-event-discovery";
 import { canonicalizeEventType } from "./venue-types";
 
 export const EVENT_DISCOVERY_VERSION = 1;
@@ -13,6 +14,11 @@ export const DISCOVERY_CATEGORIES = [
   { key: "talk", label: "Razgovori i predavanja" },
   { key: "other", label: "Ostali događaji" },
 ] as const;
+
+export const DISCOVERY_CATEGORY_TONES = {
+  party: "club", live: "live", culture: "culture", exhibition: "culture",
+  participate: "event", food: "event", talk: "culture", other: "event",
+} as const satisfies Record<DiscoveryCategory, EventPrimaryCategory>;
 
 export const MUSIC_GENRES = [
   { key: "electronic", label: "Elektronska muzika" },
@@ -70,9 +76,10 @@ export type EventDiscoveryTaxonomy = {
   formats: DiscoveryFormat[];
 };
 
-export function getEventDiscoveryTaxonomy(
-  event: EventCategoryInput & { eventTaxonomy?: EventDiscoveryTaxonomy },
-): EventDiscoveryTaxonomy {
+type DiscoveryEvent = EventCategoryInput & { eventTaxonomy?: EventDiscoveryTaxonomy; venue?: string; date?: string };
+
+/** Baseline used by enrichment to distinguish durable labels from newly derived evidence. */
+export function getStoredOrLegacyEventTaxonomy(event: DiscoveryEvent): EventDiscoveryTaxonomy {
   if (event.eventTaxonomy) return event.eventTaxonomy;
   const legacy = getEventPrimaryCategory(event);
   const type = canonicalizeEventType(event.eventType);
@@ -84,6 +91,22 @@ export function getEventDiscoveryTaxonomy(
         ? "food"
         : "other";
   return { primaryCategory, categories: [primaryCategory], genres: [], formats: [] };
+}
+
+export function getEventDiscoveryTaxonomy(event: DiscoveryEvent): EventDiscoveryTaxonomy {
+  if (event.eventTaxonomy) return event.eventTaxonomy;
+  if (summaryCancelsEvent(event.title, event.description)) {
+    return { primaryCategory: "other", categories: ["other"], genres: [], formats: [] };
+  }
+  const baseline = getStoredOrLegacyEventTaxonomy(event);
+  // Legacy rows have an occurrence-specific summary, while their Instagram
+  // caption may advertise several different events. Never pass that caption
+  // through this fallback, including when called on a full detail record.
+  const discovery = classifyExplicitEventDiscovery({
+    title: event.title ?? "", description: event.description, artists: event.artists,
+    venue: event.venue, date: event.date,
+  }, baseline.primaryCategory);
+  return discovery?.complete ? discovery.taxonomy : baseline;
 }
 
 const ELECTRONIC_GENRES: readonly MusicGenre[] = [

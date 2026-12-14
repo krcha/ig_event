@@ -1,10 +1,11 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import { internalMutation, type MutationCtx } from "../_generated/server";
+import { internalMutation, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { assertExistingSourceOccurrenceReceiptWithinBounds } from "./sourceOccurrenceReceipts";
 import { readSourceOccurrenceTopologyEpoch } from "./sourceOccurrenceTopologyEpoch";
 
 export const RETENTION_RECEIPT_COVERAGE_KEY = "event-retention-reverse-receipts-v1";
+export const RECEIPT_COMPACTION_KEY = "reviewed-receipt-compaction-v1";
 const RECEIPT_BATCH_SIZE = 4;
 const REFERENCE_SWEEP_BATCH_SIZE = 100;
 const MAX_REFERENCES_PER_EVENT = 64;
@@ -31,7 +32,7 @@ export type RetentionReceiptCoverageProof = Readonly<{
   auditGeneration: number;
 }>;
 
-function readDetails(state: Doc<"eventDomainMigrationState">): AuditDetails {
+export function readRetentionReceiptAuditDetails(state: Doc<"eventDomainMigrationState">): AuditDetails {
   const value = JSON.parse(state.auditDetailsJson ?? "null") as AuditDetails | null;
   if (!value || !Number.isSafeInteger(value.auditGeneration) || value.auditGeneration < 0 ||
     !Number.isSafeInteger(value.missingEventReferenceCount) || value.missingEventReferenceCount < 0 ||
@@ -43,14 +44,27 @@ function readDetails(state: Doc<"eventDomainMigrationState">): AuditDetails {
   return value;
 }
 
-async function readState(ctx: MutationCtx) {
+export async function readReceiptCompaction(ctx: MutationCtx | QueryCtx) {
+  const rows = await ctx.db.query("eventDomainMigrationState")
+    .withIndex("by_key", (q) => q.eq("key", RECEIPT_COMPACTION_KEY)).take(2);
+  if (rows.length > 1) throw new Error("Receipt compaction state is not unique.");
+  return rows[0] ?? null;
+}
+
+async function expiryHeld(ctx: MutationCtx): Promise<boolean> {
+  const review = await readReceiptCompaction(ctx);
+  return !!review && !(review.phase === "compaction_released" && review.isDone === true &&
+    review.completedAt !== undefined && review.mismatchCount === 0 && review.errorCount === 0);
+}
+
+export async function readRetentionReceiptAudit(ctx: MutationCtx | QueryCtx) {
   const rows = await ctx.db.query("eventDomainMigrationState")
     .withIndex("by_key", (q) => q.eq("key", RETENTION_RECEIPT_COVERAGE_KEY)).take(2);
   if (rows.length > 1) throw new Error("Retention receipt coverage is not unique.");
   return rows[0] ?? null;
 }
 
-function stateIsReady(state: Doc<"eventDomainMigrationState">, epoch: number): boolean {
+export function retentionReceiptAuditComplete(state: Doc<"eventDomainMigrationState">, epoch: number): boolean {
   return state.phase === "retention_reference_complete" && state.isDone === true &&
     state.completedAt !== undefined && state.topologyEpoch === epoch &&
     state.mismatchCount === 0 && (state.errorCount ?? 0) === 0 &&
@@ -60,11 +74,11 @@ function stateIsReady(state: Doc<"eventDomainMigrationState">, epoch: number): b
 export async function assertCompleteRetentionReceiptCoverage(
   ctx: MutationCtx,
 ): Promise<RetentionReceiptCoverageProof> {
-  const [state, epoch] = await Promise.all([readState(ctx), readSourceOccurrenceTopologyEpoch(ctx)]);
-  if (!state || !stateIsReady(state, epoch?.currentEpoch ?? 0)) {
+  const [state, epoch] = await Promise.all([readRetentionReceiptAudit(ctx), readSourceOccurrenceTopologyEpoch(ctx)]);
+  if (!state || !retentionReceiptAuditComplete(state, epoch?.currentEpoch ?? 0) || await expiryHeld(ctx)) {
     throw new Error("Event expiry is waiting for complete current-epoch retention receipt coverage.");
   }
-  const details = readDetails(state);
+  const details = readRetentionReceiptAuditDetails(state);
   return { stateId: state._id, topologyEpoch: state.topologyEpoch!, auditGeneration: details.auditGeneration };
 }
 
@@ -108,9 +122,9 @@ export async function advanceRetentionReceiptCoverage(
   ctx: MutationCtx,
   proof: RetentionReceiptCoverageProof,
 ): Promise<void> {
-  const state = await readState(ctx);
-  if (!state || state._id !== proof.stateId || !stateIsReady(state, proof.topologyEpoch) ||
-    readDetails(state).auditGeneration !== proof.auditGeneration) {
+  const state = await readRetentionReceiptAudit(ctx);
+  if (!state || state._id !== proof.stateId || !retentionReceiptAuditComplete(state, proof.topologyEpoch) ||
+    readRetentionReceiptAuditDetails(state).auditGeneration !== proof.auditGeneration || await expiryHeld(ctx)) {
     throw new Error("Retention receipt coverage cannot advance from a stale proof.");
   }
   const epoch = (await readSourceOccurrenceTopologyEpoch(ctx))?.currentEpoch ?? 0;
@@ -132,10 +146,10 @@ export const auditRetentionReceiptCoverageBatch = internalMutation({
   }),
   handler: async (ctx, args) => {
     const now = Date.now();
-    const existing = await readState(ctx);
+    const existing = await readRetentionReceiptAudit(ctx);
     const topologyEpoch = (await readSourceOccurrenceTopologyEpoch(ctx))?.currentEpoch ?? 0;
     const restarted = !existing || existing.topologyEpoch !== topologyEpoch;
-    const previousDetails = existing ? readDetails(existing) : null;
+    const previousDetails = existing ? readRetentionReceiptAuditDetails(existing) : null;
     const details: AuditDetails = restarted ? {
       auditGeneration: Math.max(now, (previousDetails?.auditGeneration ?? 0) + 1),
       missingEventReferenceCount: 0, indexedReferenceCount: 0, sweptReferenceCount: 0,
@@ -215,10 +229,10 @@ export const auditRetentionReceiptCoverageBatch = internalMutation({
       throw new Error("Retention receipt coverage phase is invalid.");
     }
     const isDone = phase === "retention_reference_complete" || phase === "retention_reference_blocked";
-    const ready = phase === "retention_reference_complete" && mismatchCount === 0;
+    const ready = phase === "retention_reference_complete" && mismatchCount === 0 && !(await expiryHeld(ctx));
     const alreadyBlocked = existing?.phase === "retention_reference_blocked" &&
       existing.isDone && existing.completedAt !== undefined && existing.mismatchCount > 0;
-    if (restarted || !existing || (!alreadyBlocked && !stateIsReady(existing, topologyEpoch))) {
+    if (restarted || !existing || (!alreadyBlocked && !retentionReceiptAuditComplete(existing, topologyEpoch))) {
       const patch = {
         phase, cursor: cursor ?? undefined, topologyEpoch, isDone, scannedCount, unchangedCount,
         mismatchCount, updatedCount: 0, errorCount: 0, auditDetailsJson: JSON.stringify(details),

@@ -13,14 +13,20 @@ import {
   type PerformerGenreResearchInput,
   type PerformerGenreResearchResult,
 } from "@/lib/ai/research-performer-genres";
-import { getEventDiscoveryTaxonomy, type EventDiscoveryTaxonomy, type MusicGenre } from "@/lib/taxonomy/event-discovery";
-import { classifyExplicitEventDiscovery, corroborateLiveProgrammeGenre, getExcludedDiscoveryGenres } from "@/lib/taxonomy/explicit-event-discovery";
+import { isExternalMusicRoleExcluded } from "@/lib/taxonomy/explicit-event-discovery";
+import { getStoredOrLegacyEventTaxonomy, type EventDiscoveryTaxonomy, type MusicGenre } from "@/lib/taxonomy/event-discovery";
+import { normalizeTaxonomyText } from "@/lib/taxonomy/venue-types";
+import { classifyExplicitEventDiscovery, corroborateLiveProgrammeGenre, getExcludedDiscoveryGenres, hasConflictingProgrammeEvidence } from "@/lib/taxonomy/explicit-event-discovery";
 import {
+  BILLED_PROGRAMME_REVIEW_VERSION,
   canPublishPerformerGenreSource,
+  getBilledProgrammeActs,
+  billedHandleContextKey,
   getEventListingResearchAct,
   getPerformerGenreResearchActs,
   getPerformerGenreResearchFormat,
   type PerformerGenreAct,
+  type PerformerHandleCredit,
   type PerformerGenreFormat,
   type PerformerGenreMatch,
 } from "@/lib/taxonomy/performer-genre-research";
@@ -35,6 +41,9 @@ export type EventGenreCandidate = EventDiscoveryInput & {
   time?: string;
   description?: string;
   currentTaxonomy?: EventDiscoveryTaxonomy;
+  preferPerformerResearch?: boolean;
+  performerSearchHints?: { performer: string; profileUrl: string }[];
+  performerHandles?: PerformerHandleCredit[];
 };
 
 export type EventGenreResolution = {
@@ -49,6 +58,7 @@ export type EventGenreResolution = {
 };
 
 type ResolverOptions = EventDiscoveryOptions & {
+  categoryOnly?: boolean;
   deadlineAt?: number;
   classify?: typeof classifyEventDiscoveryBatch;
   estimate?: typeof estimatePerformerGenresBatch;
@@ -104,15 +114,16 @@ function validDate(date: string): boolean {
   return Number.isFinite(instant.getTime()) && instant.toISOString().slice(0, 10) === date;
 }
 
-function sourcedMatches(acts: readonly PerformerGenreResearchResult[], lookup: Lookup): PerformerGenreMatch[] {
+function sourcedMatches(acts: readonly PerformerGenreResearchResult[], lookup: Lookup): { matches: PerformerGenreMatch[]; exactListing: boolean } {
   const listingTitle = getEventListingResearchAct(lookup.event)?.billedName;
   const listing = listingTitle ? acts.find((act) => act.listing?.title === listingTitle)?.listing : undefined;
   if (listing && canPublishPerformerGenreSource(listing.identityEvidence.url)) {
     const url = listing.identityEvidence.url;
     const exactStyles = listing.genreEvidence.filter((proof) => proof.url === url && !lookup.excludedGenres.has(proof.genre));
-    if (exactStyles.length) return exactStyles.map(({ genre }) => ({ performer: listing.title, genre, url, identityUrl: url }));
+    if (exactStyles.length) return { exactListing: true,
+      matches: exactStyles.map(({ genre }) => ({ performer: listing.title, genre, url, identityUrl: url })) };
   }
-  return acts.flatMap((act, index) => {
+  const matches = acts.flatMap((act, index) => {
     const billed = lookup.acts[index];
     if (act.status !== "resolved" || act.billedName !== billed.billedName || !act.identityEvidence ||
       !canPublishPerformerGenreSource(act.identityEvidence.url)) return [];
@@ -121,6 +132,14 @@ function sourcedMatches(acts: readonly PerformerGenreResearchResult[], lookup: L
       (!billed.titleOnly || url === identityUrl)).filter(({ genre }) => !lookup.excludedGenres.has(genre))
       .map(({ genre, url }) => ({ performer: act.billedName, genre, url, identityUrl }));
   });
+  return { matches, exactListing: lookup.acts.some(({ titleOnly }) => titleOnly) };
+}
+
+function billedProgrammeCovered(lookup: Lookup, matches: readonly PerformerGenreMatch[]) {
+  const researched = new Set(matches.map(({ performer }) => normalizeTaxonomyText(performer)));
+  const billed = lookup.event.artists.flatMap((artist) =>
+    getPerformerGenreResearchActs({ title: "", artists: [artist] }, lookup.format));
+  return billed.every(({ billedName }) => researched.has(normalizeTaxonomyText(billedName)));
 }
 
 export async function resolveEventGenresBatch(
@@ -137,22 +156,28 @@ export async function resolveEventGenresBatch(
     throw new Error("Invalid event discovery batch size or duplicate key.");
   }
   const deadlineAt = options.deadlineAt ?? Date.now() + DEFAULT_DEADLINE_MS;
-  const explicit = new Map(events.map((event) => [event.key, classifyExplicitEventDiscovery(event)]));
-  const needsModel = events.filter(({ key }) => !explicit.get(key)?.complete);
+  const candidates = events.filter(event => event.currentTaxonomy || !hasConflictingProgrammeEvidence(event));
+  const explicit = new Map(candidates.map((event) => [event.key, classifyExplicitEventDiscovery(event)]));
+  const needsModel = candidates.filter(({ key }) => !explicit.get(key)?.complete);
   const classified = needsModel.length
-    ? await (options.classify ?? classifyEventDiscoveryBatch)(needsModel, providerOptions(options, deadlineAt))
-    : { model: "explicit-event-evidence", results: [], usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } };
-  const byKey = new Map<string | number, EventDiscoveryClassification>(classified.results.map((row) => [row.key, row]));
-  if (classified.results.length !== needsModel.length || byKey.size !== needsModel.length || needsModel.some(({ key }) => !byKey.has(key))) {
+    ? await (options.classify ?? classifyEventDiscoveryBatch)(needsModel, providerOptions(options, deadlineAt)).catch(() => null)
+    : null;
+  const byKey = new Map<string | number, EventDiscoveryClassification>(classified?.results.map((row) => [row.key, row]));
+  if (classified && (classified.results.length !== needsModel.length || byKey.size !== needsModel.length ||
+      needsModel.some(({ key }) => !byKey.has(key)))) {
     throw new Error("Incomplete event genre classification.");
   }
   const lookups: Lookup[] = [];
   const results = events.map((event): EventGenreResolution => {
+    if (!explicit.has(event.key)) {
+      return { eventId: event.key, expectedUpdatedAt: event.expectedUpdatedAt, taxonomy: null,
+        method: "unknown", auditJson: JSON.stringify({ programmeConflict: true, evidence: [] }) };
+    }
     const modelRow = byKey.get(event.key);
     const local = explicit.get(event.key);
     const titledCategory = local?.titleCategory === "other" ? undefined : local?.titleCategory;
-    let row = modelRow?.taxonomy ? modelRow : local ? { ...local, credits: [], discardedClaims: 0 } : modelRow;
-    if (!row) throw new Error("Missing event genre classification.");
+    let row = modelRow?.taxonomy ? modelRow : local ? { ...local, credits: [], discardedClaims: 0 }
+      : modelRow ?? { taxonomy: null, evidence: [], credits: [], discardedClaims: 0 };
     if (!event.currentTaxonomy && local && (titledCategory || local.taxonomy.categories.length > 1) && modelRow?.taxonomy) {
       const primaryCategory = titledCategory ?? (modelRow.taxonomy.primaryCategory === "other"
         ? local.taxonomy.primaryCategory : modelRow.taxonomy.primaryCategory);
@@ -179,49 +204,44 @@ export async function resolveEventGenresBatch(
       eventId: event.key, expectedUpdatedAt: event.expectedUpdatedAt, taxonomy,
       method: taxonomy?.genres.length ? evidence.some((claim) => claim.kind === "genre" && claim.source === "sourceCaption")
         ? "instagram" : "announcement" : "unknown",
-      auditJson: JSON.stringify({ credits: event.currentTaxonomy ? [] : row.credits, evidence, discardedClaims: row.discardedClaims }),
+      auditJson: JSON.stringify({ credits: event.currentTaxonomy ? [] : row.credits, evidence, discardedClaims: row.discardedClaims,
+        ...(!options.categoryOnly ? { performerReviewVersion: BILLED_PROGRAMME_REVIEW_VERSION,
+          billedHandleContext: billedHandleContextKey(event.performerHandles) } : {}) }),
     };
-    const fallback = taxonomy ?? getEventDiscoveryTaxonomy(event);
+    if (!classified && !local?.complete && !event.currentTaxonomy) {
+      result.deferred = true;
+      return result;
+    }
+    if (options.categoryOnly) return result;
+    const fallback = taxonomy ?? getStoredOrLegacyEventTaxonomy(event);
     const format = getPerformerGenreResearchFormat(fallback);
     const corroborated = taxonomy && corroborateLiveProgrammeGenre(event, taxonomy);
-    if (corroborated) {
+    if (corroborated && !event.preferPerformerResearch) {
       result.method = "estimate";
       result.estimatedGenres = [corroborated.genre];
-      result.auditJson = JSON.stringify({ ...JSON.parse(result.auditJson), programmeGenre: corroborated });
+      // This source-only estimate has not used the named performer's web lookup.
+      result.auditJson = JSON.stringify({ ...JSON.parse(result.auditJson), performerReviewVersion: undefined, programmeGenre: corroborated });
       return result;
     }
     if (format) {
+      const role = fallback.categories.find(c => c === "live" || c === "party");
+      if (role && isExternalMusicRoleExcluded(event, role)) return result;
       const acts = getPerformerGenreResearchActs(event, format, true);
       if (acts.length) lookups.push({ event, result, format, acts, excludedGenres });
     } else if (!event.currentTaxonomy && !local?.complete && fallback.primaryCategory === "other" &&
       !fallback.formats.length && event.venue.trim() && validDate(event.date)) {
       const listing = getEventListingResearchAct(event);
       if (listing && !/^(?:event|dogadjaj|tba|unknown|nepoznato)$/i.test(listing.billedName)) {
-        lookups.push({ event, result, format: "live", acts: [listing], excludedGenres, discoveryOnly: true });
+        const billed = getBilledProgrammeActs(event);
+        lookups.push({ event, result, format: "live", acts: billed.length ? billed : [listing], excludedGenres, discoveryOnly: true });
       }
     }
     return result;
   });
 
-  const toEstimate = lookups.filter(({ acts }) => acts.some(({ titleOnly }) => !titleOnly));
-  const estimated = toEstimate.length && Date.now() < deadlineAt
-    ? await (options.estimate ?? estimatePerformerGenresBatch)(toEstimate.map(({ event, acts }) => ({
-      key: event.key, eventTitle: event.title, acts: acts.filter(({ titleOnly }) => !titleOnly),
-    })), providerOptions(options, deadlineAt)).catch(() => undefined) : undefined;
-  for (const { event, result, excludedGenres } of toEstimate) {
-    const genres = estimated?.results.get(event.key);
-    const compatible = genres?.filter((genre) => !excludedGenres.has(genre));
-    if (compatible?.length) {
-      result.method = "estimate";
-      result.estimatedGenres = compatible;
-      result.auditJson = JSON.stringify({ ...JSON.parse(result.auditJson), estimateModel: estimated?.model });
-    } else if (!genres) {
-      result.deferred = true;
-    }
-  }
-
   const groups = groupWebLookups(lookups.filter(({ event, result }) => result.method === "unknown" && validDate(event.date)))
     .map((lookups) => ({ lookups, retried: false }));
+  const skipEstimates = new Set<string>();
   let nextGroup = 0;
   let searchCalls = 0;
   await Promise.all(Array.from({ length: Math.min(groups.length, WEB_CONCURRENCY) }, async () => {
@@ -236,7 +256,8 @@ export async function resolveEventGenresBatch(
         const key = inputs.length;
         const listingTitle = index === 0 && (!act.titleOnly || lookup.discoveryOnly)
           ? getEventListingResearchAct(lookup.event)?.billedName : undefined;
-        inputs.push({ ...act, key, eventTitle: lookup.event.title, venue: lookup.event.venue,
+        const profileLead = lookup.event.performerSearchHints?.find(hint => !act.titleOnly && hint.performer === act.billedName)?.profileUrl;
+        inputs.push({ ...act, ...(profileLead ? { unverifiedProfileLead: profileLead } : {}), key, eventTitle: lookup.event.title, venue: lookup.event.venue,
           date: lookup.event.date, time: lookup.event.time, city: "Belgrade", trustedFormat: lookup.format, listingTitle,
           ...(lookup.discoveryOnly ? { discoveryOnly: true } : {}) });
         return key;
@@ -253,24 +274,57 @@ export async function resolveEventGenresBatch(
             result.deferred = true;
             continue;
           }
+          result.auditJson = JSON.stringify({ ...JSON.parse(result.auditJson), performerLookup: {
+            scope: lookup.acts.some(a => !a.titleOnly) ? "billed-artists" : "event-listing",
+            outcomes: acts.map((act, index) => ({ name: lookup.acts[index].billedName, status: act!.status })),
+          } });
+          const supportedActs = acts.filter((act, index): act is PerformerGenreResearchResult =>
+            !lookup.acts[index].titleOnly && act?.status === "resolved" && act.billedName === lookup.acts[index].billedName &&
+            Boolean(act.identityEvidence && canPublishPerformerGenreSource(act.identityEvidence.url)));
           if (lookup.discoveryOnly) {
             const listing = acts[0]?.listing;
             const discovered = listing?.discovery;
-            if (!listing || !discovered || !canPublishPerformerGenreSource(listing.identityEvidence.url)) continue;
-            result.taxonomy = { ...discovered.taxonomy, genres: [] };
-            result.auditJson = JSON.stringify({ ...JSON.parse(result.auditJson), categoryListing: {
-              identity: listing.identityEvidence, evidence: discovered.evidence,
-            } });
+            if (listing && discovered && canPublishPerformerGenreSource(listing.identityEvidence.url)) {
+              result.taxonomy = { ...discovered.taxonomy, genres: [] };
+              result.auditJson = JSON.stringify({ ...JSON.parse(result.auditJson), categoryListing: {
+                identity: listing.identityEvidence, evidence: discovered.evidence,
+              } });
+            } else {
+              if (acts.some(act => act?.nonMusicListing)) continue;
+              const roles = acts.flatMap((act, index) => act?.status === "resolved" && act.billedName === lookup.acts[index].billedName &&
+                !lookup.acts[index].titleOnly && act.programmeRole && canPublishPerformerGenreSource(act.programmeRole.evidence.url)
+                ? [{ performer: act.billedName, ...act.programmeRole, identity: act.identityEvidence, corroboration: act.identityCorroboration }] : []);
+              const category = roles[0]?.category;
+              if (!category || isExternalMusicRoleExcluded(lookup.event, category) || !roles.every(role => role.category === category)) {
+                if (supportedActs.length) result.auditJson = JSON.stringify({
+                  ...JSON.parse(result.auditJson), partialProgramme: { responseId: found.responseId, acts: supportedActs },
+                });
+                continue;
+              }
+              // A billed musician's typical role supports a broad music category.
+              // Only the actual announcement may establish the format of this show.
+              result.taxonomy = { primaryCategory: category, categories: [category], genres: [], formats: [] };
+              result.auditJson = JSON.stringify({ ...JSON.parse(result.auditJson), billedProgramme: roles });
+            }
             delete result.deferred;
             if (!getPerformerGenreResearchFormat(result.taxonomy)) continue;
           }
-          const matches = sourcedMatches(acts as PerformerGenreResearchResult[], lookup);
+          const { matches, exactListing } = sourcedMatches(acts as PerformerGenreResearchResult[], lookup);
           if (matches.length) {
-            result.method = "web";
-            result.webResearch = { model: found.model, matches,
-              auditJson: JSON.stringify({ responseId: found.responseId, searchCalls: found.searchCalls, acts }) };
-            delete result.deferred;
+            const audit = { responseId: found.responseId, searchCalls: found.searchCalls, acts, exactListing };
+            if (exactListing || billedProgrammeCovered(lookup, matches)) {
+              result.method = "web";
+              result.webResearch = { model: found.model, matches, auditJson: JSON.stringify(audit) };
+            } else {
+              skipEstimates.add(result.eventId);
+              result.auditJson = JSON.stringify({ ...JSON.parse(result.auditJson), partialProgramme: { ...audit, acts: supportedActs } });
+            }
           }
+          if (!result.webResearch && acts.some((act) => act?.status === "ambiguous")) {
+            skipEstimates.add(result.eventId);
+            result.auditJson = JSON.stringify({ ...JSON.parse(result.auditJson), ambiguousPerformerIdentity: true });
+          }
+          delete result.deferred;
         }
       } catch (error) {
         for (const { result } of group) if (result.method === "unknown") result.deferred = true;
@@ -281,6 +335,24 @@ export async function resolveEventGenresBatch(
       }
     }
   }));
-  return { model: classified.model, results, usage: classified.usage, estimateUsage: estimated?.usage,
-    searchCalls, localClassified: events.length - needsModel.length };
+  const toEstimate = lookups.filter(({ event, result, acts, discoveryOnly }) => !event.preferPerformerResearch && !discoveryOnly && result.method === "unknown" &&
+    !skipEstimates.has(result.eventId) && acts.some(({ titleOnly }) => !titleOnly));
+  const estimated = toEstimate.length && Date.now() < deadlineAt
+    ? await (options.estimate ?? estimatePerformerGenresBatch)(toEstimate.map(({ event, acts }) => ({
+      key: event.key, eventTitle: event.title, acts: acts.filter(({ titleOnly }) => !titleOnly),
+    })), providerOptions(options, deadlineAt)).catch(() => undefined) : undefined;
+  for (const { event, result, excludedGenres } of toEstimate) {
+    const genres = estimated?.results.get(event.key);
+    const compatible = genres?.filter((genre) => !excludedGenres.has(genre));
+    if (compatible?.length) {
+      result.method = "estimate";
+      result.estimatedGenres = compatible;
+      result.auditJson = JSON.stringify({ ...JSON.parse(result.auditJson), estimateModel: estimated?.model });
+    } else if (!genres) {
+      result.deferred = true;
+    }
+  }
+  return { model: classified?.model ?? "explicit-event-evidence", results,
+    usage: classified?.usage ?? { inputTokens: 0, outputTokens: 0, totalTokens: 0 }, estimateUsage: estimated?.usage,
+    searchCalls, localClassified: candidates.length - needsModel.length };
 }

@@ -2,11 +2,8 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@font-face { font-family: "Space Grotesk"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/space-grotesk-400.woff2") format("woff2"); }
-@font-face { font-family: "Space Grotesk"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/space-grotesk-500.woff2") format("woff2"); }
-@font-face { font-family: "Space Grotesk"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/space-grotesk-600.woff2") format("woff2"); }
-@font-face { font-family: "Space Grotesk"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/space-grotesk-700.woff2") format("woff2"); }
-@font-face { font-family: "Event Zeka Cyrillic"; font-style: normal; font-weight: 100 900; font-display: swap; unicode-range: U+0400-04FF; src: url("/fonts/cyrillic-fallback.woff2") format("woff2"); }
+@font-face { font-family: "Space Grotesk"; font-style: normal; font-weight: 300 700; font-display: swap; src: url("/fonts/space-grotesk-variable-v2.woff2") format("woff2"); }
+@font-face { font-family: "Event Zeka Cyrillic"; font-style: normal; font-weight: 100 900; font-display: swap; unicode-range: U+0400-04FF; src: url("/fonts/cyrillic-fallback-normal.woff2") format("woff2"); }
 
 @custom-variant dark (&:is(.dark *));
 

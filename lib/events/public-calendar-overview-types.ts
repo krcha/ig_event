@@ -1,7 +1,5 @@
-import {
-  getEventPrimaryCategory,
-  type EventPrimaryCategory,
-} from "../taxonomy/event-categories";
+import type { EventPrimaryCategory } from "../taxonomy/event-categories";
+import { DISCOVERY_CATEGORY_TONES, getEventDiscoveryTaxonomy, type EventDiscoveryTaxonomy } from "../taxonomy/event-discovery";
 import {
   matchesPublicEventNameArtistOrVenue,
   type PublicEventSearchFields,
@@ -39,12 +37,31 @@ export type PublicCalendarOverviewEvent = PublicEventSearchFields & {
   date: string;
   description?: string;
   eventType: string;
+  eventTaxonomy?: EventDiscoveryTaxonomy;
   venueId?: string;
   venueLocation?: string;
 };
 
+export type PublicCalendarOverviewRow<VenueId extends string = string> = PublicEventSearchFields & {
+  date: string;
+  category: EventPrimaryCategory;
+  venueId?: VenueId;
+  venueLocation?: string;
+};
+
+export function toPublicCalendarOverviewRow<VenueId extends string>(event: PublicCalendarOverviewEvent & { venueId?: VenueId }): PublicCalendarOverviewRow<VenueId> {
+  return {
+    date: event.date, category: DISCOVERY_CATEGORY_TONES[getEventDiscoveryTaxonomy(event).primaryCategory],
+    title: event.title, artists: event.artists, venue: event.venue,
+    ...(event.venueId ? { venueId: event.venueId } : {}),
+    ...(event.venueLocation ? { venueLocation: event.venueLocation } : {}),
+    ...(event.venueAliases?.length ? { venueAliases: event.venueAliases } : {}),
+    ...(event.performerSearchNames?.length ? { performerSearchNames: event.performerSearchNames } : {}),
+  };
+}
+
 export function buildPublicCalendarOverviewPage(
-  events: readonly PublicCalendarOverviewEvent[],
+  events: readonly (PublicCalendarOverviewEvent | PublicCalendarOverviewRow)[],
   filters: { q?: string; venue?: string } = {},
 ): Pick<PublicCalendarOverviewPage, "page" | "venues"> {
   const buckets = new Map<string, PublicCalendarOverviewGroup>();
@@ -67,7 +84,7 @@ export function buildPublicCalendarOverviewPage(
     }
 
     if (!matchesPublicEventNameArtistOrVenue(event, filters.q)) continue;
-    const category = getEventPrimaryCategory(event);
+    const category = "category" in event ? event.category : DISCOVERY_CATEGORY_TONES[getEventDiscoveryTaxonomy(event).primaryCategory];
     const key = JSON.stringify([event.date, category, venueValue]);
     const bucket = buckets.get(key) ?? {
       date: event.date,

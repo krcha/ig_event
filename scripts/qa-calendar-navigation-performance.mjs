@@ -23,6 +23,7 @@ import * as publicSort from "../lib/events/public-event-sort.ts";
 import * as venueNormalization from "../lib/pipeline/venue-normalization.ts";
 import * as calendarWindows from "../lib/events/public-calendar-windows.ts";
 import * as readCache from "../lib/events/public-event-read-cache.ts";
+import { rankEventRecommendations } from "../lib/travel/event-recommendations.ts";
 import * as compressedJson from "../lib/http/compressed-json.ts";
 
 import * as agendaSort from "../lib/events/agenda-sort.ts";
@@ -68,7 +69,7 @@ function compile(file, mocks) {
     if (name === "./calendar-discovery-state") return discoveryState;
     if (name === "lucide-react" || name.startsWith("@/components/") || name.startsWith("./calendar-") || name === "./event-kind-toggle-chips" || name === "./open-now-filter") return components;
     if (name === "next/image") return { __esModule: true, default: "image" };
-    if (name.endsWith(".png")) return { __esModule: true, default: {src:"/skyline.png",width:2170,height:725} };
+    if (name.endsWith(".webp")) return { __esModule: true, default: {src:`/skyline/${name.split("/").at(-1)}`} };
     if (name === "@/lib/events/agenda-sort-options") return agendaOptions;
     if (name === "@/lib/http/compressed-json") return compressedJson;
     if (name === "@/lib/events/agenda-sort") return agendaSort;
@@ -87,6 +88,7 @@ const discoveryState = compile("components/calendar/calendar-discovery-state.ts"
   "@/lib/taxonomy/event-categories": categories,
 });
 const projection = compile("lib/events/calendar-agenda-projection.ts", {
+  "../taxonomy/event-discovery": discovery,
   "server-only": {}, "../taxonomy/event-categories": categories, "./event-time-presentation": presentation,
   "./event-time": eventTime, "./calendar-time-bands": bands, "./event-session": sessions,
 });
@@ -212,7 +214,7 @@ assert.equal((await selection.resolveCalendarVenueSelection("Old alias", {})).va
 legacyOptions.push({ value: "id:venue-b", label: "Other venue", names: ["Old alias"] });
 assert.equal((await selection.resolveCalendarVenueSelection("Old alias", {})).value, "Old alias", "Ambiguous legacy aliases must retain the existing name-matching behavior.");
 
-for (const mobile of [false, true]) for (const sortMode of ["time","late","title","venue", "distance"]) {
+for (const mobile of [false, true]) for (const sortMode of ["time", "popularity", "venue", "distance"]) {
   const VirtualAgendaList = Object.assign(({items,children})=>items.map(children),{qaRender:true});
   const {CalendarAgenda}=compile("components/calendar/calendar-agenda.tsx",{
     react:{useMemo:cb=>cb(),useState:v=>[v,()=>{}],useEffect:()=>{}},"./virtual-agenda-list":{VirtualAgendaList},
@@ -224,7 +226,7 @@ for (const mobile of [false, true]) for (const sortMode of ["time","late","title
   const rows=nodes(tree,node=>node.props?.["data-calendar-event-id"]);
   assert.deepEqual(rows.map(node=>node.props["data-calendar-event-id"]),ordered.map(e=>e._id),`The whole ${sortMode} ordering must survive the ${mobile?"mobile":"desktop"} rendering path.`);
   assert.equal(new Set(rows.map(node=>node.props["data-calendar-event-id"])).size,events.length);
-  if(sortMode==="title"||sortMode==="venue"||sortMode==="distance")assert.equal(nodes(tree,node=>node.props?.["data-calendar-time-band"]!==undefined).length,0,"Alphabetical and distance lists cannot be regrouped by time.");
+  if (sortMode !== "time") assert.equal(nodes(tree,node=>node.props?.["data-calendar-time-band"]!==undefined).length,0,"Popularity, venue and distance lists cannot be regrouped by time.");
 }
 
 {
@@ -239,9 +241,7 @@ for (const mobile of [false, true]) for (const sortMode of ["time","late","title
   assert.deepEqual(nodes(tree, node => node.props?.["data-calendar-event-id"]).map(row => row.props["data-calendar-event-id"]),
     [...compact].reverse().map(event => event._id), "The complete client matching set must be sorted from the shared GPS fix before virtualization.");
   assert.equal(nodes(tree, node => node.props?.["data-calendar-distance-location"]).length, 0, "A valid GPS fix does not show a redundant permission prompt.");
-  const tint = nodes(tree, node => node.type === "img" && node.props?.["aria-hidden"])[0];
-  assert.equal(tint.props.loading, "lazy", "Closed poster tints should not eagerly load the whole day.");
-  assert.match(tint.props.src, /\?w=192$/, "Closed rows use the smallest supported first-party image variant.");
+  assert.equal(nodes(tree, node => node.type === "img").length, 0, "Collapsed event rows must not request poster images.");
   userPosition = null;
   const fallback = CalendarAgenda({ events: compact, sortMode: "distance", openNowActive: false, hasActiveFilters: false, clearFiltersHref: "/" });
   assert.equal(nodes(fallback, node => node.props?.["data-calendar-distance-location"]).length, 1, "A distance link without a GPS fix offers an explicit permission action.");
@@ -262,16 +262,17 @@ for (const mobile of [false, true]) for (const sortMode of ["time","late","title
 {
   const names = ["Centrala", "Čarolija", "Ćaskanje", "Dan", "Džez", "Đir", "Klub 2", "Klub 10", "Leto", "Ljubav", "Novi", "Njiva", "Sava", "Šetnja", "Zabava", "Žurka"];
   const times = ["06:00", "17:59", "18:00", "21:59", "22:00", "23:59", undefined, "00:00", "05:59"];
-  const lateOrder = [8, 7, 5, 4, 3, 2, 1, 0, 6];
+  const followerCounts = [300, 50, 0, undefined, -3, 1.5, 50, 300];
   const fixture = Array.from({ length: 168 }, (_, index) => {
     const title = (index * 7 + 15) % names.length, venue = (index * 11 + 5) % names.length;
     const time = (index * 5 + 7) % times.length, distance = (index * 11 + 9) % 19;
     const category = index % 3 ? "live" : "party";
     return {
-      title, venue, time, late: lateOrder.indexOf(time), distance,
+      venue, time, popularity: [0, 1, 2, 3, 3, 3, 1, 0][index % followerCounts.length], distance,
       event: {
         _id: "busy-" + index, date: "2026-10-31", title: names[title], venue: names[venue],
         time: times[time], timeStatus: times[time] ? "confirmed" : "unknown",
+        venueInstagramFollowerCount: followerCounts[index % followerCounts.length],
         venueLatitude: distance === 18 ? undefined : 44 + distance / 1000, venueLongitude: 20,
         eventTaxonomy: { primaryCategory: category, categories: [category], genres: [], formats: [] },
       },
@@ -289,11 +290,12 @@ for (const mobile of [false, true]) for (const sortMode of ["time","late","title
     react: { useMemo: callback => callback() },
     "./virtual-agenda-list": { VirtualAgendaList }, "@/lib/events/calendar-time-band-definitions": bands,
   });
-  for (const sortMode of ["title", "venue", "time", "late", "distance"]) {
+  for (const sortMode of ["popularity", "venue", "time", "distance"]) {
     const ordered = agendaSort.sortAgendaEvents(fixture.map(row => row.event), sortMode);
     const rows = projection.projectCalendarAgendaEvents(ordered, new Map(), new Map());
     const serverKey = sortMode === "distance" ? "time" : sortMode;
-    const serverOrder = [...fixture].sort((a, b) => a[serverKey] - b[serverKey]);
+    const serverOrder = [...fixture].sort((a, b) => a[serverKey] - b[serverKey] || (serverKey === "popularity" ? a.time - b.time : 0));
+    assert.ok(rows.every(row => !Object.hasOwn(row, "venueInstagramFollowerCount")));
     assert.deepEqual(rows.map(row => row._id), serverOrder.map(row => row.event._id));
     userPosition = sortMode === "distance" ? { latitude: 44, longitude: 20 } : null;
     const expected = userPosition ? [...serverOrder].sort((a, b) => a.distance - b.distance) : serverOrder;
@@ -329,7 +331,12 @@ for (const mobile of [false, true]) for (const sortMode of ["time","late","title
     ...projected[3], band: "night",
     eventTaxonomy: { primaryCategory: "party", categories: ["party"], genres: ["techno"], formats: ["dj-set"] },
   };
-  const legacy = { ...projected[4], title: "House party", eventType: "nightlife", band: "evening" };
+  const [legacy] = projection.projectCalendarAgendaEvents([
+    { ...events[4], title: "Friday night", description: "Doors open at 22:00.", eventType: "nightlife" },
+  ], new Map(), new Map());
+  const [described] = projection.projectCalendarAgendaEvents([
+    { ...events[0], _id: "described", title: "Friday trio", description: "Live jazz concert.", eventType: "live music" },
+  ], new Map(), new Map());
   const standUp = {
     ...projected[5], band: "evening",
     eventTaxonomy: { primaryCategory: "culture", categories: ["culture"], genres: [], formats: ["stand-up"] },
@@ -338,9 +345,9 @@ for (const mobile of [false, true]) for (const sortMode of ["time","late","title
     ...projected[6], band: "evening",
     eventTaxonomy: { primaryCategory: "culture", categories: ["culture"], genres: [], formats: ["screening"] },
   };
-  const render = (query) => {
+  const render = (query, day = [hybrid, jazz, late, legacy, hybrid, standUp, film]) => {
     discoveryParams = new URLSearchParams(query);
-    const tree = CalendarAgenda({ events: [hybrid, jazz, late, legacy, hybrid, standUp, film], openNowActive: false, hasActiveFilters: false, clearFiltersHref: "/" });
+    const tree = CalendarAgenda({ events: day, openNowActive: false, hasActiveFilters: false, clearFiltersHref: "/" });
     const rows = nodes(tree, node => node.props?.["data-calendar-event-id"]);
     return {
       ids: rows.map(node => node.props["data-calendar-event-id"]),
@@ -361,12 +368,16 @@ for (const mobile of [false, true]) for (const sortMode of ["time","late","title
   assert.equal(nodes(categoriesOnly.row(jazz._id), node => node.props?.["data-calendar-genre-label"] === "jazz-blues")[0].props.children, "Džez i bluz");
   assert.match(JSON.stringify(nodes(categoriesOnly.row(hybrid._id), node => node.props?.["data-category-tone"])[0].props.children), /DJ set/);
   const filtered = render("category=party,live&genre=electronic&time=evening");
-  assert.deepEqual(filtered.ids, [hybrid._id], "Category choices are OR, with verified genre and time applied as AND.");
-  assert.equal(filtered.count, 1);
-  assert.equal(filtered.facets.categoryCounts.get("party"), 1);
+  assert.deepEqual(filtered.ids, [hybrid._id, late._id], "Category choices are OR, the genre is AND, and retired time links no longer filter events.");
+  assert.equal(filtered.count, 2);
+  assert.equal(filtered.facets.categoryCounts.get("party"), 2);
   assert.equal(filtered.facets.categoryCounts.get("live"), 1);
   assert.equal(filtered.facets.genreCounts.get("house"), 1, "Legacy title tags must not become verified genre filters.");
   assert.deepEqual(render("genre=unknown").ids, [legacy._id], "Unknown genre matches music without an announced genre only.");
+  assert.deepEqual(render("category=live&genre=jazz-blues", [described]).ids, [described._id],
+    "The genre filter must retain explicit programme evidence from a server-only description.");
+  assert.deepEqual(render("genre=unknown", [described]).ids, []);
+  assert.ok(!Object.hasOwn(described, "description"));
   const comedy = render("category=culture&format=stand-up");
   assert.deepEqual(comedy.ids, [standUp._id], "Stand-up narrows the culture category without matching films.");
   assert.equal(comedy.facets.standUpCount, 1);
@@ -397,6 +408,23 @@ const agendas = nodes(tree, node => node.type === "CalendarAgenda");
 assert.equal(agendas.length, 1);
 assert.equal(agendas[0].props.events.length, 8);
 assert.ok(!JSON.stringify(agendas[0].props.events).includes("private-sized-hours-data"));
+{
+  pageEvents = events.map((event, index) => ({
+    ...event, performerGenreResearch: { sources: [{ performer: "Sample act", url: "https://example.org/music-profile" }] },
+    venueInstagramFollowerCount: index === events.length - 1 ? 42_424_242 : undefined,
+  }));
+  const popular = await page({ searchParams: Promise.resolve({ month: "2026-10", day: "2026-10-31", sort: "popularity", time: "evening" }) });
+  const agenda = nodes(popular, node => node.type === "CalendarAgenda")[0];
+  assert.ok(agenda.props.events.every(event => !Object.hasOwn(event, "performerGenreResearch")),
+    "The home agenda carries searchable genre values without shipping artist research links to the client.");
+  assert.equal(agenda.props.events[0]._id, events.at(-1)._id, "The selected-day server route sorts by canonical venue followers before projection.");
+  assert.ok(!JSON.stringify(agenda.props.events).includes("42424242"), "The calendar agenda hydrates the ranked events without follower counts.");
+  const toolbar = nodes(popular, node => node.type === "EventsToolbar")[0];
+  const params = new URL(toolbar.props.openNowHref, seo.SITE_ORIGIN).searchParams;
+  assert.equal(params.get("sort"), "popularity");
+  assert.equal(params.has("time"), false);
+  pageEvents = events;
+}
 const canonicalAgenda = JSON.stringify(agendas[0].props.events);
 for (const locale of localeConfig.LOCALES) {
   pageLocale = locale;
@@ -470,6 +498,11 @@ try {
   globalThis.fetch = async () => { calls++; return Response.json(data); };
   await fetchCalendarOverview(options);
   assert.equal(calls, 3, "A failed refresh must remain retryable.");
+  await fetchCalendarOverview({ ...options, scope: "week" });
+  await fetchCalendarOverview({ ...options, month: "2026-11", scope: "week" });
+  assert.equal(calls, 4, "One seven-day response must survive a selected date crossing into a new month.");
+  await fetchCalendarOverview({ ...options, month: "2026-11", scope: "month" });
+  assert.equal(calls, 5, "The month picker must request its own range.");
 } finally { globalThis.fetch = originalFetch; Date.now = originalNow; }
 
 const apiCalls = [];
@@ -487,6 +520,14 @@ for (const query of ["month=2026-13&weekStart=2026-10-30", "month=2026-10&weekSt
   assert.equal((await api.GET(new NextRequest(`https://eventzeka.com/api/calendar/overview?${query}`))).status, 400);
 }
 assert.equal(apiCalls.length, 2, "Invalid counter ranges must not dispatch backend reads.");
+apiCalls.length = 0;
+const weekOverview = await api.GET(new NextRequest("https://eventzeka.com/api/calendar/overview?scope=week&month=2026-10&weekStart=2026-10-30&q=jazz&venue=id%3Aa"));
+assert.equal(weekOverview.status, 200);
+assert.deepEqual(apiCalls, [{ fromDate: "2026-10-30", beforeDate: "2026-11-06", q: "jazz", venue: "id:a" }], "The initial strip reads exactly seven days with the current search and venue filters.");
+apiCalls.length = 0;
+const monthOverview = await api.GET(new NextRequest("https://eventzeka.com/api/calendar/overview?scope=month&month=2026-11&weekStart=2026-10-30"));
+assert.equal(monthOverview.status, 200);
+assert.deepEqual(apiCalls, [{ fromDate: "2026-11-01", beforeDate: "2026-12-01", q: undefined, venue: undefined }], "The opened picker only reads its displayed month.");
 const unavailableApi = compile("app/api/calendar/overview/route.ts", {
   "next/server": require("next/server.js"), "@/lib/events/nightlife-date": nightlife, "@/lib/events/mobile-week": week,
   "@/lib/events/public-calendar-overview": { loadPublicCalendarOverviewWindow: async () => ({ groups: [], venues: [], error: "Internal backend failure" }) },
@@ -636,3 +677,73 @@ assert.equal(readCache.isPriorityCalendarWindow("2026-10-31", "2026-11-01", dayN
 assert.equal(readCache.isPriorityCalendarWindow("2026-10-31", "2026-11-03", dayNow), false);
 assert.equal(readCache.isPriorityCalendarWindow("2031-10-31", "2031-11-01", dayNow), false);
 console.log("Calendar navigation QA passed: one responsive tree, compact metadata parity, independent day rendering, exact counts, bounded reads, near-term cache protection, expiry and recovery.");
+
+{
+  const { loadRecommendationWindow } = compile("lib/travel/recommendation-window.ts", {
+    "server-only": {}, "../../convex/_generated/api": { api: { events: { listPublicRecommendationWindowPaginated: "recommendations" } } },
+    "../events/public-calendar-windows": calendarWindows, "../events/public-event-read-cache": readCache,
+  });
+  const calls = [];
+  let active = 0, peak = 0, fail = false;
+  const client = { url: "https://compare.example", async query(ref, args) {
+    assert.equal(ref, "recommendations");
+    active++;
+    peak = Math.max(peak, active);
+    try {
+      await new Promise(resolve => setImmediate(resolve));
+      calls.push(args);
+      if (fail) throw new Error("unavailable");
+      return args.cursor === null ? { page: [], isDone: false, continueCursor: "page2" }
+        : { page: calendarWindows.buildPublicCalendarDateWindows(args.fromDate, args.beforeDate, 1).map(day => ({ _id: day.fromDate, date: day.fromDate })), isDone: true, continueCursor: "" };
+    } finally { active--; }
+  } };
+  const window = { fromDate: "2026-11-27", beforeDate: "2026-12-11" };
+  const [first, concurrent] = await Promise.all([loadRecommendationWindow(client, window), loadRecommendationWindow(client, window)]);
+  assert.equal(first.events.length, 14);
+  assert.deepEqual(concurrent, first);
+  assert.equal(peak, 2);
+  assert.equal(calls.length, 10, "Two references share all reads, including continuations after an empty page.");
+  assert.deepEqual(await loadRecommendationWindow(client, window), first);
+  assert.equal(calls.length, 10);
+  const overlap = await loadRecommendationWindow(client, { fromDate: "2026-11-28", beforeDate: "2026-12-12" });
+  assert.equal(calls.length, 12, "Changing the reference day reloads only the new day.");
+  assert.equal(overlap.events[0]._id, "2026-11-28");
+  const isolated = { ...client, url: "https://other.example" };
+  fail = true;
+  assert.ok((await loadRecommendationWindow(isolated, window)).error);
+  fail = false;
+  assert.equal((await loadRecommendationWindow(isolated, window)).events.length, 14);
+
+  // Warming a single GPS programme day must preserve the shared Convex keys
+  // of a subsequent 14-day comparison, including an empty, already-read day.
+  const compareWindow = { fromDate: "2026-11-28", beforeDate: "2026-12-12" };
+  const days = calendarWindows.buildPublicCalendarDateWindows(compareWindow.fromDate, compareWindow.beforeDate, 1);
+  const ranges = calendarWindows.buildPublicCalendarDateWindows(compareWindow.fromDate, compareWindow.beforeDate, 3);
+  const key = ({ fromDate, beforeDate }) => fromDate + "/" + beforeDate;
+  const now = Date.parse("2026-11-27T17:00:00Z");
+  const candidates = days.filter((_, index) => index !== 7).flatMap(({ fromDate: date }) => ["house", "folk"].map(genre => ({
+    _id: date + genre, date, title: genre, venue: "Test venue", status: "approved", genreEstimated: false,
+    eventTaxonomy: { primaryCategory: "party", categories: ["party"], formats: ["dj-set"], genres: [genre] },
+  })));
+  const reference = { ...candidates[0], _id: "reference" };
+  const expected = rankEventRecommendations(reference, candidates, now);
+  assert.equal(expected.same.length, 6);
+  assert.equal(expected.different.length, 6);
+  for (const warm of [[], [0], [7], [0, 7], [0, 1, 2]]) {
+    const requested = [];
+    const isolatedClient = { url: "https://partial-cache.example/" + warm.join("-"), async query(_ref, args) {
+      requested.push(key(args));
+      const page = candidates.filter(event => event.date >= args.fromDate && event.date < args.beforeDate);
+      return { page, isDone: true, continueCursor: "" };
+    } };
+    for (const index of warm) await loadRecommendationWindow(isolatedClient, days[index]);
+    requested.length = 0;
+    const actual = await loadRecommendationWindow(isolatedClient, compareWindow);
+    const expectedKeys = ranges.filter(range => days.some((day, index) =>
+      day.fromDate >= range.fromDate && day.fromDate < range.beforeDate && !warm.includes(index))).map(key);
+    assert.deepEqual(requested.sort(), expectedKeys.sort(), "Warmed days " + warm.join(",") + " must preserve the original RPC ranges.");
+    assert.deepEqual(actual.events, candidates, "Each original event appears once, in chronological order. Empty days stay empty.");
+    assert.deepEqual(rankEventRecommendations(reference, actual.events, now), expected);
+  }
+
+}

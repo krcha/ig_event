@@ -91,8 +91,7 @@ function getDayRevision(events: PublicEvent[]): string {
 export async function loadDiscoverEventsPage(date: string, requestedPage: number): Promise<{
   currentPage: number;
   error?: string;
-  events: DiscoverFeedEvent[];
-  distanceEvents: DiscoverFeedEvent[];
+  desktop: Promise<{ events: DiscoverFeedEvent[]; distanceEvents: DiscoverFeedEvent[] }>;
   mobileEvents: MobileDiscoverEvent[];
   firstEventNumber: number;
   lastEventNumber: number;
@@ -110,8 +109,12 @@ export async function loadDiscoverEventsPage(date: string, requestedPage: number
   return {
     currentPage,
     ...(result.error ? { error: result.error } : {}),
-    events: await enrichBatch(pageEvents),
-    distanceEvents: result.events.map(mapDistanceEvent),
+    // The swipe deck uses its own compact projection. Desktop-only caption
+    // enrichment and the distance index can finish in a separate boundary.
+    desktop: enrichBatch(pageEvents).then(events => ({
+      events,
+      distanceEvents: result.events.map(mapDistanceEvent),
+    })),
     mobileEvents: result.events.map(mapMobileEvent),
     firstEventNumber: pageEvents.length > 0 ? startIndex + 1 : 0,
     lastEventNumber: startIndex + pageEvents.length,

@@ -95,7 +95,7 @@ function readDateMinutes(date: string | null | undefined): number | null {
   return parsed / 60_000;
 }
 
-function createBelgradeInstantResolver(): InstantResolver {
+export function createBelgradeInstantResolver(): InstantResolver {
   const candidatesByWallMinute = new Map<number, number[]>();
   return (wallMinutes, boundary) => {
     let candidates = candidatesByWallMinute.get(wallMinutes);
@@ -195,8 +195,8 @@ export function getVenueClosingForEventStart(options: {
   date: string;
   startTime: string;
   venueHours?: VenueHoursCacheFields | null;
-}): { date: string; time: string } | null {
-  const closingMinutes = resolveVenueClosingMinutes(options, resolveBelgradeInstant);
+}, resolveInstant = createBelgradeInstantResolver()): { date: string; time: string } | null {
+  const closingMinutes = resolveVenueClosingMinutes(options, resolveInstant);
   if (closingMinutes === null) {
     return null;
   }
@@ -261,6 +261,7 @@ function hasKnownHoursForDate(
 function getOpeningState(
   venueHours: VenueHoursCacheFields | null | undefined,
   now: Date | number,
+  resolveInstant = createBelgradeInstantResolver(),
 ): {
   current: BelgradeNow;
   open: boolean;
@@ -277,8 +278,8 @@ function getOpeningState(
   }
   const nowTimestamp = now instanceof Date ? now.getTime() : now;
   const activeOpening = getOpeningIntervals(readOpeningHours(venueHours), current.date).find((interval) => {
-    const start = resolveBelgradeInstant(interval.start, "start");
-    const end = resolveBelgradeInstant(interval.end, "end");
+    const start = resolveInstant(interval.start, "start");
+    const end = resolveInstant(interval.end, "end");
     return start !== null && end !== null && start <= nowTimestamp && nowTimestamp < end;
   });
 
@@ -307,8 +308,9 @@ export function getOpeningThroughArrival(
 export function isVenueOpenNow(
   venueHours: VenueHoursCacheFields | null | undefined,
   now: Date | number = Date.now(),
+  resolveInstant = createBelgradeInstantResolver(),
 ): boolean {
-  return getOpeningState(venueHours, now)?.open ?? false;
+  return getOpeningState(venueHours, now, resolveInstant)?.open ?? false;
 }
 
 export type OpenNowEventState = "active" | "possible" | "inactive";

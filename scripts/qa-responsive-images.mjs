@@ -28,6 +28,9 @@ try {
   }
   assert.equal(getResponsiveEventImageUrl("https://evil.test/image.jpg", 384), null);
   assert.equal(getResponsiveEventImageSrcSet("/api/discover/images/event-1", "storage-v2")?.split(", ").length, RESPONSIVE_IMAGE_WIDTHS.length);
+  const swipeSrcSet = getResponsiveEventImageSrcSet("/api/discover/images/event-1", "storage-v2", 1080);
+  assert.match(swipeSrcSet, /w=1080&v=storage-v2 1080w$/);
+  assert.doesNotMatch(swipeSrcSet, /1600w/, "High-DPR swipe cards do not request the full-poster variant.");
   assert.match(getResponsiveEventImageUrl("/api/discover/images/event-1", 384, "storage-v2"), /w=384&v=storage-v2$/);
   assert.equal(getDiscoverImageVersion({ imageStorageId: "storage-v2", updatedAt: 100 }), "storage-v2");
   assert.equal(getDiscoverImageVersion({ updatedAt: 100 }), 100);

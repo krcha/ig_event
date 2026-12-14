@@ -5,6 +5,7 @@ import {
 } from "convex/server";
 import { v } from "convex/values";
 import { requireAdminOrServiceSecret } from "./authz";
+import { eventDiscoveryTaxonomy } from "./eventDiscoveryValues";
 import { markSourceOccurrenceTopologyMutation } from "./internal/sourceOccurrenceTopologyEpoch";
 import {
   approvedLegacyVenueRepairArgs,
@@ -23,7 +24,9 @@ import {
   getPublicDuplicateEventIds,
   listApprovedUpcomingByDatePaginatedHandler,
   listPublicCalendarEventsWindowPaginatedHandler,
+  listPublicCalendarOverviewRowsPaginatedHandler,
   listPublicEventsWindowHandler,
+  listPublicRecommendationWindowPaginatedHandler,
 } from "./eventDomain/publicReads";
 import {
   refreshCanonicalEventDerivedStates,
@@ -168,7 +171,7 @@ export const classifyPendingModerationUniqueness = query({
 });
 
 export const getPublicApprovedEvent = query({
-  args: { id: v.string() },
+  args: { id: v.string(), includeEventTaxonomy: v.optional(v.boolean()), followReviewedBookmark: v.optional(v.boolean()) },
   handler: getPublicApprovedEventHandler,
 });
 
@@ -296,6 +299,40 @@ export const listPublicCalendarEventsWindowPaginated = query({
     includePerformerGenreResearch: v.optional(v.boolean()),
   },
   handler: listPublicCalendarEventsWindowPaginatedHandler,
+});
+
+export const listPublicCalendarOverviewRowsPaginated = query({
+  args: { fromDate: v.string(), beforeDate: v.string(), cursor: v.optional(v.union(v.string(), v.null())) },
+  returns: v.object({
+    continueCursor: v.string(), isDone: v.boolean(), rawPageCount: v.number(), scanLimitReached: v.boolean(),
+    page: v.array(v.object({
+      date: v.string(), category: v.union(v.literal("club"), v.literal("live"), v.literal("culture"), v.literal("event")),
+      title: v.string(), artists: v.array(v.string()), performerSearchNames: v.optional(v.array(v.string())),
+      venue: v.string(), venueId: v.optional(v.id("venues")), venueLocation: v.optional(v.string()), venueAliases: v.optional(v.array(v.string())),
+    })),
+  }),
+  handler: listPublicCalendarOverviewRowsPaginatedHandler,
+});
+
+export const listPublicRecommendationWindowPaginated = query({
+  args: {
+    fromDate: v.string(),
+    beforeDate: v.string(),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  returns: v.object({
+    continueCursor: v.string(),
+    isDone: v.boolean(),
+    rawPageCount: v.number(),
+    scanLimitReached: v.boolean(),
+    page: v.array(v.object({
+      _id: v.id("events"), title: v.string(), venue: v.string(), date: v.string(),
+      time: v.optional(v.string()), timeStatus: eventTimeStatus, status: v.literal("approved"),
+      eventTaxonomy: eventDiscoveryTaxonomy, genreEstimated: v.boolean(),
+      venueId: v.optional(v.id("venues")), genreResearched: v.optional(v.literal(true)),
+    })),
+  }),
+  handler: listPublicRecommendationWindowPaginatedHandler,
 });
 
 export const listApprovedUpcomingByDatePaginated = query({

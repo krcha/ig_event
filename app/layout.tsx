@@ -122,7 +122,9 @@ function AppDocument({
 
   return (
     <html className="dark" lang={LOCALE_LANGUAGE_TAGS[locale]}>
-      <head><link rel="preload" href="/fonts/space-grotesk-400.woff2" as="font" type="font/woff2" crossOrigin="anonymous" /><link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossOrigin="anonymous" /></head>
+      <head>
+        <link rel="preload" href="/fonts/space-grotesk-variable-v2.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+      </head>
       <body className="min-h-screen bg-background text-foreground antialiased">
         <LocaleProvider locale={locale}>
           {authEnabled ? (

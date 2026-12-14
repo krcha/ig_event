@@ -7,6 +7,7 @@ import {
   assertServiceCreateEventPolicy,
   deferServiceApprovalForUnresolvedVenue,
   hasEventEvidenceV2AutoApproval,
+  hasUnlocatedCarouselRangeEvidenceForReview,
 } from "../../lib/events/event-update-precondition";
 import { assertPublicEventImageWrite } from "../../lib/images/public-event-image";
 import { PUBLICATION_POLICY_VERSION } from "../../lib/domain/publication/policy";
@@ -378,29 +379,35 @@ export async function createEventHandler(
     eventArgs.venue,
   );
   const deferApprovalForVenue = kind === "service" && eventArgs.status === "approved" && !venueFields.venueId;
+  let venueReviewReason: "unresolved_venue_identity" | "unverified_venue_account" | undefined;
   if (kind === "service") {
+    const candidate = { ...eventArgs, ...venueFields };
+    const fencedReviewSource = occurrencePlan && eventArgs.sourceOccurrenceKey && !requireCanonicalApprovedDuplicate
+      ? sourceDocument?._id : undefined;
     const structuredEvidenceApproval = hasEventEvidenceV2AutoApproval(
       eventArgs.normalizedFieldsJson,
-      { ...eventArgs, ...venueFields },
+      candidate,
     );
+    const reviewUnlocatedRange = deferApprovalForVenue && !structuredEvidenceApproval && fencedReviewSource !== undefined &&
+      hasUnlocatedCarouselRangeEvidenceForReview(eventArgs.normalizedFieldsJson, candidate);
     if (
       eventArgs.status === "approved" &&
       !venueFields.venueInstagramHandle &&
-      !structuredEvidenceApproval
+      !structuredEvidenceApproval && !reviewUnlocatedRange
     ) {
       throw new Error(
         "Service-authenticated event creation cannot approve an event without a resolved source venue handle.",
       );
     }
-    assertServiceCreateEventPolicy(args.status, args.normalizedFieldsJson, {
-      ...eventArgs,
-      ...venueFields,
-    });
+    assertServiceCreateEventPolicy(reviewUnlocatedRange ? "pending" : args.status, args.normalizedFieldsJson, candidate);
     if (eventArgs.status === "approved") {
-      await assertPersistedServiceSourcePolicy(ctx, {
-        ...eventArgs,
-        ...venueFields,
+      venueReviewReason = await assertPersistedServiceSourcePolicy(ctx, candidate, {
+        reviewUnmappedAccountFrom: fencedReviewSource,
+        reviewUnlocatedRangeFrom: reviewUnlocatedRange ? fencedReviewSource : undefined,
       });
+      if (venueReviewReason && sourceDocument && occurrencePlan) {
+        assertSourceOccurrencePlanMatchesSourceDocument(occurrencePlan, sourceDocument);
+      }
     }
   }
   void _serviceSecret;
@@ -412,7 +419,7 @@ export async function createEventHandler(
       { ...eventArgs, ...venueFields },
       [],
       {
-        returnUniqueApprovedDuplicate: canReturnCanonicalApprovedDuplicate,
+        returnUniqueApprovedDuplicate: canReturnCanonicalApprovedDuplicate && !venueReviewReason,
       },
     );
     if (existingApprovedDuplicate) {
@@ -432,10 +439,11 @@ export async function createEventHandler(
   if (deferApprovalForVenue && !occurrencePlan) {
     throw new Error("Service event creation needs a source occurrence receipt to hold an unresolved venue for review.");
   }
-  const normalizedEventArgs = normalizeEventTimeWritePatch(deferApprovalForVenue
+  const holdForVenueReview = deferApprovalForVenue || Boolean(venueReviewReason);
+  const normalizedEventArgs = normalizeEventTimeWritePatch(holdForVenueReview
     ? {
         ...eventArgs,
-        normalizedFieldsJson: deferServiceApprovalForUnresolvedVenue(eventArgs.normalizedFieldsJson),
+        normalizedFieldsJson: deferServiceApprovalForUnresolvedVenue(eventArgs.normalizedFieldsJson, venueReviewReason),
         status: "pending" as const,
       }
     : eventArgs);
@@ -511,6 +519,6 @@ export async function createEventHandler(
   });
 
   return returnCreateDisposition
-    ? { eventId, created: true, updatedAt: now, ...(deferApprovalForVenue ? { status: "pending" as const } : {}) }
+    ? { eventId, created: true, updatedAt: now, ...(holdForVenueReview ? { status: "pending" as const } : {}) }
     : eventId;
 }

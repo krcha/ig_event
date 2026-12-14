@@ -1,6 +1,6 @@
 import "server-only";
-import { getEventDiscoveryTaxonomy } from "@/lib/taxonomy/event-discovery";
-import { getEventPrimaryCategory, getEventTags } from "../taxonomy/event-categories";
+import { getEventTags } from "../taxonomy/event-categories";
+import { DISCOVERY_CATEGORY_TONES, getEventDiscoveryTaxonomy } from "../taxonomy/event-discovery";
 import { resolveEventTimePresentation } from "./event-time-presentation";
 import { normalizeEventTime } from "./event-time";
 import { getCalendarTimeBandKey } from "./calendar-time-bands";
@@ -15,22 +15,21 @@ export function projectCalendarAgendaEvents(
 ): CalendarAgendaEvent[] {
   return events.map(event => {
     const presentation = resolveEventTimePresentation(event);
-    const hours = resolveEventTimePresentation({ date: event.date, venueHours: event.venueHours });
+    const hours = presentation.kind === "unknown" ? presentation : resolveEventTimePresentation({ date: event.date, venueHours: event.venueHours });
     const time = normalizeEventTime(event.time);
     const row = { ...event };
     delete row.description;
     delete row.venueHours;
-    const category = getEventPrimaryCategory(event);
-    if (!row.eventTaxonomy && event.description && category !== getEventPrimaryCategory(row)) {
-      row.eventTaxonomy = getEventDiscoveryTaxonomy(event);
-    }
+    delete row.venueInstagramFollowerCount;
+    const eventTaxonomy = getEventDiscoveryTaxonomy(event);
     return {
       ...row,
-      category,
+      eventTaxonomy,
+      category: DISCOVERY_CATEGORY_TONES[eventTaxonomy.primaryCategory],
       tags: getEventTags(event),
       mobileOrder: mobileOrder.get(event._id) ?? 0,
       sessionLabel: getEventSessionLabel(event),
-      venueHoursLabel: hours.kind === "venue_hours" ? hours.label : null,
+      venueHoursLabel: hours.venueHoursLabel ?? null,
       band: getCalendarTimeBandKey(event),
       presentation,
       timeParts: {

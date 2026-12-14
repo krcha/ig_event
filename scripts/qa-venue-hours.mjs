@@ -350,7 +350,7 @@ assert.equal(
   for (const time of [undefined, "", "TBD", "TBA"]) {
     assert.deepEqual(
       resolveEventTimePresentation({ date: WEDNESDAY, time, venueHours }),
-      { heading: "Time", kind: "venue_hours", label: "10:00–18:00, 20:00–02:00" },
+      { heading: "Time", kind: "unknown", label: UNKNOWN_EVENT_TIME_LABEL, venueHoursLabel: "10:00–18:00, 20:00–02:00" },
       "Missing event time should display every venue window with an explicit venue label.",
     );
   }
@@ -414,7 +414,7 @@ assert.equal(
   for (const date of ["2026-11-06", "2026-11-07"]) {
     for (const time of [undefined, "", "TBD", "TBA"]) {
       assert.deepEqual(resolveEventTimePresentation({ date, time, venueHours: karmakoma }),
-        { heading: "Time", kind: "venue_hours", label: "23:00–06:00" },
+        { heading: "Time", kind: "unknown", label: UNKNOWN_EVENT_TIME_LABEL, venueHoursLabel: "23:00–06:00" },
         "A continuous Karmakoma night must display once across midnight on both Friday and Saturday.");
     }
     assert.deepEqual(resolveEventTimeDisplay({ date, time: "TBD", venueHours: karmakoma }),
@@ -424,28 +424,28 @@ assert.equal(
   }
   assert.equal(karmakoma.hoursJson, originalHours, "Display joining must never rewrite the stored civil-day hours.");
   assert.deepEqual(resolveEventTimePresentation({ date: "2026-11-08", time: "TBD", venueHours: karmakoma }),
-    { heading: "Time", kind: "venue_hours", label: "00:00–06:00" },
+    { heading: "Time", kind: "unknown", label: UNKNOWN_EVENT_TIME_LABEL, venueHoursLabel: "00:00–06:00" },
     "A standalone early-hours window must remain visible when there is no later opening.");
   for (const previous of [[], [day(5, [], true)], [day(5, [["23:00", "23:59"]])]]) {
     const unprovenCarryover = hours([...previous,
       day(6, [["00:00", "06:00"], ["23:00", "00:00", true]]), day(0, [["00:00", "06:00"]])]);
-    assert.equal(resolveEventTimePresentation({ date: "2026-11-07", venueHours: unprovenCarryover }).label,
+    assert.equal(resolveEventTimePresentation({ date: "2026-11-07", venueHours: unprovenCarryover }).venueHoursLabel,
       "00:00–06:00, 23:00–06:00",
       "Missing, closed or non-touching previous-day evidence must not erase an independent early opening.");
   }
   const midnightGap = hours([day(5, [["23:00", "00:00", true]]),
     day(6, [["00:30", "06:00"], ["23:00", "00:00", true]]), day(0, [["00:00", "06:00"]])]);
-  assert.equal(resolveEventTimePresentation({ date: "2026-11-06", venueHours: midnightGap }).label, "23:00–00:00",
+  assert.equal(resolveEventTimePresentation({ date: "2026-11-06", venueHours: midnightGap }).venueHoursLabel, "23:00–00:00",
     "A real closing gap at midnight must not be bridged.");
-  assert.equal(resolveEventTimePresentation({ date: "2026-11-07", venueHours: midnightGap }).label, "00:30–06:00, 23:00–06:00");
+  assert.equal(resolveEventTimePresentation({ date: "2026-11-07", venueHours: midnightGap }).venueHoursLabel, "00:30–06:00, 23:00–06:00");
   const daytimeCarryover = hours([day(5, [["23:00", "00:00", true]]),
     day(6, [["00:00", "12:00"], ["23:00", "00:00", true]]), day(0, [["00:00", "06:00"]])]);
-  assert.equal(resolveEventTimePresentation({ date: "2026-11-07", venueHours: daytimeCarryover }).label,
+  assert.equal(resolveEventTimePresentation({ date: "2026-11-07", venueHours: daytimeCarryover }).venueHoursLabel,
     "00:00–12:00, 23:00–06:00", "Unusual daytime carryovers must not be hidden by the nightlife display rule.");
   const alwaysOpen = hours(Array.from({ length: 7 }, (_, weekday) => day(weekday, [["00:00", "00:00", true]])));
-  assert.equal(resolveEventTimePresentation({ date: "2026-11-07", venueHours: alwaysOpen }).label, "Open 24 hours");
+  assert.equal(resolveEventTimePresentation({ date: "2026-11-07", venueHours: alwaysOpen }).venueHoursLabel, "Open 24 hours");
   const adjacentDaytime = hours([day(6, [["10:00", "12:00"], ["12:00", "18:00"]])]);
-  assert.equal(resolveEventTimePresentation({ date: "2026-11-07", venueHours: adjacentDaytime }).label,
+  assert.equal(resolveEventTimePresentation({ date: "2026-11-07", venueHours: adjacentDaytime }).venueHoursLabel,
     "10:00–12:00, 12:00–18:00", "Already complete daytime ranges retain their original boundaries even when touching.");
   for (const time of ["18:30", "20:30"]) {
     assert.deepEqual(resolveEventTimePresentation({ date: "2026-11-06", time, venueHours: karmakoma }),
@@ -482,6 +482,37 @@ const osmHours = normalizeOsmOpeningHours("Mo-Su 20:00-02:00", {
 assert.equal(osmHours.weekly[3].windows[0].start, "20:00");
 assert.equal(osmHours.weekly[3].windows[0].end, "02:00");
 assert.equal(osmHours.weekly[3].windows[0].spansNextDay, true);
+assert.equal(osmHours.weekly.every(day => day.windows.length === 1), true, "Ordinary overnight windows stay on their opening weekday.");
+
+{
+  const normalize = (value, date = "2026-06-14") => normalizeOsmOpeningHours(value, {
+    generatedAt: new Date(NOW).toISOString(),
+    referenceDate: new Date(date + "T12:00:00"),
+  }).weekly;
+  const allDay = day => ({ day, closed: false, windows: [{ day, start: "00:00", end: "00:00", spansNextDay: true }] });
+  const closed = day => ({ day, closed: true, windows: [] });
+  for (const value of ["24/7", "Mo-Su 00:00-24:00"]) {
+    for (const date of ["2026-06-14", "2026-03-29", "2026-10-25"]) {
+      assert.deepEqual(normalize(value, date), Array.from({ length: 7 }, (_, day) => allDay(day)));
+    }
+  }
+  const midweekBreak = normalize("24/7; We off");
+  assert.deepEqual(midweekBreak, Array.from({ length: 7 }, (_, day) => day === 3 ? closed(day) : allDay(day)),
+    "An explicit closure beginning at midnight must have no carryover or invented opening.");
+  const weekend = normalize("Fr 20:00-24:00; Sa 00:00-24:00; Su 00:00-02:00");
+  assert.deepEqual(weekend[5].windows, [{ day: 5, start: "20:00", end: "00:00", spansNextDay: true }]);
+  assert.deepEqual(weekend[6], allDay(6));
+  assert.deepEqual(weekend[0].windows, [{ day: 0, start: "00:00", end: "02:00" }]);
+  assert.deepEqual(weekend[1], closed(1));
+  const linked = normalize("Mo 08:00-24:00; Tu 00:00-20:00");
+  assert.deepEqual(linked[1].windows, [{ day: 1, start: "08:00", end: "00:00", spansNextDay: true }]);
+  assert.deepEqual(linked[2].windows, [{ day: 2, start: "00:00", end: "20:00" }]);
+  assert.deepEqual(normalize("Mo-Th 10:00-20:00; Fr-Su unknown")[5], { day: 5, closed: false, windows: [] });
+  const patch = createManualVenueHoursPatch("24/7", NOW);
+  assert.equal(patch.hoursSource, "manual");
+  assert.equal(patch.hoursFetchedAt, NOW);
+  assert.deepEqual(parseVenueHoursJson(patch.hoursJson).weekly[3], allDay(3));
+}
 
 {
   const nominatim = createNominatimFetch([
@@ -548,7 +579,7 @@ assert.equal(osmHours.weekly[3].windows[0].spansNextDay, true);
     {
       display_name: "Boutique Trojka, Београд, Србија",
       extratags: {
-        opening_hours: "Mo-Su 09:00-22:00",
+        opening_hours: "24/7",
       },
       name: "Boutique Trojka",
       osm_id: 602,
@@ -565,6 +596,9 @@ assert.equal(osmHours.weekly[3].windows[0].spansNextDay, true);
   );
   const query = new URL(nominatim.requests[0].url).searchParams.get("q") ?? "";
   assert.equal(patch?.hoursSource, "osm", "Generic name suffixes should not block OSM matches.");
+  const schedule = parseVenueHoursJson(patch.hoursJson);
+  assert.equal(schedule.weekly.length, 7);
+  assert.ok(schedule.weekly.every(day => !day.closed && day.windows.length === 1 && formatVenueHoursWindow(day.windows[0]) === "Open 24 hours"));
   assert.ok(
     query.startsWith("Boutique Trojka,"),
     "Descriptor-stripped venue name should be queried before the noisy full name.",

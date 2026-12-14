@@ -84,6 +84,7 @@ const deferred = () => { let resolve; const promise = new Promise(r => { resolve
 
 function providerHarness(storage, transport, initial = { isLoaded: true, isSignedIn: false, userId: null }, discoverEvents) {
   let identity = initial, slots = [], cursor = 0, dirty = true, effects = [], snapshot, selections;
+  let mobileActive = true;
   const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
   const hooks = {
     createContext: () => ({ Provider: "provider" }), useContext: () => snapshot,
@@ -125,6 +126,7 @@ function providerHarness(storage, transport, initial = { isLoaded: true, isSigne
   return {
     get value() { return snapshot; },
     get selections() { return selections; },
+    mobile(value) { mobileActive = value; dirty = true; },
     identity(value) { identity = value; dirty = true; },
     async settle() {
       let quiet = 0;
@@ -133,7 +135,7 @@ function providerHarness(storage, transport, initial = { isLoaded: true, isSigne
           dirty = false;
           cursor = 0;
           mod.exports.TestProvider({ children: null, identity: { ...identity, requireAuth: () => { if (identity.isSignedIn) return true; throw Error("Guest save redirected to sign-in"); } } });
-          if (renderSelections) selections = renderSelections(identity, discoverEvents);
+          if (renderSelections) selections = renderSelections(identity, discoverEvents, mobileActive);
           for (const effect of effects.splice(0)) effect();
           quiet = 0;
         }
@@ -221,7 +223,13 @@ const library = events => Response.json({ savedEventIds: events.map(e => e._id),
     if (options?.method) writes++;
     return library([event(id)]);
   }, account("A"), [event(id)]);
+  test.mobile(false);
   await test.settle();
+  assert.equal(test.selections.hydrated, false, "A hidden Discover deck does not hydrate or acknowledge a pending swipe.");
+  assert.equal(test.selections.areConfirmed([id]), false);
+  test.mobile(true);
+  await test.settle();
+  assert.equal(test.selections.hydrated, true);
   assert.equal(test.selections.areConfirmed([id]), true);
   assert.equal(writes, 0, "A pending swipe already saved in the library must not trigger another POST.");
 }

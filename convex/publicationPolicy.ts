@@ -1,3 +1,4 @@
+import { schedulePublishedDiscovery } from "./internal/schedulePublishedDiscovery";
 import type { FunctionReference } from "convex/server";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
@@ -5,6 +6,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation } from "./_generated/server";
 import {
   evaluatePublicationEligibility,
+  firstPublicationPatch,
   PUBLICATION_POLICY_VERSION,
   type PublicationDecision,
 } from "../lib/domain/publication/policy";
@@ -36,9 +38,11 @@ const refreshEventPublicationBatchMutation =
 
 export function toPublicationPatch(
   decision: PublicationDecision,
+  previous: Doc<"events">,
   evaluatedAt = Date.now(),
 ) {
   return {
+    ...firstPublicationPatch(previous, decision.state, evaluatedAt),
     publicationEvaluatedAt: evaluatedAt,
     publicationPolicyVersion: decision.policyVersion,
     publicationReason: decision.reason,
@@ -51,6 +55,9 @@ export async function evaluateEventPublication(
   event: Doc<"events">,
   options: { venueOverride?: Doc<"venues"> } = {},
 ): Promise<PublicationDecision> {
+  if (event.reviewedDuplicateOf) {
+    return { policyVersion: PUBLICATION_POLICY_VERSION, reason: "reviewed_duplicate_represented", state: "hidden" };
+  }
   if (event.status !== "approved") {
     return evaluatePublicationEligibility({
       canonicalSourceGroundingVerified: false,
@@ -165,12 +172,26 @@ export async function evaluateEventPublication(
   });
 }
 
+export type PublicationVenueCache = Map<Doc<"venues">["_id"], Promise<Doc<"venues"> | null>>;
+
+export function loadPublicationVenue(
+  ctx: Pick<QueryCtx, "db"> | Pick<MutationCtx, "db">,
+  id: Doc<"venues">["_id"],
+  cache?: PublicationVenueCache,
+) {
+  const cached = cache?.get(id);
+  if (cached) return cached;
+  const pending = ctx.db.get(id);
+  cache?.set(id, pending);
+  return pending;
+}
+
 export async function isEventPubliclyVisible(
   ctx: QueryCtx | MutationCtx,
   event: Doc<"events">,
-  options: { allowNeverMigratedApproved?: boolean } = {},
+  options: { allowNeverMigratedApproved?: boolean; venueCache?: PublicationVenueCache } = {},
 ): Promise<boolean> {
-  if (event.status !== "approved") return false;
+  if (event.status !== "approved" || event.reviewedDuplicateOf) return false;
   const hasMaterializedDecision =
     event.publicationPolicyVersion !== undefined ||
     event.publicationState !== undefined;
@@ -182,7 +203,7 @@ export async function isEventPubliclyVisible(
     return false;
   }
   if (event.venueId) {
-    const venue = await ctx.db.get(event.venueId);
+    const venue = await loadPublicationVenue(ctx, event.venueId, options.venueCache);
     if (!venue || !isVenuePublic(venue)) return false;
   } else {
     const normalizedHandle = normalizeHandle(
@@ -228,7 +249,7 @@ export async function isEventPubliclyVisible(
     ];
     if (legacyVenueIds.length > 1) return false;
     if (legacyVenueIds.length === 1) {
-      const venue = await ctx.db.get(legacyVenueIds[0]!);
+      const venue = await loadPublicationVenue(ctx, legacyVenueIds[0]!, options.venueCache);
       if (!venue || !isVenuePublic(venue)) return false;
     } else if (await hasCompleteEventVenueBindingCoverage(ctx)) {
       return false;
@@ -251,13 +272,17 @@ async function refreshEventPublicationStatesInline(
   for (const event of events) {
     if (!event) continue;
     const decision = await evaluateEventPublication(ctx, event, options);
-    const patch = toPublicationPatch(decision);
+    const patch = toPublicationPatch(decision, event);
     if (
       event.publicationPolicyVersion !== patch.publicationPolicyVersion ||
       event.publicationReason !== patch.publicationReason ||
       event.publicationState !== patch.publicationState
     ) {
       await ctx.db.patch(event._id, patch);
+    }
+    if (event.publicationState === "publishable" || patch.publicationState === "publishable" ||
+      event.publicationReason === "derived_state_refresh_deferred") {
+      await schedulePublishedDiscovery(ctx, event._id);
     }
   }
 }
@@ -280,6 +305,7 @@ export async function refreshEventPublicationStates(
   for (const event of events) {
     if (!event) continue;
     await ctx.db.patch(event._id, {
+      ...firstPublicationPatch(event, "pending_verification", evaluatedAt),
       publicationEvaluatedAt: evaluatedAt,
       publicationPolicyVersion: PUBLICATION_POLICY_VERSION,
       publicationReason: "derived_state_refresh_deferred",

@@ -1,14 +1,16 @@
+import { CompareTravelLink } from "@/components/travel/compare-timing";
 import { getLocale as getMetadataLocale } from "@/i18n/server";
 import { localizedMetadata, SITE_COPY, formatSeoDate } from "@/lib/i18n/seo";
 import { getEventContentLocales, getLocalizedEventDescription } from "@/lib/i18n/event-content";
 import { localizeHref, LOCALE_LANGUAGE_TAGS } from "@/i18n/config";
 import { publicText } from "@/lib/i18n/public-messages";
 import { formatPublicDate } from "@/lib/i18n/display";
+import { travelText } from "@/lib/travel/copy";
 
 import { LocalizedElement, PublicText } from "@/components/i18n/public-text";
 import type { Metadata } from "next";
 import { LocalizedLink as Link } from "@/components/i18n/public-text";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { cache, type ReactNode } from "react";
 import {
   ArrowLeft,
@@ -17,10 +19,13 @@ import {
   Clock3,
   ExternalLink,
   MapPin,
+  Shuffle,
 } from "lucide-react";
 import { ConvexHttpClient } from "convex/browser";
 import type { FunctionReference } from "convex/server";
 import { EventCategoryPill, EventMetaRow, EventPriceChip, EventSecondaryTags } from "@/components/events/event-meta";
+import { getEventTags } from "@/lib/taxonomy/event-categories";
+import { DISCOVERY_CATEGORY_TONES, DISCOVERY_FORMATS, MUSIC_GENRES, type EventDiscoveryTaxonomy } from "@/lib/taxonomy/event-discovery";
 import { EventSessionLabel } from "@/components/events/event-session-label";
 import { EventCalendarBackLink } from "@/components/calendar/calendar-scroll-restoration";
 import { ReadMoreText } from "@/components/ui/read-more-text";
@@ -110,6 +115,7 @@ type EventRecord = {
   going?: number | string;
   goingCount?: number | string;
   eventType: string;
+  eventTaxonomy?: EventDiscoveryTaxonomy;
   status: "pending" | "approved" | "rejected";
 };
 
@@ -190,7 +196,7 @@ const loadEvent = cache(async function loadEvent(eventId: string): Promise<Event
 
   const convex = new ConvexHttpClient(convexUrl);
   const { event, venues } = await loadPublicEventDetailData<EventRecord, VenueRecord>({
-    loadEvent: () => convex.query(getPublicApprovedEventQuery, { id: eventId }) as Promise<EventRecord | null>,
+    loadEvent: () => convex.query(getPublicApprovedEventQuery, { id: eventId, includeEventTaxonomy: true, followReviewedBookmark: true }) as Promise<EventRecord | null>,
     loadVenues: (loadedEvent) =>
       loadedEvent.venueId
         ? (convex.query(listPublicVenueFieldsByIdsQuery, {
@@ -203,6 +209,8 @@ const loadEvent = cache(async function loadEvent(eventId: string): Promise<Event
   if (!event) {
     return null;
   }
+
+  if (event._id !== eventId) permanentRedirect(localizeHref(`/events/${event._id}`, await getMetadataLocale()));
 
   const venue = event.venueId
     ? venues.find((candidate) => candidate._id === event.venueId)
@@ -328,6 +336,15 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
   if (!event) {
     notFound();
   }
+  const taxonomy = event.eventTaxonomy;
+  const discoveryTags = taxonomy && [
+    ...DISCOVERY_FORMATS.filter(format => taxonomy.formats.includes(format.key)).map(format => format.label),
+    ...MUSIC_GENRES.filter(genre => taxonomy.genres.includes(genre.key)).map(genre => genre.label),
+  ];
+  const discoveryMeta = taxonomy ? {
+    category: DISCOVERY_CATEGORY_TONES[taxonomy.primaryCategory],
+    tags: discoveryTags?.length ? discoveryTags : getEventTags(event),
+  } : undefined;
   const artistCredits = event.artistDisplayCredits ?? event.artists;
   const eventTime = resolveEventTimePresentation(event);
   const preferredText = event.sourceCaption?.trim() || event.description?.trim() || "";
@@ -386,8 +403,8 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
             <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)]">
               <div className="space-y-4 px-4 py-4 sm:px-6 sm:py-6 lg:px-7">
                 <div className="flex flex-wrap gap-2">
-                  <EventCategoryPill className="text-xs" event={event} />
-                  <EventSecondaryTags className="text-xs" event={event} />
+                  <EventCategoryPill className="text-xs" event={event} category={discoveryMeta?.category} />
+                  <EventSecondaryTags className="text-xs" event={event} tags={discoveryMeta?.tags} />
                   <EventPriceChip className="text-xs" value={event.ticketPrice} />
                 </div>
 
@@ -405,7 +422,14 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                     icon={Clock3}
                     label={publicText(locale, eventTime.heading)}
                     value={publicText(locale, eventTime.label)}
-                    valueClassName={eventTime.kind === "venue_hours" ? "font-normal" : undefined}
+                    valueClassName={eventTime.kind === "unknown" ? "font-normal" : undefined}
+                    detail={eventTime.venueHoursLabel || eventTime.inferredEnd ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {eventTime.venueHoursLabel
+                          ? `${publicText(locale, "Venue opening hours")}: ${publicText(locale, eventTime.venueHoursLabel)}`
+                          : publicText(locale, "Ends at venue closing")}
+                      </p>
+                    ) : undefined}
                   />
                   <div className="relative overflow-hidden rounded-[1rem] border border-border/75 bg-white/[0.025] px-3 py-3 transition hover:border-primary/35 hover:bg-white/[0.045]">
                     {venueHref ? (
@@ -438,7 +462,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                         {event.venueLocation}
                       </p>
                     ) : null}
-                    <EventMetaRow className="pointer-events-none relative z-10 mt-2 pl-6" event={event} />
+                    <EventMetaRow className="pointer-events-none relative z-10 mt-2 pl-6" event={event} presentation={discoveryMeta} />
                   </div>
                 </div>
 
@@ -493,6 +517,10 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                     </div>
                   </details>
                 ) : null}
+
+                <CompareTravelLink href={`/next/event/${event._id}`}>
+                  <Shuffle aria-hidden="true" className="h-4 w-4" />{travelText(locale, "compareEvents")}
+                </CompareTravelLink>
 
                 <div className="hidden flex-wrap gap-2 md:flex">
                   <SaveEventButton event={event} eventId={event._id} eventTitle={event.title} variant="full" />

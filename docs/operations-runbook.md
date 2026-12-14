@@ -345,6 +345,22 @@ approved event held by an incomplete receipt, use
 review digest. The existing approved records and saved references keep
 their IDs; proof and public visibility are checked again during the write.
 
+For a named pending programme with an empty venue, the regular approval sweep
+can certify the active venue account or a promoter's explicitly shared,
+single-venue caption. It checks the saved row's title and date, source receipt,
+venue binding, and the pending and approved events on that date. After a
+successful write the public reader must accept the event. A duplicate, a
+material source conflict or a manual decision keeps the record on hold.
+
+To recheck a specific reviewed list, first run the service-only
+`upcomingVenueRepairs:preview` with one event ID and its observed
+`expectedUpdatedAt`. Pass that exact plan to
+`upcomingVenueRepairs:recheckNamedPending`. Preview each sibling immediately
+before its own recheck because a successful sibling changes the shared receipt
+version. `approved` records a new publication, `already_applied` recognizes
+the original event version, and `held` and `stale` make no event or receipt
+changes. The source caption may establish a day without a start time.
+
 The Convex `approve server-verified unique events` cron runs every minute. It
 scans at most 60 pending event versions per tick, one version per transaction.
 The singleton `automaticUniqueApprovalState` stores its pending-index cursor,
@@ -376,6 +392,26 @@ date and returns the precise hold reason, source generation, and recovery
 category. Admin rows show the latest matching diagnostic/recovery state from
 `automaticApprovalHolds`; recording this state does not change event versions.
 Human-ready approval remains a separate, weaker policy than machine approval.
+
+For two to four pending posts corroborating the same named performance, the
+automatic sweep elects the oldest source that independently passes public
+grounding. It compares the confirmed date, start, venue and billed names,
+checks the full bounded same-date cohorts including rejected rows, and
+preserves all peer rows. An overlapping published, hidden, rejected or
+human-reviewed row blocks election. A festival or salon and a separately
+titled work with a subset of its performers remain ambiguous for review.
+
+For a scoped replay, call `automaticApprovalDiagnostics:diagnosePending`
+with `items: [{id, expectedUpdatedAt}]` for the same date. An eligible
+representative includes the corroborating IDs in `conflictIds`. After obtaining
+their exact current versions, call `internal/automaticUniqueApproval:approvePendingRepresentative`
+with `{id, expectedUpdatedAt, corroborating: [{id, expectedUpdatedAt}]}`.
+One transaction rechecks the whole group, current sources and public grounding
+and records the peer versions in the existing approval audit entry. A repeat
+reports `already_approved`. For an unresolved stored artist conflict, use
+`pendingSourceConflictReclassification:previewExact` before the usual
+`recheckExact` on that exact version. The latter can approve in the same
+transaction after reclassification and fresh representative selection.
 
 Event details and moderation show separately billed artist names and Instagram
 handles even when the source does not establish that they belong to the same
@@ -419,6 +455,133 @@ another provider request. Reviewer suggestions that change facts remain held
 for source correction; only exact quoted evidence accepted by deterministic
 conflict rules may reclassify a hold. Approval and public reads independently
 recheck the persisted review, current source, retained media, and public facts.
+
+### Event discovery enrichment
+
+Every public approval, material edit or withdrawal schedules
+`eventDiscovery:processPublishedEvent` in the publication transaction. The worker
+reads the current event, venue and scoped occurrence evidence. It saves a proven
+programme category and advertised genres immediately. Approved events can also
+reuse independently verified facts about the billed performers. This local work
+runs even when the daily AI allowance is exhausted.
+
+The private `performerRegistryProfiles` table stores verified identities and
+their supported dominant genre where available. `performerRegistryAppearances`
+records the billed name, event, date, venue and source of an announced performance.
+An announcement alone does not confirm that a performance took place. A copied
+genre, estimate, venue playlist or unsupported name match cannot become an
+independent source for another performance. Public projections recheck the
+support for a reused profile.
+
+Unresolved upcoming events enter `eventDiscoveryIngestionQueue`. The existing
+ten-minute Convex cron calls the authenticated `POST /api/cron/event-discovery`
+route and prioritizes the next 48 hours. Model reservations share the existing
+daily allowance of 96. Before the 09:00 Belgrade ingestion at most 36
+reservations are available. At 09:00 another 48 become available, six at
+noon and the final six at 18:00. A newly published confirmed start inside
+48 hours can claim a category check during the date scanner's cooldown.
+New urgent work also wakes the shared executor after ten seconds, coalesced
+across arrivals for one minute while budget is available.
+Genre evidence alone keeps that category check open. A change from category
+to performer research starts a separate retry interval for the genre.
+An older genre task moves up the queue when its event enters the window.
+A new event revision or new direct evidence can resolve
+locally during a search cooldown. The daily ingestion callback schedules
+the same idempotent local worker. Only the shared sweep reserves paid work.
+A newly linked Instagram handle can qualify a previously ambiguous artist for
+one budgeted recheck. The booking credit has to match the artist in the
+occurrence and its dated source. The resolver records the set of credited
+handles it reviewed so the same evidence cannot repeatedly clear a cooldown.
+The artist profile still needs independent verification before its style is
+reused.
+
+For an existing deployment, initialize the registry with the internal mutation
+`performerRegistry:kickBackfill {}` and inspect `performerRegistry:getBackfillStatus {}`.
+Each artist profile stores its display name, independently supported
+`primaryGenre` and confirmed `instagramHandle` (lowercase, without `@`).
+A verified appearance can supply a contact even before research establishes
+a genre. The appearance retains its published source and event revision.
+Check an account with `performerRegistry:findProfiles {"name":"@artist"}`
+or an Instagram profile URL. Pass its ID to `performerRegistry:readProfile`
+to inspect the current handle, dominant genre and independent citations.
+
+To populate existing rows, call `performerRegistry:backfillInstagramHandles`
+with `{"phase":"billing","cursor":null}`. Pass the returned cursor for that
+phase until `isDone` is true. Repeat with phase `research` and a fresh null
+cursor. Each call reconciles at most six source rows locally. Sum
+`profilesCreated`, `handlesAdded`, `handlesCleared` and `billingLinksWritten`
+across pages. With unchanged input, a second pass returns zero for those
+counters. Recheck exact accounts and the source citations before attributing
+genre coverage to this migration.
+
+For a bounded date range, invoke `eventDiscovery:backfillPublishedDiscovery`
+with `fromDate`, `throughDate` and `cursor: null`, then pass each returned cursor
+until it is null. Run the nearest dates first. The same transaction and evidence
+checks serve live ingestion and backfill. Each page checks up to four public
+rows without a paid request. Sum `categoryWritten`, `directGenreWritten`
+and `registryGenreWritten` separately. Verify public results on the same
+event IDs and revisions before and after. Labels from a multi-event caption
+require a matching title and date in the same programme block. A second run
+over unchanged completed evidence should report zero new writes.
+
+Verified DJ stage-name search uses occurrence-bound directory credits. After
+deploying the additive schema, run the internal
+`performerDirectory:backfillSearchCredits` from the start, then pass back its
+`cursor` and optional `after` until `done`. Future verified directory writes
+refresh the same projection. Validate a known name against its dated event ID
+and calendar count. Keep the additive Convex schema and event return validators
+in place when rolling back the web image after the first write.
+
+Set `EVENT_DISCOVERY_EXECUTOR_ORIGIN` in Convex to the web origin when the
+existing `AUTONOMOUS_MODERATION_EXECUTOR_ORIGIN` is unavailable. Convex uses the
+same `CRON_SECRET` as the web service. The web service uses its existing
+`OPENAI_API_KEY`. Without an origin or secret the Convex cron exits without
+calling the web service. Without an OpenAI key the sweep still checks explicit local event evidence and the public Instagram profiles of confirmed performers.
+
+The sweep persists its cursor and leases one batch of up to 12 events per
+invocation, with a daily allowance of 96 candidate events in Belgrade time.
+Transient provider failures retry on a later sweep with at least an hour of
+backoff. Reads and writes recheck publication eligibility and event revision.
+
+The same 10-minute cron runs the per-account queue independently of an event's
+category or genre. A confirmed new billing schedules an indexed rank refresh.
+Existing profiles are seeded eight at a time. Each rank page reads up to twelve
+appearances, deduplicates event IDs and advances with a generation fence. A
+known future start or ongoing published interval inside 48 hours comes first.
+A whole undated calendar day entirely inside the window also qualifies. A
+partial boundary day stays in the general future group. The queue then orders
+profiles by the number of distinct remaining announcements and finally includes
+confirmed accounts with no future billing. A confirmed imminent booking can proceed
+while an older profile is being re-ranked. Time boundaries are in Belgrade.
+
+A tick claims up to two free Instagram reads and one web-research job. A
+five-minute account lease prevents duplicate concurrent searches. The existing
+96-unit daily budget is debited immediately before the paid provider request.
+An exhausted model allowance still permits free Instagram reads. The worker
+stores each accepted display name and genre with the identifying URL and quote.
+A missing genre is retried after fourteen days, a transient provider failure
+after one hour. The cron response includes account reads, web jobs, actual paid
+attempts, writes and failures in `accounts`. A distinct self-reported style can
+be reused for the exact billed account. A specific programme's own evidence
+takes precedence, and a tribute or listening session needs programme evidence.
+
+Operators can call the internal `performerAccountResearch:recordReviewedEvidence`
+with `{apply:false,evidence:{handle,displayName?,genres,identityLink?}}`. Each
+display name has `value`, its exact public Instagram URL and a short verbatim
+quote. Each genre has a taxonomy key, URL and quote. A different artist page
+also needs an identity link to the same account. A MusicBrainz relationship
+record can identify an exact Apple Music artist or Bandcamp artist profile by
+both canonical URLs from the same record. A public personal Instagram bio and an
+editorial interview can also corroborate a full artist name and the unique band tag
+when the quote explicitly names the artist's own style and band. A confirmed
+prior billing alias is looked up on the same handle and rechecked before reuse. `written` in preview means the same
+validated facts would change a profile. Set `apply:true` to persist them.
+A second application returns `unchanged`. `stale` identifies a missing,
+conflicting or withdrawn identity and `no_evidence` means no submitted claim
+passed validation. Inspect `performerRegistry:readProfile` for the actual
+sources. Count profiles with any genres separately from those with a uniquely
+supported dominant genre. The account's own genre never establishes the
+category or format of a particular appearance.
 
 All lanes preserve human decisions, duplicate ambiguity, source-generation
 fences and existing publication checks. Deployment requires matching web and
@@ -658,6 +821,15 @@ failed snapshot records its outcome but leaves the active source set unchanged.
 It never scrapes posts itself; the separate daily durable controller owns that.
 The runner's `flock` remains a final overlap guard, not a substitute for single
 scheduler ownership.
+
+New durable runs create an `ingestionRunProgress` row at admission. When
+deploying incremental receipt counts during a run created by older functions,
+leave the runner active. After the function push and any pre-push mutations
+have finished, call the internal `durableIngestionRuns:initializeRunProgress`
+with that run's ID. Initialization is transactional and safe to repeat. Check
+the progress row against the four terminal receipt statuses in one read
+transaction. If rolling back to functions that do not maintain progress,
+rebuild counters from receipts for any affected runs before re-enabling them.
 
 Use the same `CRON_SECRET` value in `/etc/ig_event/cron.env` and the web app
 runtime env. If a job returns `401`, check the header and secret first. The

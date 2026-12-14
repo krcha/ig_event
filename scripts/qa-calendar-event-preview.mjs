@@ -215,8 +215,8 @@ function createHarness({ fetchPost, ids = ["event-a", "event-b"], locale = "en",
       find(panel?.tree, (node) => node.type === "next-image").props.onError();
       render();
     },
-    imageLoaded: () => {
-      find(panel?.tree, (node) => node.type === "next-image").props.onLoad({ currentTarget: { getBoundingClientRect: () => ({ width: 390, height: 487 }) } });
+    imageLoaded: (currentSrc) => {
+      find(panel?.tree, (node) => node.type === "next-image").props.onLoad({ currentTarget: { currentSrc, getBoundingClientRect: () => ({ width: 390, height: 487 }) } });
       render();
     },
     activeId: () => provider.tree.props.value.activeId,
@@ -328,6 +328,12 @@ function deferred() { let resolve; const promise = new Promise((finish) => { res
   assert.equal(h.calls[0].options.cache, "no-store");
   assert.equal(find(h.panel(), (node) => node.type === "next-image").props.src, "/api/discover/images/event-a",
     "The selected image can start alongside caption metadata after the click.");
+  assert.equal(find(h.panel(), (node) => node.props.className === "backdrop"), undefined,
+    "The decorative backdrop cannot start a parallel poster request.");
+  const selectedPoster = "https://eventzeka.test/api/discover/images/event-a?w=1080";
+  h.imageLoaded(selectedPoster);
+  assert.equal(find(h.panel(), (node) => node.props.className === "backdrop").props.style.backgroundImage, `url("${selectedPoster}")`,
+    "The backdrop uses the responsive poster the browser has already loaded.");
   await tick(); h.render();
   const caption = find(h.panel(), (node) => node.type === "read-more-text");
   assert.equal(caption.props.text, "Original caption event-a");

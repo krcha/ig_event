@@ -8,7 +8,7 @@ import {
   type DiscoverChoice, type DiscoverDayChoices, type DiscoverScope, type DiscoverSessions,
 } from "@/lib/discover/swipe-session";
 
-export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:boolean;isSignedIn:boolean;userId:string|null}, events: readonly { _id: string }[] = []) {
+export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:boolean;isSignedIn:boolean;userId:string|null}, events: readonly { _id: string }[], active: boolean) {
   const [sessions,setSessions] = useState<DiscoverSessions>({});
   const [hydrated,setHydrated] = useState(false);
   const [loadedKey,setLoadedKey] = useState<string|null>(null);
@@ -25,7 +25,7 @@ export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:bo
   const {isLibraryLoaded,savedEventIds,saveEvents,setSavedEvent,isEventPending} = useUserLibrary();
 
   useEffect(()=>{
-    if (!isLoaded) return;
+    if (!active || !isLoaded) return;
     activeKey.current=storageKey; attempted.current.clear(); setFailedIds([]); unpersisted.current={};
     let next=partitions.current.get(storageKey) ?? {};
     try { next=readDiscoverSessions(localStorage.getItem(storageKey)); } catch {}
@@ -50,7 +50,7 @@ export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:bo
     };
     window.addEventListener("storage",onStorage);
     return ()=>window.removeEventListener("storage",onStorage);
-  },[isLoaded,isSignedIn,storageKey,userId]);
+  },[active,isLoaded,isSignedIn,storageKey,userId]);
 
   const commit=useCallback((date:string,update:(day:DiscoverDayChoices|undefined)=>DiscoverDayChoices)=>{
     const key=activeKey.current;
@@ -68,7 +68,7 @@ export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:bo
   const complete=useCallback((date:string,scope:DiscoverScope)=>commit(date,day=>({...day,choices:day?.choices ?? [],completedScopes:[...new Set([...(day?.completedScopes ?? []),scope])]})),[commit]);
 
   useEffect(()=>{
-    if(!isLoaded || !hydrated || loadedKey!==storageKey || !isLibraryLoaded || savingRef.current || activeKey.current!==storageKey)return;
+    if(!active || !isLoaded || !hydrated || loadedKey!==storageKey || !isLibraryLoaded || savingRef.current || activeKey.current!==storageKey)return;
     const pending=pendingDiscoverSaveIds(sessions,new Set(),attempted.current);
     if(!pending.length)return;
     const confirmed = pending.filter(id => savedEventIds.has(id));
@@ -89,7 +89,7 @@ export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:bo
       setFailedIds(previous=>[...new Set([...previous.filter(id=>!saved.includes(id)),...result.failedEventIds])]);
     }).catch(()=>{if(activeKey.current===key)setFailedIds(previous=>[...new Set([...previous,...missing])]);})
       .finally(()=>{savingRef.current=false;setSaving(false);});
-  },[events,hydrated,isLoaded,loadedKey,isSignedIn,isLibraryLoaded,retry,saveEvents,savedEventIds,sessions,storageKey,userId,saving]);
+  },[active,events,hydrated,isLoaded,loadedKey,isSignedIn,isLibraryLoaded,retry,saveEvents,savedEventIds,sessions,storageKey,userId,saving]);
 
   const retrySave=useCallback(()=>{attempted.current.clear();setFailedIds([]);setRetry(value=>value+1);},[]);
   const undo=useCallback((date:string,scope:DiscoverScope)=>commit(date,day=>undoDiscoverChoice(day,scope)),[commit]);
@@ -106,7 +106,7 @@ export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:bo
   },[commit,savedEventIds,setSavedEvent]);
   const acknowledged=new Set(Object.values(sessions).flatMap(day=>day.acknowledgedIds ?? []));
   const likedIds=new Set(discoverLikedIds(sessions));
-  const ready=isLoaded && hydrated && loadedKey===storageKey && activeKey.current===storageKey;
+  const ready=active && isLoaded && hydrated && loadedKey===storageKey && activeKey.current===storageKey;
   return {sessions:ready?sessions:{},hydrated:ready,saving,failedIds:ready?failedIds.filter(id=>likedIds.has(id)):[],retrySave,decide,complete,undo,restart,removeLike,isEventPending,
     areConfirmed:(ids:readonly string[])=>ids.every(id=>acknowledged.has(id)),
     areSaved:(ids:readonly string[])=>isLibraryLoaded && ids.every(id=>savedEventIds.has(id))};

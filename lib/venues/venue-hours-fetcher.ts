@@ -166,14 +166,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function createWeekSkeleton(): VenueHoursDay[] {
-  return Array.from({ length: 7 }, (_, day) => ({
-    closed: true,
-    day,
-    windows: [],
-  }));
-}
-
 function startOfSundayWeek(referenceDate: Date): Date {
   const start = new Date(
     referenceDate.getFullYear(),
@@ -202,12 +194,10 @@ function buildVenueHoursJson(options: {
   };
 }
 
-function sortWeeklyWindows(weekly: VenueHoursDay[]): VenueHoursDay[] {
-  return weekly.map((day) => ({
-    ...day,
-    closed: day.windows.length === 0,
-    windows: [...day.windows].sort((left, right) => left.start.localeCompare(right.start)),
-  }));
+function localDayOffset(date: Date, offset: number): Date {
+  const result = new Date(date);
+  result.setDate(result.getDate() + offset);
+  return result;
 }
 
 function hasWeeklyWindows(hoursJson: VenueHoursJson): boolean {
@@ -243,38 +233,34 @@ export function normalizeOsmOpeningHours(
     lon: BELGRADE_CENTER.lon,
   });
   const weekStart = startOfSundayWeek(referenceDate);
-  const weekly = createWeekSkeleton();
+  const intervals = openingHours.getOpenIntervals(localDayOffset(weekStart, -1), localDayOffset(weekStart, 8));
+  const weekly: VenueHoursDay[] = [];
 
   for (let offset = 0; offset < 7; offset += 1) {
-    const dayStart = new Date(weekStart);
-    dayStart.setDate(weekStart.getDate() + offset);
-    const dayEnd = new Date(dayStart);
-    dayEnd.setDate(dayStart.getDate() + 1);
-    const intervalStart = new Date(dayStart);
-    intervalStart.setDate(dayStart.getDate() - 1);
-    const intervalEnd = new Date(dayEnd);
-    intervalEnd.setDate(dayEnd.getDate() + 1);
-    const intervals = openingHours.getOpenIntervals(intervalStart, intervalEnd);
-    const windows = intervals
-      .filter(([start]) => start >= dayStart && start < dayEnd)
-      .map(([start, end]): VenueHoursWindow => {
-        const startLabel = formatTimeLabel(start);
-        const endLabel = formatTimeLabel(end);
-        return {
-          day: dayStart.getDay(),
-          end: endLabel,
-          ...(end.getDate() !== start.getDate() || endLabel <= startLabel
-            ? { spansNextDay: true }
-            : {}),
-          start: startLabel,
-        };
+    const dayStart = localDayOffset(weekStart, offset);
+    const dayEnd = localDayOffset(dayStart, 1);
+    const day = dayStart.getDay();
+    const windows: VenueHoursWindow[] = [];
+    let uncertain = false;
+    for (const [start, end, unknown] of intervals) {
+      if (end <= dayStart || start >= dayEnd) continue;
+      if (unknown) {
+        uncertain = true;
+        continue;
+      }
+      const wallTimeMs = end.getTime() - start.getTime() + (start.getTimezoneOffset() - end.getTimezoneOffset()) * 60_000;
+      const splitAtMidnight = wallTimeMs > 24 * 60 * 60 * 1_000;
+      if (start < dayStart && !splitAtMidnight) continue;
+      const startLabel = formatTimeLabel(start < dayStart ? dayStart : start);
+      const endLabel = formatTimeLabel(splitAtMidnight && end > dayEnd ? dayEnd : end);
+      windows.push({
+        day,
+        start: startLabel,
+        end: endLabel,
+        ...(endLabel <= startLabel ? { spansNextDay: true } : {}),
       });
-
-    weekly[dayStart.getDay()] = {
-      closed: windows.length === 0,
-      day: dayStart.getDay(),
-      windows,
-    };
+    }
+    weekly.push({ closed: !uncertain && windows.length === 0, day, windows });
   }
 
   return buildVenueHoursJson({
@@ -285,7 +271,7 @@ export function normalizeOsmOpeningHours(
       ...options.raw,
     },
     source: options.source ?? "osm",
-    weekly: sortWeeklyWindows(weekly),
+    weekly,
   });
 }
 

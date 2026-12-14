@@ -5,11 +5,13 @@ import ts from "typescript";
 import { travelText } from "../lib/travel/copy.ts";
 import { formatTravelDuration } from "../lib/travel/duration.ts";
 import { bearingDegrees, estimateTravel, haversineMeters, isCoordinates, yandexDestinationHref } from "../lib/travel/location.ts";
-import { matchesVibe, compassCandidates, eventEndedBeforeArrival } from "../lib/travel/compass.ts";
+import { matchesVibe, compassCandidates, compareCompassEvents, compareCompassMusic, eventEndedBeforeArrival, matchesCompassMode } from "../lib/travel/compass.ts";
 import { sortDiscoverByDistance } from "../lib/discover/distance-sort.ts";
 import * as compass from "../lib/travel/compass.ts";
 import * as location from "../lib/travel/location.ts";
-import * as taxonomy from "../lib/taxonomy/event-discovery.ts";
+import * as discoveryTaxonomy from "../lib/taxonomy/event-discovery.ts";
+import * as outingRequest from "../lib/travel/outing-request.ts";
+import * as travelCopy from "../lib/travel/copy.ts";
 import * as opening from "../lib/venues/venue-open-now.ts";
 import * as nightlife from "../lib/events/nightlife-date.ts";
 
@@ -75,6 +77,22 @@ assert.deepEqual(compassCandidates([far, source, closed, expired, rock, techno],
 assert.deepEqual(compassCandidates([far, source, closed, rock, techno], source, origin, "different", now).map(x => x.id), ["rock"]);
 assert.deepEqual(compassCandidates([techno], source, origin, "same", Date.parse("2026-11-18T08:00:00Z")), []);
 
+const taxonomy = (primaryCategory, genres = [], formats = []) => ({ primaryCategory, categories: [primaryCategory], genres, formats });
+const houseDj = taxonomy("party", ["house"], ["dj-set"]);
+const houseLive = taxonomy("live", ["house"], ["concert"]);
+assert.equal(compareCompassEvents(houseDj, houseDj).score, 100);
+assert.ok(matchesCompassMode(compareCompassEvents(houseDj, houseLive).score, "same"));
+assert.ok(compareCompassEvents(houseDj, houseLive).score < 100, "The same genre can be played in a different format.");
+assert.ok(matchesCompassMode(compareCompassEvents(taxonomy("culture", [], ["screening"]), taxonomy("culture", [], ["screening"])).score, "same"));
+assert.ok(matchesCompassMode(compareCompassEvents(taxonomy("culture", [], ["screening"]), taxonomy("food", [], ["tasting"])).score, "different"));
+assert.ok(matchesCompassMode(compareCompassEvents(taxonomy("party", [], ["dj-set"]), taxonomy("live", [], ["concert"])).score, "different"));
+assert.equal(compareCompassEvents(houseDj, taxonomy("party")), undefined);
+assert.equal(compareCompassEvents(houseDj, taxonomy("other")), undefined);
+assert.equal(compareCompassEvents(houseDj, taxonomy("live", ["folk"]), { candidateEstimated: true }), undefined);
+assert.ok(compareCompassEvents(houseDj, houseDj, { candidateEstimated: true }).score < 100);
+assert.ok(matchesCompassMode(compareCompassMusic(["house", "techno"], ["house", "techno", "ambient"]).score, "same"), "A small unclassified component can sit alongside a supported shared core.");
+assert.equal(compareCompassMusic(["house", "techno"], ["house", "techno", "folk"]), undefined, "Explicit crossover does not become a strong recommendation in either direction.");
+
 const locationSource = await readFile(new URL("../components/travel/user-location.tsx", import.meta.url), "utf8");
 assert.doesNotMatch(locationSource, /sessionStorage|console\.|sendBeacon/);
 
@@ -85,7 +103,7 @@ function componentHooks() {
   const react = {
     createContext: value => ({ Provider: "provider", value }),
     useContext: context => context.value,
-    useState(initial) { const index = cursor++; if (!(index in slots)) slots[index] = { value: initial }; return [slots[index].value, value => { slots[index].value = typeof value === "function" ? value(slots[index].value) : value; }]; },
+    useState(initial) { const index = cursor++; if (!(index in slots)) slots[index] = { value: typeof initial === "function" ? initial() : initial }; return [slots[index].value, value => { slots[index].value = typeof value === "function" ? value(slots[index].value) : value; }]; },
     useRef(initial) { const index = cursor++; return slots[index] ??= { current: initial }; },
     useMemo(callback, deps) { const index = cursor++; if (!same(slots[index]?.deps, deps)) slots[index] = { deps, value: callback() }; return slots[index].value; },
     useCallback(callback, deps) { return react.useMemo(() => callback, deps); },
@@ -209,16 +227,24 @@ assert.doesNotMatch(flowSource, /[?&]origin=|\$\{position\.(latitude|longitude)\
 async function checkCompassChoices() {
   const hooks = componentHooks();
   const jsx = (type, props) => ({ type, props });
-  const router = { refresh: () => assert.fail("Same-night changes must not require a reload.") };
+  let position = origin;
+  let programmesStatus = "loading";
+  const refreshes = [];
+  const onRetryDirectory = () => refreshes.push("directory");
+  const onRetryProgrammes = () => refreshes.push("programmes");
+  const onFirstPlace = part => assert.equal(part, "places");
   const imports = {
     react: hooks.react, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
-    "next/dynamic": { default: () => "route-map" }, "next/navigation": { useRouter: () => router },
+    "next/dynamic": { default: () => "route-map" },
     "next/link": { default: "link" }, "lucide-react": {}, "./compass-flow.module.css": { default: {} },
     "@/i18n/client": { useLocale: () => "sr" }, "@/i18n/config": { localizeHref: href => href },
-    "@/lib/taxonomy/event-discovery": taxonomy, "@/lib/travel/compass": compass, "@/lib/travel/location": location,
+    "@/lib/taxonomy/event-discovery": discoveryTaxonomy, "@/lib/travel/compass": compass, "@/lib/travel/location": location,
     "@/lib/events/nightlife-date": nightlife, "@/lib/venues/venue-open-now": opening,
-    "@/lib/travel/copy": { travelText }, "@/lib/travel/duration": { formatTravelDuration },
-    "./user-location": { useUserLocation: () => ({ position: origin, status: "ready" }) },
+    "@/lib/travel/copy": travelCopy, "@/lib/travel/duration": { formatTravelDuration },
+    "@/lib/travel/outing-request": outingRequest,
+    "./compass-location-step": { CompassLocationStep: "geolocation" },
+    "./compass-match-spectrum": { CompassMatchSpectrum: "match" },
+    "./user-location": { useUserLocation: () => ({ position, status: "ready" }) },
     "./yandex-taxi-button": { YandexTaxiButton: "taxi" }, "./route-map": { preloadLeaflet() {} },
   };
   const compiled = {};
@@ -234,12 +260,12 @@ async function checkCompassChoices() {
     setTimeout: (callback, ms) => { timers.set(callback, ms); return callback; }, clearTimeout: callback => timers.delete(callback),
     fetch: (url, init) => new Promise(resolve => requests.push({ url, init, resolve })),
   });
-  const shared = { ...source, ...origin, event: { ...source.event, time: "20:00-22:00" },
-    otherProgrammes: [{ ...rock.event, id: "late-rock", time: "23:00-04:00" }] };
+  const shared = { ...source, ...origin, event: undefined,
+    programmes: [{ ...source.event, time: "20:00-22:00" }, { ...rock.event, id: "late-rock", time: "23:00-04:00" }] };
   const skipped = { ...place("skipped", [], "other", origin), event: undefined };
   const next = { ...techno, event: { ...techno.event, time: "20:00-21:05" } };
   const places = [skipped, shared, place("unclear", [], "other"), next, far, rock, place("film", [], "culture")];
-  const component = () => compiled.CompassFlow({ places, initialNow: now, loadFailed: false });
+  const component = () => compiled.CompassFlow({ places, programmesStatus, onRetryDirectory, onRetryProgrammes, onFirstPlace });
   const render = () => { hooks.render(component); return hooks.render(component); };
   const nodes = tree => Array.isArray(tree) ? tree.flatMap(nodes) : tree?.props ? [tree, ...nodes(tree.props.children)] : [];
   const text = tree => Array.isArray(tree) ? tree.map(text).join("") : tree?.props ? text(tree.props.children) : String(tree ?? "");
@@ -259,6 +285,9 @@ async function checkCompassChoices() {
   };
   const settle = () => new Promise(resolve => setImmediate(resolve));
   click("yes");
+  assert.ok(text(render()).includes(travelText("sr", "loadingProgrammes")));
+  assert.equal(requests.length, 0, "A pending programme read should not dispatch a speculative music lookup.");
+  programmesStatus = "ready";
   assert.ok(button("same").props.disabled);
   assert.equal(requests[0].url, "/api/travel/music-profile/skipped");
   click("reset"); click("no"); click("yes");
@@ -281,6 +310,15 @@ async function checkCompassChoices() {
   assert.ok(!nodes(render()).some(node => node.type === "route-map"));
   click("route"); click("backToCompass");
   click("nextPlace");
+  const movedRoute = click("route");
+  const priorRequest = requests.at(-1);
+  position = { ...origin, latitude: origin.latitude + .0006 };
+  render();
+  assert.ok(priorRequest.init.signal.aborted, "A stale pending route must be cancelled when GPS moves over 50 metres.");
+  priorRequest.resolve(Response.json({ coordinates: [[20, 44], [21, 45]], distance: 180 }));
+  await movedRoute;
+  assert.ok(!nodes(render()).some(node => node.type === "route-map"));
+  position = origin;
   const slowRoute = click("route");
   const slowRequest = requests.at(-1);
   const deadline = [...timers].find(([, ms]) => ms === 8000)?.[0];
@@ -299,7 +337,8 @@ async function checkCompassChoices() {
   assert.equal(heading(), "far");
   assert.equal(heading(), "far", "Hiding an invalid route must not reinsert the destination.");
   advance(90);
-  assert.equal(heading(), travelText("sr", "empty"));
+  assert.equal(heading(), "", "A finished source event must immediately stop driving the recommendations.");
+  assert.ok(text(render()).includes(travelText("sr", "musicLookup")));
   const pending = requests.at(-1);
   assert.equal(pending.url, "/api/travel/music-profile/source");
   advance(135);
@@ -314,6 +353,10 @@ async function checkCompassChoices() {
   requests.at(-1).resolve(Response.json({ musicProfile: { basis: "programme", genres: [], eventCount: 0, evidence: "unknown" } }));
   await settle();
   assert.ok(text(render()).includes(travelText("sr", "unknownVibe")));
+  assert.deepEqual(refreshes, []);
+  advance(181);
+  render();
+  assert.deepEqual(refreshes, ["directory", "programmes"], "Crossing Belgrade midnight refreshes both progressive reads once.");
   assert.ok(requests.every(request => request.url.startsWith("/api/travel/")));
   hooks.unmount();
   assert.equal(timers.size, 0);
@@ -377,4 +420,4 @@ function compassPermissionHarness() {
 assert.match(flowSource, /function showRoute/);
 assert.match(flowSource, /onClick=\{showRoute\}/);
 assert.doesNotMatch(flowSource, /Heineken|heineken|demoOrigin|demo location/);
-console.log("Travel compass QA passed: GPS distance, genre families/unknowns, confirmed hours/arrival, nearest order and destination-only taxi.");
+console.log("Travel compass QA passed: GPS distance, graded genre and activity comparisons, evidence, confirmed hours/arrival, nearest ties and destination-only taxi.");

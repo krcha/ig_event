@@ -5,9 +5,41 @@ export type PublicationState =
   | "hidden"
   | "pending_verification";
 
+type PreviousPublication = {
+  status: string;
+  publicationState?: PublicationState;
+  firstPublishableAt?: number | null;
+};
+
+/** Retain the pre-moderation state when the publication evaluator will run after the status write. */
+export function beforeModerationStatusChange(previous: PreviousPublication, nextStatus: string):
+  { publicationState?: "hidden"; firstPublishableAt?: null } {
+  if (previous.status === nextStatus || previous.publicationState !== undefined ||
+    previous.firstPublishableAt !== undefined) return {};
+  if (previous.status === "approved") return { firstPublishableAt: null };
+  return nextStatus === "approved" ? { publicationState: "hidden" } : {};
+}
+
+/** Keep an unknown historical publication time unknown across revocation and republication. */
+export function firstPublicationPatch(
+  previous: PreviousPublication,
+  nextState: PublicationState,
+  evaluatedAt: number,
+): { firstPublishableAt?: number | null } {
+  if (previous.firstPublishableAt !== undefined) return {};
+  // Older approved rows could already be visible through the legacy public reader.
+  const previouslyPublic = previous.publicationState === "publishable" ||
+    (previous.publicationState === undefined && previous.status === "approved");
+  if (previouslyPublic) {
+    return nextState === "publishable" ? {} : { firstPublishableAt: null };
+  }
+  return nextState === "publishable" ? { firstPublishableAt: evaluatedAt } : {};
+}
+
 export type PublicationDecision = {
   policyVersion: typeof PUBLICATION_POLICY_VERSION;
   reason:
+    | "reviewed_duplicate_represented"
     | "moderation_not_approved"
     | "canonical_source_grounding_verified"
     | "canonical_source_grounding_missing"

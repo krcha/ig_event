@@ -13,6 +13,7 @@ import {
   LEGACY_EVENT_EXTRACTION_ANALYSIS_PROTOCOL,
   PREVIOUS_EVENT_EXTRACTION_ANALYSIS_PROTOCOL,
 } from "../lib/ai/openai-analysis-protocol.ts";
+import { durableControlsFor } from "../lib/pipeline/durable-ingestion-controller.ts";
 import {
   LEGACY_DEFINITIVE_OUTPUT_RECOVERY_ALLOWLIST,
   LEGACY_DEFINITIVE_OUTPUT_RECOVERY_CONTENT_SHA256,
@@ -33,6 +34,7 @@ import {
   claimLegacyDefinitiveOutputRecoveryReceipt,
   claimNextProcessingReceipt,
   completeProcessingReceipt,
+  probeRun,
   releaseProcessingReceiptForRetry,
   requeueDefinitiveOutputFailure,
 } from "../convex/durableIngestionRuns.ts";
@@ -327,6 +329,8 @@ try {
 }
 
 class MemoryDb {
+  #sequence = 0;
+
   constructor(seed) {
     this.tables = new Map();
     for (const [table, rows] of Object.entries(seed)) {
@@ -347,6 +351,12 @@ class MemoryDb {
       if (table.has(id)) return structuredClone(table.get(id));
     }
     return null;
+  }
+
+  async insert(tableName, value) {
+    const id = `qa:${tableName}:${++this.#sequence}`;
+    this.table(tableName).set(id, { _id: id, ...structuredClone(value) });
+    return id;
   }
 
   async patch(id, patch) {
@@ -552,7 +562,9 @@ function recoverySeed(postOverrides = {}, receiptOverrides = {}, runOverrides = 
   };
   const run = {
     _id: "run:one",
+    mode: "daily",
     status: "completed",
+    controls: durableControlsFor("daily"),
     selectedHandleCount: 1,
     terminalReceiptCount: 1,
     failedReceiptCount: 1,
@@ -627,7 +639,15 @@ const requeueArgs = {
   serviceSecret: SERVICE_SECRET,
 };
 
-const recoveryDb = new MemoryDb(recoverySeed());
+const recoveryDb = new MemoryDb({
+  ...recoverySeed(),
+  ingestionRunProgress: [{
+    _id: "progress:one",
+    runId: requeueArgs.runId,
+    terminalReceiptCount: 1,
+    failedReceiptCount: 1,
+  }],
+});
 const apifyControlBefore = recoveryDb.row("instagramPaidFetchControl", "paid-control:apify");
 const sourceBefore = recoveryDb.row("instagramSources", "source:one");
 const receiptBefore = recoveryDb.row("ingestionRunHandleReceipts", "receipt:one");
@@ -663,12 +683,22 @@ assert.equal(recoveryDb.row("ingestionRuns", "run:one").status, "queued");
 assert.equal(recoveryDb.row("ingestionRuns", "run:one").terminalReceiptCount, 0);
 assert.equal(recoveryDb.row("ingestionRuns", "run:one").failedReceiptCount, 0);
 assert.equal(recoveryDb.row("ingestionRunChunks", "chunk:one").terminalReceiptCount, 0);
+const recoveredProgress = await probeRun._handler(ctx(recoveryDb), {
+  runId: requeueArgs.runId,
+  serviceSecret: SERVICE_SECRET,
+});
+assert.equal(recoveredProgress.terminalReceiptCount, 0);
+assert.equal(recoveredProgress.failedReceiptCount, 0);
+assert.equal(recoveredProgress.complete, false);
+assert.equal(recoveryDb.row("ingestionRunProgress", "progress:one").terminalReceiptCount, 0);
+assert.equal(recoveryDb.row("ingestionRunProgress", "progress:one").failedReceiptCount, 0);
 
 const stateAfterFirstRequeue = structuredClone({
   post: recoveredPost,
   receipt: recoveredReceipt,
   run: recoveryDb.row("ingestionRuns", "run:one"),
   chunk: recoveryDb.row("ingestionRunChunks", "chunk:one"),
+  progress: [...recoveryDb.table("ingestionRunProgress").values()],
 });
 assert.deepEqual(
   await requeueDefinitiveOutputFailure._handler(ctx(recoveryDb), requeueArgs),
@@ -680,6 +710,7 @@ assert.deepEqual(
     receipt: recoveryDb.row("ingestionRunHandleReceipts", "receipt:one"),
     run: recoveryDb.row("ingestionRuns", "run:one"),
     chunk: recoveryDb.row("ingestionRunChunks", "chunk:one"),
+    progress: [...recoveryDb.table("ingestionRunProgress").values()],
   },
   stateAfterFirstRequeue,
   "A replay of the same recovery generation must be read-only.",

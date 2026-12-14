@@ -45,7 +45,10 @@ import {
   repairReviewedStructuredEventVenueHandler,
 } from "./internal/eventRepairs/reviewedStructuredCorrections";
 import { sha256Hex } from "../lib/domain/reconciliation/evidence-digest";
+import { compactCompassHoursJson } from "../lib/venues/venue-hours-cache";
+import { isCoordinates } from "../lib/travel/location";
 import { getVenueCoordinates } from "../lib/venues/coordinates";
+import { normalizeInstagramProfileHandle } from "../lib/venues/instagram-follower-observation";
 
 const DEFAULT_PUBLIC_VENUE_EVENT_LIMIT = 12;
 const MAX_PUBLIC_VENUE_EVENT_LIMIT = 50;
@@ -662,6 +665,43 @@ export const listVenues = query({
   },
 });
 
+export const recordInstagramFollowerCounts = mutation({
+  args: {
+    observations: v.array(v.object({ handle: v.string(), count: v.number(), observedAt: v.number(),
+      expectedVenueId: v.optional(v.id("venues")) })),
+    serviceSecret: v.optional(v.string()),
+  },
+  returns: v.object({ written: v.number(), existing: v.number(), unresolved: v.number() }),
+  handler: async (ctx, { observations, serviceSecret }) => {
+    await requireAdminOrServiceSecret(ctx, serviceSecret);
+    const now = Date.now();
+    if (observations.length > 50 || new Set(observations.map(({ handle }) => handle)).size !== observations.length ||
+      observations.some(({ handle, count, observedAt }) => !handle || normalizeInstagramProfileHandle(handle) !== handle ||
+        !Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(observedAt) || observedAt <= 0 || observedAt > now)) {
+      throw new Error("Invalid Instagram follower observations.");
+    }
+    const counts = { written: 0, existing: 0, unresolved: 0 };
+    for (const { handle, count, observedAt, expectedVenueId } of observations) {
+      const [exact, normalized] = await Promise.all([
+        ctx.db.query("venues").withIndex("by_instagramHandle", (q) => q.eq("instagramHandle", handle)).take(2),
+        ctx.db.query("venues").withIndex("by_normalizedInstagramHandle", (q) => q.eq("normalizedInstagramHandle", handle)).take(2),
+      ]);
+      const matches = [...new Map([...exact, ...normalized].map((venue) => [venue._id, venue])).values()];
+      const [venue] = matches;
+      if (matches.length !== 1 || normalizeInstagramProfileHandle(venue.instagramHandle) !== handle ||
+          (expectedVenueId && expectedVenueId !== venue._id)) {
+        counts.unresolved++;
+      } else if (venue.instagramFollowerCount !== undefined) {
+        counts.existing++;
+      } else {
+        await ctx.db.patch(venue._id, { instagramFollowerCount: count, instagramFollowerCountUpdatedAt: observedAt });
+        counts.written++;
+      }
+    }
+    return counts;
+  },
+});
+
 export const listScrapeActiveVenues = query({
   args: {
     serviceSecret: v.optional(v.string()),
@@ -798,6 +838,27 @@ export const listPublicVenueFields = query({
   },
 });
 
+export const listPublicCompassVenues = query({
+  args: {},
+  returns: v.array(v.object({
+    _id: v.id("venues"), name: v.string(), instagramHandle: v.string(),
+    latitude: v.number(), longitude: v.number(), location: v.optional(v.string()), category: v.optional(v.string()),
+    hoursJson: v.optional(v.string()), hoursExpiresAt: v.optional(v.number()),
+    hoursTimezone: v.optional(v.string()), hoursSource: v.optional(venueHoursSource),
+  })),
+  handler: async (ctx) => {
+    const venues = (await collectPublicVenues(ctx)).slice(0, DEFAULT_PUBLIC_VENUE_DIRECTORY_LIMIT);
+    return venues.flatMap(venue => {
+      const point = { latitude: venue.latitude, longitude: venue.longitude };
+      if (!isCoordinates(point)) return [];
+      return [{ ...point, _id: venue._id, name: venue.name, instagramHandle: venue.instagramHandle,
+        category: venue.category, location: venue.location, hoursJson: compactCompassHoursJson(venue.hoursJson),
+        hoursExpiresAt: venue.hoursExpiresAt, hoursTimezone: venue.hoursTimezone, hoursSource: venue.hoursSource }];
+    }).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  },
+});
+
+// Backward-compatible name retained while older web builds are drained.
 export const listPublicActiveVenueFields = query({
   args: {
     limit: v.optional(v.number()),

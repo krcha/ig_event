@@ -56,9 +56,12 @@ import type * as internal_autonomousModerationRepair from "../internal/autonomou
 import type * as internal_autonomousVenueRepair from "../internal/autonomousVenueRepair.js";
 import type * as internal_campaignLineageReattestationProof from "../internal/campaignLineageReattestationProof.js";
 import type * as internal_carouselMediaProof from "../internal/carouselMediaProof.js";
+import type * as internal_durableAcquisitionValues from "../internal/durableAcquisitionValues.js";
+import type * as internal_eventDiscoveryExecutor from "../internal/eventDiscoveryExecutor.js";
 import type * as internal_eventRepairs_approvedLegacyVenue from "../internal/eventRepairs/approvedLegacyVenue.js";
 import type * as internal_eventRepairs_approvedPublicationRepairs from "../internal/eventRepairs/approvedPublicationRepairs.js";
 import type * as internal_eventRepairs_evidencePolicy from "../internal/eventRepairs/evidencePolicy.js";
+import type * as internal_eventRepairs_namedPendingVenue from "../internal/eventRepairs/namedPendingVenue.js";
 import type * as internal_eventRepairs_pendingBenignSourceConflicts from "../internal/eventRepairs/pendingBenignSourceConflicts.js";
 import type * as internal_eventRepairs_pendingSourceConflictReclassification from "../internal/eventRepairs/pendingSourceConflictReclassification.js";
 import type * as internal_eventRepairs_revertFalseCinemaAutomaticApproval from "../internal/eventRepairs/revertFalseCinemaAutomaticApproval.js";
@@ -69,6 +72,7 @@ import type * as internal_eventRepairs_reviewedFabrikaDjNightEnrichment from "..
 import type * as internal_eventRepairs_reviewedFabrikaProgramEnrichment from "../internal/eventRepairs/reviewedFabrikaProgramEnrichment.js";
 import type * as internal_eventRepairs_reviewedNonPerformerEvidence from "../internal/eventRepairs/reviewedNonPerformerEvidence.js";
 import type * as internal_eventRepairs_reviewedNovember2026Repairs from "../internal/eventRepairs/reviewedNovember2026Repairs.js";
+import type * as internal_eventRepairs_reviewedNovemberProgrammes from "../internal/eventRepairs/reviewedNovemberProgrammes.js";
 import type * as internal_eventRepairs_reviewedPendingPerformerCorrection from "../internal/eventRepairs/reviewedPendingPerformerCorrection.js";
 import type * as internal_eventRepairs_reviewedPromoterScheduleFold from "../internal/eventRepairs/reviewedPromoterScheduleFold.js";
 import type * as internal_eventRepairs_reviewedPromotionFold from "../internal/eventRepairs/reviewedPromotionFold.js";
@@ -102,6 +106,7 @@ import type * as internal_migrations_sourceOccurrenceBackfill from "../internal/
 import type * as internal_migrations_sourceOccurrenceCanonicalPayload from "../internal/migrations/sourceOccurrenceCanonicalPayload.js";
 import type * as internal_migrations_sourceOccurrenceTopologyAudit from "../internal/migrations/sourceOccurrenceTopologyAudit.js";
 import type * as internal_migrations_venueIdentity from "../internal/migrations/venueIdentity.js";
+import type * as internal_namedPendingVenueApproval from "../internal/namedPendingVenueApproval.js";
 import type * as internal_receiptTopologyCoverage from "../internal/receiptTopologyCoverage.js";
 import type * as internal_reconciliationApplyReadiness from "../internal/reconciliationApplyReadiness.js";
 import type * as internal_reconciliationCanonicalEventWriter from "../internal/reconciliationCanonicalEventWriter.js";
@@ -120,6 +125,7 @@ import type * as internal_reconciliationSourcePersistence from "../internal/reco
 import type * as internal_reconciliationVerificationInputs from "../internal/reconciliationVerificationInputs.js";
 import type * as internal_requestBounds from "../internal/requestBounds.js";
 import type * as internal_retentionReceiptCoverage from "../internal/retentionReceiptCoverage.js";
+import type * as internal_schedulePublishedDiscovery from "../internal/schedulePublishedDiscovery.js";
 import type * as internal_sourceConflictReviewContext from "../internal/sourceConflictReviewContext.js";
 import type * as internal_sourceOccurrenceLimits from "../internal/sourceOccurrenceLimits.js";
 import type * as internal_sourceOccurrenceReceipts from "../internal/sourceOccurrenceReceipts.js";
@@ -128,7 +134,15 @@ import type * as legacyDefinitiveOutputRecoveryAllowlist from "../legacyDefiniti
 import type * as maintenance from "../maintenance.js";
 import type * as mediaActions from "../mediaActions.js";
 import type * as mediaAssets from "../mediaAssets.js";
+import type * as occurrencePerformerCredits from "../occurrencePerformerCredits.js";
 import type * as pendingSourceConflictReclassification from "../pendingSourceConflictReclassification.js";
+import type * as performerAccountEvidence from "../performerAccountEvidence.js";
+import type * as performerAccountQueue from "../performerAccountQueue.js";
+import type * as performerAccountResearch from "../performerAccountResearch.js";
+import type * as performerDirectory from "../performerDirectory.js";
+import type * as performerRegistry from "../performerRegistry.js";
+import type * as performerRegistryEvidence from "../performerRegistryEvidence.js";
+import type * as performerRegistryValues from "../performerRegistryValues.js";
 import type * as publicCalendarOverview from "../publicCalendarOverview.js";
 import type * as publicCalendarOverviewAction from "../publicCalendarOverviewAction.js";
 import type * as publicEventGrounding from "../publicEventGrounding.js";
@@ -145,6 +159,8 @@ import type * as revertFalseCinemaAutomaticApproval from "../revertFalseCinemaAu
 import type * as reviewedDrugstoreNovember2026Repairs from "../reviewedDrugstoreNovember2026Repairs.js";
 import type * as reviewedLikaCachedReceiptRecovery from "../reviewedLikaCachedReceiptRecovery.js";
 import type * as reviewedNovember2026Repairs from "../reviewedNovember2026Repairs.js";
+import type * as reviewedNovemberProgrammes from "../reviewedNovemberProgrammes.js";
+import type * as reviewedProgrammeNovember27 from "../reviewedProgrammeNovember27.js";
 import type * as reviewedPromoterScheduleFold from "../reviewedPromoterScheduleFold.js";
 import type * as reviewedVenueLinksNovember2026Repairs from "../reviewedVenueLinksNovember2026Repairs.js";
 import type * as reviewedVinylTavanNovember2026Split from "../reviewedVinylTavanNovember2026Split.js";
@@ -213,9 +229,12 @@ declare const fullApi: ApiFromModules<{
   "internal/autonomousVenueRepair": typeof internal_autonomousVenueRepair;
   "internal/campaignLineageReattestationProof": typeof internal_campaignLineageReattestationProof;
   "internal/carouselMediaProof": typeof internal_carouselMediaProof;
+  "internal/durableAcquisitionValues": typeof internal_durableAcquisitionValues;
+  "internal/eventDiscoveryExecutor": typeof internal_eventDiscoveryExecutor;
   "internal/eventRepairs/approvedLegacyVenue": typeof internal_eventRepairs_approvedLegacyVenue;
   "internal/eventRepairs/approvedPublicationRepairs": typeof internal_eventRepairs_approvedPublicationRepairs;
   "internal/eventRepairs/evidencePolicy": typeof internal_eventRepairs_evidencePolicy;
+  "internal/eventRepairs/namedPendingVenue": typeof internal_eventRepairs_namedPendingVenue;
   "internal/eventRepairs/pendingBenignSourceConflicts": typeof internal_eventRepairs_pendingBenignSourceConflicts;
   "internal/eventRepairs/pendingSourceConflictReclassification": typeof internal_eventRepairs_pendingSourceConflictReclassification;
   "internal/eventRepairs/revertFalseCinemaAutomaticApproval": typeof internal_eventRepairs_revertFalseCinemaAutomaticApproval;
@@ -226,6 +245,7 @@ declare const fullApi: ApiFromModules<{
   "internal/eventRepairs/reviewedFabrikaProgramEnrichment": typeof internal_eventRepairs_reviewedFabrikaProgramEnrichment;
   "internal/eventRepairs/reviewedNonPerformerEvidence": typeof internal_eventRepairs_reviewedNonPerformerEvidence;
   "internal/eventRepairs/reviewedNovember2026Repairs": typeof internal_eventRepairs_reviewedNovember2026Repairs;
+  "internal/eventRepairs/reviewedNovemberProgrammes": typeof internal_eventRepairs_reviewedNovemberProgrammes;
   "internal/eventRepairs/reviewedPendingPerformerCorrection": typeof internal_eventRepairs_reviewedPendingPerformerCorrection;
   "internal/eventRepairs/reviewedPromoterScheduleFold": typeof internal_eventRepairs_reviewedPromoterScheduleFold;
   "internal/eventRepairs/reviewedPromotionFold": typeof internal_eventRepairs_reviewedPromotionFold;
@@ -259,6 +279,7 @@ declare const fullApi: ApiFromModules<{
   "internal/migrations/sourceOccurrenceCanonicalPayload": typeof internal_migrations_sourceOccurrenceCanonicalPayload;
   "internal/migrations/sourceOccurrenceTopologyAudit": typeof internal_migrations_sourceOccurrenceTopologyAudit;
   "internal/migrations/venueIdentity": typeof internal_migrations_venueIdentity;
+  "internal/namedPendingVenueApproval": typeof internal_namedPendingVenueApproval;
   "internal/receiptTopologyCoverage": typeof internal_receiptTopologyCoverage;
   "internal/reconciliationApplyReadiness": typeof internal_reconciliationApplyReadiness;
   "internal/reconciliationCanonicalEventWriter": typeof internal_reconciliationCanonicalEventWriter;
@@ -277,6 +298,7 @@ declare const fullApi: ApiFromModules<{
   "internal/reconciliationVerificationInputs": typeof internal_reconciliationVerificationInputs;
   "internal/requestBounds": typeof internal_requestBounds;
   "internal/retentionReceiptCoverage": typeof internal_retentionReceiptCoverage;
+  "internal/schedulePublishedDiscovery": typeof internal_schedulePublishedDiscovery;
   "internal/sourceConflictReviewContext": typeof internal_sourceConflictReviewContext;
   "internal/sourceOccurrenceLimits": typeof internal_sourceOccurrenceLimits;
   "internal/sourceOccurrenceReceipts": typeof internal_sourceOccurrenceReceipts;
@@ -285,7 +307,15 @@ declare const fullApi: ApiFromModules<{
   maintenance: typeof maintenance;
   mediaActions: typeof mediaActions;
   mediaAssets: typeof mediaAssets;
+  occurrencePerformerCredits: typeof occurrencePerformerCredits;
   pendingSourceConflictReclassification: typeof pendingSourceConflictReclassification;
+  performerAccountEvidence: typeof performerAccountEvidence;
+  performerAccountQueue: typeof performerAccountQueue;
+  performerAccountResearch: typeof performerAccountResearch;
+  performerDirectory: typeof performerDirectory;
+  performerRegistry: typeof performerRegistry;
+  performerRegistryEvidence: typeof performerRegistryEvidence;
+  performerRegistryValues: typeof performerRegistryValues;
   publicCalendarOverview: typeof publicCalendarOverview;
   publicCalendarOverviewAction: typeof publicCalendarOverviewAction;
   publicEventGrounding: typeof publicEventGrounding;
@@ -302,6 +332,8 @@ declare const fullApi: ApiFromModules<{
   reviewedDrugstoreNovember2026Repairs: typeof reviewedDrugstoreNovember2026Repairs;
   reviewedLikaCachedReceiptRecovery: typeof reviewedLikaCachedReceiptRecovery;
   reviewedNovember2026Repairs: typeof reviewedNovember2026Repairs;
+  reviewedNovemberProgrammes: typeof reviewedNovemberProgrammes;
+  reviewedProgrammeNovember27: typeof reviewedProgrammeNovember27;
   reviewedPromoterScheduleFold: typeof reviewedPromoterScheduleFold;
   reviewedVenueLinksNovember2026Repairs: typeof reviewedVenueLinksNovember2026Repairs;
   reviewedVinylTavanNovember2026Split: typeof reviewedVinylTavanNovember2026Split;

@@ -62,9 +62,11 @@ formats pass through unchanged. Cached stored derivatives expire after one hour;
 upstream derivatives expire after five minutes. Ingestion originals, checksums
 and source/slide attachments are unchanged.
 
-Calendar overview and Discover page JSON negotiate Brotli/gzip above 1 KB,
-with identity fallback and `Vary: Accept-Encoding`. Their existing `no-store`
-policy and response schemas are preserved. Clerk uses the pinned SDK's
+Calendar overview, Discover and the outing compass return JSON with
+`Vary: Accept-Encoding` and `no-store`. The serving HTTP layer compresses
+the response for supported clients and sets the matching encoding header.
+Check the decoded JSON through the public domain when changing that layer.
+Clerk uses the pinned SDK's
 headless browser variant with the existing custom forms and providers.
 
 `/api/events/[eventId]/export` creates a 1080 x 1920 public JPEG for the event
@@ -74,6 +76,12 @@ source checksum. A two-request gate bounds source buffering and rendering;
 excess work returns 429 with Retry-After. Disk cache is capped at 96 entries,
 32 MB and 24 hours. Responses are `no-store`; no account, external publication
 or paid service is required. Unknown/inferred event starts remain unannounced.
+
+An announced end takes precedence. With only an announced start, the public
+calendar uses the closing of the opening period containing that start. The
+event detail labels that end as a venue-hours assumption. If the start is
+unknown, the detail shows "Time not announced" and identifies available venue
+hours separately. A venue with no known closing leaves a start-only label.
 
 Event-time display joins proven midnight-clipped venue hours into one overnight
 range, such as 23:00-06:00. It omits a preceding night's early carryover only
@@ -102,13 +110,18 @@ Venue-ID calendar filters resolve their label with one public venue lookup.
 6. Insert approved or pending events in Convex.
 7. Merge safe approved duplicates through `lib/events/approved-event-automerge.ts`.
 
+`events.firstPublishableAt` records the first observed transition to public eligibility in Unix milliseconds. It survives later holds, repairs and republication. Older public events can have an absent or null value when their first publication time is unknown.
+
 Paid Apify acquisition uses a strict 24-hour profile window and skips pinned
 posts. Basic data is sufficient for complete single-image sources and explicit
 carousel manifests. Missing fields or carousel children are enriched only for
 fresh, owner-verified post URLs, with exact identity/date checks and complete
 ordered slide coverage. Discovery and enrichment share one cost ceiling and
 lease deadline; enrichment is authorized by the settled discovery-run charge.
-An incomplete source fails before persistence and checkpoint advancement.
+The durable daily worker persists completed sources when a sibling carousel
+cannot be completed, and records the skipped source and provider outcome.
+When an actor result has a stored run ID, recovery reads that existing result.
+Legacy callers retain their complete-source requirement.
 Saved dataset imports and the optional Instaloader collector keep their existing
 history/catch-up semantics.
 

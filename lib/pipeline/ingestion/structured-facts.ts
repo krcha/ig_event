@@ -143,6 +143,7 @@ export function produceStructuredFactsForInsert(
     return produceCarouselStructuredFacts({ post, extracted, prepare: (scopedPost, scopedExtracted, scopedImageUrl) =>
       produceStructuredFactsForScope(scopedPost, scopedExtracted, scopedImageUrl,
         args[3], args[4], args[5], { ...options, rawExtractionJson,
+          programmeCaptionForVenueConflict: post.caption,
           carouselSource: { post, rowCount: extracted.schedule_entries.length } }) });
   }
   return produceStructuredFactsForScope(...args);
@@ -164,6 +165,7 @@ function produceStructuredFactsForScope(
     venueResolverSnapshot?: IngestionVenueResolverSnapshotInput;
     rawExtractionJson?: string;
     carouselSource?: { post: InstagramScrapedPost; rowCount: number };
+    programmeCaptionForVenueConflict?: string | null;
   } = {},
 ): StructuredFactExtractionResult[] {
   const extractionContractVersion = normalizeString(extracted.extraction_contract_version);

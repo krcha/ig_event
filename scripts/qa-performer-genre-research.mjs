@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
+import { categoryWindow, discoveryBudgets } from "../lib/taxonomy/priority-event-discovery.ts";
 import {
+  claimPriorityCategories,
+  claimUpcomingBatch,
+  completeUpcomingBatch,
   listDailyInputs,
   listGenreResearchInputs,
   listRecentInputs,
   listUnknownGenreInputs,
   listUpcomingDiscoveryRefresh,
   loadPublicEventDiscoveryLabels,
+  processPublishedEvent,
+  scheduleDailyPage,
   recordBatch,
   recordDailyBatch,
   recordGenreResearch,
@@ -18,6 +24,7 @@ import {
 } from "../lib/ai/research-performer-genres.ts";
 import {
   applyPerformerGenreResearch,
+  BILLED_PROGRAMME_REVIEW_VERSION,
   canPublishPerformerGenreSource,
   EMPTY_RESEARCH_RETRY_MS,
   getPerformerGenreResearchActs,
@@ -25,6 +32,7 @@ import {
   PERFORMER_GENRE_RESEARCH_VERSION,
 } from "../lib/taxonomy/performer-genre-research.ts";
 import { EVENT_DISCOVERY_VERSION } from "../lib/taxonomy/event-discovery.ts";
+import { resolveEventGenresBatch } from "../lib/ai/resolve-event-genres.ts";
 import { getMusicGenreGuide } from "../lib/taxonomy/music-genre-relations.ts";
 import { getBelgradeDayKey } from "../lib/pipeline/belgrade-day-key.ts";
 
@@ -414,6 +422,7 @@ function dailyQueueFixture() {
   const events = new Map();
   const labels = new Map();
   const webRows = new Map();
+  let enrichmentState = null;
   const posts = [];
   const receipts = [];
   const pages = [];
@@ -469,19 +478,29 @@ function dailyQueueFixture() {
   eventFixture("no-post", {}, "no-post");
   eventFixture("no-receipt", {}, "no-receipt");
   eventFixture("other-run", {}, "other-run");
+  const ingestionQueue = new Map();
+  const appearances = new Map();
   const tables = {
     events: () => [...events.values()],
     scrapedPosts: () => posts,
     ingestionRunHandleReceipts: () => receipts,
     eventDiscoveryLabels: () => [...labels.values()],
     eventPerformerGenreResearch: () => [...webRows.values()],
+    eventDiscoveryIngestionQueue: () => [...ingestionQueue.values()],
+    performerRegistryProfiles: () => [],
+    performerDirectoryLinks: () => [],
+    performerRegistryAppearances: () => [...appearances.values()],
+    eventDiscoveryEnrichmentState: () => enrichmentState ? [enrichmentState] : [],
   };
   const lookupKeys = {
+    by_kind_credit: ["kind", "creditKey"], by_profile_kind: ["profileId", "kind"],
     by_instagramPostId: ["instagramPostId"], by_canonicalSourceUrl: ["canonicalSourceUrl"],
     by_normalizedInstagramPostUrl: ["normalizedInstagramPostUrl"], by_instagramPostUrl: ["instagramPostUrl"],
     by_eventId: ["eventId"], by_postId: ["postId"], by_run_handle: ["runId", "handle"],
+    by_priority_readyAt: ["priority", "readyAt"], by_reason_priority_attempt_readyAt: ["reason", "priority", "lastAttemptAt", "readyAt"],
+    by_identity: ["identityKey"], by_instagram_handle: ["instagramHandle"], by_name: ["nameKey"], by_event: ["eventId"],
     by_creation_time: ["_creationTime", "_creationTime"],
-    by_publicationState_date: ["publicationState", "date"],
+    by_publicationState_date: ["publicationState", "date"], by_key: ["key"],
   };
   const dailyCtx = {
     auth: ctx.auth,
@@ -496,6 +515,7 @@ function dailyQueueFixture() {
             eq: (value, target) => value === target,
             gte: (value, target) => value >= target,
             lte: (value, target) => value <= target,
+            gt: (value, target) => value > target,
           }).map(([op, test]) => [op, (field, value) => {
             fields.push(field);
             checks.push((row) => test(row[field], value));
@@ -503,7 +523,9 @@ function dailyQueueFixture() {
           }]));
           range(chain);
           const expectedFields = index === "by_creation_time" && fields.length === 1 ? ["_creationTime"] : lookupKeys[index];
-          assert.deepEqual(fields, expectedFields, `Unexpected ${table} index range.`);
+          if (index === "by_name" && fields.length === 2) assert.deepEqual(fields, ["nameKey", "independentAppearances"]);
+          else if (index === "by_publicationState_date" && fields.length === 3) assert.deepEqual(fields, ["publicationState", "date", "date"]);
+          else assert.deepEqual(fields, expectedFields, `Unexpected ${table} index range.`);
           const rows = tables[table]().filter((row) => checks.every((check) => check(row)));
           const operations = {
             take: async (limit) => rows.slice(0, limit),
@@ -524,20 +546,51 @@ function dailyQueueFixture() {
         } };
       },
       insert: async (table, data) => {
+        if (table === "performerRegistryAppearances") {
+          const id = "appearance-" + data.eventId + "-" + data.nameKey;
+          assert.ok(!appearances.has(id));
+          appearances.set(id, { ...data, _id: id });
+          return id;
+        }
+        if (table === "eventDiscoveryIngestionQueue") {
+          assert.ok(!ingestionQueue.has(data.eventId));
+          ingestionQueue.set(data.eventId, { ...data, _id: "queue-" + data.eventId });
+          return;
+        }
+        if (table === "eventDiscoveryEnrichmentState") {
+          assert.equal(enrichmentState, null);
+          enrichmentState = { _id: "enrichment-state", ...data };
+          return;
+        }
         assert.ok(["eventDiscoveryLabels", "eventPerformerGenreResearch"].includes(table));
         const byEvent = table === "eventDiscoveryLabels" ? labels : webRows;
         assert.ok(!byEvent.has(data.eventId));
         byEvent.set(data.eventId, { ...data, _id: `${table}-${data.eventId}` });
       },
       replace: async (id, data) => {
-        const byEvent = labels.get(data.eventId)?._id === id ? labels : webRows;
+        if (appearances.has(id)) { appearances.set(id, { ...data, _id: id }); return; }
+        const byEvent = ingestionQueue.get(data.eventId)?._id === id ? ingestionQueue : labels.get(data.eventId)?._id === id ? labels : webRows;
         assert.equal(byEvent.get(data.eventId)?._id, id);
         byEvent.set(data.eventId, { ...data, _id: id });
+      },
+      delete: async (id) => {
+        if (appearances.delete(id)) return;
+        for (const map of [ingestionQueue, webRows, labels]) for (const row of map.values()) {
+          if (row._id === id) { map.delete(row.eventId); return; }
+        }
+        assert.fail("Missing document for deletion.");
+      },
+      patch: async (id, data) => {
+        const row = [...ingestionQueue.values(), ...labels.values()].find(row => row._id === id);
+        if (row) { Object.assign(row, data); return; }
+        assert.equal(id, enrichmentState?._id);
+        Object.assign(enrichmentState, data);
       },
     },
   };
   labels.get("already-classified").eventId = "already-classified";
-  return { dailyCtx, events, labels, webRows, run, pages, localRow, localDetail, neighbor };
+  return { dailyCtx, events, labels, webRows, ingestionQueue, run, pages, localRow, localDetail, neighbor,
+    enrichmentState: () => enrichmentState };
 }
 
 try {
@@ -667,6 +720,17 @@ try {
   assert.equal(dailyQueue.get("legacy-sibling").sourceCaption, undefined, "A pending sibling still means the caption covers multiple events.");
 
   const dailyResult = (eventId, extra = {}) => ({ eventId, expectedUpdatedAt: 100, taxonomy: party, auditJson: "{}", ...extra });
+  const scheduledJobs = [];
+  const dailySchedulingCtx = { ...daily.dailyCtx, scheduler: { async runAfter(_delay, _fn, args) { scheduledJobs.push(args.eventId); } } };
+  let scheduledCursor = null;
+  do {
+    const page = await scheduleDailyPage._handler(dailySchedulingCtx, { ...dailyArgs, cursor: scheduledCursor });
+    scheduledCursor = page.cursor;
+  } while (scheduledCursor !== null);
+  assert.ok(scheduledJobs.includes("single"));
+  assert.ok(!scheduledJobs.includes("no-receipt"), "A daily recovery only schedules events from its own completed run.");
+  assert.equal(daily.enrichmentState(), null, "Daily callbacks cannot bypass the paid reservation budget.");
+
   const recordDaily = (...results) => recordDailyBatch._handler(daily.dailyCtx, { ...dailyArgs, model: "fixture", results });
   const projection = (eventId, includeEstimate = true) =>
     loadPublicEventDiscoveryLabels(daily.dailyCtx, daily.events.get(eventId), includeEstimate);
@@ -686,7 +750,7 @@ try {
       estimatedGenres: ["techno"],
       webResearch: webResult(),
     }),
-    dailyResult("estimate", { estimatedGenres: ["techno", "house"], webResearch: webResult() }),
+    dailyResult("estimate", { estimatedGenres: ["techno", "house"] }),
     dailyResult("nonmusic", { taxonomy: nonMusic, estimatedGenres: ["rock"] }),
     dailyResult("unbilled", { estimatedGenres: ["pop"] }),
   ), { written: 4, unchanged: 0, stale: 0 });
@@ -697,12 +761,12 @@ try {
   assert.deepEqual(await projection("estimate", false), { eventTaxonomy: party }, "Consumers that opt out do not see estimated genres.");
   assert.deepEqual(await projection("nonmusic"), { eventTaxonomy: nonMusic });
   assert.deepEqual(await projection("unbilled"), { eventTaxonomy: party }, "A generic title cannot stand in for a billed performer.");
-  assert.equal(daily.webRows.size, 0, "Web research cannot supersede an announced genre or model estimate.");
-  assert.deepEqual(await recordDaily(dailyResult("legacy-sibling", { webResearch: webResult() }),
+  assert.equal(daily.webRows.size, 0, "Web research cannot supersede an announced genre.");
+  assert.deepEqual(await recordDaily(dailyResult("legacy-sibling", { estimatedGenres: ["techno"], webResearch: webResult() }),
     dailyResult("ambiguous", { webResearch: webResult([researchMatches[2]]) })), { written: 2, unchanged: 0, stale: 0 });
   assert.deepEqual(await projection("legacy-sibling"), {
     eventTaxonomy: { ...party, genres: ["house"] }, performerGenreResearch: { sources: [{ url: eventUrl, performer: "Selka" }] },
-  }, "Web proof is stored with the new classification and keeps its provenance.");
+  }, "Cited web proof takes priority over an estimate and keeps its provenance.");
   assert.deepEqual(await projection("ambiguous"), { eventTaxonomy: party }, "A web result for a different artist is ignored.");
   assert.deepEqual(await recordDaily(dailyResult("split", {
     taxonomy: { ...party, genres: ["techno"] },
@@ -716,6 +780,448 @@ try {
     [{ url: eventUrl, performer: daily.events.get("split").title.toUpperCase() }], "An exact listing title can corroborate web genre even when the event has billed artists.");
   assert.deepEqual(await recordDaily(dailyResult("single")), { written: 0, unchanged: 1, stale: 0 }, "Replaying the daily batch cannot remove existing genres.");
   assert.ok(!(await readDaily()).has("single"));
+
+  const sweep = dailyQueueFixture();
+  const upcomingIds = ["single", "estimate", "other-run", "no-post", "hidden", "legacy-sibling-pending", "ambiguous"];
+  for (const event of sweep.events.values()) {
+    event.date = upcomingIds.includes(event._id) ? "2099-11-08" : "2000-01-01";
+  }
+  for (const [eventId, taxonomy, auditJson] of [
+    ["single", announced, "{}"],
+    ["estimate", party, '{"estimatedGenres":["techno"]}'],
+    ["ambiguous", party, JSON.stringify({ upcomingGenreRetryAt: Date.now() + 60_000 })],
+  ]) {
+    sweep.labels.set(eventId, { _id: `label-${eventId}`, eventId, eventUpdatedAt: 100,
+      version: EVENT_DISCOVERY_VERSION, model: "fixture", taxonomy, auditJson });
+  }
+  const owner = "00000000-aaaa-4444-bbbb-000000000001";
+  const secondOwner = "00000000-aaaa-4444-bbbb-000000000002";
+  const claim = (runner = owner) => claimUpcomingBatch._handler(sweep.dailyCtx, { serviceSecret: "", owner: runner });
+  const complete = (runner, results) => completeUpcomingBatch._handler(sweep.dailyCtx,
+    { serviceSecret: "", owner: runner, model: "fixture", results });
+  const claimed = await claim();
+  assert.equal(claimed.state, "claimed");
+  assert.deepEqual(claimed.events.map(({ key }) => key).sort(), ["estimate", "no-post", "other-run"],
+    "A background sweep covers manual and legacy ingestion, including estimates. It skips pending, hidden and already grounded rows.");
+  assert.deepEqual(claimed.events.find(({ key }) => key === "estimate").currentTaxonomy, party);
+  assert.equal((await claim(secondOwner)).state, "busy");
+  assert.equal((await complete(secondOwner, [])).completed, false);
+  sweep.events.get("no-post").updatedAt++;
+  assert.deepEqual(await complete(owner, [dailyResult("estimate", { webResearch: webResult() }),
+    dailyResult("no-post"), dailyResult("other-run", { taxonomy: nonMusic })]),
+  { completed: true, counts: { written: 2, unchanged: 0, stale: 1 } });
+  const upgraded = await loadPublicEventDiscoveryLabels(sweep.dailyCtx, sweep.events.get("estimate"), true);
+  assert.deepEqual(upgraded.eventTaxonomy.genres, ["house"]);
+  assert.equal(upgraded.performerGenreResearch.estimated, undefined);
+  assert.equal(sweep.labels.has("no-post"), false, "An edit invalidates the in-flight result.");
+  assert.equal(sweep.enrichmentState().attempted, 3);
+  assert.deepEqual((await claim()).events.map(({ key }) => key), ["no-post"]);
+  assert.deepEqual(await complete(owner, []), { completed: true, counts: { written: 0, unchanged: 0, stale: 0 } });
+
+  const legacy = dailyQueueFixture();
+  for (const event of legacy.events.values()) event.date = "2000-01-01";
+  const oldRetry = Date.now() + EMPTY_RESEARCH_RETRY_MS;
+  for (const [id, taxonomy, audit, extras] of [
+    ["single", null, { upcomingGenreRetryAt: oldRetry }, {}],
+    ["estimate", party, { estimatedGenres: ["techno"], upcomingGenreRetryAt: oldRetry }, { title: "Friday music" }],
+    ["split", null, { performerReviewVersion: BILLED_PROGRAMME_REVIEW_VERSION, upcomingGenreRetryAt: oldRetry }, {}],
+    ["nonmusic", null, { upcomingGenreRetryAt: oldRetry }, { description: "Razgovor sa publikom i promocija knjige." }],
+    ["unbilled", null, { upcomingGenreRetryAt: oldRetry }, { artists: [] }],
+    ["ambiguous", null, { upcomingGenreRetryAt: Date.now() + 15 * 60_000 }, {}],
+  ]) {
+    Object.assign(legacy.events.get(id), { date: "2099-11-08", eventType: "other", title: "Mina Valez", artists: ["Mina Valez"],
+      normalizedFieldsJson: "{}", sourceCaption: "", description: "", ...extras });
+    legacy.labels.set(id, { _id: `old-${id}`, eventId: id, eventUpdatedAt: 100, version: EVENT_DISCOVERY_VERSION,
+      taxonomy, auditJson: JSON.stringify(audit), model: "old" });
+  }
+  const legacyClaim = runner => claimUpcomingBatch._handler(legacy.dailyCtx, { serviceSecret: "", owner: runner });
+  const upgrades = await legacyClaim(owner);
+  assert.deepEqual(upgrades.events.map(row => row.key).sort(), ["estimate", "single"]);
+  assert.equal(upgrades.events.find(row => row.key === "estimate").preferPerformerResearch, true);
+  assert.equal((await legacyClaim(secondOwner)).state, "busy");
+  let reviewedSearches = 0;
+  const review = await resolveEventGenresBatch(upgrades.events, { ...options,
+    classify: async rows => ({ model: "test", usage: {}, results: rows.map(({ key }) =>
+      ({ key, taxonomy: null, credits: [], evidence: [], discardedClaims: 0 })) }),
+    research: async rows => {
+      reviewedSearches++;
+      assert.equal(rows.length, 2);
+      assert.ok(rows.every(row => row.billedName === "Mina Valez" && !row.titleOnly));
+      return { model: "test", usage: {}, attempts: 1, searchCalls: 1, results: new Map(rows.map(row => [row.key,
+        { billedName: row.billedName, status: "unverified", identityEvidence: null, genreEvidence: [], genres: [] }])) };
+    },
+    estimate: async rows => ({ model: "test", usage: {}, results: new Map(rows.map(row => [row.key, []])) }),
+  });
+  assert.equal(reviewedSearches, 1, "The normal sweep batches the named lookup once, including the legacy null.");
+  await completeUpcomingBatch._handler(legacy.dailyCtx, { serviceSecret: "", owner, model: "reviewed", results:
+    review.results.map(({ eventId, expectedUpdatedAt, taxonomy, auditJson }) => ({ eventId, expectedUpdatedAt, taxonomy, auditJson })) });
+  assert.equal((await legacyClaim(owner)).events.length, 0, "One complete negative check restores the cooldown on both legacy revisions.");
+  assert.equal(legacy.enrichmentState().attempted, 2, "The one-off migration uses the normal lease and event allowance.");
+  const lastEstimate = legacy.labels.get("estimate");
+  const deferredEstimate = { ...JSON.parse(lastEstimate.auditJson), performerReviewDeferred: true,
+    upcomingGenreRetryAt: Date.now() + 10 * 60_000 };
+  lastEstimate.auditJson = JSON.stringify(deferredEstimate);
+  assert.equal((await legacyClaim(owner)).events.length, 0);
+  lastEstimate.auditJson = JSON.stringify({ ...deferredEstimate, upcomingGenreRetryAt: Date.now() - 1 });
+  assert.equal((await legacyClaim(owner)).events.find(row => row.key === "estimate")?.preferPerformerResearch, true,
+    "A transient failure retries the web lookup only after its delay, even if the local programme estimate still exists.");
+
+  const handleRetry = dailyQueueFixture();
+  const handled = handleRetry.events.get("single");
+  const originalClock = Date.now;
+  Date.now = () => Date.parse("2026-11-27T07:00:00Z");
+  try {
+    handleRetry.events.clear(); handleRetry.labels.clear();
+    Object.assign(handled, { date: "2026-11-27", title: "Teodora Šćepanović", artists: ["Teodora Šćepanović"],
+      normalizedFieldsJson: JSON.stringify({ rowSourceText: "TEODORA ŠĆEPANOVIĆ; petak 27/11" }), description: "",
+      sourceCaption: "@teodora.scepanovic ponovo je sa nama 27. novembra u Lavashu!" });
+    handleRetry.events.set(handled._id, handled);
+    handleRetry.labels.set(handled._id, { _id: "handle-retry-label", eventId: handled._id, eventUpdatedAt: handled.updatedAt,
+      version: EVENT_DISCOVERY_VERSION, model: "old", taxonomy: party, auditJson: JSON.stringify({ performerReviewVersion: BILLED_PROGRAMME_REVIEW_VERSION,
+        ambiguousPerformerIdentity: true, upcomingGenreRetryAt: Date.now() + EMPTY_RESEARCH_RETRY_MS }) });
+    const claimHandled = () => claimUpcomingBatch._handler(handleRetry.dailyCtx, { owner, serviceSecret: "" });
+    const trial = await claimHandled();
+    assert.equal(trial.events[0]?.preferPerformerResearch, true, "A newly dated billing handle earns one shared-budget identity check.");
+    const [credit] = trial.events[0].performerHandles;
+    assert.equal(credit.handle, "teodora.scepanovic");
+    const checked = await resolveEventGenresBatch(trial.events, {
+      research: async rows => ({ model: "fixture", searchCalls: 1, results: new Map(rows.map(row =>
+        [row.key, { billedName: row.billedName, status: "ambiguous", genres: [] }])) }),
+      classify: async () => ({ model: "fixture", results: new Map() }),
+    });
+    await completeUpcomingBatch._handler(handleRetry.dailyCtx, { owner, serviceSecret: "", model: "fixture",
+      results: checked.results.map(({ eventId, expectedUpdatedAt, taxonomy, auditJson }) => ({ eventId, expectedUpdatedAt, taxonomy, auditJson })) });
+    assert.equal((await claimHandled()).events.length, 0, "An unchanged handle cannot repeatedly override the negative cooldown.");
+    assert.equal(handleRetry.enrichmentState().attempted, 1);
+  } finally { Date.now = originalClock; }
+
+  const spring = categoryWindow(Date.parse("2026-03-28T12:00:00Z"));
+  assert.equal(spring.includes({ date: "2026-03-30", time: "13:59", timeStatus: "confirmed" }), true);
+  assert.equal(spring.includes({ date: "2026-03-30", time: "14:00", timeStatus: "confirmed" }), false);
+  const autumn = categoryWindow(Date.parse("2026-10-24T12:00:00Z"));
+  assert.equal(autumn.includes({ date: "2026-10-26", time: "13:00", timeStatus: "confirmed" }), false);
+  const night = categoryWindow(Date.parse("2026-11-27T02:00:00Z"));
+  assert.equal(night.includes({ date: "2026-11-26", time: "22:00–04:00", timeStatus: "confirmed" }), true);
+  assert.equal(night.includes({ date: "2026-11-26", time: "21:00–23:00", timeStatus: "confirmed" }), false);
+  assert.equal(night.includes({ date: "2026-11-26", timeStatus: "unknown" }), true);
+  assert.equal(night.includes({ date: "2026-11-29", timeStatus: "unknown" }), true);
+  const counter = { dayKey: "2026-11-27", attempted: 72 };
+  assert.equal(discoveryBudgets(Date.parse("2026-11-27T05:00:00Z"), counter).general, 0);
+  assert.equal(discoveryBudgets(Date.parse("2026-11-27T17:00:00Z"), counter).general, 24);
+  assert.equal(discoveryBudgets(Date.parse("2026-11-27T05:00:00Z"), { ...counter,
+    categoryBudget: { dayKey: counter.dayKey, attempted: 72, consecutive: 3 } }).general, 0);
+  assert.equal(discoveryBudgets(Date.parse("2026-11-27T07:59:59Z"), { ...counter, attempted: 36 }).remaining, 0);
+  assert.equal(discoveryBudgets(Date.parse("2026-11-27T08:00:00Z"), { ...counter, attempted: 36 }).remaining, 48);
+  for (const [hour, remaining] of [[6, 0], [14, 6], [20, 12]]) {
+    assert.equal(discoveryBudgets(Date.parse(`2026-11-27T${String(hour).padStart(2, "0")}:00:00+01:00`),
+      { ...counter, attempted: 84 }).remaining, remaining);
+  }
+
+  // Exercise the real mutations with stable Belgrade time, multiple index
+  // pages, old cursors/state, a full budget and new arrivals after the rush.
+  const priorityFixture = dailyQueueFixture();
+  const template = priorityFixture.events.get("single");
+  priorityFixture.events.clear(); priorityFixture.labels.clear();
+  const put = (id, fields) => priorityFixture.events.set(id, { ...template, _id: id, date: "2026-11-27", time: undefined,
+    timeStatus: "unknown", title: id, artists: [], description: undefined, normalizedFieldsJson: undefined,
+    sourceCaption: undefined, instagramPostUrl: undefined, ...fields });
+  let nearNow = Date.parse("2026-11-27T10:00:00Z");
+  const actualNow = Date.now;
+  Date.now = () => nearNow;
+  try {
+    const priorityClaim = (allowModel = true) => claimPriorityCategories._handler(priorityFixture.dailyCtx, { serviceSecret: "", owner, allowModel });
+    const scanUntilClaim = async () => {
+      for (let page = 0; page < 20; page++) {
+        const batch = await priorityClaim();
+        if (batch.events.length || !batch.more) return batch;
+      }
+      assert.fail("Bounded priority fixture did not finish scanning.");
+    };
+    const normalClaim = () => claimUpcomingBatch._handler(priorityFixture.dailyCtx, { serviceSecret: "", owner });
+    const finish = (results) => completeUpcomingBatch._handler(priorityFixture.dailyCtx, { serviceSecret: "", owner, model: "fixture", results });
+    const before = await priorityClaim(false);
+    assert.equal(before.counts.scanned, 0);
+    const state = priorityFixture.enrichmentState();
+    state.categoryScan = undefined; state.attempted = 96; state.cursor = "31";
+    for (let i = 0; i < 13; i++) put(`quiz-${i}`, { title: `Pub kviz ${i}` });
+    put("withdrawn", { title: "Film festival", description: "Film festival cancelled." });
+    put("swing", { title: "Live jazz concert", description: "An evening of soul, jazz, blues, gospel and swing.", eventType: "live music" });
+    put("without-proof", { title: "Evening programme" });
+    put("outside", { date: "2026-11-29", time: "15:00", timeStatus: "confirmed", title: "Radionica" });
+    const prior = JSON.stringify({ upcomingGenreRetryAt: nearNow + 14 * 86_400_000 });
+    priorityFixture.labels.set("quiz-12", { _id: "prior-null", eventId: "quiz-12", eventUpdatedAt: template.updatedAt,
+      version: EVENT_DISCOVERY_VERSION, taxonomy: null, model: "previous-model", auditJson: prior });
+    const first = await priorityClaim();
+    assert.equal(first.counts.written, 12); assert.equal(first.more, true); assert.deepEqual(first.events, []);
+    const second = await priorityClaim();
+    assert.equal(second.counts.written, 2); assert.equal(second.counts.attempted, 0);
+    assert.equal(state.attempted, 96, "Explicit programme writes require no paid attempt even after exhaustion.");
+    assert.equal(state.cursor, "31"); assert.equal(priorityFixture.labels.get("quiz-12").taxonomy.primaryCategory, "participate");
+    assert.equal(JSON.parse(priorityFixture.labels.get("quiz-12").auditJson).categoryPriority.version, 1);
+    assert.ok(priorityFixture.labels.get("swing").taxonomy.genres.includes("jazz-blues"));
+    for (const id of ["withdrawn", "outside", "without-proof"]) assert.equal(priorityFixture.labels.has(id), false);
+    assert.equal((await priorityClaim()).counts.scanned, 0, "A completed local scan does not spin.");
+    nearNow += 31 * 60_000;
+    assert.equal((await priorityClaim()).counts.written, 0); assert.equal((await priorityClaim()).counts.written, 0);
+    assert.equal(state.attempted, 96);
+    // Old state already used 72 ordinary attempts before a later announcement.
+    state.attempted = 72; state.categoryScan = undefined; state.cursor = null;
+    assert.equal((await normalClaim()).state, "idle");
+    put("late-unknown", { title: "Session L", eventType: "live music", description: "An evening of soul, jazz, blues, gospel and swing. The band plays." });
+    const later = await scanUntilClaim();
+    assert.ok(later.events.some(e => e.key === "late-unknown")); assert.equal(state.attempted, 72 + later.events.length);
+    assert.equal((await normalClaim()).state, "busy");
+    const result = { eventId: "late-unknown", expectedUpdatedAt: template.updatedAt,
+      taxonomy: { primaryCategory: "live", categories: ["live"], formats: [], genres: [] },
+      auditJson: JSON.stringify({ evidence: [{ kind: "category", label: "live", source: "description", quote: "The band plays." }] }) };
+    const abstention = { eventId: "without-proof", expectedUpdatedAt: template.updatedAt, taxonomy: null, auditJson: "{}" };
+    const completed = await finish([result, abstention]);
+    assert.equal(completed.counts.written, 1);
+    assert.equal((await finish([result])).completed, false);
+    const saved = priorityFixture.labels.get("late-unknown");
+    assert.deepEqual(saved.taxonomy.genres, ["rnb-soul", "jazz-blues"], "A category-only model response cannot erase genres confirmed in the occurrence.");
+    assert.ok(JSON.parse(saved.auditJson).evidence.some(e => e.kind === "genre" && e.source === "description"));
+    assert.equal(priorityFixture.labels.has("without-proof"), false, "Abstention never becomes a durable category.");
+    nearNow += 2 * 3_600_000; state.categoryScan = undefined;
+    assert.equal((await scanUntilClaim()).events.length, 0, "Confirmed abstention is terminal for this unchanged revision.");
+    priorityFixture.events.get("without-proof").updatedAt++; state.categoryScan = undefined;
+    assert.deepEqual((await scanUntilClaim()).events.map(e => e.key), ["without-proof"]);
+    await finish([]); nearNow += 2 * 3_600_000; state.categoryScan = undefined;
+    assert.deepEqual((await scanUntilClaim()).events.map(e => e.key), ["without-proof"]);
+    await finish([]); nearNow += 2 * 3_600_000; state.categoryScan = undefined;
+    assert.deepEqual((await scanUntilClaim()).events, []);
+  } finally { Date.now = actualNow; }
+
+  // At 05:50 Belgrade time, past undated listings are still on the public
+  // outing calendar. They must not claim even one of the remaining model slots.
+  const ordered = dailyQueueFixture();
+  const base = ordered.events.get("single");
+  ordered.events.clear(); ordered.labels.clear();
+  const oldNow = Date.now;
+  let rankedNow = Date.parse("2026-11-27T04:50:00Z");
+  Date.now = () => rankedNow;
+  try {
+    const add = (id, date, fields = {}) => ordered.events.set(id, { ...base, _id: id, date,
+      time: undefined, timeStatus: "unknown", title: `Programme ${id}`, artists: [], description: undefined,
+      normalizedFieldsJson: undefined, sourceCaption: undefined, instagramPostUrl: undefined, ...fields });
+    const urgent = () => claimPriorityCategories._handler(ordered.dailyCtx, { serviceSecret: "", owner, allowModel: true });
+    const ordinary = () => claimUpcomingBatch._handler(ordered.dailyCtx, { serviceSecret: "", owner });
+    const finishUnknown = (id) => completeUpcomingBatch._handler(ordered.dailyCtx, { serviceSecret: "", owner, model: "fixture",
+      results: [ { eventId: id, expectedUpdatedAt: base.updatedAt, taxonomy: null, auditJson: "{}" } ] });
+    await urgent();
+    const state = ordered.enrichmentState();
+    const lastSlot = () => {
+      state.attempted = 35; state.dayKey = "2026-11-27";
+      state.categoryBudget = { dayKey: state.dayKey, attempted: 15, consecutive: 3 };
+      // Existing rollout state can be halfway through the old unranked scan.
+      state.categoryScan = { fromDate: "2026-11-26", throughDate: "2026-11-29", cursor: "12" };
+    };
+    lastSlot();
+    add("yesterday-free", "2026-11-26", { title: "Pub kviz" });
+    for (let i = 0; i < 15; i++) add(`yesterday-${i}`, "2026-11-26");
+    for (let i = 0; i < 43; i++) add(`today-${i}`, "2026-11-27");
+    add("tomorrow-confirmed", "2026-11-28", { timeStatus: "confirmed", time: "20:00" });
+    add("boundary", "2026-11-29");
+    const nextReservation = async () => {
+      for (let i = 0; i < 32; i++) {
+        const batch = await urgent();
+        if (batch.events.length) return batch.events.map(e => e.key);
+        if (!batch.more) return [];
+        // This is what the ordinary worker can do at the executor page limit.
+        if ((i + 1) % 4 === 0) assert.equal((await ordinary()).state, "idle");
+      }
+      assert.fail("The multi-page scan never reached the event it should reserve.");
+    };
+    assert.deepEqual(await nextReservation(), ["tomorrow-confirmed"]);
+    assert.equal(state.attempted, 36); assert.equal(ordered.labels.get("yesterday-free").taxonomy.primaryCategory, "participate");
+    assert.equal(state.categoryAttempts.some(a => a.eventId.startsWith("yesterday")), false);
+    await finishUnknown("tomorrow-confirmed");
+    lastSlot();
+    assert.deepEqual(await nextReservation(), ["today-0"], "A current undated listing outranks a partially covered last date once confirmed rows are exhausted.");
+    await finishUnknown("today-0");
+    for (let i = 0; i < 43; i++) ordered.events.delete(`today-${i}`);
+    lastSlot();
+    assert.deepEqual(await nextReservation(), ["boundary"]);
+    await finishUnknown("boundary");
+    // A live interval with a confirmed end is different from a past undated row.
+    lastSlot(); add("overnight", "2026-11-26", { timeStatus: "confirmed", time: "23:00–06:30" });
+    assert.deepEqual(await nextReservation(), ["overnight"]); await finishUnknown("overnight");
+    // Reaching a new local day discards stale lower-tier cursors and resets the normal daily counter.
+    state.categoryScan = { fromDate: "2026-11-26", throughDate: "2026-11-29", phase: "boundary", cursor: "12" };
+    rankedNow += 86_400_000;
+    add("new-day-confirmed", "2026-11-29", { timeStatus: "confirmed", time: "19:00" });
+    assert.deepEqual(await nextReservation(), ["new-day-confirmed"]); assert.equal(state.attempted, 1);
+  } finally { Date.now = oldNow; }
+
+  // Both old external worker entry points must be fenced during backend-first rollout.
+  const cancelled = dailyQueueFixture();
+  const cancelledFilm = cancelled.events.get("single");
+  Object.assign(cancelledFilm, { title: "Film festival", description: "Film festival cancelled.", date: getBelgradeDayKey() });
+  for (const row of cancelled.events.values()) if (row !== cancelledFilm) row.date = "2000-01-01";
+  const oldWorker = dailyResult("single", { taxonomy: { primaryCategory: "culture", categories: ["culture"], formats: ["festival"], genres: [] } });
+  const badDaily = await recordDailyBatch._handler(cancelled.dailyCtx, { serviceSecret: "", runId: cancelled.run._id, model: "old-worker", results: [oldWorker] });
+  assert.deepEqual(badDaily, { written: 0, unchanged: 0, stale: 1 });
+  const badLease = await claimUpcomingBatch._handler(cancelled.dailyCtx, { serviceSecret: "", owner });
+  assert.deepEqual(badLease.events.map(row => row.key), ["single"]);
+  const badComplete = await completeUpcomingBatch._handler(cancelled.dailyCtx, { serviceSecret: "", owner, model: "old-worker", results: [oldWorker] });
+  assert.deepEqual(badComplete.counts, { written: 0, unchanged: 0, stale: 1 });
+  assert.equal(cancelled.labels.has("single"), false);
+
+  const proofs = dailyQueueFixture();
+  const proofEvent = proofs.events.get("single");
+  proofs.events.clear(); proofs.labels.clear();
+  proofs.events.set("single", { ...proofEvent, date: getBelgradeDayKey(), time: undefined, timeStatus: "unknown",
+    sourceCaption: undefined, description: "Live concert.", title: "Venue programme", artists: [], normalizedFieldsJson: undefined });
+  const runLocal = await claimPriorityCategories._handler(proofs.dailyCtx, { serviceSecret: "", owner, allowModel: false });
+  assert.equal(runLocal.counts.written, 1);
+  const previousProof = JSON.parse(proofs.labels.get("single").auditJson).evidence;
+  assert.deepEqual(previousProof.map(c => c.kind), ["category", "format"]);
+  const regular = await claimUpcomingBatch._handler(proofs.dailyCtx, { serviceSecret: "", owner });
+  assert.equal(regular.events.length, 1);
+  await completeUpcomingBatch._handler(proofs.dailyCtx, { serviceSecret: "", owner, model: "ordinary", results: [{
+    eventId: "single", expectedUpdatedAt: proofEvent.updatedAt,
+    taxonomy: { primaryCategory: "live", categories: ["live"], formats: ["concert"], genres: [] },
+    auditJson: JSON.stringify({ evidence: [] }),
+  }] });
+  assert.deepEqual(JSON.parse(proofs.labels.get("single").auditJson).evidence, previousProof,
+    "Later genre-only work retains dated primary/programme evidence without duplicating it.");
+
+  // Run the same mutation the publication transaction schedules. A previous
+  // null/cooldown and a full paid budget must not hide new local programme proof.
+  const scopedOnly = dailyQueueFixture();
+  const swing = scopedOnly.events.get("single");
+  for (const event of scopedOnly.events.values()) event.date = "2000-01-01";
+  Object.assign(swing, { date: "2026-11-26", title: "Vous Ete's Swing", venue: "Bluz i Pivo",
+    eventType: "live music", artists: ["Vous Ete's Swing"], timeStatus: "unknown",
+    description: "An evening of soul, jazz, blues, gospel and swing.",
+    normalizedFieldsJson: JSON.stringify({ rowSourceText: "ČETVRTAK 26.NOV. 20h; Vous Ete's Swing" }),
+    sourceCaption: "U četvrtak, 26. novembra, u Bluz i Pivu očekuje nas veče posvećeno tradiciji afroameričke muzike – uz soul, džez, bluz, gospel i zarazni swing!" });
+  scopedOnly.labels.set("single", { _id: "genre-only", eventId: "single", eventUpdatedAt: swing.updatedAt, version: EVENT_DISCOVERY_VERSION,
+    model: "prior", taxonomy: null, auditJson: JSON.stringify({ credits: [], earlierNote: "retained" }) });
+  const swingNow = Date.now;
+  Date.now = () => Date.parse("2026-11-26T15:00:00Z");
+  try {
+    const wakes = [];
+    const publicationCtx = { ...scopedOnly.dailyCtx, scheduler: { async runAfter(delay, _fn, args) {
+      if (Object.keys(args).length === 0) wakes.push(delay);
+    } } };
+    const run = () => processPublishedEvent._handler(publicationCtx, { eventId: "single" });
+    const read = () => loadPublicEventDiscoveryLabels(scopedOnly.dailyCtx, swing, true);
+    await run();
+    const saved = structuredClone(scopedOnly.labels.get("single"));
+    assert.equal(saved.taxonomy, null);
+    const proof = JSON.parse(saved.auditJson);
+    assert.equal(proof.earlierNote, "retained");
+    assert.deepEqual(proof.scopedProgrammeGenres.map(c => c.label), ["rnb-soul", "jazz-blues"]);
+    assert.ok(proof.scopedProgrammeGenres.every(c => c.source === "sourceCaption" && swing.sourceCaption.includes(c.quote)));
+    assert.deepEqual((await read()).eventTaxonomy.genres, ["rnb-soul", "jazz-blues"]);
+    assert.equal(scopedOnly.ingestionQueue.get("single")?.reason, "category");
+    await run();
+    assert.deepEqual(scopedOnly.labels.get("single"), saved);
+    assert.deepEqual(wakes, [10_000], "Repeated publication coalesces the urgent executor wake.");
+    assert.equal(scopedOnly.enrichmentState().attempted, 0, "Only the authenticated worker reserves paid attempts.");
+    assert.equal((await claimUpcomingBatch._handler(scopedOnly.dailyCtx, { owner, serviceSecret: "" })).events.length, 0);
+    const category = await claimPriorityCategories._handler(scopedOnly.dailyCtx, { owner, serviceSecret: "", allowModel: false });
+    assert.equal(category.counts.known, 0);
+    assert.equal(category.counts.unresolved, 1);
+    // A newly announced start must get a category-only check even if an earlier
+    // sweep just completed. Its already sourced genres remain on the public read.
+    Object.assign(swing, { time: "20:00", timeStatus: "confirmed" });
+    await run();
+    assert.equal(scopedOnly.ingestionQueue.get("single").priority, 0);
+    const beforeFastClaim = scopedOnly.enrichmentState().attempted;
+    const fast = await claimPriorityCategories._handler(scopedOnly.dailyCtx, { owner, serviceSecret: "", allowModel: true });
+    assert.deepEqual(fast.events.map(e => e.key), ["single"]);
+    assert.equal(scopedOnly.enrichmentState().attempted, beforeFastClaim + 1);
+    await completeUpcomingBatch._handler(scopedOnly.dailyCtx, { owner, serviceSecret: "", model: "fixture",
+      results: [{ eventId: "single", expectedUpdatedAt: swing.updatedAt, taxonomy: null, auditJson: "{}" }] });
+    assert.deepEqual((await read()).eventTaxonomy.genres, ["rnb-soul", "jazz-blues"]);
+    assert.deepEqual((await claimPriorityCategories._handler(scopedOnly.dailyCtx, { owner, serviceSecret: "", allowModel: true })).events, []);
+    swing.normalizedFieldsJson = JSON.stringify({ sourceOccurrencePlanUnverified: true });
+    assert.equal(await read(), undefined, "A change in source scope invalidates the public claim before the scheduled cleanup.");
+    await run();
+    assert.equal(JSON.parse(scopedOnly.labels.get("single").auditJson).scopedProgrammeGenres, undefined);
+    swing.sourceCaption = "No jazz. No soul tonight.";
+    swing.normalizedFieldsJson = "{}";
+    await run();
+    assert.equal(await read(), undefined);
+  } finally { Date.now = swingNow; }
+
+  // The same revision with a prior null and no paid capacity must reach the
+  // published date's block, without borrowing styles from the adjacent days.
+  const programmeFixture = dailyQueueFixture();
+  const programmeEvent = programmeFixture.events.get("single");
+  programmeFixture.events.clear();
+  programmeFixture.labels.clear();
+  const programmeClock = Date.now;
+  Date.now = () => Date.parse("2026-11-27T20:30:00Z");
+  try {
+    await claimPriorityCategories._handler(programmeFixture.dailyCtx, { owner, serviceSecret: "", allowModel: false });
+    const budget = programmeFixture.enrichmentState();
+    budget.attempted = 96;
+    const own = "🪓 28.11 — Selector\nVinyl, funk, disco, rap, house – a night on wax. One of the best DJ collectives in the region, with us on Saturday.\n20:00";
+    Object.assign(programmeEvent, { title: "Selector", date: "2026-11-28", artists: ["Selector"],
+      normalizedFieldsJson: JSON.stringify({ rowSourceText: "🪓 28.11 — Selector", multiEventSplitDetected: true }),
+      sourceCaption: "27.11 — Act A\nTrance with another guest.\n\n" + own + "\n\n29.11 — Chef\nJazz brunch at noon.",
+      description: "DJ collective playing records.", timeStatus: "confirmed", time: "20:00" });
+    programmeFixture.events.set("single", programmeEvent);
+    programmeFixture.labels.set("single", { _id: "null-slot", eventId: "single", eventUpdatedAt: programmeEvent.updatedAt,
+      version: EVENT_DISCOVERY_VERSION, model: "earlier", taxonomy: null, auditJson: JSON.stringify({ earlierNote: true, upcomingGenreRetryAt: Date.now()+EMPTY_RESEARCH_RETRY_MS }) });
+    const claim = () => claimPriorityCategories._handler(programmeFixture.dailyCtx, { owner, serviceSecret: "", allowModel: true });
+    const run = () => processPublishedEvent._handler(programmeFixture.dailyCtx, { eventId: "single" });
+    await run();
+    const saved = structuredClone(programmeFixture.labels.get("single"));
+    assert.deepEqual(saved.taxonomy, { primaryCategory: "party", categories: ["party"], formats: ["dj-set"], genres: ["house", "disco-funk", "hip-hop"] });
+    const audit = JSON.parse(saved.auditJson);
+    assert.equal(audit.earlierNote, true);
+    assert.ok(audit.evidence.every(e => e.source === "sourceCaption" && own.includes(e.quote)));
+    const projected = await loadPublicEventDiscoveryLabels(programmeFixture.dailyCtx, programmeEvent, true);
+    assert.deepEqual(projected.eventTaxonomy.genres, saved.taxonomy.genres);
+    await run();
+    assert.deepEqual(programmeFixture.labels.get("single"), saved);
+    // Already classified before entering the window. The same-revision genre
+    // still reaches the public projection with a full budget and no new job.
+    programmeFixture.labels.get("single").taxonomy.genres = [];
+    budget.categoryScan = undefined;
+    assert.deepEqual((await claim()).events, []);
+    assert.deepEqual(programmeFixture.labels.get("single").taxonomy.genres, saved.taxonomy.genres);
+    assert.equal(budget.attempted, 96);
+  } finally { Date.now = programmeClock; }
+
+  const ingested = dailyQueueFixture();
+  const ingestedEvent = ingested.events.get("single");
+  const date = getBelgradeDayKey(Date.now() + 86_400_000);
+  const runIngested = () => processPublishedEvent._handler(ingested.dailyCtx, { eventId: ingestedEvent._id });
+  Object.assign(ingestedEvent, { artists: [], date, time: undefined, timeStatus: "unknown", title: "Pub kviz",
+    description: undefined, normalizedFieldsJson: undefined, sourceCaption: undefined });
+  ingested.labels.set("single", { _id: "prior-null", eventId: "single", eventUpdatedAt: ingestedEvent.updatedAt,
+    version: EVENT_DISCOVERY_VERSION, model: "previous", taxonomy: null,
+    auditJson: JSON.stringify({ upcomingGenreRetryAt: Date.now() + EMPTY_RESEARCH_RETRY_MS }) });
+  await runIngested();
+  assert.equal(ingested.labels.get("single").taxonomy.primaryCategory, "participate");
+  assert.equal(ingested.ingestionQueue.size, 0);
+  const durable = structuredClone(ingested.labels.get("single"));
+  await runIngested();
+  assert.deepEqual(ingested.labels.get("single"), durable, "Replayed publication is idempotent.");
+  Object.assign(ingestedEvent, { updatedAt: ingestedEvent.updatedAt + 1, title: "Programme U",
+    eventType: "other", description: undefined });
+  await runIngested();
+  await runIngested();
+  assert.equal(ingested.ingestionQueue.size, 1);
+  assert.equal(ingested.ingestionQueue.get("single").eventUpdatedAt, ingestedEvent.updatedAt);
+  assert.equal(await loadPublicEventDiscoveryLabels(ingested.dailyCtx, ingestedEvent, true), undefined);
+  const queued = await claimUpcomingBatch._handler(ingested.dailyCtx, { owner, serviceSecret: "" });
+  assert.deepEqual(queued.events.map(({ key }) => key), ["single"], "The existing budgeted worker claims the saved ingestion job.");
+  assert.equal(ingested.enrichmentState().attempted, 1);
+  ingested.labels.set("single", { ...durable, eventUpdatedAt: ingestedEvent.updatedAt,
+    taxonomy: { primaryCategory: "live", categories: ["live"], genres: [], formats: ["concert"] } });
+  const raced = await completeUpcomingBatch._handler(ingested.dailyCtx, { owner, serviceSecret: "", model: "earlier-worker",
+    results: [{ eventId: "single", expectedUpdatedAt: ingestedEvent.updatedAt, taxonomy: party, auditJson: "{}" }] });
+  assert.equal(raced.counts.stale, 1);
+  assert.equal(ingested.labels.get("single").taxonomy.primaryCategory, "live");
+  ingestedEvent.publicationState = "hidden";
+  await runIngested();
+  assert.equal(ingested.ingestionQueue.size, 0, "Withdrawal cancels the queued revision.");
 
   const backfill = dailyQueueFixture();
   const setBackfillLabel = (eventId, taxonomy, auditJson = "{}") => backfill.labels.set(eventId, {
@@ -862,3 +1368,4 @@ try {
 }
 
 console.log("Performer genre research QA passed: cited web transport, daily scope, exact Instagram captions, and source-aware Unknown backfill.");
+await import("./qa-performer-account-source.mjs");

@@ -111,7 +111,7 @@ const jsx = (type, props) => ({ type, props });
   }));
   const location = { status: "idle", position: null, requestLocation: () => { requests++; } };
   let requests = 0, sort = "recommended";
-  const { DiscoverFeed } = compile("components/discover/discover-feed.tsx", {
+  const { DesktopDiscoverFeed } = compile("components/discover/discover-feed.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx },
     react: {
       useMemo: fn => fn(), useCallback: fn => fn, useRef: current => ({ current }), useEffect: () => {},
@@ -123,7 +123,7 @@ const jsx = (type, props) => ({ type, props });
     "@/lib/discover/distance-sort": { sortDiscoverByDistance },
     "@/components/i18n/public-text": {}, "lucide-react": {}, "@/components/events/event-meta": {},
     "@/components/events/save-event-button": {}, "@/lib/events/event-time": {}, "@/lib/events/event-session": {},
-    "./mobile-discover": {}, "@/components/brand/event-zeka-brand": {}, "@/components/events/responsive-event-image": {},
+    "@/components/brand/event-zeka-brand": {}, "@/components/events/responsive-event-image": {},
     "@/lib/discover/discover-image-source": {}, "./desktop-discover.module.css": { default: {} },
   });
   function find(node, key) {
@@ -132,11 +132,10 @@ const jsx = (type, props) => ({ type, props });
     return node.props[key] ? node : find(node.props.children, key);
   }
   function render() {
-    const child = DiscoverFeed({
+    const tree = DesktopDiscoverFeed({
       dateTabs: [], events: events.slice(0, 12), distanceEvents: events, selectedDate: "2026-10-31",
       pagination: { nextHref: "/discover?page=2", currentPage: 1, totalEvents: events.length },
-    }).props.children;
-    const tree = child.type(child.props);
+    });
     return {
       ids: Array.from(find(tree, "data-discover-post-grid").props.children, node => node.props.event._id),
       next: find(tree, "data-discover-pagination"),
@@ -175,7 +174,7 @@ const jsx = (type, props) => ({ type, props });
   }, {
     window: { location: { href: "https://example.invalid/?genre=house" } },
     HTMLInputElement, HTMLSelectElement,
-    FormData: class { entries() { return [["q", "jazz"], ["sort", "title"]]; } },
+    FormData: class { entries() { return [["q", "jazz"], ["sort", "venue"]]; } },
     setTimeout: callback => { timers.set(1, callback); return 1; },
     clearTimeout: id => timers.delete(id),
   });
@@ -186,7 +185,7 @@ const jsx = (type, props) => ({ type, props });
     if (action === "submit") props.onSubmit({ preventDefault() {}, currentTarget: {} });
     else props.onChange({ target: new HTMLSelectElement(), currentTarget: {} });
     assert.equal(timers.size, 0, "Immediate navigation cancels the queued search.");
-    assert.deepEqual(navigations.splice(0), ["/?genre=house&q=jazz&sort=title"]);
+    assert.deepEqual(navigations.splice(0), ["/?genre=house&q=jazz&sort=venue"]);
   }
 }
 

@@ -1,17 +1,19 @@
 import type { PublicEvent } from "./public-events";
 import type { EventPrimaryCategory } from "../taxonomy/event-categories";
+import type { EventDiscoveryTaxonomy } from "../taxonomy/event-discovery";
 import type { OpenNowEventState } from "../venues/venue-open-now";
 import type { CalendarTimeBandKey } from "./calendar-time-bands";
 
 export type CalendarEventSummary = Pick<PublicEvent,
   "_id" | "title" | "description" | "date" | "time" | "timeStatus" | "dayPeriod" |
   "displayTimeEnd" | "displayTimeLabel" | "displayTimeSource" | "displayTimeStart" |
-  "venue" | "venueId" | "venueCategory" | "venueHours" | "venueLatitude" | "venueLongitude" | "artists" | "eventType" |
+  "venue" | "venueId" | "venueCategory" | "venueHours" | "venueInstagramFollowerCount" | "venueLatitude" | "venueLongitude" | "artists" | "eventType" |
   "ticketPrice" | "attendance" | "attendanceCount" | "attendeeCount" | "attendees" |
-  "attendeesCount" | "going" | "goingCount" | "eventTaxonomy" | "performerGenreResearch" | "timeEvidenceKind"
+  "attendeesCount" | "going" | "goingCount" | "eventTaxonomy" | "timeEvidenceKind"
 >;
 
-export type CalendarAgendaEvent = Omit<CalendarEventSummary, "description" | "venueHours"> & {
+export type CalendarAgendaEvent = Omit<CalendarEventSummary, "description" | "venueHours" | "venueInstagramFollowerCount"> & {
+  eventTaxonomy: EventDiscoveryTaxonomy;
   category: EventPrimaryCategory;
   tags: string[];
   mobileOrder: number;
@@ -19,7 +21,7 @@ export type CalendarAgendaEvent = Omit<CalendarEventSummary, "description" | "ve
   venueHoursLabel: string | null;
   band: CalendarTimeBandKey;
   presentation: {
-    kind: "event" | "venue_hours" | "unknown";
+    kind: "event" | "unknown";
     label: string;
     endLabel?: string;
     inferredEnd?: true;

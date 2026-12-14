@@ -1,6 +1,7 @@
 .home{width:calc(100% - 64px);max-width:1240px;margin:0 auto;padding:0 0 40px;gap:0}
 .intro{position:relative;isolation:isolate;min-height:150px;padding:22px 4px 42px;display:flex;align-items:center;justify-content:space-between;gap:20px}
-.panorama{z-index:-1;object-fit:cover;object-position:center 58%;opacity:.28;pointer-events:none;mask-image:linear-gradient(0deg,transparent,#000 20%,#000 83%,transparent)}
+.intro>picture{position:absolute;inset:0;pointer-events:none}
+.panorama{position:absolute;inset:0;z-index:-1;width:100%;height:100%;object-fit:cover;object-position:center 58%;opacity:.28;pointer-events:none;mask-image:linear-gradient(0deg,transparent,#000 20%,#000 83%,transparent)}
 .heading{margin:0;font-size:48px;font-weight:700;line-height:1.08;letter-spacing:-.035em;text-wrap:balance;text-shadow:0 2px 12px var(--background)}
 .total{margin-top:7px;font-size:16px;line-height:25px;color:var(--muted-foreground);text-shadow:0 2px 12px var(--background)}
 .selectedDate{font-size:18px;font-weight:600;text-shadow:0 2px 12px var(--background)}
@@ -22,21 +23,7 @@
   overflow-wrap: anywhere;
 }
 
-.mobileGenre { display: none; }
-
-.eventBackdrop {
-  position: absolute;
-  z-index: -1;
-  inset: -28px;
-  width: calc(100% + 56px);
-  height: calc(100% + 56px);
-  object-fit: cover;
-  object-position: center;
-  filter: blur(26px);
-  mix-blend-mode: color;
-  opacity: .72;
-  pointer-events: none;
-}
+.genreLabel { color: var(--muted-foreground); font-size: 12px; }
 
 .locationSort { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 16px; padding-block: 5px; }
 .locationSort p { flex: 1 1 190px; font-size: 12px; line-height: 18px; color: var(--muted-foreground); }
@@ -46,7 +33,7 @@
 .locationSort button:focus-visible { outline: 2px solid var(--detail); outline-offset: 3px; }
 
 @media (width < 40rem) {
-  .mobileGenre { display: inline; color: var(--muted-foreground); font-size: 10px; }
+  .genreLabel { font-size: 10px; }
 }
 
 .stickyFilters nav {
@@ -120,28 +107,10 @@
 }
 
 .facetRow button[aria-pressed=true] .facetCount { color: inherit; }
-.facetRow .activeTime { border-color: var(--detail); color: var(--detail); }
 .facetLabel { margin-inline: 2px 3px; font-size: 13px; font-weight: 600; }
-
-.startFilter {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.startFilter > span { flex: none; max-width: 42%; }
-.startFilter .sort { font-size: 16px; font-weight: 500; }
-
-@media (min-width: 768px) {
-  .extraFilters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); }
-}
 
 @media (max-width: 767px) {
   .stickyFilters nav { height: 100%; }
-  .startFilter { grid-column: 1 / -1; }
   .eventRow:has([data-expanded=true]) .venueHours { display: none; }
 }
 

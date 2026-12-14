@@ -4,7 +4,7 @@ export const CALENDAR_OVERVIEW_TTL_MS = 60_000;
 const entries = new Map<string, { expiresAt: number; data?: CalendarOverviewData; pending?: Promise<CalendarOverviewData> }>();
 
 export function calendarOverviewKey(options: CalendarOverviewOptions) {
-  return JSON.stringify([options.month, options.weekStart, options.q?.trim() || "", options.venue?.trim() || ""]);
+  return JSON.stringify([options.scope, options.scope === "week" ? "" : options.month, options.weekStart, options.q?.trim() || "", options.venue?.trim() || ""]);
 }
 
 export function peekCalendarOverview(options: CalendarOverviewOptions): CalendarOverviewData | undefined {
@@ -18,6 +18,7 @@ export function fetchCalendarOverview(options: CalendarOverviewOptions): Promise
   if (old?.pending) return old.pending;
   if (old?.data && old.expiresAt > Date.now()) return Promise.resolve(old.data);
   const params = new URLSearchParams({ month: options.month, weekStart: options.weekStart });
+  if (options.scope) params.set("scope", options.scope);
   if (options.q?.trim()) params.set("q", options.q.trim());
   if (options.venue?.trim()) params.set("venue", options.venue.trim());
   const entry: { expiresAt: number; data?: CalendarOverviewData; pending?: Promise<CalendarOverviewData> } = { expiresAt: 0 };

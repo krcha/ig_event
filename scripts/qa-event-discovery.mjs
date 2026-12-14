@@ -8,8 +8,82 @@ import {
 import { estimatePerformerGenresBatch } from "../lib/ai/estimate-performer-genres.ts";
 import { researchPerformerGenresBatch } from "../lib/ai/research-performer-genres.ts";
 import { resolveEventGenresBatch } from "../lib/ai/resolve-event-genres.ts";
-import { classifyExplicitEventDiscovery, corroborateLiveProgrammeGenre, getExcludedDiscoveryGenres, hasExplicitGenreEvidence } from "../lib/taxonomy/explicit-event-discovery.ts";
+import { classifyExplicitEventDiscovery, corroborateLiveProgrammeGenre, getExcludedDiscoveryGenres, hasConflictingProgrammeEvidence, hasExplicitGenreEvidence, isExternalMusicRoleExcluded } from "../lib/taxonomy/explicit-event-discovery.ts";
 import { getMusicGenreGuide } from "../lib/taxonomy/music-genre-relations.ts";
+
+import { announcedConcertGenres, classifyAnnouncedProgramme, scopedScheduleCaption } from "../lib/taxonomy/announced-programme.ts";
+
+const scopedSlot = { date: "2026-11-28", title: "Signal", artists: ["Signal"], occurrenceText: "🪓 28.11 — Signal" };
+const listingSection = "🪓 28.11 — Signal\nVinyl, funk, disco, rap, house – selections from the shelves. One of the best DJ collectives in the city, with us on Saturday.\n20:00";
+const weekly = "27.11 — Other\nTechno from an earlier guest.\n\n" + listingSection + "\n\n29.11 — Brunch\nOur jazz brunch from 12h.";
+const listingCaption = scopedScheduleCaption(scopedSlot, weekly);
+assert.equal(listingCaption, listingSection);
+const scopedSelection = classifyAnnouncedProgramme({ ...scopedSlot, sourceCaption: listingCaption });
+assert.equal(scopedSelection?.taxonomy.primaryCategory, "party");
+assert.deepEqual(scopedSelection.taxonomy.genres, ["house", "disco-funk", "hip-hop"]);
+assert.ok(scopedSelection.evidence.every(c => listingCaption.includes(c.quote)));
+for (const [slot, caption] of [
+  [{ ...scopedSlot, date: "2026-11-29" }, weekly], [{ ...scopedSlot, title: "Neighbor" }, weekly],
+  [scopedSlot, weekly + "\n\n" + listingSection], [scopedSlot, weekly.replace("Saturday.", "Friday.")],
+  [scopedSlot, weekly.replace("Vinyl,", "29.11 — Dinner\nVinyl,")],
+]) assert.equal(scopedScheduleCaption(slot, caption), undefined);
+assert.equal(scopedScheduleCaption(scopedSlot, weekly, true), undefined);
+const sameDay = { date: "2026-11-28", title: "Inventory", occurrenceText: "28.11 — Inventory" };
+const activity = { ...sameDay, sourceCaption: "Kreiramo svoje razglednice tehnikom kineskog slikarstva. #slikarskaradionica" };
+assert.equal(classifyAnnouncedProgramme(activity)?.taxonomy.primaryCategory, "participate");
+for (const input of [
+  { ...activity, sourceCaption: "Ranije smo pravili razglednice tehnikom slikarstva. #radionica" },
+  { ...activity, occurrenceText: "27.11 — Inventory" }, { ...activity, sourceCaption: activity.sourceCaption + " Radionica je otkazana." },
+  { ...scopedSlot, sourceCaption: listingSection.replace("Vinyl, funk", "Last month we played funk").replace("with us on Saturday", "last Saturday") },
+  { ...sameDay, title: "Nightlife".toUpperCase(), occurrenceText: "DJ Nightlife discussed a film" },
+]) assert.equal(classifyAnnouncedProgramme(input), undefined);
+const b2bSlot = { date: "2026-11-28", title: "Nova b2b Mima", artists: ["Nova", "Mima"], occurrenceText: "Nova b2b Mima | 28 NOVEMBER - 20:00",
+  sourceCaption: "Poznat po house muzici, Nova ovog puta pult deli sa Mimom.", description: "House, disco and jazz." };
+assert.deepEqual(classifyAnnouncedProgramme(b2bSlot)?.taxonomy, { primaryCategory: "party", categories: ["party"], formats: ["dj-set"], genres: [] });
+assert.equal(classifyAnnouncedProgramme({ ...b2bSlot, artists: ["Nova"] }), undefined);
+const filmInput = { title: "A Work", date: "2026-11-28", occurrenceText: "A Work\nSvake večeri od 26. novembra do 2. decembra u 19h" };
+const filmCaption = "🎬 Bioskop Akademije\n\n📽️ A Work\n\n📍Svake večeri od 26. novembra do 2. decembra u 19h\n\nSynopsis.";
+assert.deepEqual(classifyAnnouncedProgramme({ ...filmInput, sourceCaption: scopedScheduleCaption(filmInput, filmCaption) }).taxonomy.formats, ["screening"]);
+for (const other of [{ ...filmInput, date: "2026-12-03" }, { ...filmInput, title: "Another film" }]) assert.equal(scopedScheduleCaption(other, filmCaption), undefined);
+
+const concertAndFilm = { primaryCategory: "live", categories: ["live", "culture"], formats: ["concert", "screening"], genres: [] };
+const ensemble = { date: "2026-11-28", title: "Trio Echo", occurrenceText: "Pozivamo vas na koncert sastava Trio Echo",
+  sourceCaption: "Pozivamo vas na koncert sastava Trio Echo, koji kroz etno fuziju spaja više muzičkih tradicija.\nZatim sledi dokumentarni film." };
+assert.deepEqual(announcedConcertGenres(ensemble, concertAndFilm).map(e => e.label), ["etno-world"]);
+assert.deepEqual(announcedConcertGenres({ ...ensemble, title: "Drugi ansambl" }, concertAndFilm), []);
+assert.deepEqual(announcedConcertGenres({ ...ensemble, sourceCaption: "Na prethodnom koncertu etno fuziju spajao je Trio Echo." }, concertAndFilm), []);
+assert.deepEqual(announcedConcertGenres(ensemble, { ...concertAndFilm, primaryCategory: "culture" }), []);
+
+// A credited programme must support its own date and activity. A stage name,
+// legacy type, or biography cannot supply either on its own.
+const billed = { title: "Nova", artists: ["Nova"], date: "2026-11-27", venue: "Jazz Klub" };
+const discoSlot = { ...billed, title: "DJ Nova", artists: ["DJ Nova"], occurrenceText: "PETAK / DJ Nova" };
+const inspectBilled = (input) => classifyExplicitEventDiscovery(input);
+assert.equal(inspectBilled(discoSlot)?.taxonomy.primaryCategory, "party");
+assert.deepEqual(inspectBilled(discoSlot)?.taxonomy.genres, []);
+for (const patch of [
+  { occurrenceText: "PETAK / DJ Nova", artists: [] }, { occurrenceText: "DJ Nova" },
+  { occurrenceText: "28.11 DJ Nova" }, { occurrenceText: "SUBOTA / DJ Nova" },
+  { occurrenceText: "PETAK / thanks to DJ Nova" }, { occurrenceText: "PETAK / #DJ #Nova" },
+  { occurrenceText: "PETAK / DJ Nova", sourceCaption: "DJ Nova neće nastupati." },
+  { occurrenceText: "PETAK / DJ Nova", sourceCaption: "An interview with DJ Nova." },
+]) assert.equal(inspectBilled({ ...discoSlot, ...patch })?.taxonomy.categories.includes("party") ?? false, false);
+const describesSet = { ...billed, sourceCaption: "Nova pušta pank!" };
+assert.deepEqual(inspectBilled(describesSet)?.taxonomy, { primaryCategory: "party", categories: ["party"], formats: ["dj-set"], genres: ["metal-punk"] });
+for (const sourceCaption of ["Nova ne pušta pank.", "Nora pušta pank.", "28.11. Nova pušta pank.", "#Nova #pušta #pank", "Nova pušta film o pank sceni."]) {
+  assert.equal(inspectBilled({ ...billed, sourceCaption })?.taxonomy.categories.includes("party") ?? false, false);
+}
+const singer = { ...billed, sourceCaption: "Kvartet Nova izvodiće pesme sa novog albuma." };
+assert.equal(inspectBilled(singer)?.taxonomy.primaryCategory, "live");
+assert.equal(inspectBilled({ ...singer, sourceCaption: "Nova performs." }), null);
+assert.equal(inspectBilled({ ...singer, venue: "Nova" }), null);
+const selection = { ...billed, occurrenceText: "Muzički izbor Nova / petak 27.11.", sourceCaption:
+  "Tonight: endless dance. Očekuje vas muzičko putovanje od folk rocka do hip hopa." };
+assert.equal(inspectBilled(selection)?.taxonomy.primaryCategory, "party");
+assert.deepEqual(inspectBilled(selection)?.taxonomy.genres, ["rock", "hip-hop"]);
+assert.deepEqual(inspectBilled(selection)?.taxonomy.formats, []);
+assert.equal(inspectBilled({ ...selection, sourceCaption: "Subota 28.11. — endless dance." }), null);
+assert.equal(inspectBilled({ ...billed, eventType: "nightlife", description: "Nightlife event with Nova at Jazz Klub." }), null);
 
 const expectedGenres = [
   "electronic", "house", "techno", "trance", "drum-and-bass", "disco-funk", "pop", "rock", "indie-alternative", "metal-punk",
@@ -25,6 +99,107 @@ const mockResponse = (rows) => Response.json({
   usage: { input_tokens: 73, output_tokens: 44, total_tokens: 117 },
 });
 const options = { apiKey: "test-only-key", model: "fixture-model" };
+
+let remoteProgrammeCalls = 0;
+const noRemoteRequest = async () => { remoteProgrammeCalls++; throw new Error("Unexpected programme provider call"); };
+const localOnly = { classify: noRemoteRequest, research: noRemoteRequest, estimate: noRemoteRequest };
+const withdrawn = { key: "cancelled-festival", expectedUpdatedAt: 1, title: "Film festival", date: "2026-11-27",
+  description: "Film festival cancelled.", artists: [], venue: "", eventType: "arts & culture" };
+const twoNights = "27.11 - Rock concert; 28.11 - DJ set cancelled.";
+const show = { ...withdrawn, key: "first-night", title: "Rock concert", description: "", occurrenceText: twoNights };
+assert.equal(hasConflictingProgrammeEvidence(show), false);
+assert.equal(hasConflictingProgrammeEvidence({ ...show, date: "2026-11-28", title: "DJ set" }), true);
+assert.equal(hasConflictingProgrammeEvidence({ title: "DJ set", description: "No live music." }), false);
+assert.equal(hasConflictingProgrammeEvidence({ title: "Live music", description: "No live music." }), true);
+for (const [description, role, excluded] of [
+  ["No DJ set. Meet Ena Selka in person.", "party", true],
+  ["Večeras nema žurke. Upoznajte umetnicu.", "party", true],
+  ["Неће бити ДЈ сета.", "party", true],
+  ["No live music, DJ set by Ena Selka.", "live", true],
+  ["No live music, DJ set by Ena Selka.", "party", false],
+  ["Bez muzike uživo, DJ pušta ploče.", "live", true],
+  ["Ovo nije koncert.", "live", true],
+  ["No party hats. No DJ set before 8 PM.", "party", false],
+  ["No concert tickets available.", "live", false],
+  ["There was no live music last week.", "live", false],
+  ["No jazz tonight.", "live", false],
+]) {
+  assert.equal(isExternalMusicRoleExcluded({ title: "Ena Selka", description }, role), excluded, description);
+}
+for (const source of ["sourceCaption", "occurrenceText"]) {
+  const twoDates = { title: "Ena Selka", date: "2026-11-27",
+    [source]: "27.11 - Live set; 28.11 - Meet the artist.\nNo live music." };
+  assert.equal(isExternalMusicRoleExcluded(twoDates, "live"), false);
+  assert.equal(isExternalMusicRoleExcluded({ ...twoDates, date: "2026-11-28" }, "live"), true);
+}
+
+const metalShow = {
+  key: "billed-show", title: "SEVENGILL, URSTAAT, FRAKHTAL", date: "2026-11-28",
+  artists: ["SEVENGILL", "URSTAAT", "FRAKHTAL"],
+  currentTaxonomy: { primaryCategory: "live", categories: ["live"], formats: ["concert"], genres: [] },
+  sourceCaption: "Po prvi put u Fabrici Alternativne Kulturne Scene će se oriti zvuk dubokih mračnih gitara notama sludge, doom i prog metala.",
+  description: "Sludge, doom and prog metal show featuring Greek bands SEVENGILL and URSTAAT, with local support FRAKHTAL from Novi Sad.",
+};
+const showLabels = classifyExplicitEventDiscovery(metalShow);
+assert.deepEqual(showLabels.taxonomy.genres, ["metal-punk"]);
+assert.equal(showLabels.evidence[0].source, "sourceCaption");
+assert.ok(metalShow.sourceCaption.includes(showLabels.evidence[0].quote));
+const storedShow = { ...showLabels, key: metalShow.key, credits: [], discardedClaims: 0 };
+assert.deepEqual(revalidateEventDiscoveryClassification(metalShow, storedShow).taxonomy.genres, ["metal-punk"]);
+for (const description of [
+  "A tribute to the sludge, doom and prog metal show.", "Listening party about the sludge, doom and prog metal show.",
+  "Screening of the sludge, doom and prog metal show.", "Not a metal show.", "A gig at the metal club.",
+  "27.11 - Sludge, doom and prog metal show; 28.11 - Guest programme.",
+  "Sludge, doom and prog metal show cancelled.",
+]) {
+  const actual = classifyExplicitEventDiscovery({ ...metalShow, title: "Programme", artists: [], sourceCaption: "", description });
+  assert.deepEqual(actual.taxonomy.genres, [], description);
+}
+assert.deepEqual(revalidateEventDiscoveryClassification({ ...metalShow, title: "Meet the artist: listening party" }, storedShow).taxonomy.genres, []);
+assert.deepEqual(revalidateEventDiscoveryClassification({ ...metalShow, sourceCaption: "No metal show." }, storedShow).taxonomy.genres, []);
+const listed = { ...metalShow, title: "Saturday", sourceCaption: undefined,
+  currentTaxonomy: { primaryCategory: "party", categories: ["party"], formats: [], genres: [] } };
+assert.ok(classifyExplicitEventDiscovery({ ...listed, description: "Millennials rock party featuring pop rock hits, pop punk and alternative." }).taxonomy.genres.includes("rock"));
+assert.ok(classifyExplicitEventDiscovery({ ...listed, description: "Club night featuring Ex-Yu pop, funk, new wave, disco, electro, rock and šlager." }).taxonomy.genres.includes("disco-funk"));
+assert.deepEqual(classifyExplicitEventDiscovery({ ...listed, description: "RNB nostalgia night." }).taxonomy.genres, ["rnb-soul"]);
+const selectors = { title: "Aster × Orion", date: "2026-11-28", venue: "Venue", artists: ["Aster", "Orion"],
+  occurrenceText: "Aster × Orion | 28.11.2026. | 23:00",
+  sourceCaption: "TWO SELECTORS. ONE DANCEFLOOR.\nAster × Orion\nHouse u svim svojim nijansama, disco koreni, duboki groove.\n28.11.2026." };
+const chosen = classifyExplicitEventDiscovery(selectors);
+assert.equal(chosen.complete, true);
+assert.equal(chosen.taxonomy.primaryCategory, "party");
+assert.deepEqual(chosen.taxonomy.genres, ["house"]);
+for (const changes of [{ date: "2026-11-27" }, { artists: ["Aster", "Someone else"] },
+  { sourceCaption: "Aster × Orion\nHouse u svim svojim nijansama." }, { sourceCaption: selectors.sourceCaption + "\nNo party tonight." }]) {
+  assert.equal(classifyExplicitEventDiscovery({ ...selectors, ...changes }), null);
+}
+for (const [title, description] of [
+  ["White City Soul", "Night at Hard Rock Cafe."],
+  ["Lineup", "Last week's rock concert was a hit."],
+  ["KOTOE", "Known for eclectic sets which combine disco, acid and tropical rhythms."],
+  ["Hard Rock Cafe", "A background techno playlist before the show."],
+]) {
+  assert.deepEqual(classifyExplicitEventDiscovery({ ...listed, title, description }).taxonomy.genres, []);
+}
+for (const categoryOnly of [true, false]) {
+  const run = await resolveEventGenresBatch([withdrawn, show], { ...localOnly, categoryOnly });
+  assert.equal(run.localClassified, 1);
+  assert.equal(run.results[0].taxonomy, null);
+  assert.equal(JSON.parse(run.results[0].auditJson).programmeConflict, true);
+  assert.equal(run.results[1].taxonomy.primaryCategory, "live");
+}
+assert.equal(remoteProgrammeCalls, 0);
+for (const [title, description, category] of [
+  ["Dani makedonske kuhinje", "", "food"],
+  ["12 MET FASHION DAY", "Modna revija u Velikom Platzu.", "culture"],
+]) {
+  const found = classifyExplicitEventDiscovery({ title, description });
+  assert.equal(found?.taxonomy.primaryCategory, category);
+  assert.ok(found.evidence.some(claim => claim.kind === "category" && claim.label === category));
+}
+for (const title of ["Film o modnoj reviji", "Restoran makedonske kuhinje", "U redovnoj ponudi su dani makedonske kuhinje"]) {
+  assert.equal(classifyExplicitEventDiscovery({ title }), null);
+}
 
 const currentParty = { primaryCategory: "party", categories: ["party"], formats: ["dj-set"], genres: [] };
 const auralQuote = "- u Nassau - AURAL APOTHECARY pušta Post Punk, Dark Disco & Weird Folk!";
@@ -280,6 +455,40 @@ const jazzEvening = {
   description: "Jazz uz razgovor i hranu.", sourceCaption: "Još jedan lep ponedeljak za jazaa, razgovor i klopu. 👌🍸🎷",
 };
 const jazzTaxonomy = { primaryCategory: "live", categories: ["live"], formats: ["live-performance"], genres: ["jazz-blues"] };
+{
+  const date = "2026-11-27";
+  const party = { title: "REGGAETON PARTY", date, occurrenceText: "REGGAETON PARTY | PETAK, 27. NOVEMBER | FROM 10:00 PM" };
+  const local = (row) => hasConflictingProgrammeEvidence(row) ? null : classifyExplicitEventDiscovery(row);
+  assert.deepEqual(local(party)?.taxonomy, { primaryCategory: "party", categories: ["party"], formats: ["party"], genres: ["latin"] });
+  for (const extra of [{ occurrenceText: "REGGAETON PARTY | SUBOTA, 28. NOVEMBER" }, { artists: ["Reggaeton Party"] },
+    { description: "No party tonight." }, { description: "A documentary about the festival." }]) {
+    assert.ok(!local({ ...party, ...extra })?.taxonomy.categories.includes("party"));
+  }
+  const dating = { date, title: "Lovers Speed Dating", occurrenceText: "LOVERS SPEED DATING JE TU!",
+    sourceCaption: "Rezervišite za upoznavanje nekoliko novih ljudi." };
+  assert.equal(local(dating)?.taxonomy.primaryCategory, "participate");
+  assert.equal(local({ ...dating, sourceCaption: "A film about speed dating." }), null);
+  assert.equal(local({ ...dating, description: "Speed dating cancelled." }), null);
+  const linkedPlay = { date, title: "Dnevnik", sourceCaption: "Pročitajte o temi predstave i obezbedite svoje ulaznice." };
+  assert.deepEqual(local(linkedPlay)?.taxonomy.formats, ["theatre"]);
+  assert.equal(local({ date, title: "KLABER", occurrenceText: "KLABER\nSvake večeri od 26. novembra do 2. decembra u 19h",
+    description: "Film about a nightclub promoter. Tickets at the theatre box office." }), null);
+  assert.equal(local({ date, title: "Memoari", occurrenceText: "ПРЕДСТАВЉАЊЕ КЊИГЕ СРЕЋКА ЏАМОЊЕ" })?.taxonomy.primaryCategory, "talk");
+  const billed = { date, title: "Late Night", artists: ["DJ Alpha", "DJ Beta"], occurrenceText: "27 NOV FRIDAY | Late Night | DJ Alpha | DJ Beta" };
+  assert.deepEqual(local(billed)?.taxonomy.formats, ["dj-set"]);
+  assert.equal(local({ ...billed, occurrenceText: "28 NOV SATURDAY | Late Night | DJ Alpha | DJ Beta" }), null);
+  assert.equal(local({ ...billed, occurrenceText: "27 NOV FRIDAY | Late Night | DJ Alpha | DJ Beta | film" }), null);
+  const decks = { date, title: "Nostalgia", artists: ["DJ Alpha"], sourceCaption: "DJ Alpha za pultom" };
+  assert.deepEqual(local(decks)?.taxonomy.formats, ["dj-set"]);
+  assert.equal(local({ ...decks, sourceCaption: "Intervju: DJ Alpha za pultom" }), null);
+  const floors = { date, title: "Bass programme", sourceCaption: "Join us on November 27 across two dancefloors at @club for a night of deep, immersive, and multi-layered Drum & Bass." };
+  const decision = local(floors);
+  assert.deepEqual(decision?.taxonomy, { primaryCategory: "party", categories: ["party"], formats: ["party"], genres: ["drum-and-bass"] });
+  for (const evidence of decision.evidence) assert.ok(floors[evidence.source].includes(evidence.quote) && evidence.quote.length <= 120);
+  assert.equal(local({ ...floors, date: "2026-11-28" }), null);
+  assert.equal(local({ ...floors, title: "A documentary about Drum & Bass" }), null);
+  assert.equal(local({ ...floors, sourceCaption: floors.sourceCaption.replace("Drum & Bass", "background music") }), null);
+}
 const explicitJazzEvening = classifyExplicitEventDiscovery(jazzEvening);
 assert.deepEqual(explicitJazzEvening?.taxonomy, jazzTaxonomy);
 assert.equal(explicitJazzEvening?.complete, true);
@@ -354,7 +563,20 @@ for (const result of reviewedVox.results) {
   assert.equal(result.method, "estimate");
   assert.deepEqual(result.estimatedGenres, ["jazz-blues"]);
   assert.equal(JSON.parse(result.auditJson).programmeGenre.occurrenceText, vox.occurrenceText);
+  assert.equal(JSON.parse(result.auditJson).performerReviewVersion, undefined);
 }
+let voxSearches = 0;
+const voxUpgrade = await resolveEventGenresBatch([{ ...vox, currentTaxonomy: liveWithoutGenre, preferPerformerResearch: true }], {
+  ...options, classify: noVoxTransport, estimate: noVoxTransport, research: async rows => {
+    voxSearches++;
+    assert.deepEqual(rows.map(({ billedName, titleOnly }) => [billedName, Boolean(titleOnly)]), [["Inke i little more blues", false]]);
+    return { model: "fixture", attempts: 1, searchCalls: 1, usage: {}, results: new Map(rows.map(row => [row.key,
+      { billedName: row.billedName, status: "unverified", genres: [], genreEvidence: [], identityEvidence: null }])) };
+  },
+});
+assert.equal(voxSearches, 1, "The one-time upgrade must research the billed act rather than immediately repeating the local estimate.");
+assert.equal(voxUpgrade.results[0].method, "unknown");
+assert.ok(JSON.parse(voxUpgrade.results[0].auditJson).performerReviewVersion);
 for (const mismatch of [
   { title: "Kiza Zoranović", artists: ["Kiza Zoranović"], occurrenceText: "Ponedeljak 9.11. - Kiza Zoranović" },
   { venue: "Main Hall" },
@@ -455,7 +677,7 @@ const chainedInputs = [
   candidate("instagram", { title: "Echo", sourceCaption: "Večeras puštamo house.", artists: ["Ari"], currentTaxonomy }),
   candidate("announcement", { description: "Večeras puštamo techno.", artists: ["Bea"] }),
   candidate("estimate", { artists: ["Laurent Garnier"] }),
-  candidate("cited", { artists: ["Selka", "Xqwzt"] }),
+  candidate("cited", { artists: ["Selka"] }),
   candidate("title-listing", { title: "Echo Archive", description: "Koncert u klubu." }),
   candidate("no-act", { title: "Saturday Night", description: "DJ set." }),
   candidate("failed-search", { artists: ["Broken Act", "Other Act"] }),
@@ -476,8 +698,8 @@ const chained = await resolveEventGenresBatch(chainedInputs, {
       c: [claim("talk", "sourceCaption", "panel diskusija")] })]);
   },
   estimate: async (items) => {
-    assert.deepEqual(items.map(({ key }) => key), ["estimate", "cited", "failed-search"],
-      "Exact source evidence, title-only events and non-music rows skip the no-search estimator.");
+    assert.deepEqual(items.map(({ key }) => key), ["estimate", "failed-search"],
+      "The estimator only sees named acts left unresolved after cited search.");
     return { model: "fixture-estimate", results: new Map(items.map(({ key }) => [key, key === "estimate" ? ["techno"] : []])), usage: estimate.usage };
   },
   research: async (items, webOptions) => {
@@ -508,8 +730,8 @@ const chained = await resolveEventGenresBatch(chainedInputs, {
   },
 });
 assert.deepEqual(checkedBatches, [
-  [["Selka", false], ["Xqwzt", false], ["Echo Archive", true], ["Saturday Night", true]], [["Broken Act", false], ["Other Act", false]],
-], "Only still-unresolved music rows are sent to bounded, cited web research.");
+  [["Laurent Garnier", false], ["Selka", false], ["Echo Archive", true], ["Saturday Night", true]], [["Broken Act", false], ["Other Act", false]],
+], "Unannounced genres go to bounded, cited web research before an estimate.");
 assert.deepEqual(chained.results.map(({ method, deferred }) => [method, Boolean(deferred)]), [
   ["instagram", false], ["announcement", false], ["estimate", false], ["web", false], ["web", false],
   ["unknown", false], ["unknown", true], ["unknown", false],
@@ -528,6 +750,19 @@ assert.equal(chained.searchCalls, 1);
 assert.equal(chained.localClassified, 7);
 assert.deepEqual(chained.estimateUsage, estimate.usage);
 
+const partialProgramme = await resolveEventGenresBatch([candidate("partial", { artists: ["Selka", "Xqwzt"] })], {
+  ...options,
+  estimate: () => assert.fail("An incomplete set of billed-artist evidence cannot become a full estimate."),
+  research: async (items) => ({ model: "fixture-web", attempts: 1, searchCalls: 1, usage: estimate.usage,
+    results: new Map(items.map(({ key, billedName }) => {
+      const proof = { url: eventUrl, domain: "ra.co", title: "Lineup", quote: "Selka plays house." };
+      return [key, { billedName, status: billedName === "Selka" ? "resolved" : "unverified",
+        identityEvidence: proof, identityCorroboration: null, genres: ["house"], genreEvidence: [{ ...proof, genre: "house" }] }];
+    })) }),
+});
+assert.equal(partialProgramme.results[0].method, "unknown");
+assert.ok(JSON.parse(partialProgramme.results[0].auditJson).partialProgramme);
+
 const allLocal = await resolveEventGenresBatch([
   candidate("direct", { title: "Petak", sourceCaption: "DJ pušta house i techno.", artists: ["Mina"] }),
   candidate("sports", { title: "Prenos utakmice" }),
@@ -536,6 +771,13 @@ assert.equal(allLocal.localClassified, 2);
 assert.equal(allLocal.usage.totalTokens, 0);
 assert.deepEqual(allLocal.results.map(({ method, taxonomy }) => [method, taxonomy.primaryCategory, taxonomy.genres]),
   [["instagram", "party", ["house", "techno"]], ["unknown", "other", []]]);
+
+const providerUnavailable = await resolveEventGenresBatch([
+  candidate("still-direct", { sourceCaption: "DJ pušta house i techno.", artists: ["Mina"] }),
+  candidate("deferred-classification", { title: "Projekcija", sourceCaption: "Projekcija filma i panel diskusija." }),
+], { ...options, classify: async () => { throw new Error("Temporary provider failure"); }, estimate: neverTransport, research: neverTransport });
+assert.deepEqual(providerUnavailable.results.map(({ method, deferred }) => [method, Boolean(deferred)]),
+  [["instagram", false], ["unknown", true]], "A classification outage leaves source-supported rows usable and unresolved rows retriable.");
 
 const fallbackInput = { key: 0, billedName: "Echo Archive", eventTitle: "Echo Archive", venue: "Bridge Hall",
   date: "2026-11-08", trustedFormat: "live", titleOnly: true };
@@ -631,7 +873,7 @@ const categoryWeb = await resolveEventGenresBatch([
   fetch: async (_url, request) => {
     categoryLookups++;
     const { rows } = JSON.parse(JSON.parse(request.body).input.find(({ role }) => role === "user").content);
-    assert.ok(rows.every(({ discoveryOnly, titleOnly }) => discoveryOnly && titleOnly));
+    assert.ok(rows.every(({ discoveryOnly, titleOnly, artistQuery }) => discoveryOnly && titleOnly && !artistQuery));
     return Response.json({ status: "completed", output: [
       { type: "web_search_call", status: "completed", action: { sources: [{ url: exhibitUrl }, { url: wrongTitleUrl }] } },
       { content: [{ type: "output_text", text: JSON.stringify({ rows: rows.map(({ row }) => ({
@@ -649,6 +891,90 @@ assert.equal(categoryWeb.results[0].taxonomy?.primaryCategory, "exhibition");
 assert.equal(JSON.parse(categoryWeb.results[0].auditJson).categoryListing.identity.url, exhibitUrl);
 assert.equal(categoryWeb.results[1].taxonomy, null);
 assert.equal(categoryWeb.results[2].taxonomy, null);
+
+// The regular resolver can investigate a billed lineup even when no category
+// was stored. One verified artist cannot supply the genres of a co-billed act.
+const neutralBilling = (title, artists, extras = {}) => candidate(title, {
+  title, artists, eventType: "other", venue: "Bridge Hall", date: "2026-11-08", ...extras,
+});
+const profile = "https://ra.co/dj/minavalez";
+const festival = "https://festival.rs/artists/minavalez";
+const primaryQuote = "Mina Valez is a Belgrade DJ playing electronic music.";
+const secondaryQuote = "DJ Mina Valez plays in Serbia.";
+async function checkBilledProgramme(event, { name = "Mina Valez", quote = primaryQuote, corroboration = secondaryQuote,
+  genre = true, expectedWeb = 1, kind = "profile-local" } = {}) {
+  let searches = 0;
+  const batch = await resolveEventGenresBatch([event], {
+    ...options, estimate: neverTransport,
+    classify: async rows => ({ model: "fixture", usage: estimate.usage, results: rows.map(({ key }) =>
+      ({ key, taxonomy: null, credits: [], evidence: [], discardedClaims: 0 })) }),
+    fetch: async (_url, request) => {
+      searches++;
+      const body = JSON.parse(request.body);
+      const { rows } = JSON.parse(body.input.find(({ role }) => role === "user").content);
+      assert.ok(rows.every(row => row.discoveryOnly && !row.titleOnly));
+      const system = body.input.find(message => message.role === "system").content;
+      assert.ok(system.includes("Search each named act separately"));
+      assert.ok(system.includes("give each supplied artistQuery a turn"));
+      assert.ok(system.includes("quote an explicit self-description") && system.includes("past shared lineups only to corroborate identity"));
+      for (const row of rows) {
+        assert.equal(row.artistQuery, `"${row.billedHandle || row.billedName}" Belgrade DJ band musician`);
+        assert.ok(!row.artistQuery.includes(row.date) && !row.artistQuery.includes(row.venue));
+        assert.ok(rows.every(other => other === row || !row.artistQuery.includes(other.billedName)));
+      }
+      assert.equal(body.max_tool_calls, 3, "Two credits on the same occurrence share its existing search allowance.");
+      return Response.json({ status: "completed", output: [
+        { type: "web_search_call", status: "completed", action: { sources: [{ url: profile, title: name }, { url: festival, title: name }] } },
+        { content: [{ type: "output_text", text: JSON.stringify({ rows: rows.map(({ row, billedName }) => billedName !== name
+          ? { row, status: "unverified", identity: null, listing: null, genres: [] }
+          : { row, status: "resolved", listing: null, identity: { kind, url: profile, quote,
+            corroboration: { url: festival, quote: corroboration } },
+            genres: genre ? [{ genre: "electronic", url: profile, quote }] : [] }) }) }] },
+      ] });
+    },
+  });
+  assert.equal(searches, expectedWeb);
+  return batch.results[0];
+}
+const soleBilled = await checkBilledProgramme(neutralBilling("Mina Valez", ["Mina Valez"]));
+assert.deepEqual(soleBilled.taxonomy, { primaryCategory: "party", categories: ["party"], formats: [], genres: [] });
+assert.deepEqual(soleBilled.webResearch.matches, [{ performer: "Mina Valez", genre: "electronic", url: profile, identityUrl: profile }]);
+assert.equal(JSON.parse(soleBilled.auditJson).billedProgramme[0].evidence.quote, primaryQuote);
+assert.equal((await checkBilledProgramme(neutralBilling("Mina Valez", ["Mina Valez (@minapromo)"]))).taxonomy, null);
+assert.equal((await checkBilledProgramme(neutralBilling("Mina Valez", ["Mina Valez (@minapromo)"]),
+  { corroboration: "DJ Mina Valez (@minapromo) plays in Serbia." })).taxonomy.primaryCategory, "party");
+const unknownStyle = await checkBilledProgramme(neutralBilling("Mina Valez", ["Mina Valez"]), { genre: false });
+assert.equal(unknownStyle.taxonomy.primaryCategory, "party");
+assert.equal(unknownStyle.webResearch, undefined);
+assert.equal(unknownStyle.estimatedGenres, undefined);
+const jointBilled = await checkBilledProgramme(neutralBilling("Mina Valez, Second Name", ["Mina Valez", "Second Name"]));
+assert.equal(jointBilled.taxonomy.primaryCategory, "party");
+assert.equal(jointBilled.webResearch, undefined);
+assert.equal(JSON.parse(jointBilled.auditJson).partialProgramme.acts[0].billedName, "Mina Valez");
+assert.equal(JSON.parse(jointBilled.auditJson).partialProgramme.acts.length, 1);
+const styleWithoutRole = await checkBilledProgramme(neutralBilling("Mina Valez, Second Name", ["Mina Valez", "Second Name"]), {
+  quote: "Mina Valez plays electronic music in Belgrade.", corroboration: "Mina Valez works alongside local DJ collectives in Serbia.",
+});
+assert.equal(styleWithoutRole.taxonomy, null);
+assert.equal(styleWithoutRole.webResearch, undefined);
+assert.deepEqual(JSON.parse(styleWithoutRole.auditJson).partialProgramme.acts.map(act => [act.billedName, act.genres]), [["Mina Valez", ["electronic"]]]);
+const identityOnly = await checkBilledProgramme(neutralBilling("Mina Valez, Second Name", ["Mina Valez", "Second Name"]), {
+  genre: false, quote: "Mina Valez broadcasts from Belgrade.", corroboration: "Mina Valez works alongside local DJ collectives in Serbia.",
+});
+assert.equal(identityOnly.taxonomy, null);
+assert.deepEqual(JSON.parse(identityOnly.auditJson).partialProgramme.acts.map(act => [act.billedName, act.identityEvidence.url]), [["Mina Valez", profile]]);
+assert.equal((await checkBilledProgramme(neutralBilling("Echo", ["Echo"]), { name: "Echo",
+  quote: "Echo is a Serbian rock band.", corroboration: "Echo is a DJ from Serbia." })).taxonomy, null,
+  "Short homonyms cannot establish an unknown programme using profiles without event or billed-handle linkage.");
+const exactBand = await checkBilledProgramme(neutralBilling("Echo", ["Echo"]), { name: "Echo", kind: "event-listing", genre: false,
+  quote: "Serbian band Echo at Bridge Hall on November 8, 2026." });
+assert.equal(exactBand.taxonomy.primaryCategory, "live");
+assert.deepEqual(exactBand.taxonomy.formats, []);
+const nonMusicListing = await checkBilledProgramme(neutralBilling("Mina Valez", ["Mina Valez"]), { kind: "event-listing",
+  quote: "Book presentation with DJ Mina Valez at Bridge Hall on November 8, 2026." });
+assert.equal(nonMusicListing.taxonomy, null, "A DJ appearing at a book presentation cannot turn it into a dance programme.");
+assert.equal((await checkBilledProgramme(neutralBilling("Mina Valez", ["Mina Valez"], {
+  description: "Razgovor sa publikom i promocija knjige.", }), { expectedWeb: 0 })).taxonomy.primaryCategory, "talk");
 
 console.log("Event discovery QA passed: exact occurrence and Instagram caption evidence, existing taxonomy, 20 genre labels, no-search estimates, cited fallback, provider isolation and strict row coverage.");
 

@@ -1,9 +1,10 @@
 import type { EventDiscoveryTaxonomy, MusicGenre } from "../taxonomy/event-discovery";
+import { compareMusicGenres, type MusicGenreComparison } from "../taxonomy/music-genre-relations";
 import type { VenueHoursCacheFields } from "../venues/venue-hours-cache";
 import { getOpeningThroughArrival, getProgrammeInterval } from "../venues/venue-open-now";
 import { getNightlifeDefaultDateKey } from "../events/nightlife-date";
 import { estimateTravel, haversineMeters, type Coordinates } from "./location";
-import { compareMusicGenres } from "../taxonomy/music-genre-relations";
+import type { CompassVenueType } from "./venue-profile";
 
 export type CompassMusicProfile = {
   genres: MusicGenre[];
@@ -13,15 +14,6 @@ export type CompassMusicProfile = {
   fromDate?: string;
   toDate?: string;
   sources?: { eventId: string; date: string }[];
-};
-
-export type CompassProgramme = {
-  id: string;
-  title: string;
-  date: string;
-  time?: string;
-  taxonomy: EventDiscoveryTaxonomy;
-  evidence?: CompassMusicProfile["evidence"];
 };
 
 export type CompassRouteEstimate = {
@@ -37,10 +29,24 @@ export type CompassPlace = Coordinates & {
   address?: string;
   hours?: VenueHoursCacheFields;
   hoursLabel?: string;
+  venueType?: CompassVenueType;
   musicProfile?: CompassMusicProfile;
-  event?: CompassProgramme;
-  otherProgrammes?: CompassProgramme[];
+  recentMusicProfile?: CompassMusicProfile;
+  event?: { id: string; title: string; date: string; time?: string; taxonomy: EventDiscoveryTaxonomy };
+  programmes?: CompassProgramme[];
 };
+
+export type CompassProgramme = NonNullable<CompassPlace["event"]> & { musicProfile?: CompassMusicProfile };
+export type CompassSourceReference = "venue" | { eventId: string };
+type CompassMode = "same" | "different";
+export type CompassRecommendationReason = "same-genre" | "related-genre" | "same-activity" | "same-venue-type" |
+  "contrast-genre-and-venue" | "contrast-genre" | "contrast-activity" | "contrast-venue-type" | "nearby";
+type CompassMatch = { score: number; reason: CompassRecommendationReason; basis: "programme" | "venue" };
+export type CompassRecommendation = (CompassMatch | { score: null; reason: "nearby"; basis: "nearby" }) & {
+  programmeTiming?: "at-arrival" | "unknown-start";
+};
+export type CompassRankedPlace = CompassPlace & { openNow: boolean; recommendation: CompassRecommendation };
+type CompassGenreEvidence = { sourceEstimated?: boolean; candidateEstimated?: boolean };
 
 export function getCompassGenres(place: CompassPlace): MusicGenre[] {
   return place.musicProfile?.genres ?? place.event?.taxonomy.genres ?? [];
@@ -50,23 +56,131 @@ export function getCompassMusicBasis(place: CompassPlace): CompassMusicProfile["
   return place.musicProfile?.basis ?? "programme";
 }
 
-export function matchesVibe(source: CompassPlace, candidate: CompassPlace, vibe: "same" | "different"): boolean {
+export function matchesCompassMode(score: number | null | undefined, mode: CompassMode): boolean {
+  return score != null && (mode === "same" ? score >= 70 : score <= 30);
+}
+
+function musicMatch(relation: MusicGenreComparison, evidence: CompassGenreEvidence = {}): CompassMatch | undefined {
+  const estimated = Boolean(evidence.sourceEstimated || evidence.candidateEstimated);
+  if (relation.kind === "same") return { score: estimated ? 92 : 100, reason: "same-genre", basis: "programme" };
+  if (relation.kind === "close") {
+    const score = relation.shared.length ? 94 : 86;
+    return { score: estimated ? score - 8 : score, reason: "related-genre", basis: "programme" };
+  }
+  if (relation.kind === "contrast") {
+    if (estimated) return;
+    const regionalFolk = [...relation.left, ...relation.right].includes("folk");
+    return { score: regionalFolk ? 12 : 20, reason: "contrast-genre", basis: "programme" };
+  }
+  if (relation.kind === "mixed" && !relation.contrastPairs.length && relation.shared.length) {
+    const supportedLeft = new Set([...relation.shared, ...relation.closePairs.map(([left]) => left)]);
+    const supportedRight = new Set([...relation.shared, ...relation.closePairs.map(([, right]) => right)]);
+    if (!estimated && supportedLeft.size / relation.left.length >= 2 / 3 && supportedRight.size / relation.right.length >= 2 / 3) {
+      return { score: 74, reason: "related-genre", basis: "programme" };
+    }
+  }
+}
+
+export function compareCompassMusic(source: readonly MusicGenre[], candidate: readonly MusicGenre[], evidence?: CompassGenreEvidence): CompassMatch | undefined {
+  return musicMatch(compareMusicGenres(source, candidate), evidence);
+}
+
+function isMusicEvent(taxonomy: EventDiscoveryTaxonomy | undefined): boolean {
+  return Boolean(taxonomy && (taxonomy.genres.length || taxonomy.categories.some(category => category === "party" || category === "live")));
+}
+
+function musicFormat(taxonomy: EventDiscoveryTaxonomy): "dj" | "live" | undefined {
+  const dj = taxonomy.formats.includes("dj-set");
+  const live = taxonomy.formats.some(format => format === "concert" || format === "live-performance" || format === "tribute");
+  if (dj !== live) return dj ? "dj" : "live";
+}
+
+function accountForMusicFormat(match: CompassMatch | undefined, source: EventDiscoveryTaxonomy | undefined, candidate: EventDiscoveryTaxonomy | undefined): CompassMatch | undefined {
+  if (!match || match.reason !== "same-genre" || !source || !candidate) return match;
+  const sourceFormat = musicFormat(source);
+  const candidateFormat = musicFormat(candidate);
+  if (sourceFormat && candidateFormat && sourceFormat !== candidateFormat) return { ...match, score: match.score - 8 };
+  return match;
+}
+
+function compareCompassActivities(source: EventDiscoveryTaxonomy | undefined, candidate: EventDiscoveryTaxonomy | undefined): CompassMatch | undefined {
+  if (!source || !candidate) return;
+  const sourceMusic = isMusicEvent(source);
+  const candidateMusic = isMusicEvent(candidate);
+  const sourceCategory = source.primaryCategory;
+  const candidateCategory = candidate.primaryCategory;
+  const sourceKnown = sourceMusic || sourceCategory !== "other";
+  const candidateKnown = candidateMusic || candidateCategory !== "other";
+  if (!sourceKnown || !candidateKnown) return;
+  if (sourceMusic && candidateMusic) {
+    const sourceFormat = musicFormat(source);
+    const candidateFormat = musicFormat(candidate);
+    if (!sourceFormat || !candidateFormat || source.genres.length || candidate.genres.length) return;
+    return sourceFormat === candidateFormat
+      ? { score: 75, reason: "same-activity", basis: "programme" }
+      : { score: 30, reason: "contrast-activity", basis: "programme" };
+  }
+  if (sourceMusic !== candidateMusic) return { score: 26, reason: "contrast-activity", basis: "programme" };
+  if (source.formats.some(format => format !== "festival" && candidate.formats.includes(format))) {
+    return { score: 86, reason: "same-activity", basis: "programme" };
+  }
+  if (sourceCategory === candidateCategory) {
+    return { score: source.formats.length && candidate.formats.length ? 64 : 74, reason: "same-activity", basis: "programme" };
+  }
+  if (!source.categories.some(category => category !== "other" && candidate.categories.includes(category))) {
+    return { score: 28, reason: "contrast-activity", basis: "programme" };
+  }
+}
+
+export function compareCompassEvents(source: EventDiscoveryTaxonomy, candidate: EventDiscoveryTaxonomy, evidence?: CompassGenreEvidence): CompassMatch | undefined {
+  if (source.genres.length && candidate.genres.length) {
+    return accountForMusicFormat(compareCompassMusic(source.genres, candidate.genres, evidence), source, candidate);
+  }
+  return compareCompassActivities(source, candidate);
+}
+
+const CONTRASTING_VENUE_TYPES = [
+  ["club", "kafana"], ["club", "cocktail-bar"], ["club", "wine-bar"],
+  ["cocktail-bar", "kafana"], ["wine-bar", "kafana"], ["live-music-venue", "cocktail-bar"],
+] satisfies [CompassVenueType, CompassVenueType][];
+
+function venuesContrast(a: CompassVenueType | undefined, b: CompassVenueType | undefined): boolean {
+  return CONTRASTING_VENUE_TYPES.some(([left, right]) => (a === left && b === right) || (a === right && b === left));
+}
+
+function compareCompassPlaces(source: CompassPlace, candidate: CompassPlace, mode: CompassMode): CompassMatch | undefined {
+  const sourceGenres = source.musicProfile?.basis === "recent" && source.venueType && !source.event ? [] : getCompassGenres(source);
+  const candidateGenres = candidate.musicProfile?.basis === "recent" ? [] : getCompassGenres(candidate);
+  const relation = compareMusicGenres(sourceGenres, candidateGenres);
   const a = source.event?.taxonomy;
   const b = candidate.event?.taxonomy;
-  const left = getCompassGenres(source);
-  const right = getCompassGenres(candidate);
-  if (left.length && right.length) {
-    const relation = compareMusicGenres(left, right).kind;
-    return vibe === "same" ? relation === "same" || relation === "close" : relation === "contrast";
+  const byMusic = accountForMusicFormat(musicMatch(relation, {
+    sourceEstimated: source.musicProfile?.evidence === "estimate",
+    candidateEstimated: candidate.musicProfile?.evidence === "estimate",
+  }), a, b);
+  const venueContrast = venuesContrast(source.venueType, candidate.venueType);
+
+  if (byMusic) {
+    if (mode === "different" && byMusic.reason === "contrast-genre" && venueContrast) {
+      return { score: byMusic.score - 8, reason: "contrast-genre-and-venue", basis: "programme" };
+    }
+    return byMusic;
   }
-  const activity = (taxonomy: EventDiscoveryTaxonomy | undefined, genres: MusicGenre[]) => {
-    if (genres.length || taxonomy?.categories.some(category => category === "party" || category === "live")) return "music";
-    return taxonomy?.categories.find(category => category !== "other");
-  };
-  const first = activity(a, left);
-  const second = activity(b, right);
-  if (!first || !second || (first === "music" && second === "music")) return false;
-  return vibe === "same" ? first === second : first !== second;
+  if (sourceGenres.length && candidateGenres.length) return;
+  if ((a && a.primaryCategory === "other" && !isMusicEvent(a)) ||
+      !b || (b.primaryCategory === "other" && !isMusicEvent(b))) return;
+  if (isMusicEvent(a) && isMusicEvent(b) && (!sourceGenres.length || !candidateGenres.length)) return;
+  const byActivity = compareCompassActivities(a, b);
+  if (byActivity) return byActivity;
+  if (a || sourceGenres.length || !source.venueType) return;
+  if (mode === "same" && source.venueType === candidate.venueType && b.primaryCategory === "food" && !isMusicEvent(b)) {
+    return { score: 90, reason: "same-venue-type", basis: "venue" };
+  }
+  if (mode === "different" && venueContrast) return { score: 29, reason: "contrast-venue-type", basis: "venue" };
+}
+
+export function matchesVibe(source: CompassPlace, candidate: CompassPlace, vibe: CompassMode): boolean {
+  return matchesCompassMode(compareCompassPlaces(source, candidate, vibe)?.score, vibe);
 }
 
 export function eventStartedBy(event: Pick<CompassProgramme, "date" | "time">, instant: number): boolean {
@@ -98,31 +212,57 @@ export function currentProgramme<T extends ProgrammeClock>(
   return activeProgramme(events.filter(hasProgrammeStart), now, outing);
 }
 
+function programmeStart(event: ProgrammeClock, now: number, outing: string): number | undefined {
+  const range = getProgrammeInterval(event);
+  if (!range || range.start > now) return;
+  if (range.end !== undefined ? now >= range.end : range.outing !== outing) return;
+  return range.start;
+}
+
 function activeProgramme<T extends ProgrammeClock>(events: readonly T[], now: number, outing: string): T | undefined {
   let latest = -Infinity;
   let selected: T | undefined;
   for (const event of events) {
-    const range = getProgrammeInterval(event);
-    if (!range || range.outing !== outing || range.start > now || range.start <= latest ||
-      (range.end !== undefined && now >= range.end)) continue;
-    latest = range.start;
+    const start = programmeStart(event, now, outing);
+    if (start === undefined || start <= latest) continue;
+    latest = start;
     selected = event;
   }
   return selected;
 }
 
-export function compassPlaceAt(place: CompassPlace, now: number, outing = getNightlifeDefaultDateKey(new Date(now))): CompassPlace {
-  const programmes = place.event ? [place.event, ...(place.otherProgrammes ?? [])] : place.otherProgrammes ?? [];
-  const event = activeProgramme(programmes, now, outing);
-  if (event === place.event) return place;
-  return {
-    ...place, event, otherProgrammes: programmes.filter(row => row !== event),
-    musicProfile: event ? {
-      genres: event.taxonomy.genres, basis: "programme", evidence: event.evidence ?? "unknown", eventCount: 1,
-      fromDate: event.date, toDate: event.date, sources: [{ eventId: event.id, date: event.date }],
-    } : undefined,
-  };
+export function isCompassProgrammeInOuting(event: Pick<CompassProgramme, "date" | "time">, now: number): boolean {
+  const range = getProgrammeInterval(event);
+  return Boolean(range && (range.outing === getNightlifeDefaultDateKey(new Date(now)) ||
+    (range.start <= now && range.end !== undefined && now < range.end)));
 }
+
+function programmesFor(place: CompassPlace): CompassProgramme[] {
+  return place.programmes ?? (place.event ? [{ ...place.event, musicProfile: place.musicProfile }] : []);
+}
+
+export function getCompassSourceProgrammes(place: CompassPlace, now: number): CompassProgramme[] {
+  const outing = getNightlifeDefaultDateKey(new Date(now));
+  return programmesFor(place).flatMap(event => {
+    const start = programmeStart(event, now, outing);
+    return start === undefined ? [] : [{ event, start }];
+  }).sort((a, b) => b.start - a.start).map(({ event }) => event);
+}
+
+export function getCompassSourceAt(place: CompassPlace, now: number, reference?: CompassSourceReference): CompassPlace {
+  const programmes = reference === "venue" ? [] : getCompassSourceProgrammes(place, now);
+  const event = typeof reference === "object"
+    ? programmes.find(programme => programme.id === reference.eventId)
+    : programmes[0];
+  const recent = place.recentMusicProfile ?? (place.musicProfile?.basis === "recent" ? place.musicProfile : undefined);
+  const canUseRecent = !reference && (event ? isMusicEvent(event.taxonomy) : !place.venueType);
+  const musicProfile = canUseRecent && !event?.taxonomy.genres.length
+    ? recent ?? event?.musicProfile : event?.musicProfile;
+  return { ...place, event, musicProfile, programmes: undefined, recentMusicProfile: undefined,
+    ...(typeof reference === "object" && !event ? { venueType: undefined } : {}) };
+}
+
+export const compassPlaceAt = getCompassSourceAt;
 
 export function streetTravelMinutes(route: Pick<CompassRouteEstimate, "distance" | "mode">): number {
   return Math.max(1, Math.ceil(route.distance / (route.mode === "foot" ? 75 : 20_000 / 60)));
@@ -130,31 +270,44 @@ export function streetTravelMinutes(route: Pick<CompassRouteEstimate, "distance"
 
 export function compassCandidates(
   places: readonly CompassPlace[], source: CompassPlace, origin: Coordinates,
-  vibe: "same" | "different" | "nearby", now: number,
-  routes?: ReadonlyMap<string, CompassRouteEstimate>,
-): CompassPlace[] {
+  vibe: CompassMode | "nearby", now: number, routes?: ReadonlyMap<string, CompassRouteEstimate>,
+): CompassRankedPlace[] {
   const outing = getNightlifeDefaultDateKey(new Date(now));
   const arrivalOutings = new Map<number, string>();
-  const current = compassPlaceAt(source, now, outing);
-  const eligible: { place: CompassPlace; distance: number }[] = [];
-  for (const location of places) {
-    if (location.id === source.id) continue;
-    const place = compassPlaceAt(location, now, outing);
-    if (vibe !== "nearby" && (!place.event || place.musicProfile?.basis === "recent" || !matchesVibe(current, place, vibe))) continue;
+  const currentSource = getCompassSourceAt(source, now);
+  const eligible: { ranked: CompassRankedPlace; distance: number }[] = [];
+  for (const place of places) {
+    if (place.id === source.id) continue;
+    const programmes = programmesFor(place);
+    const event = activeProgramme(programmes, now, outing);
+    if (vibe !== "nearby" && (!event || event.musicProfile?.basis === "recent")) continue;
+    const destination = { ...place, event, musicProfile: event?.musicProfile };
+    const match = vibe === "nearby" ? { score: null, reason: "nearby", basis: "nearby" } as const
+      : compareCompassPlaces(currentSource, destination, vibe);
+    if (!match || (vibe !== "nearby" && !matchesCompassMode(match.score, vibe))) continue;
     const estimate = estimateTravel(origin, place);
     const mode = estimate.walkMinutes > 10 ? "car" : "foot";
     const route = routes?.get(place.id);
-    const minutes = route && route.expiresAt > now && mode === route.mode && haversineMeters(route.origin, origin) <= 50
+    const minutes = route && route.expiresAt > now && mode === route.mode && haversineMeters(route.origin, origin) <= 50 &&
+      Number.isFinite(route.distance) && route.distance > 0
       ? streetTravelMinutes(route) : mode === "car" ? estimate.driveMinutes : estimate.walkMinutes;
     const arrival = now + minutes * 60_000;
     if (!Number.isFinite(arrival)) continue;
-    if (vibe !== "nearby") {
+    if (event) {
       const arrivalOuting = arrivalOutings.get(minutes) ?? getNightlifeDefaultDateKey(new Date(arrival));
       arrivalOutings.set(minutes, arrivalOuting);
-      if (compassPlaceAt(place, arrival, arrivalOuting).event !== place.event) continue;
+      if (activeProgramme(programmes, arrival, arrivalOuting) !== event) {
+        if (vibe !== "nearby") continue;
+        destination.event = undefined;
+        destination.musicProfile = undefined;
+      }
     }
     const opening = getOpeningThroughArrival(place.hours, now, arrival);
-    if (opening) eligible.push({ place: { ...place, hoursLabel: opening.closingTime }, distance: estimate.meters });
+    if (!opening) continue;
+    const programmeTiming = match.basis === "programme" ? "at-arrival" : undefined;
+    const ranked: CompassRankedPlace = { ...destination, openNow: true, hoursLabel: opening.closingTime,
+      recommendation: { ...match, programmeTiming } };
+    eligible.push({ ranked, distance: estimate.meters });
   }
-  return eligible.sort((a, b) => a.distance - b.distance).map(({ place }) => place);
+  return eligible.sort((a, b) => a.distance - b.distance).map(({ ranked }) => ranked);
 }

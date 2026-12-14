@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { buildRecentVenueMusicProfile, projectCompassPlaces, selectCompassProgramme } from "../lib/travel/compass-projection.ts";
-import { compassCandidates, compassPlaceAt, eventStartedBy, eventEndedBeforeArrival, getCompassGenres, getCompassMusicBasis, matchesVibe } from "../lib/travel/compass.ts";
-import { MUSIC_GENRES } from "../lib/taxonomy/event-discovery.ts";
 import { CLOSE_MUSIC_GENRE_PAIRS, CONTRASTING_MUSIC_GENRE_PAIRS } from "../lib/taxonomy/music-genre-relations.ts";
 import { haversineMeters } from "../lib/travel/location.ts";
+import { getCompassView, requestOutingPart } from "../lib/travel/outing-request.ts";
+import { compactCompassHoursJson } from "../lib/venues/venue-hours-cache.ts";
+import { MUSIC_GENRES, getEventDiscoveryTaxonomy } from "../lib/taxonomy/event-discovery.ts";
+import { sortPublicEventsByDateVenueTimeTitle } from "../lib/events/public-event-sort.ts";
+import { buildRecentVenueMusicProfile, projectCompassPlaces, projectOutingDirectory, projectOutingProgrammes, selectCompassProgramme } from "../lib/travel/compass-projection.ts";
+import { compassCandidates, compassPlaceAt, eventStartedBy, eventEndedBeforeArrival, getCompassGenres, getCompassMusicBasis, getCompassSourceAt, getCompassSourceProgrammes, matchesVibe } from "../lib/travel/compass.ts";
 
 const now = Date.parse("2026-11-17T20:00:00Z");
 const hoursJson = JSON.stringify({ version: 1, timezone: "Europe/Belgrade", source: "manual", generatedAt: "2026-11-17T00:00:00Z", weekly: Array.from({ length: 7 }, (_, day) => ({ day, closed: false, windows: [{ day, start: "16:00", end: "04:00", spansNextDay: true }] })) });
@@ -25,7 +28,7 @@ for (const metadata of [{ timeSource: "unknown" }, { timeStatus: undefined }, { 
   assert.equal(selectCompassProgramme([current], now), undefined);
   const rejected = projectCompassPlaces([venue("source")], [current, later], now)[0];
   assert.equal(rejected.event, undefined);
-  assert.equal(rejected.otherProgrammes, undefined);
+  assert.deepEqual(rejected.programmes, []);
   assert.equal(compassPlaceAt(rejected, now + 135 * 60_000).event, undefined);
 }
 const original = JSON.stringify([sourceEvent, lateEvent, endedEvent]);
@@ -75,9 +78,9 @@ const currentCandidates = projectCompassPlaces([venue("near", 44.816), venue("fa
 const origin = { latitude: 44.815, longitude: 20.46 };
 assert.deepEqual(compassCandidates(currentCandidates.reverse(), historicalSource, origin, "different", now).map(place => place.id), ["near", "far"]);
 assert.equal(matchesVibe(historicalSource, currentCandidates[0], "different"), true);
-assert.equal(compassCandidates([{ ...currentCandidates[0], musicProfile: { ...currentCandidates[0].musicProfile, basis: "recent" } }], historicalSource, origin, "different", now).length, 0,
+assert.equal(compassCandidates([{ ...currentCandidates[0], programmes: undefined, musicProfile: { ...currentCandidates[0].musicProfile, basis: "recent" } }], historicalSource, origin, "different", now).length, 0,
   "Historical context alone cannot establish a destination's current programme.");
-assert.equal(compassCandidates([{ ...currentCandidates[0], event: { ...currentCandidates[0].event, time: "23:00" } }], historicalSource, origin, "different", now).length, 0);
+assert.equal(compassCandidates([{ ...currentCandidates[0], programmes: undefined, event: { ...currentCandidates[0].event, time: "23:00" } }], historicalSource, origin, "different", now).length, 0);
 const hybrid = { ...currentCandidates[0], musicProfile: { ...currentCandidates[0].musicProfile, genres: ["house", "rock"] } };
 assert.equal(matchesVibe(historicalSource, hybrid, "different"), false, "A mixed programme is not completely contrasting.");
 const nearbyOnly = projectCompassPlaces([venue("nearby-only", 44.816)], [], now)[0];
@@ -100,6 +103,14 @@ const select = (vibe, instant, set = projected, routes) =>
   compassCandidates([...set].reverse(), byId.source, origin, vibe, instant, routes).map(place => place.id);
 assert.deepEqual(select("same", now), ["house", "techno"]);
 assert.deepEqual(select("different", now), ["rock", "film"]);
+const reasons = mode => compassCandidates(projected, byId.source, origin, mode, now)
+  .map(({ id, recommendation }) => [id, recommendation.reason]);
+assert.deepEqual(reasons("same"), [["house", "same-genre"], ["techno", "related-genre"]]);
+assert.deepEqual(reasons("different"), [["rock", "contrast-genre"], ["film", "contrast-activity"]]);
+for (const id of ["fallback", "mixed", "unknown", "unknown-time", "inferred"]) {
+  const target = { ...byId[id], venueType: "kafana" };
+  assert.deepEqual(compassCandidates([target], { ...byId.source, venueType: "club" }, origin, "different", now), []);
+}
 assert.equal(matchesVibe(byId.fallback, byId.rock, "different"), false);
 assert.equal(matchesVibe(byId.fallback, byId.fallback, "same"), false);
 assert.equal(matchesVibe(byId.film, byId.rock, "different"), true);
@@ -123,7 +134,7 @@ for (const [time, ended] of [["00:31", false], ["01:05", false], ["01:30", true]
 }
 
 const house = byId.house;
-const until = time => ({ ...house, event: { ...house.event, time: `20:00-${time}` } });
+const until = time => ({ ...house, programmes: undefined, event: { ...house.event, time: `20:00-${time}` } });
 const route = { origin, mode: "foot", distance: 450, expiresAt: now + 5 * minute };
 const rerank = change => select("same", now, [until("21:06"), byId.techno], new Map([["house", { ...route, ...change }]]));
 assert.deepEqual(select("same", now, [until("21:02")]), [], "Exact two-minute arrival misses the end.");
@@ -139,7 +150,7 @@ assert.deepEqual(select("same", now, [withHours([["18:00", "21:02"]])]), []);
 assert.deepEqual(select("same", now, [withHours([["18:00", "21:03"]])]), ["house"]);
 assert.deepEqual(select("same", now, [withHours([["18:00", "21:01"], ["21:02", "23:00"]])]), []);
 assert.deepEqual(select("same", now, [{ ...house, hours: { ...house.hours, hoursExpiresAt: now + 2 * minute } }]), []);
-const handover = { ...house, otherProgrammes: [{ ...byId.rock.event, time: "21:01" }] };
+const handover = { ...house, programmes: [...house.programmes, { ...byId.rock.event, time: "21:01" }] };
 assert.deepEqual(select("same", now, [handover]), []);
 assert.deepEqual(select("different", now, [handover]), [], "Do not borrow the next show.");
 assert.deepEqual(select("different", now + minute, [handover]), ["house"]);
@@ -196,3 +207,163 @@ for (const vibe of ["same", "different"]) {
   assert.equal(reached.size, simulated.length);
 }
 console.log("Compass programme QA passed with synthetic hours and shows on", simulated.length, "historical locations.", total);
+
+const ljubavnica = { ...venue("k17dqbjstn1wtsxn9mhsj7d2h98gaw8p"), name: "Ljubavnica", instagramHandle: "ljubavnica_bar", category: "bar" };
+const riddle = { ...venue("k177m0m9karm9rpygqnw7zayds8966ek", 44.817), name: "Riddle Bar", instagramHandle: "riddlebarbelgrade", category: "bar" };
+const loro = { ...venue("k17a22381tkddgmwreq2rcqpr5896j00", 44.820), name: "Loro", instagramHandle: "lorobarbelgrade", category: "bar" };
+const club = { ...venue("k17cp35s3e07ebpthy4m4trf01896hwv", 44.816), name: "20/44", instagramHandle: "20_44.nightclub", category: "club" };
+const kafana = { ...venue("druga", 44.817), name: "Druga Kuća", location: "Karađorđeva 2", category: "restaurant/cafe" };
+const genericBar = { ...venue("generic-bar", 44.8151), category: "bar" };
+const cocktailWithTechno = { ...venue("cocktails-with-techno", 44.8155), category: "cocktail bar" };
+
+const venueRows = [ljubavnica, riddle, loro, club, kafana, genericBar, cocktailWithTechno];
+const unlisted = projectCompassPlaces(venueRows, [], now);
+assert.deepEqual(compassCandidates(unlisted, unlisted[0], origin, "same", now), []);
+assert.deepEqual(compassCandidates(unlisted, unlisted[0], origin, "different", now), []);
+const venueDeck = projectCompassPlaces(venueRows, [
+  ...[riddle, loro, kafana, genericBar].map(row => event(row.name + " tasting", [], { venueId: row._id, category: "food" })),
+  event("techno at the cocktail bar", ["techno"], { venueId: cocktailWithTechno._id }),
+], now);
+const cocktailSource = getCompassSourceAt(venueDeck[0], now, "venue");
+const cocktails = compassCandidates(venueDeck, cocktailSource, origin, "same", now);
+assert.deepEqual(cocktails.map(place => place.name), ["Riddle Bar", "Loro"], "A nearby generic bar or busy techno programme cannot outrank a cocktail bar.");
+assert.equal(cocktails[0].recommendation.reason, "same-venue-type");
+assert.equal(cocktails[0].recommendation.basis, "venue");
+assert.equal(cocktails[0].event.id, "Riddle Bar tasting");
+assert.equal(cocktails[0].openNow, true);
+assert.deepEqual(compassCandidates(venueDeck, cocktailSource, origin, "different", now)
+  .find(place => place.id === kafana._id).recommendation, { score: 29, reason: "contrast-venue-type", basis: "venue", programmeTiming: undefined });
+
+const houseAtClub = event("20/44 house set", ["house"], { venueId: club._id, time: "20:00–23:00" });
+const folkAtKafana = event("Narodna muzika at Druga Kuća", ["folk"], { venueId: kafana._id });
+const technoElsewhere = event("Techno set", ["techno"], { venueId: "near-techno" });
+const houseElsewhere = event("House set", ["house"], { venueId: "far-house" });
+const crossover = event("House and narodna crossover", ["house", "folk"], { venueId: "crossover" });
+const electronicDeck = projectCompassPlaces([club, kafana, venue("near-techno", 44.816), venue("far-house", 44.82),
+  { ...venue("crossover"), category: "kafana" }, venue("genre-only-folk", 44.8155)], [houseAtClub,
+  folkAtKafana, technoElsewhere, houseElsewhere, crossover, event("Nearby folk", ["folk"], { venueId: "genre-only-folk" })], now);
+const [electronicSource] = electronicDeck;
+assert.deepEqual(compassCandidates(electronicDeck, electronicSource, origin, "same", now)
+  .map(({ recommendation }) => recommendation.reason), ["related-genre", "same-genre"], "Eligible same-vibe choices are nearest first.");
+assert.deepEqual(compassCandidates(electronicDeck, electronicSource, origin, "different", now)
+  .map(({ recommendation }) => recommendation.reason), ["contrast-genre", "contrast-genre-and-venue"], "Distance ranks supported contrasts and crossover is excluded.");
+assert.deepEqual(compassCandidates(venueDeck, getCompassSourceAt(electronicSource, now, "venue"), origin, "different", now)
+  .find(place => place.name === "Druga Kuća").recommendation.reason, "contrast-venue-type");
+
+const timbe = event("Timbe R&B and soul night", ["rnb-soul"], { venueId: "timbe", artists: ["Timbe"] });
+const rnbDeck = projectCompassPlaces([venue("timbe"), venue("near-rap", 44.8155), venue("far-rnb", 44.819), venue("unknown-rnb-time", 44.8151)], [
+  timbe, event("Rap night", ["hip-hop"], { venueId: "near-rap" }),
+  event("Contemporary R&B", ["rnb-soul"], { venueId: "far-rnb" }),
+  event("R&B without confirmed start time", ["rnb-soul"], { venueId: "unknown-rnb-time", timeStatus: "unknown" }),
+], now);
+const rnbResults = compassCandidates(rnbDeck, rnbDeck[0], origin, "same", now);
+assert.deepEqual(rnbResults.map(place => place.id), ["near-rap", "far-rnb"]);
+assert.ok(rnbResults.every(place => place.recommendation.programmeTiming === "at-arrival"));
+
+const switchDeck = projectCompassPlaces([venue("source"), venue("switch", 44.818), venue("expired-hours", 44.818)], [sourceEvent,
+  event("Old techno set", ["techno"], { venueId: "switch", time: "20:00–21:02" }),
+  event("Folk on arrival", ["folk"], { venueId: "switch", time: "21:03–23:00" }),
+], now);
+switchDeck[2].hours.hoursExpiresAt = now + 60_000;
+assert.equal(compassCandidates(switchDeck, switchDeck[0], origin, "same", now).length, 0, "A compatible programme ending before arrival is unavailable.");
+assert.deepEqual(compassCandidates(switchDeck, switchDeck[0], origin, "different", now), []);
+assert.equal(compassCandidates(switchDeck, switchDeck[0], origin, "different", now + 3 * minute)[0].event.id, "Folk on arrival");
+assert.deepEqual(compassCandidates(switchDeck, switchDeck[0], origin, "nearby", now).map(place => place.id), ["switch"]);
+
+const openingHoursJson = hoursJson.replaceAll('"start":"16:00"', '"start":"21:03"');
+const openingDeck = projectCompassPlaces([venue("source"), { ...venue("opens-by-arrival", 44.818), hoursJson: openingHoursJson }], [sourceEvent,
+  event("Techno from opening", ["techno"], { venueId: "opens-by-arrival", time: "21:03–23:00" }),
+], now);
+assert.deepEqual(compassCandidates(openingDeck, openingDeck[0], origin, "same", now), []);
+assert.equal(compassCandidates(openingDeck, openingDeck[0], origin, "same", now + 3 * minute)[0].openNow, true);
+assert.deepEqual(compassCandidates(openingDeck, openingDeck[0], origin, "nearby", now), []);
+
+const overlapping = event("Another active programme", ["rock"], { time: "20:30–23:00" });
+const [programmeOptions] = projectCompassPlaces([venue("source")], [sourceEvent, lateEvent, overlapping], now);
+assert.deepEqual(getCompassSourceProgrammes(programmeOptions, now).map(programme => programme.id), [overlapping._id, sourceEvent._id]);
+assert.deepEqual(getCompassGenres(getCompassSourceAt(programmeOptions, now)), ["rock"]);
+assert.deepEqual(getCompassGenres(getCompassSourceAt(programmeOptions, now, { eventId: sourceEvent._id })), ["house"]);
+assert.equal(getCompassSourceAt(programmeOptions, now, "venue").event, undefined);
+assert.equal(getCompassSourceAt(programmeOptions, now, { eventId: lateEvent._id }).event, undefined);
+assert.deepEqual(getCompassGenres(getCompassSourceAt(programmeOptions, Date.parse("2026-11-17T22:30:00Z"))), ["rock"]);
+
+const beforeMidnight = Date.parse("2026-11-17T22:58:00Z");
+const midnightDeck = projectCompassPlaces([club, venue("next-day", 44.818)], [houseAtClub,
+  event("Techno after midnight", ["techno"], { venueId: "next-day", date: "2026-11-18", time: "00:01–03:00" }),
+], beforeMidnight);
+assert.equal(compassCandidates(midnightDeck, midnightDeck[0], origin, "same", beforeMidnight).length, 0,
+  "The expired source programme should not carry its genre across midnight.");
+const activeOvernightClub = { ...houseAtClub, time: "20:00–04:00" };
+const midnightProgrammeDeck = projectCompassPlaces([club, venue("next-day", 44.818)], [activeOvernightClub,
+  event("Techno after midnight", ["techno"], { venueId: "next-day", date: "2026-11-18", time: "00:01–03:00" }),
+], beforeMidnight);
+assert.deepEqual(compassCandidates(midnightProgrammeDeck, midnightProgrammeDeck[0], origin, "same", beforeMidnight), []);
+assert.equal(compassCandidates(midnightProgrammeDeck, midnightProgrammeDeck[0], origin, "same", beforeMidnight + 3 * minute)[0].event.id, "Techno after midnight");
+const lateProgramme = event("House until eight", ["house"], { venueId: "source", time: "23:00-08:00" });
+const afterRollover = Date.parse("2026-11-18T06:15:00Z");
+const lateDeck = projectCompassPlaces([venue("source")], [lateProgramme], afterRollover);
+assert.equal(getCompassSourceAt(lateDeck[0], afterRollover).event?.id, "House until eight",
+  "An explicit end time takes precedence over the morning outing rollover.");
+assert.equal(getCompassSourceAt(lateDeck[0], Date.parse("2026-11-18T07:00:00Z")).event, undefined);
+const testVenues = [club, kafana, venue("source"), venue("near-rock"), venue("far-house")];
+const closure = { verified: true, status: "temporarily_closed", checkedAt: "2026-11-12T10:00:00Z", sourceUrls: ["https://example.com/venue"] };
+const enrichedHours = JSON.stringify({ ...JSON.parse(hoursJson), raw: { operatingStatus: closure, result: { internal: "not used" } } });
+testVenues.push({ ...venue("closed"), hoursJson: enrichedHours });
+const sorted = sortPublicEventsByDateVenueTimeTitle([houseAtClub, folkAtKafana, sourceEvent, lateEvent, endedEvent,
+  houseElsewhere, { ...event("sourced", ["rock"], { venueId: "near-rock" }), performerGenreResearch: { sources: [{ url: "https://example.com/act" }] } },
+  { ...event("unknown time", ["house"], { venueId: "far-house", timeStatus: "unknown" }), performerGenreResearch: { estimated: true, sources: [] } }]);
+const compact = sorted.map(row => ({ _id: row._id, title: row.title, venueId: row.venueId, venue: row.venue, date: row.date,
+  time: row.time, timeStatus: row.timeStatus, eventTaxonomy: getEventDiscoveryTaxonomy(row),
+  genreEstimated: row.performerGenreResearch?.estimated === true, genreResearched: Boolean(row.performerGenreResearch?.sources.length) }));
+const split = new Map(projectOutingProgrammes(compact, now).map(group => [group.venueId, group.programmes]));
+const newDeck = projectOutingDirectory(testVenues.map(place => ({ ...place, hoursJson: compactCompassHoursJson(place.hoursJson) })))
+  .map(place => ({ ...place, programmes: split.get(place.id) ?? [] }));
+const fullDeck = projectCompassPlaces(testVenues, sorted, now);
+assert.deepEqual(newDeck.map(place => place.id), fullDeck.map(place => place.id));
+assert.deepEqual(JSON.parse(newDeck.at(-1).hours.hoursJson).raw, { operatingStatus: closure });
+assert.equal(compactCompassHoursJson("invalid"), undefined);
+for (const [i, place] of fullDeck.entries()) {
+  assert.deepEqual(newDeck[i].programmes, place.programmes);
+  assert.deepEqual(getCompassSourceAt(newDeck[i], now).musicProfile, getCompassSourceAt(place, now).musicProfile);
+  for (const mode of ["same", "different", "nearby"]) {
+    const output = ({ id, event, recommendation, hoursLabel, openNow }) => [id, event?.id, recommendation, hoursLabel, openNow];
+    assert.deepEqual(compassCandidates(newDeck, getCompassSourceAt(newDeck[i], now), origin, mode, now).map(output),
+      compassCandidates(fullDeck, getCompassSourceAt(place, now), origin, mode, now).map(output));
+  }
+}
+for (const status of ["loading", "error", "ready"]) {
+  assert.equal(getCompassView("confirm", status, false), "confirm");
+  assert.equal(getCompassView("vibe", status, true), "vibe");
+}
+for (const status of ["loading", "error"]) assert.equal(getCompassView("results", status, false), "programme-status");
+assert.equal(getCompassView("results", "ready", true), "music-status");
+assert.equal(getCompassView("results", "ready", false), "results");
+const requests = [];
+function pendingFetch(url, { signal }) {
+  return new Promise((resolve, reject) => {
+    requests.push({ url, signal, resolve });
+    signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+  });
+}
+await new Promise(resolve => requestOutingPart("places", () => assert.fail("timeout resolved"), resolve, { fetcher: pendingFetch, timeoutMs: 5 }));
+assert.equal(requests[0].url, "/api/travel/places");
+assert.equal(requests[0].signal.aborted, true);
+let settleLate, stallErrors = 0;
+await new Promise(resolve => requestOutingPart("programmes", () => assert.fail("late data was applied"), () => {
+  stallErrors++; resolve();
+}, { timeoutMs: 5, fetcher: () => new Promise(resolve => { settleLate = resolve; }) }));
+settleLate(Response.json({ programmes: [] }));
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(stallErrors, 1);
+const updates = [];
+const dispose = requestOutingPart("programmes", value => updates.push(value), () => updates.push("error"), { fetcher: pendingFetch });
+dispose();
+await new Promise(resolve => setImmediate(resolve));
+assert.deepEqual(updates, []);
+assert.equal(requests[1].url, "/api/travel/places?view=programmes");
+const retried = await new Promise((resolve, reject) => {
+  requestOutingPart("places", resolve, reject, { fetcher: pendingFetch });
+  requests.at(-1).resolve(Response.json({ places: [{ id: "restored" }] }));
+});
+assert.deepEqual(retried, [{ id: "restored" }]);
+console.log("Compass programme QA passed: time-specific programme selection, venue profiles, genre and outing contrast, evidence and arrival eligibility.");
