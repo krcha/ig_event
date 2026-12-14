@@ -404,12 +404,12 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
       </div>
 
       <article className="hero-panel overflow-hidden">
-            <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)]">
+            <div className="grid grid-cols-1 gap-0 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)]">
               <div className="space-y-4 px-4 py-4 sm:px-6 sm:py-6 lg:px-7">
                 <div className="flex flex-wrap gap-2">
                   <EventCategoryPill className="text-xs" event={event} category={discoveryMeta?.category} />
                   <EventSecondaryTags className="text-xs" event={event} tags={discoveryMeta?.tags} />
-                  <EventPriceChip className="text-xs" value={event.ticketPrice} />
+                  <EventPriceChip className="text-xs [&>span]:whitespace-normal [&>span]:[overflow-wrap:anywhere]" value={event.ticketPrice} />
                   {event.ticketUrl ? (
                     <a href={event.ticketUrl} target="_blank" rel="nofollow noopener noreferrer"
                       className="app-chip gap-1 text-xs hover:text-primary">

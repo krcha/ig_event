@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { classifyOccurrenceRelationshipInvariant } from "../lib/domain/reconciliation/occurrence-relation.ts";
 import { PUBLICATION_POLICY_VERSION } from "../lib/domain/publication/policy.ts";
 import { isExactServiceMerge } from "../lib/events/exact-service-merge.ts";
 import { isBoundDetailSource, readSourceDetails, readSplitSessionPrice } from "../lib/events/source-details.ts";
 import { loadSourceDetails } from "../convex/eventDomain/publicReads.ts";
+
+const detailPage = readFileSync(new URL("../app/(main)/events/[eventId]/page.tsx", import.meta.url), "utf8");
+assert.match(detailPage, /grid grid-cols-1 gap-0 lg:grid-cols-/, "The mobile grid must shrink below a long price label");
+assert.match(detailPage, /<EventPriceChip className="[^"]*\[&>span\]:whitespace-normal [^"]*overflow-wrap:anywhere/,
+  "Show the full admission terms on narrow event details");
 
 const caption = "Koncert Aurora\nProgram: 22:00–01:00\nUlaz: 900 RSD\nUlaznice: https://tickets.rs/event/aurora_132\nŽanr: jazz";
 function fixture(id, overrides = {}, fields = {}) {
