@@ -1,12 +1,15 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "../_generated/server";
+import { MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE } from "./sourceOccurrenceLimits";
 import { assertExistingSourceOccurrenceReceiptWithinBounds } from "./sourceOccurrenceReceipts";
 import { readSourceOccurrenceTopologyEpoch } from "./sourceOccurrenceTopologyEpoch";
 
 export const RETENTION_RECEIPT_COVERAGE_KEY = "event-retention-reverse-receipts-v1";
 export const RECEIPT_COMPACTION_KEY = "reviewed-receipt-compaction-v1";
 const RECEIPT_BATCH_SIZE = 4;
+const HELD_RECEIPT_BATCH_SIZE = 64;
+const HELD_RECEIPT_PAGE_BYTES = 1_000_000;
 const REFERENCE_SWEEP_BATCH_SIZE = 100;
 const MAX_REFERENCES_PER_EVENT = 64;
 const MAX_EXAMPLES = 8;
@@ -133,7 +136,10 @@ export async function advanceRetentionReceiptCoverage(
 }
 
 export const auditRetentionReceiptCoverageBatch = internalMutation({
-  args: { limit: v.optional(v.number()) },
+  args: {
+    limit: v.optional(v.number()),
+    heldCatchUp: v.optional(v.object({ topologyEpoch: v.number(), auditGeneration: v.number() })),
+  },
   returns: v.object({
     ready: v.boolean(), isDone: v.boolean(), restarted: v.boolean(),
     phase: v.union(
@@ -147,9 +153,27 @@ export const auditRetentionReceiptCoverageBatch = internalMutation({
   handler: async (ctx, args) => {
     const now = Date.now();
     const existing = await readRetentionReceiptAudit(ctx);
-    const topologyEpoch = (await readSourceOccurrenceTopologyEpoch(ctx))?.currentEpoch ?? 0;
+    const epoch = await readSourceOccurrenceTopologyEpoch(ctx);
+    const topologyEpoch = epoch?.currentEpoch ?? 0;
     const restarted = !existing || existing.topologyEpoch !== topologyEpoch;
     const previousDetails = existing ? readRetentionReceiptAuditDetails(existing) : null;
+    if (args.heldCatchUp) {
+      const review = await readReceiptCompaction(ctx);
+      const trace = JSON.parse(review?.auditDetailsJson ?? "null");
+      if (review?.phase !== "compaction_held" || review.isDone !== false || review.completedAt !== undefined ||
+        review.errorCount !== 0 || review.mismatchCount !== 0 || !Number.isSafeInteger(review.topologyEpoch) ||
+        review.topologyEpoch! <= 0 || review.topologyEpoch! > topologyEpoch ||
+        !Number.isSafeInteger(trace?.initialGeneration) || trace.initialGeneration <= 0 ||
+        !epoch || epoch.verifiedEpoch !== topologyEpoch || args.heldCatchUp.topologyEpoch !== topologyEpoch ||
+        restarted || !existing || existing.phase !== "retention_reference_receipts" ||
+        existing.isDone !== false || existing.completedAt !== undefined || !existing.cursor ||
+        existing.errorCount !== 0 || !Number.isSafeInteger(existing.scannedCount) || existing.scannedCount <= 0 ||
+        existing.unchangedCount !== existing.scannedCount - existing.mismatchCount ||
+        !previousDetails || previousDetails.auditGeneration <= trace.initialGeneration ||
+        previousDetails.auditGeneration !== args.heldCatchUp.auditGeneration) {
+        throw new Error("Receipt catch-up requires a held compaction and the pinned, verified, in-progress audit.");
+      }
+    }
     const details: AuditDetails = restarted ? {
       auditGeneration: Math.max(now, (previousDetails?.auditGeneration ?? 0) + 1),
       missingEventReferenceCount: 0, indexedReferenceCount: 0, sweptReferenceCount: 0,
@@ -166,10 +190,20 @@ export const auditRetentionReceiptCoverageBatch = internalMutation({
     let mismatchCount = restarted ? 0 : existing!.mismatchCount;
 
     if (phase === "retention_reference_receipts") {
+      const cap = args.heldCatchUp ? HELD_RECEIPT_BATCH_SIZE : RECEIPT_BATCH_SIZE;
       const limit = Number.isFinite(args.limit)
-        ? Math.max(1, Math.min(RECEIPT_BATCH_SIZE, Math.trunc(args.limit!))) : RECEIPT_BATCH_SIZE;
+        ? Math.max(1, Math.min(cap, Math.trunc(args.limit!))) : cap;
+      const options = args.heldCatchUp
+        ? { cursor, numItems: limit, maximumBytesRead: HELD_RECEIPT_PAGE_BYTES }
+        : { cursor, numItems: limit };
       const page = await ctx.db.query("instagramSourceOccurrenceReceipts").order("asc")
-        .paginate({ cursor, numItems: limit });
+        .paginate(options);
+      if (args.heldCatchUp && (page.pageStatus === "SplitRequired" || page.page.length > limit ||
+        (!page.isDone && (!page.page.length || !page.continueCursor || page.continueCursor === cursor)) ||
+        page.page.reduce((count, row) => count + row.satisfiedOccurrences.length, 0) >
+          RECEIPT_BATCH_SIZE * MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE)) {
+        throw new Error("Receipt catch-up cannot advance this page safely. Retry with a smaller limit.");
+      }
       for (const receipt of page.page) {
         scannedCount += 1;
         let reason: string | null = null;

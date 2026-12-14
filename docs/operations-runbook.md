@@ -256,6 +256,16 @@ examples in the `event-retention-reverse-receipts-v1` migration-state row.
 `auditMaxBatches: 50`; the hard limit is 50, independent of the five deletion
 batches. Do not mistake an audit-only successful action for completed cleanup.
 
+Only during a held receipt compaction, an operator can accelerate an active
+receipt pass by calling the internal coverage mutation with heldCatchUp set to
+the exact current topologyEpoch and auditGeneration from the ongoing pass.
+That mode caps the requested page at 64 receipts and sets a 1,000,000-byte
+pagination budget. It refuses more than 256 satisfied children. On a rejected
+oversize page, verify the same checkpoint before reducing the limit. Never
+reuse stale pins. Let a normal pass restart after any change of epoch. Use
+the ordinary bounded calls for the final reference sweep. Neither mode lifts
+the expiry hold. Verify the full generation and the reviewed receipt first.
+
 Both audit phases must finish at the same exact source-topology epoch. Any
 ingestion or other topology writer invalidates coverage and starts a fresh
 generation. A validated expiry transaction alone advances its own coverage
