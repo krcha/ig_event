@@ -1,12 +1,4 @@
-/**
- * LEGACY COMPATIBILITY ONLY.
- *
- * These are identity records learned before `venueIdentities` existed. They
- * contain no event-shape or reconciliation behavior. The tracked
- * `venue-identities-v1` migration mirrors them into indexed identity rows;
- * this file may be removed only after that migration and its equivalence audit
- * have completed in production.
- */
+/** LEGACY COMPATIBILITY ONLY. */
 export type LegacyVenueAliasSeed = {
   aliases: readonly string[];
   canonicalHandle: string;

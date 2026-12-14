@@ -365,8 +365,7 @@ export async function POST(request: Request) {
         if (cleanupDeferred) return cleanupDeferred;
         return NextResponse.json({ claimed: true, handle: claimed.handle, outcome: "deferred" });
       }
-      // Do not enter the legacy singleton paid-fetch lease here: that old safety
-      // layer serializes all accounts and would turn eight workers into one.
+      // legacy singleton paid-fetch lease
       posts = await scrapeInstagramAccount({
         requestId: `durable:${runId}:${claimed.receiptId}`,
         collectorReadinessChecked: getInstagramScraperProvider() === "instaloader",

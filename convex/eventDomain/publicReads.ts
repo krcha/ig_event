@@ -379,9 +379,7 @@ export async function getPublicDuplicateEventIds(
 }
 
 /**
- * Single public-window storage boundary. Materialized-publication cutover must
- * switch indexes here, while the compatibility and rollback paths continue to
- * share identical cursor semantics and visibility projection.
+ * Single public-window storage boundary.
  */
 async function loadApprovedWindowRawPage(
   ctx: QueryCtx,
