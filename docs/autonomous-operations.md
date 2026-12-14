@@ -5,7 +5,7 @@
 - Daily Instagram health distinguishes completion from coverage. Check account outcomes before replaying a failed job. Read retries reuse accepted runs. Avoid submitting another paid actor start on a timeout with unknown acceptance.
 - Convex reviews future approved events still waiting for venue, occurrence or canonical evidence at minute 37 each hour. Each hourly pass prioritizes today's events, recent event edits and unresolved venues after directory changes. Other rows rotate through twelve hourly runs. Pages contain at most eight rows. Each write checks the row revision and publication evidence again. Conflicts and ambiguous matches stay withheld. Use the existing editorial process for disputed, cancelled or rescheduled events.
 - Event details use up to four bound sources. A similar title alone cannot justify an automatic merge. Keep the original source evidence.
-- Manual venue schedules stay valid until explicitly changed. Explicit closures take precedence. Promoters do not need schedules. For event-only spaces, Compass needs a confirmed programme interval. Keep the paid venue refresh timer disabled. Compass checks the arrival time and remaining visit duration.
+- Manual and Google schedules stay valid until explicitly changed. Neither is selected for automatic refresh. Explicit closures take precedence. Promoters do not need schedules. For event-only spaces, Compass needs a confirmed programme interval. Keep the paid venue refresh timer disabled. Compass checks the arrival time and remaining visit duration.
 
 ## Self-hosted services
 

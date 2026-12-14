@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { getVenueCoordinates } from "../lib/venues/coordinates.ts";
-import { getVenueOperatingStatus, hoursForMonth, parseVenueHoursJson } from "../lib/venues/venue-hours-cache.ts";
+import { getVenueOperatingStatus, hoursForMonth, keepsLastKnownHours, parseVenueHoursJson } from "../lib/venues/venue-hours-cache.ts";
 import { venueRequiresPhysicalDetails } from "../lib/taxonomy/venue-types.ts";
 import { venueRequiresOpeningHours } from "../lib/venues/venue-hours-requirement.ts";
 
@@ -116,7 +116,7 @@ export function classifyPublicVenue(venue, now = Date.now()) {
     : "Nije primenljivo";
   const timezone = physical ? hours?.timezone ?? venue.hoursTimezone ?? "" : "";
   const fetchedAt = physical ? isoTimestamp(venue.hoursFetchedAt) : "";
-  const expiresAt = physical ? isoTimestamp(venue.hoursExpiresAt) : "";
+  const expiresAt = physical && !keepsLastKnownHours(trustedHours?.source) ? isoTimestamp(venue.hoursExpiresAt) : "";
   const googleMapsUrl = physical && venue.googlePlaceId
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(venue.name)}&query_place_id=${encodeURIComponent(venue.googlePlaceId)}`
     : "";
@@ -154,7 +154,7 @@ export function classifyPublicVenue(venue, now = Date.now()) {
     missingOpeningHours,
     partialOpeningHours,
     closedOnlyHours,
-    expiredCache: Boolean(!manual && expiresAt && venue.hoursExpiresAt <= now),
+    expiredCache: Boolean(expiresAt && venue.hoursExpiresAt <= now),
   };
 }
 
@@ -233,7 +233,11 @@ function runSelfTests() {
   assert.equal(partial.partialOpeningHours, true);
   assert.equal(partial.missingOpeningHours, false);
   assert.equal(partial.expiredCache, false);
-  assert.equal(classifyPublicVenue({ ...venue, hoursJson: schedule([openDay], "google"), hoursExpiresAt: now - 1 }, now).expiredCache, true);
+  const google = classifyPublicVenue({ ...venue, hoursJson: schedule([openDay], "google"), hoursExpiresAt: now - 1 }, now);
+  assert.equal(google.expiredCache, false);
+  assert.equal(google.hoursExpiresAt, "");
+  assert.equal(google.hoursCacheStatus, "Nema roka");
+  assert.equal(classifyPublicVenue({ ...venue, hoursJson: schedule([openDay], "osm"), hoursExpiresAt: now - 1 }, now).expiredCache, true);
   assert.equal(partial.knownDays, "Subota");
   assert.equal(partial.missingDays.includes("Subota"), false);
   assert.equal(classifyPublicVenue({ ...venue, hoursJson: schedule([{ day: 0, closed: true, windows: [] }]) }, now).missingOpeningHours, false);

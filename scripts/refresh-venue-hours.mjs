@@ -2,7 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import process from "node:process";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "../convex/_generated/api.js";
-import { parseVenueHoursJson } from "../lib/venues/venue-hours-cache.ts";
+import { keepsLastKnownHours, parseVenueHoursJson } from "../lib/venues/venue-hours-cache.ts";
 import { fetchVenueHoursPatch } from "../lib/venues/venue-hours-fetcher.ts";
 import {
   getActiveVenueHoursRefreshTargets,
@@ -98,7 +98,7 @@ function summarizePatch(patch) {
 
   return {
     error: patch.hoursError || null,
-    expiresAt: new Date(patch.hoursExpiresAt).toISOString(),
+    expiresAt: keepsLastKnownHours(patch.hoursSource) ? null : new Date(patch.hoursExpiresAt).toISOString(),
     source: patch.hoursSource,
     windows: windows ?? [],
   };

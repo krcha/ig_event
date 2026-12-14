@@ -47,7 +47,18 @@ const manual = { ...venue, hoursSource: "manual", hoursJson: JSON.stringify({ ..
 assert.ok(getOpeningThroughArrival(manual, at, at+60000));
 assert.equal(lookup(manual, directoryIndex([manual]), date), undefined);
 assert.equal(evaluate(manual).args, undefined);
-assert.equal(getOpeningThroughArrival(venue,at,at+60000),undefined);
+assert.ok(getOpeningThroughArrival(venue, at, at + 60000));
+const nextYear = at + 52 * 7 * 86400000;
+assert.ok(getOpeningThroughArrival(venue, nextYear, nextYear + 60000));
+assert.equal(getOpeningThroughArrival(venue, at, Date.parse("2026-12-15T01:00:00Z")), undefined);
+const changed = { ...venue, hoursJson: JSON.stringify({ ...JSON.parse(venue.hoursJson),
+  weekly: weekly.map(day => day.day === 1 ? { day: 1, closed: true, windows: [] } : day) }) };
+assert.equal(getOpeningThroughArrival(changed, at, at + 60000), undefined);
+for (const status of ["temporarily_closed", "permanently_closed"]) {
+  const operatingStatus = { status, verified: true, checkedAt: new Date(old).toISOString(), sourceUrls: [url] };
+  const closed = { ...venue, hoursJson: JSON.stringify({ ...JSON.parse(venue.hoursJson), raw: { operatingStatus } }) };
+  assert.equal(getOpeningThroughArrival(closed, at, at + 60000), undefined);
+}
 assert.ok(getOpeningThroughArrival(plan.patch,at,at+60000));
 assert.equal(getOpeningThroughArrival(plan.patch,at,Date.parse("2026-12-15T01:00:00Z")),undefined);
 for (const v of [{ scrapeActive:false },{ publicStatus:"hidden" },{ category:"promoter" },{ hoursSource:"none" },
@@ -71,12 +82,18 @@ assert.equal(evaluate({ name: "Музеј града" }, { title: "Muzej grada" 
 assert.equal(evaluate({}, { title: "North Bank Bar" }, [{ _id: "sibling", name: "North Bank Bar" }]).args, undefined);
 
 const now = Date.now();
-const sample = Array.from({ length: 6 }, (_, i) => now - i * 86400000)
-  .filter(t => selectBatch([venue], t).length);
+const rotationDays = Array.from({ length: 6 }, (_, i) => now - i * 86400000);
+for (const day of rotationDays) {
+  const result = await refresh({ paid: true, now: day, record: () => {},
+    db: async name => { assert.equal(name, "listVenues"); return [venue, manual]; },
+    api: () => assert.fail("Stored Google and manual schedules must never trigger a provider call.") });
+  assert.equal(result.selected, 0);
+}
+const sample = rotationDays.filter(t => selectBatch([blank], t).length);
 assert.equal(sample.length, 1);
 const start = sample[0];
 async function simulate(mode) {
-  let record = { ...venue }, started = 0, written = 0;
+  let record = { ...blank }, started = 0, written = 0;
   const db = async (name, args) => {
     if (name === "listVenues") return [record];
     assert.equal(name, "applyReviewedVenueDetails");
@@ -89,7 +106,7 @@ async function simulate(mode) {
     if (body) {
       started++;
       assert.ok(path.includes("maxTotalChargeUsd=0.65&maxItems=1"));
-      assert.deepEqual(body.searchStringsArray, [listing.searchString]);
+      assert.deepEqual(body.searchStringsArray, [searchString]);
       if (mode === "timeout") throw new Error("unknown start");
       return { data: { id: "fixture", status: "RUNNING" } };
     }
@@ -98,7 +115,7 @@ async function simulate(mode) {
     if (path.startsWith("actor-runs/")) return { data: { id: "fixture", status: "SUCCEEDED",
       finishedAt: new Date(start).toISOString(), defaultDatasetId: "results", usageTotalUsd: 0.01 } };
     if (mode === "race") record = { ...record, updatedAt: start };
-    return [listing];
+    return [{ ...listing, searchString }];
   };
   const run = paid => refresh({ paid, db, api, now: start, record: () => {} });
   assert.equal((await run(false)).selected, 1);

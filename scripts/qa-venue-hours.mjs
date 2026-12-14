@@ -925,17 +925,22 @@ assert.equal(osmHours.weekly.every(day => day.windows.length === 1), true, "Ordi
 {
   const nominatim = createNominatimFetch([]);
   const overpass = createOverpassFetch([]);
+  const storedGoogle = {
+    _id: "google-venue", isActive: true, category: "bar", name: "Existing Google Venue",
+    googlePlaceId: "google-place-existing", hoursSource: "google", hoursExpiresAt: NOW - 1,
+    hoursJson: createHoursJson({
+      closed: false,
+      day: 3,
+      windows: [{ day: 3, end: "02:00", spansNextDay: true, start: "18:00" }],
+    }).replace('"manual"', '"google"'),
+  };
+  const unexpectedFetch = () => assert.fail("Stored Google hours must not trigger a lookup.");
+  assert.deepEqual(selectVenuesForHoursRefresh([storedGoogle], 10, NOW), []);
+  assert.equal(await fetchVenueHoursPatch(storedGoogle, {
+    now: NOW, googleApiKey: "test-key", googleFetch: unexpectedFetch, nominatimFetch: unexpectedFetch,
+  }), null);
   const patch = await fetchVenueHoursPatch(
-    {
-      googlePlaceId: "google-place-existing",
-      hoursJson: createHoursJson({
-        closed: false,
-        day: 3,
-        windows: [{ day: 3, end: "02:00", spansNextDay: true, start: "18:00" }],
-      }),
-      hoursSource: "google",
-      name: "Existing Google Venue",
-    },
+    storedGoogle,
     {
       force: true,
       nominatimFetch: nominatim.nominatimFetch,

@@ -72,7 +72,9 @@ assert.equal(eventEndedBeforeArrival({ ...source.event, time: "20:00–04:00" },
 assert.equal(eventEndedBeforeArrival({ ...source.event, time: "20:00–04:00" }, Date.parse("2026-11-18T03:00:00Z")), true);
 const far = place("far", ["techno"], "party", { latitude: 44.82, longitude: 20.49 });
 const closed = { ...techno, id: "closed", hours: undefined };
-const expired = { ...techno, id: "expired", hours: { ...hours, hoursSource: "google", hoursJson: hours.hoursJson.replace('"manual"', '"google"'), hoursExpiresAt: now - 1 } };
+const expired = { ...techno, id: "expired", hours: { ...hours, hoursSource: "osm", hoursJson: hours.hoursJson.replace('"manual"', '"osm"'), hoursExpiresAt: now - 1 } };
+const google = { ...techno, hours: { ...hours, hoursSource: "google", hoursJson: hours.hoursJson.replace('"manual"', '"google"'), hoursExpiresAt: now - 1 } };
+assert.deepEqual(compassCandidates([google], source, origin, "same", now)[0].afterArrival, { minutes: 418, until: "venueCloses" });
 const trusted = { ...techno, hours: { ...hours, hoursExpiresAt: now - 1 } };
 assert.deepEqual(compassCandidates([trusted], source, origin, "same", now)[0].afterArrival, { minutes: 418, until: "venueCloses" });
 const saved = place("saved", ["house"], "party", { ...point, latitude: point.latitude + .0002 });

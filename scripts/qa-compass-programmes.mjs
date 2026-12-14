@@ -94,7 +94,8 @@ const lineup = [
   bill("expires", ["rock"]), bill("unknown-time", ["rock"], "party", { timeStatus: "unknown" }),
   bill("inferred", ["rock"], "party", { timeStatus: "inferred" }),
 ];
-const providerHours = { hoursSource: "google", hoursJson: hoursJson.replace('"manual"', '"google"') };
+const providerHours = { hoursSource: "osm", hoursJson: hoursJson.replace('"manual"', '"osm"') };
+const googleHours = { hoursSource: "google", hoursJson: hoursJson.replace('"manual"', '"google"') };
 assert.deepEqual(projectOutingDirectory([{ ...venue("promoter"), category: "promoter" }]), []);
 const projected = projectCompassPlaces([venue("source"), ...lineup.map((row, index) => ({
   ...venue(row.venueId, origin.latitude + (index + 1) * .0004),
@@ -152,6 +153,7 @@ assert.deepEqual(select("same", now, [withHours([["18:00", "21:02"]])]), []);
 assert.deepEqual(select("same", now, [withHours([["18:00", "21:03"]])]), ["house"]);
 assert.deepEqual(select("same", now, [withHours([["18:00", "21:01"], ["21:02", "23:00"]])]), []);
 assert.deepEqual(select("same", now, [{ ...house, hours: { ...house.hours, ...providerHours, hoursExpiresAt: now + 2 * minute } }]), []);
+assert.deepEqual(select("same", now, [{ ...house, hours: { ...house.hours, ...googleHours, hoursExpiresAt: now + 2 * minute } }]), ["house"]);
 assert.deepEqual(select("same", now, [{ ...house, hours: { ...house.hours, hoursExpiresAt: now - 1 } }]), ["house"]);
 const handover = { ...house, programmes: [...house.programmes, { ...byId.rock.event, time: "21:01" }] };
 assert.deepEqual(select("same", now, [handover]), []);

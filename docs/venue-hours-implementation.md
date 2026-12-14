@@ -15,11 +15,12 @@ refreshing `venues.hoursJson`.
 - `NEXT_PUBLIC_CONVEX_URL`
 - `CRON_SECRET` for script and cron access to Convex venue mutations
 - `GOOGLE_MAPS_API_KEY` only for Google place ID resolution and Google fallback
-- `VENUE_HOURS_GOOGLE_FALLBACK=true` only when the scheduled cron should spend
-  Google Places quota
 
-Google fallback uses Places API (New). Store only `googlePlaceId` permanently;
-Google hours stay in the existing 7-day venue-hours cache.
+Manual and Google schedules remain usable for display, Open now and Compass
+until replaced or the venue closes. Existing review receipts retain the fetch
+time and original deadline. That deadline only gates import of new evidence.
+It does not limit subsequent use of an accepted Google or manual schedule.
+OSM schedules retain their existing refresh rules.
 
 ## OSM-First Backfill
 
@@ -58,30 +59,18 @@ OSM returns no usable hours, a stored `googlePlaceId` exists, and
 `GOOGLE_MAPS_API_KEY` is set. Without `--google`, script behavior remains
 OSM-only.
 
-## Scheduled Refresh
+## Refresh policy
 
-There is no Vercel schedule. The legacy `GET /api/cron/refresh-venue-hours`
-route rotates due batches by UTC day, checks the stored schedule before writing
-and preserves existing provider IDs on a miss. It uses `CRON_SECRET` and defaults to OSM-only. To allow
-scheduled Google fallback, set both:
+Leave both the Vercel schedule and VPS timer disabled. The legacy authenticated
+`GET /api/cron/refresh-venue-hours` route and the VPS batch selector skip saved
+Google and manual schedules. The legacy route defaults to OSM-only and checks
+the stored schedule before writing. Use reviewed edits to replace stored hours.
 
-```bash
-GOOGLE_MAPS_API_KEY=...
-VENUE_HOURS_GOOGLE_FALLBACK=true
-```
-
-The cron response includes `googleFallbackRequested`, `googleFallback`, and
-`googleFallbackMissingKey` so production logs show whether Google was actually
-available.
-
-### Reviewed VPS refresh
+### One-off VPS checks
 
 Run `docker exec eventzeka-web node --experimental-strip-types scripts/run-verified-venue-hours.mjs`
 to see today's eligible count without contacting a provider or writing.
-The separate systemd timer in `ops/systemd/ig-event-venue-hours.timer`
-runs at 05:15 Belgrade time. The service calls `/usr/local/sbin/ig-event-venue-hours`.
-Install the matching executable and units from the same release. Enable only
-with an agreed recurring budget. Keep the legacy route unscheduled.
+Keep `ig-event-venue-hours.timer` disabled.
 
 The paid runner uses the web container's existing Apify credentials. It sends
 public place IDs or a public name and address to the Google Maps actor.
@@ -91,7 +80,7 @@ ambiguous branches, partial results and conflicting hours. A complete listing
 may confirm an existing schedule only if every weekly minute agrees.
 Manual schedules retain their provenance and original windows. A new
 schedule requires a matching street number, name and coordinates.
-The seven-day cache starts at provider completion. Check the audit entry
+The seven-day import window starts at provider completion. Check the audit entry
 and use the existing reviewed rollback procedure if a branch changes.
 
 One exclusive daily file in `/var/lib/ig-event-venue-hours` records the
@@ -127,8 +116,8 @@ Announced event ranges never override venue closures, opening gaps or unknown
 hours. Verified 24/7 venues are eligible without inventing a finite event end.
 Missing/invalid schedules, source-none records, conflicting source/timezone
 metadata and omitted weekdays remain unknown; internal `possible` states never
-enter public Open now results. The existing seven-day provider refresh policy
-and nonexpiring reviewed manual hours remain unchanged.
+enter public Open now results. A Google or manual schedule's age does not
+affect eligibility. Confirmed closures and closures awaiting review take precedence.
 
 Announced starts only assign early-morning listings to their actual outing;
 unknown-time listings keep their stored outing date. Previous outings cannot

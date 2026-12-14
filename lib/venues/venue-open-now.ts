@@ -2,6 +2,7 @@ import {
   BELGRADE_TIMEZONE,
   getVenueOperatingStatus,
   hoursForMonth,
+  keepsLastKnownHours,
   parseVenueHoursJson,
   type VenueHoursCacheFields,
   type VenueHoursWindow,
@@ -301,7 +302,7 @@ export function getOpeningThroughArrival(
   const expires = venueHours?.hoursExpiresAt;
   const hours = readOpeningHours(venueHours);
   if (!hours || getVenueOperatingStatus(hours, now) || getVenueOperatingStatus(hours, arrival)) return;
-  if (hours.source !== "manual" && expires != null && (!Number.isFinite(expires) || expires <= arrival)) return;
+  if (!keepsLastKnownHours(hours.source) && expires != null && (!Number.isFinite(expires) || expires <= arrival)) return;
   if (hours.eventOnly) {
     const interval = programme && getProgrammeInterval(programme);
     if (!interval?.end || interval.start > now || interval.end <= arrival) return;

@@ -1,4 +1,5 @@
 import { setTimeout as wait } from "node:timers/promises";
+import { keepsLastKnownHours } from "../lib/venues/venue-hours-cache.ts";
 import { directoryIndex, fingerprint, lookup, planHours, shortKey } from "./verified-venue-hours.mjs";
 
 const actor = "compass~crawler-google-places";
@@ -11,6 +12,7 @@ export function selectBatch(venues, now) {
   const day = Math.floor(now / 86400000);
   const rotation = Math.floor(day / 6);
   const slots = venues.flatMap(venue => {
+    if (keepsLastKnownHours(venue.hoursSource)) return [];
     const hash = shortKey(venue._id);
     if (Number.parseInt(hash.slice(0, 8), 16) % 6 !== day % 6) return [];
     const query = lookup(venue, index, now, refreshAhead);
