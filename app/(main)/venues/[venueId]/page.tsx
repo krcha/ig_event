@@ -33,6 +33,7 @@ import { isPlausibleConvexPublicId } from "@/lib/convex/public-id";
 import { getDisplayEventTime } from "@/lib/events/event-time";
 import { getPublicEventVenueFilterValue } from "@/lib/events/public-event-venue-filter";
 import { getVenueCoordinates } from "@/lib/venues/coordinates";
+import { getVenueBranches } from "@/lib/venues/branch-addresses";
 
 import {
   buildBreadcrumbStructuredData,
@@ -214,20 +215,37 @@ function VenueAvatar({
 }
 
 function VenueBio({ venue }: { venue: PublicVenue }) {
+  const branches = getVenueBranches(venue.location);
   return (
     <div className="space-y-1.5 text-sm leading-6 text-muted-foreground">
       <p className="font-medium text-foreground"><PublicText text={formatVenueCategory(venue.category)} /></p>
-      <p className="flex items-center gap-1.5">
-        <MapPin className="h-3.5 w-3.5 flex-none text-primary" />
-        <span>{getLocationLabel(venue)}</span>
-      </p>
-      <LocalizedElement as="a"
-        className="inline-flex items-center gap-1.5 font-semibold text-primary hover:text-primary/80"
-        href={getDirectionsHref(venue)}
-        rel="noreferrer"
-        target="_blank"
-      >
-        <MapPin className="h-3.5 w-3.5" /><PublicText text={"Open directions"} /></LocalizedElement>
+      {branches.length ? (
+        <ul className="divide-y divide-border">
+          {branches.map(({ address, href }) => (
+            <li key={address}>
+              <a className="flex min-h-11 items-center gap-1.5 font-medium text-primary hover:underline"
+                href={href} rel="noreferrer" target="_blank">
+                <MapPin aria-hidden="true" className="h-3.5 w-3.5 flex-none" />
+                {address}
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <>
+          <p className="flex items-center gap-1.5">
+            <MapPin className="h-3.5 w-3.5 flex-none text-primary" />
+            <span>{getLocationLabel(venue)}</span>
+          </p>
+          <LocalizedElement as="a"
+            className="inline-flex items-center gap-1.5 font-semibold text-primary hover:text-primary/80"
+            href={getDirectionsHref(venue)}
+            rel="noreferrer"
+            target="_blank"
+          >
+            <MapPin className="h-3.5 w-3.5" /><PublicText text={"Open directions"} /></LocalizedElement>
+        </>
+      )}
     </div>
   );
 }

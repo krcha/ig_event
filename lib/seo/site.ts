@@ -1,4 +1,5 @@
 import { getVenueCoordinates } from "../venues/coordinates.ts";
+import { getVenueBranches } from "../venues/branch-addresses.ts";
 import type { ConfirmedEventSchemaFacts } from "../events/confirmed-event-schema-facts.ts";
 import { LOCALE_LANGUAGE_TAGS, localizeHref, type Locale } from "../../i18n/config.ts";
 import { getHomeFaqItems, SITE_COPY } from "../i18n/seo.ts";
@@ -93,20 +94,22 @@ type EventStructuredData = {
   url: string;
 };
 
+type VenueAddress = {
+  "@type": "PostalAddress";
+  addressCountry: string;
+  addressLocality: string;
+  addressRegion?: string;
+  streetAddress?: string;
+};
+
 type VenueStructuredData = {
   "@context": "https://schema.org";
   "@id": string;
   "@type": "LocalBusiness";
-  address: {
-    "@type": "PostalAddress";
-    addressCountry: "RS";
-    addressLocality: "Belgrade";
-    addressRegion?: string;
-    streetAddress?: string;
-  };
+  address: VenueAddress | VenueAddress[];
   areaServed: {
     "@type": "City";
-    name: "Belgrade";
+    name: string;
   };
   description: string;
   geo?: {
@@ -114,7 +117,7 @@ type VenueStructuredData = {
     latitude: number;
     longitude: number;
   };
-  hasMap: string;
+  hasMap: string | string[];
   name: string;
   openingHoursSpecification?: OpeningHoursSpecification[];
   sameAs?: string[];
@@ -342,6 +345,7 @@ export function buildEventStructuredData(
 
   const startDate = buildEventStartDate(facts.date, facts.time);
   const streetAddress = getStreetAddress(event.venueLocation);
+  if (getVenueBranches(streetAddress).length) return null;
   if (!startDate || !streetAddress ||
       !/\p{L}\.?\s+(?:\d{1,4}\p{L}?(?:[-/]\d{1,4}\p{L}?)?|bb|бб)(?=[\s,]|$)/iu.test(streetAddress)) return null;
 
@@ -393,8 +397,20 @@ export function buildVenueStructuredData(
 ): VenueStructuredData {
   const locationLabel = venue.location?.trim() || "Belgrade";
   const streetAddress = getStreetAddress(venue.location);
+  const branches = getVenueBranches(streetAddress);
+  const explicitCity = locationLabel.match(
+    /,\s*(?:\d{5}\s+)?(Niš|Novi Sad|Kruševac|Čačak|Palić|Sopot)(?:\s+\d{5})?(?:,\s*(?:Srbija|Serbia))?$/iu,
+  )?.[1];
+  const city = explicitCity ?? "Belgrade";
+  const address = (street: string | null): VenueAddress => ({
+    "@type": "PostalAddress",
+    addressCountry: "RS",
+    addressLocality: city,
+    ...(venue.neighborhood ? { addressRegion: venue.neighborhood } : {}),
+    ...(street ? { streetAddress: street } : {}),
+  });
   const mapsQuery = [venue.name, locationLabel].filter(Boolean).join(" ");
-  const coordinates = getVenueCoordinates(venue.latitude, venue.longitude);
+  const coordinates = branches.length ? null : getVenueCoordinates(venue.latitude, venue.longitude);
   const url = absoluteUrl(`/venues/${venue._id}`, locale);
   const identityUrl = absoluteUrl(`/venues/${venue._id}`);
   const openingHoursSpecification = buildVenueOpeningHoursSpecification(venue);
@@ -408,18 +424,12 @@ export function buildVenueStructuredData(
     "@context": "https://schema.org",
     "@id": `${identityUrl}#place`,
     "@type": "LocalBusiness",
-    address: {
-      "@type": "PostalAddress",
-      addressCountry: "RS",
-      addressLocality: "Belgrade",
-      ...(venue.neighborhood ? { addressRegion: venue.neighborhood } : {}),
-      ...(streetAddress ? { streetAddress } : {}),
-    },
+    address: branches.length ? branches.map(branch => address(branch.address)) : address(streetAddress),
     areaServed: {
       "@type": "City",
-      name: "Belgrade",
+      name: city,
     },
-    description: {
+    description: explicitCity ? `${venue.name} — ${locationLabel}` : {
       sr: `${venue.name} u Beogradu. Događaji, lokacija i zvanični Instagram profil na Event Zeka.`,
       en: `${venue.name} is ${venue.category ? `a ${venue.category.toLowerCase()} venue` : "an event venue"} in Belgrade. Find upcoming events, location details, and the official Instagram profile on Event Zeka.`,
       ru: `${venue.name}, Белград. События, адрес и официальный профиль Instagram на Event Zeka.`,
@@ -433,7 +443,7 @@ export function buildVenueStructuredData(
           },
         }
       : {}),
-    hasMap: coordinates
+    hasMap: branches.length ? branches.map(branch => branch.href) : coordinates
       ? `https://www.google.com/maps/search/?api=1&query=${coordinates.latitude},${coordinates.longitude}`
       : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}`,
     name: venue.name,

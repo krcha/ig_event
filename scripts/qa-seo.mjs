@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { isPlausibleConvexPublicId } from "../lib/convex/public-id.ts";
+import { getVenueBranches } from "../lib/venues/branch-addresses.ts";
 import { getDiscoverPageCopy } from "../lib/discover/page-copy.ts";
 import { getConfirmedEventSchemaFacts } from "../lib/events/confirmed-event-schema-facts.ts";
 import {
@@ -339,6 +340,21 @@ const updatedVenue = {
   longitude: 20.472113,
   name: "Current Venue Name",
 };
+const branches = ["Žorža Klemansoa 29d, Beograd", "Pančevački put 81, Beograd"];
+const multiLocation = branches.join(" · ");
+const multiVenue = buildVenueStructuredData({ ...updatedVenue, location: multiLocation });
+assert.deepEqual(multiVenue.address.map(entry => entry.streetAddress), branches);
+assert.deepEqual(multiVenue.hasMap.map(href => new URL(href).searchParams.get("query")), branches);
+assert.equal("geo" in multiVenue, false, "One pin cannot cover two locations.");
+assert.equal(buildEventStructuredData(confirmedSchemaEvent({ venueLocation: multiLocation })), null);
+assert.deepEqual(getVenueBranches("Cetinjska 15, Beograd · ulaz iz dvorišta"), []);
+assert.deepEqual(getVenueBranches("Cetinjska 15, Beograd · Cetinjska 15, Beograd"), []);
+assert.deepEqual(getVenueBranches(undefined), []);
+const nisVenue = buildVenueStructuredData({ ...updatedVenue, location: "Davidova 8, Niš" });
+assert.equal(nisVenue.address.addressLocality, "Niš");
+assert.equal(nisVenue.areaServed.name, "Niš");
+assert.doesNotMatch(nisVenue.description, /Belgrade/);
+
 const savedSourceEvent = confirmedSchemaEvent({
   _id: "event-updated-location",
   artists: [],
