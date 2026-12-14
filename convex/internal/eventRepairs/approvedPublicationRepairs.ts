@@ -270,13 +270,22 @@ export async function previewApprovedPublicationRepair(ctx: QueryCtx, args: Targ
   return describe(await loadRepair(withNovember2026ReadCache(ctx), args, true));
 }
 
-async function refreshRepairedRepresentatives(ctx: MutationCtx, affected: Set<Id<"events">>, automatic?: (event: Doc<"events">) => boolean) {
+export function unresolvedProgrammeOverlap(event: Pick<Doc<"events">, "time" | "artists">,
+  other: Pick<Doc<"events">, "time" | "artists">) {
+  return getEventTimeSortMinutes(event.time) === null &&
+    (!event.artists?.length || !other.artists?.length || getEventTimeSortMinutes(other.time) === null);
+}
+
+async function refreshRepairedRepresentatives(ctx: MutationCtx, affected: Set<Id<"events">>,
+  selected: Id<"events">, automatic?: (event: Doc<"events">) => boolean) {
   const readCtx = withNovember2026ReadCache(ctx);
   const decisions = new Map<Id<"events">, { event: Doc<"events">; patch: ReturnType<typeof toPublicationPatch> }>();
   for (const id of affected) {
     const event = await readCtx.db.get(id);
     if (!event) throw new Error("A receipt representative disappeared during repair.");
-    if (event.publicationState !== "publishable" && !canRecheck(event)) continue;
+    // Each held date needs its own full duplicate scan. Keep shared receipt checks atomic,
+    // but leave other held dates for their own review instead of exhausting the read limit.
+    if (event.publicationState !== "publishable" && (id !== selected || !canRecheck(event))) continue;
     const patch = toPublicationPatch(await evaluateEventPublication(readCtx, event), event);
     if (event.publicationState === "publishable" && patch.publicationState !== "publishable") {
       throw new Error("Receipt repair would hide an already published event.");
@@ -289,6 +298,10 @@ async function refreshRepairedRepresentatives(ctx: MutationCtx, affected: Set<Id
     await assertApprovalCandidatePolicy(readCtx, event, [event._id]);
     const cohort = await readCtx.db.query("events").withIndex("by_venueId_status_date", (q) =>
       q.eq("venueId", event.venueId).eq("status", "approved").eq("date", event.date)).take(17);
+    if (cohort.some((other) => other._id !== event._id && other.publicationState === "publishable" &&
+        unresolvedProgrammeOverlap(event, other))) {
+      throw new ConvexError("Competing programme at this venue needs separate session evidence.");
+    }
     if (cohort.length > 16 || cohort.some((other) => other._id !== event._id &&
         (decisions.get(other._id)?.patch.publicationState ?? other.publicationState) === "publishable" &&
         classifyApprovalCandidates(event, other) === "proven_duplicate")) {
@@ -353,7 +366,7 @@ async function commitRepair(ctx: MutationCtx, plan: Awaited<ReturnType<typeof lo
       for (const affectedId of result.representativeEventIds) affected.add(affectedId);
     }
   }
-  await refreshRepairedRepresentatives(ctx, affected, automatic);
+  await refreshRepairedRepresentatives(ctx, affected, plan.event._id, automatic);
   const event = await ctx.db.get(plan.event._id);
   if (!event || !(await isEventPubliclyVisible(ctx, event))) {
     throw new Error("Current public source proof still blocks the selected event. Repair was rolled back.");

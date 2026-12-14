@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
 
 import { apply, preview } from "../convex/approvedPublicationRepairs.ts";
-import { reviewedProgrammeBinding, reviewedReceiptRepresentativeBinding } from "../convex/internal/eventRepairs/approvedPublicationRepairs.ts";
+import { reviewedProgrammeBinding, reviewedReceiptRepresentativeBinding, unresolvedProgrammeOverlap } from "../convex/internal/eventRepairs/approvedPublicationRepairs.ts";
 import { ownerConfirmsPremises } from "../convex/internal/eventRepairs/upcomingVenueRepairs.ts";
+
+{
+  const weekly = { time: "TBD", artists: [] };
+  const show = { time: "23:00", artists: ["DJ"] };
+  assert.equal(unresolvedProgrammeOverlap(weekly, show), true);
+  assert.equal(unresolvedProgrammeOverlap({ ...weekly, artists: ["Act"] }, weekly), true);
+  assert.equal(unresolvedProgrammeOverlap({ ...weekly, artists: ["Act"] }, show), false);
+  assert.equal(unresolvedProgrammeOverlap({ ...weekly, time: "18:00" }, show), false);
+}
 
 {
   const location = "Karadjordjeva 2";
@@ -808,6 +817,22 @@ function makeLegacyVenueRefreshContext() {
     await ctx.db.patch(b.event._id, { updatedAt: 2 });
     await assert.rejects(() => apply._handler(ctx, applyArgs), /reviewed repair changed/u);
     const refreshed = await preview._handler(ctx, args);
+    {
+      const snapshot = structuredClone(tables);
+      await ctx.db.patch(b.event._id, { publicationState: "pending_verification", publicationReason: "occurrence_incomplete" });
+      const single = await preview._handler(ctx, args);
+      const isolated = await apply._handler(ctx, { ...applyArgs, reviewDigest: single.reviewDigest });
+      assert.ok(isolated.affectedIds.includes(b.event._id));
+      assert.equal(tables.events.get(a.event._id).publicationState, "publishable");
+      assert.equal(tables.events.get(b.event._id).publicationState, "pending_verification");
+      const second = await preview._handler(ctx, { ...args, id: b.event._id });
+      assert.equal(second.ready, true);
+      assert.deepEqual(second.missing, []);
+      await apply._handler(ctx, { ...applyArgs, id: b.event._id, reviewDigest: second.reviewDigest });
+      assert.equal(tables.events.get(b.event._id).publicationState, "publishable");
+      for (const name of Object.keys(tables)) delete tables[name];
+      Object.assign(tables, snapshot);
+    }
     const result = await apply._handler(ctx, { ...applyArgs, reviewDigest: refreshed.reviewDigest });
     assert.deepEqual([result.attachedCount, result.expiredCount], [1, 1]);
     assert.equal(await isEventPubliclyVisible(ctx, tables.events.get(a.event._id)), true);
