@@ -8,6 +8,7 @@ import { bearingDegrees, estimateTravel, haversineMeters, isCoordinates, yandexD
 import { matchesVibe, compassCandidates, compareCompassEvents, compareCompassMusic, eventEndedBeforeArrival, matchesCompassMode } from "../lib/travel/compass.ts";
 import { sortDiscoverByDistance } from "../lib/discover/distance-sort.ts";
 import * as compass from "../lib/travel/compass.ts";
+import * as plans from "../lib/travel/compass-plan.ts";
 import * as location from "../lib/travel/location.ts";
 import * as discoveryTaxonomy from "../lib/taxonomy/event-discovery.ts";
 import * as outingRequest from "../lib/travel/outing-request.ts";
@@ -88,6 +89,33 @@ assert.equal(opening.getOpenNowEventState({ ...saved.event, venueHours: eventOnl
 assert.equal(opening.getOpenNowEventState({ ...techno.event, venueHours: eventOnly }, now), "possible");
 assert.equal(opening.getOpenNowEventState({ ...saved.event, venueHours: eventOnly }, now + 60 * 60_000), "inactive");
 const preferences = compass.compassPreferences([saved], new Set(["saved"]), new Set(["rock"]));
+for (const [input, price] of [
+  ["Besplatan ulaz", 0], ["Free entry", 0], ["Вход свободный", 0], ["1.000,00 RSD", 1000],
+  ["2,000 RSD", 2000], ["1 500 dinara po osobi", 1500], ["1000 / 1800 RSD", 1800],
+  ["1.000 RSD; na ulazu 2.500 RSD", 2500], ["3.000 RSD early bird; regular 4.000 RSD", 4000],
+  ["1.700 RSD — pretprodaja / 2.100 RSD — na ulazu", 2100], ["# RSD"], ["0+"],
+  [undefined], ["Free screening; 900 RSD reservation deposit"], ["1000 + 300 RSD"], ["1000 RSD + fees"],
+  ["od 1000 RSD"], ["Free before 10pm"], ["2,000"], ["20 EUR"], ["1000 RSD / 10 €"], ["1000 RSD; VIP TBA"],
+]) assert.equal(plans.admissionCeilingRsd(input), price, String(input));
+const priced = (id, ticketPrice, time = "20:00–23:00") => ({ ...source, id, event: { ...source.event, id, ticketPrice, time } });
+const plan = { genre: "house", budget: 2000, maxMinutes: 2, mode: "foot" };
+const planFor = (places, prefs = plan, routes) => plans.rankCompassPlan(
+  compassCandidates(places, undefined, origin, "nearby", now, routes, preferences, prefs), prefs);
+const candidates = [priced("flat", "2.000 RSD"), priced("free", "Slobodan ulaz"), priced("expensive", "1500-2500 RSD"),
+  priced("started", "1500 RSD", "21:02–23:00"), priced("short", "1000 RSD", "20:00–21:03"),
+  priced("ended", "800 RSD", "20:00–21:02"), priced("future", "500 RSD", "21:03–23:00"),
+  priced("extra", "1500 RSD"), { ...techno, event: { ...techno.event, ticketPrice: "Free" } },
+  { ...source, id: "no-programme", event: undefined }, closed, source];
+const result = planFor(candidates);
+assert.deepEqual(result.choices.map(row => row.id), ["flat", "free", "started", "extra"]);
+assert.equal(result.choices[2].arrival, now + 120_000);
+assert.deepEqual(result.choices[2].afterArrival, { minutes: 118, until: "programmeEnds" });
+assert.equal(result.unknownPrices, 1);
+assert.deepEqual(planFor(candidates, { ...plan, budget: 0 }).choices.map(row => row.id), ["free"]);
+assert.equal(planFor(candidates, { ...plan, maxMinutes: 1 }).choices.length, 0);
+assert.equal(planFor([candidates[0]], plan, new Map([["flat", { origin, mode: "foot", distance: 400, expiresAt: now + 1000 }]])).choices.length, 0);
+assert.equal(planFor([far], { maxMinutes: 15, mode: "foot" }).choices.length, 0);
+assert.equal(planFor([far], { maxMinutes: 15, mode: "car" }).choices.length, 1);
 const choices = (mode, prefs = preferences) => compassCandidates([techno, saved, rock], source, origin, mode, now, undefined, prefs);
 assert.deepEqual(choices("same").map(row => row.id), ["saved", "techno"]);
 assert.equal(choices("same")[0].preference, "savedProgramme");
@@ -248,7 +276,7 @@ assert.match(yandexSource, /h-11 w-11/);
 const flowSource = await readFile(new URL("../components/travel/compass-flow.tsx", import.meta.url), "utf8");
 assert.doesNotMatch(flowSource, /[?&]origin=|\$\{position\.(latitude|longitude)\}/);
 
-async function checkCompassChoices() {
+async function checkCompassChoices(custom = false) {
   const hooks = componentHooks();
   const jsx = (type, props) => ({ type, props });
   let position = origin;
@@ -268,6 +296,7 @@ async function checkCompassChoices() {
     "@/lib/travel/outing-request": outingRequest,
     "@/components/providers/user-library-provider": { useUserLibrary: () => ({ savedEventIds: new Set(), favoriteVenueIds: new Set() }) },
     "./compass-location-step": { CompassLocationStep: "geolocation" },
+    "./compass-plan": { CompassPlanResults: "plan-results" }, "@/lib/travel/compass-plan": plans,
     "./compass-match-spectrum": { CompassMatchSpectrum: "match" },
     "./user-location": { useUserLocation: () => ({ position, status: "ready" }) },
     "./yandex-taxi-button": { YandexTaxiButton: "taxi" }, "./route-map": { preloadLeaflet() {} },
@@ -290,7 +319,8 @@ async function checkCompassChoices() {
   const skipped = { ...place("skipped", [], "other", origin), event: undefined };
   const next = { ...techno, event: { ...techno.event, time: "20:00-21:05" } };
   const places = [skipped, shared, place("unclear", [], "other"), next, far, rock, place("film", [], "culture")];
-  const component = () => compiled.CompassFlow({ places, programmesStatus, onRetryDirectory, onRetryProgrammes, onFirstPlace });
+  const component = () => compiled.CompassFlow({ places, programmesStatus, onRetryDirectory, onRetryProgrammes, onFirstPlace,
+    ...(custom ? { plan: { area: origin, maxMinutes: 2, mode: "foot", genre: "techno" } } : {}) });
   const render = () => { hooks.render(component); return hooks.render(component); };
   const nodes = tree => Array.isArray(tree) ? tree.flatMap(nodes) : tree?.props ? [tree, ...nodes(tree.props.children)] : [];
   const text = tree => Array.isArray(tree) ? tree.map(text).join("") : tree?.props ? text(tree.props.children) : String(tree ?? "");
@@ -309,6 +339,22 @@ async function checkCompassChoices() {
     tick();
   };
   const settle = () => new Promise(resolve => setImmediate(resolve));
+  if (custom) {
+    position = null;
+    programmesStatus = "ready";
+    const picks = () => nodes(render()).find(node => node.type === "plan-results")?.props;
+    assert.deepEqual(picks().choices.map(choice => choice.id), ["techno"]);
+    assert.equal(requests.length, 0, "Choosing an area must not trigger a source venue lookup.");
+    picks().onSelect(picks().choices[0]);
+    assert.equal(heading(), "techno");
+    const route = click("route");
+    requests.at(-1).resolve(Response.json({ coordinates: [[20, 44], [21, 45]], distance: 450 }));
+    await route;
+    assert.equal(picks().choices.length, 0);
+    assert.equal(picks().pickChanged, true, "A street route outside the time limit explains the change.");
+    hooks.unmount();
+    return;
+  }
   click("yes");
   assert.ok(text(render()).includes(travelText("sr", "loadingProgrammes")));
   assert.equal(requests.length, 0, "A pending programme read should not dispatch a speculative music lookup.");
@@ -387,6 +433,7 @@ async function checkCompassChoices() {
   assert.equal(timers.size, 0);
 }
 await checkCompassChoices();
+await checkCompassChoices(true);
 const flowAst = ts.createSourceFile("compass-flow.tsx", flowSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let permissionCallback;
 function findPermissionCallback(node) {

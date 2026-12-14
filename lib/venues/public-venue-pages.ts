@@ -23,6 +23,8 @@ const listPublicRecentPostsByHandleQuery =
 
 export type PublicVenue = VenueHoursCacheFields & {
   _id: string;
+  aliasVenueIds?: string[];
+  aliasNames?: string[];
   aliases?: string[];
   category?: string | null;
   instagramFollowerCount?: number | null;

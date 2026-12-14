@@ -1,6 +1,9 @@
 "use client";
 import { PublicText, LocalizedElement } from "@/components/i18n/public-text";
 import { useLocale } from "@/i18n/client";
+import { useSearchParams } from "next/navigation";
+import { CalendarCityFilter } from "@/components/calendar/calendar-city-filter";
+import { citySelection, matchesCity, matchesSession, resolveEventCity, sessionSelection, type EventCity } from "@/lib/events/event-city";
 import { formatPublicDate, formatEventCount } from "@/lib/i18n/display";
 import { publicText } from "@/lib/i18n/public-messages";
 
@@ -99,18 +102,29 @@ export function EventCalendarMap({ initialNow, openNowActive, selectedDate, toda
     };
   }, [initialNow]);
   const filterNow = openNowActive ? now : initialNow;
+  const params = useSearchParams();
+  const city = citySelection(params.get("city"));
+  const session = sessionSelection(params.get("session"), selectedDate);
+  const mapHref = (date: string) => buildEventMapHref(date, { city });
   const eligibleEventIds = useMemo(() => JSON.stringify(
     filterEventMapEvents(events, { selectedDate, openNow: openNowActive, now: filterNow }).map((event) => event._id),
   ), [events, filterNow, openNowActive, selectedDate]);
-  const visibleEvents = useMemo(() => {
+  const { visibleEvents, cityCounts } = useMemo(() => {
     const ids = new Set<string>(JSON.parse(eligibleEventIds));
-    return events.filter((event) => ids.has(event._id));
-  }, [eligibleEventIds, events]);
+    const cityCounts = new Map<EventCity, number>();
+    const visibleEvents = events.filter(event => {
+      if (!ids.has(event._id) || !matchesSession(event, session)) return false;
+      const eventCity = resolveEventCity(event);
+      cityCounts.set(eventCity, (cityCounts.get(eventCity) ?? 0) + 1);
+      return matchesCity(eventCity, city);
+    });
+    return { visibleEvents, cityCounts };
+  }, [eligibleEventIds, events, city, session]);
   const { locations, unmappedEvents } = useMemo(() => buildEventMapData(visibleEvents), [visibleEvents]);
   const openNowStates = useMemo(() => openNowActive
     ? new Map(visibleEvents.map((event) => [event._id, getOpenNowEventState(event, filterNow)]))
     : new Map<string, OpenNowEventState>(), [filterNow, openNowActive, visibleEvents]);
-  const openNowHref = buildEventMapHref(getEventMapOpenNowDateKey(now), { openNow: !openNowActive });
+  const openNowHref = buildEventMapHref(getEventMapOpenNowDateKey(now), { openNow: !openNowActive, city });
   const [selection, setSelection] = useState<{ date: string; id: string } | null>(null);
   const selectedLocationId = selection?.date === selectedDate ? selection.id : null;
   const locationCards = useRef(new Map<string, HTMLElement>());
@@ -153,17 +167,18 @@ export function EventCalendarMap({ initialNow, openNowActive, selectedDate, toda
       <LocalizedElement as="section" aria-label="Choose an event date" className="glass-panel hidden min-w-0 p-3 sm:p-4 lg:block">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Link aria-label="Previous week" className="button-secondary min-h-10 w-10 p-0" href={buildEventMapHref(addDaysToDateKey(selectedDate, -7))} onKeyDown={(event) => preserveDayFocus(event, addDaysToDateKey(selectedDate, -7))} prefetch={false} scroll={false}>
+            <Link aria-label="Previous week" className="button-secondary min-h-10 w-10 p-0" href={mapHref(addDaysToDateKey(selectedDate, -7))} onKeyDown={(event) => preserveDayFocus(event, addDaysToDateKey(selectedDate, -7))} prefetch={false} scroll={false}>
               <ChevronLeft aria-hidden="true" className="h-4 w-4" />
             </Link>
             <p className="min-w-24 text-sm font-semibold sm:min-w-32">{formatDate(selectedDate, { month: "long", year: "numeric" })}</p>
-            <Link aria-label="Next week" className="button-secondary min-h-10 w-10 p-0" href={buildEventMapHref(addDaysToDateKey(selectedDate, 7))} onKeyDown={(event) => preserveDayFocus(event, addDaysToDateKey(selectedDate, 7))} prefetch={false} scroll={false}>
+            <Link aria-label="Next week" className="button-secondary min-h-10 w-10 p-0" href={mapHref(addDaysToDateKey(selectedDate, 7))} onKeyDown={(event) => preserveDayFocus(event, addDaysToDateKey(selectedDate, 7))} prefetch={false} scroll={false}>
               <ChevronRight aria-hidden="true" className="h-4 w-4" />
             </Link>
           </div>
           <div className="flex items-center gap-2">
-            <Link className={cn("button-secondary min-h-10 px-3 py-0 text-xs", selectedDate === todayDate && "border-primary/40 text-primary")} href={buildEventMapHref(todayDate)} onKeyDown={(event) => preserveDayFocus(event, todayDate)} prefetch={false} scroll={false}><PublicText text={"Today"} /></Link>
+            <Link className={cn("button-secondary min-h-10 px-3 py-0 text-xs", selectedDate === todayDate && "border-primary/40 text-primary")} href={mapHref(todayDate)} onKeyDown={(event) => preserveDayFocus(event, todayDate)} prefetch={false} scroll={false}><PublicText text={"Today"} /></Link>
             <LocalizedElement as="form" action="/map" className="flex items-center gap-2">
+              {city !== "belgrade" ? <input type="hidden" name="city" value={city} /> : null}
               <label className="sr-only" htmlFor="event-map-date"><PublicText text={"Choose date"} /></label>
               <input className="min-h-10 min-w-0 max-w-36 rounded-xl border border-border bg-background/80 px-2 text-xs text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:max-w-40" defaultValue={selectedDate} id="event-map-date" key={selectedDate} max={MAP_MAX_DATE} min={MAP_MIN_DATE} name="date" type="date" required />
               <LocalizedElement as="button" aria-label="Go to selected date" className="button-secondary min-h-10 w-10 p-0" type="submit"><ArrowRight aria-hidden="true" className="h-4 w-4" /></LocalizedElement>
@@ -175,7 +190,7 @@ export function EventCalendarMap({ initialNow, openNowActive, selectedDate, toda
             const selected = day.date === selectedDate;
             const eventCount = selected ? visibleEvents.length : day.eventCount;
             return (
-              <Link aria-current={selected ? "date" : undefined} aria-describedby={`event-map-count-${day.date}`} aria-label={`${formatDate(day.date, { weekday: "long", day: "numeric", month: "long" })}${selected && openNowActive ? ` ${publicText(locale, "Open now")}` : ""}${openNowActive ? `; ${publicText(locale, "Show all events for this day")}` : ""}`} className={cn("flex min-w-0 flex-col items-center rounded-xl border px-1 py-3 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary", selected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-white/[0.02] hover:border-primary/40 hover:bg-white/[0.05]")} href={buildEventMapHref(day.date)} key={day.date} onKeyDown={(event) => preserveDayFocus(event, day.date)} prefetch={false} ref={selected ? selectedDayRef : undefined} scroll={false}>
+              <Link aria-current={selected ? "date" : undefined} aria-describedby={`event-map-count-${day.date}`} aria-label={`${formatDate(day.date, { weekday: "long", day: "numeric", month: "long" })}${selected && openNowActive ? ` ${publicText(locale, "Open now")}` : ""}${openNowActive ? `; ${publicText(locale, "Show all events for this day")}` : ""}`} className={cn("flex min-w-0 flex-col items-center rounded-xl border px-1 py-3 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary", selected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-white/[0.02] hover:border-primary/40 hover:bg-white/[0.05]")} href={mapHref(day.date)} key={day.date} onKeyDown={(event) => preserveDayFocus(event, day.date)} prefetch={false} ref={selected ? selectedDayRef : undefined} scroll={false}>
                 <span className={cn("text-[10px] font-semibold uppercase tracking-wider sm:text-xs", !selected && "text-muted-foreground")}>{formatDate(day.date, { weekday: "short" })}</span>
                 <span className="mt-1 text-xl font-semibold leading-7 sm:text-2xl">{formatDate(day.date, { day: "numeric" })}</span>
                 <span id={`event-map-count-${day.date}`} className={cn("mt-1 text-[10px] sm:text-xs", !selected && "text-muted-foreground")}>
@@ -196,20 +211,23 @@ export function EventCalendarMap({ initialNow, openNowActive, selectedDate, toda
         <div className="relative h-full min-h-0 lg:h-auto">
           <EventLocationMap
             controls={<OpenNowFilter active={openNowActive} appearance="map" href={openNowHref} initialNow={initialNow} />}
+            filters={<CalendarCityFilter compact counts={cityCounts} city={city} session={session} newYear={selectedDate.endsWith("-12-31")} />}
+            fitSelection={city !== "belgrade" && [...cityCounts.keys()].some(key => key !== "belgrade" && key !== "unknown")}
             locations={locations}
             onSelectLocation={selectFromMap}
             possibleEventIds={[...openNowStates].flatMap(([id, state]) => state === "possible" ? [id] : [])}
             selectedLocationId={selectedLocationId}
           />
           <LocalizedElement as="section" aria-label="Choose a map date" className="absolute inset-x-3 top-3 z-[600] hidden items-center gap-2 rounded-2xl border border-border bg-card/95 p-2 shadow-lg md:flex lg:hidden">
-            <LocalizedElement as="a" aria-label="Previous day" className="button-secondary min-h-10 w-10 flex-none p-0" href={buildEventMapHref(addDaysToDateKey(selectedDate, -1))}>
+            <LocalizedElement as="a" aria-label="Previous day" className="button-secondary min-h-10 w-10 flex-none p-0" href={mapHref(addDaysToDateKey(selectedDate, -1))}>
               <ChevronLeft aria-hidden="true" className="h-4 w-4" />
             </LocalizedElement>
             <LocalizedElement as="form" action="/map" className="flex min-w-0 flex-1 items-center gap-2">
+              {city !== "belgrade" ? <input type="hidden" name="city" value={city} /> : null}
               <label className="sr-only" htmlFor="event-map-mobile-date"><PublicText text={"Choose date"} /></label>
               <input className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-background px-2 text-sm text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" defaultValue={selectedDate} id="event-map-mobile-date" key={selectedDate} max={MAP_MAX_DATE} min={MAP_MIN_DATE} name="date" onChange={(event) => { if (event.currentTarget.validity.valid) event.currentTarget.form?.requestSubmit(); }} type="date" required />
             </LocalizedElement>
-            <LocalizedElement as="a" aria-label="Next day" className="button-secondary min-h-10 w-10 flex-none p-0" href={buildEventMapHref(addDaysToDateKey(selectedDate, 1))}>
+            <LocalizedElement as="a" aria-label="Next day" className="button-secondary min-h-10 w-10 flex-none p-0" href={mapHref(addDaysToDateKey(selectedDate, 1))}>
               <ChevronRight aria-hidden="true" className="h-4 w-4" />
             </LocalizedElement>
           </LocalizedElement>
@@ -248,7 +266,7 @@ export function EventCalendarMap({ initialNow, openNowActive, selectedDate, toda
                 <CalendarDays aria-hidden="true" className="mx-auto h-8 w-8 text-primary" />
                 <h3 className="mt-4 text-lg font-semibold"><PublicText text={openNowActive ? "No events open now" : "No events listed for this day"} /></h3>
                 <p className="mt-2 text-sm leading-6 text-muted-foreground"><PublicText text={openNowActive ? "Check back later or choose another day to explore events." : "Try another day to see what's coming up in Belgrade."} /></p>
-                <Link className="button-secondary mt-5 min-h-10 gap-2 px-4 py-0 text-sm" href={buildEventMapHref(addDaysToDateKey(selectedDate, 1))} prefetch={false} scroll={false}><PublicText text={"Next day "} /><ChevronRight aria-hidden="true" className="h-4 w-4" /></Link>
+                <Link className="button-secondary mt-5 min-h-10 gap-2 px-4 py-0 text-sm" href={mapHref(addDaysToDateKey(selectedDate, 1))} prefetch={false} scroll={false}><PublicText text={"Next day "} /><ChevronRight aria-hidden="true" className="h-4 w-4" /></Link>
               </div>
             ) : null}
           </div>

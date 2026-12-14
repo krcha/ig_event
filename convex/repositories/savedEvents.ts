@@ -36,6 +36,7 @@ export type SavedEventStorage = "canonical" | "legacy" | "both";
 
 export type SavedEventReference = {
   eventId: Id<"events">;
+  savedFacts?: Doc<"savedEvents">["savedFacts"];
   savedAt: number;
   storage: SavedEventStorage;
 };
@@ -287,6 +288,7 @@ async function listForSubject(
       byEventId.set(key, {
         eventId: row.eventId,
         savedAt: row.createdAt,
+        ...(row.savedFacts ? { savedFacts: row.savedFacts } : {}),
         storage: "canonical",
       });
     }
@@ -305,6 +307,7 @@ async function listForSubject(
     byEventId.set(key, {
       eventId: existing.eventId,
       savedAt: Math.max(existing.savedAt, row.savedAt),
+      ...(existing.savedFacts ? { savedFacts: existing.savedFacts } : {}),
       storage: existing.storage === "canonical" ? "both" : existing.storage,
     });
   }
@@ -336,7 +339,7 @@ async function listForSubject(
 async function transitionForSubject(
   ctx: WriteContext,
   args: SubjectIdentity & {
-    ensureCanSave: () => Promise<void>;
+    ensureCanSave: () => Promise<void | Doc<"savedEvents">["savedFacts"]>;
     eventId: Id<"events">;
     now?: number;
     saved?: boolean;
@@ -353,7 +356,7 @@ async function transitionForSubject(
     return { eventId: args.eventId, saved: false };
   }
 
-  await args.ensureCanSave();
+  const savedFacts = await args.ensureCanSave();
   const createdAt =
     state.canonical?.createdAt ??
     state.legacy?.savedAt ??
@@ -364,6 +367,7 @@ async function transitionForSubject(
     (await ctx.db.insert(CANONICAL_SAVED_EVENT_TABLE, {
       createdAt,
       eventId: args.eventId,
+      ...(savedFacts ? { savedFacts } : {}),
       userId: args.subject,
     }));
 
@@ -382,7 +386,7 @@ async function transitionForSubject(
 async function dualWriteForLegacyAdapter(
   ctx: WriteContext,
   args: {
-    ensureCanSave: () => Promise<void>;
+    ensureCanSave: () => Promise<void | Doc<"savedEvents">["savedFacts"]>;
     eventId: Id<"events">;
     legacyUserId: Id<"users">;
     now?: number;
@@ -400,7 +404,7 @@ async function dualWriteForLegacyAdapter(
     );
   }
   const state = await readState(ctx, args, args.eventId);
-  await args.ensureCanSave();
+  const savedFacts = await args.ensureCanSave();
   const createdAt =
     state.canonical?.createdAt ??
     state.legacy?.savedAt ??
@@ -411,6 +415,7 @@ async function dualWriteForLegacyAdapter(
     (await ctx.db.insert(CANONICAL_SAVED_EVENT_TABLE, {
       createdAt,
       eventId: args.eventId,
+      ...(savedFacts ? { savedFacts } : {}),
       userId: args.subject,
     }));
   const legacySavedEventId =

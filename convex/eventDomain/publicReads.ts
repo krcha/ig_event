@@ -18,6 +18,8 @@ import { isVenuePublic } from "../../lib/venues/venue-lifecycle";
 import { venueRequiresPhysicalDetails } from "../../lib/taxonomy/venue-types";
 import { requireAdminOrServiceSecret } from "../authz";
 import { projectPublicEvent, publicPerformerSearchFields } from "../publicEventProjection";
+import { programmeDisplay } from "./programme";
+import { pairedProgrammeNotice } from "../../lib/events/programme-review";
 import { isEventPubliclyVisible, loadPublicationVenue, type PublicationVenueCache } from "../publicationPolicy";
 import {
   resolvePublicationReadMode,
@@ -209,7 +211,7 @@ async function projectGroundedPublicEventRows(
     const physical = event.venueId !== undefined && physicalVenueIds.has(event.venueId);
     rows.push({
       source: event,
-      event: projectPublicEvent(event, physical, linked),
+      event: projectPublicEvent(event.programmeStart ? await programmeDisplay(ctx, event) : event, physical, linked),
       physicalVenue: physical ? linked : undefined,
     });
   }
@@ -428,11 +430,17 @@ async function loadApprovedWindowRawPage(
 
 export async function loadSourceDetails(ctx: QueryCtx, event: Doc<"events">) {
   if (event.status !== "approved" || event.reviewedDuplicateOf ||
-    !event.venueId || !event.sourceOccurrenceKey || event.reviewedSourceUpdate ||
+    !event.venueId || !event.sourceOccurrenceKey ||
     event.moderationNote || event.reviewedBy || event.reviewedAt ||
     event.publicationReason !== "canonical_source_grounding_verified" ||
     event.publicationPolicyVersion !== PUBLICATION_POLICY_VERSION ||
     event.publicationState !== "publishable") return {};
+  if (event.reviewedSourceUpdate) {
+    if (event.reviewedSourceUpdate.text !== pairedProgrammeNotice) return {};
+    const extra = await ctx.db.get(event.reviewedSourceUpdate.sourceEventId);
+    if (extra?.reviewedDuplicateOf !== event._id || extra.instagramPostUrl !== event.reviewedSourceUpdate.sourceUrl ||
+        extra.venueId !== event.venueId || extra.date !== event.date || extra.time !== event.time) return {};
+  }
   const sessionPrice = readSplitSessionPrice(event);
   if (!sessionPrice && !isBoundDetailSource(event)) return {};
   const rows = await ctx.db.query("sourceOccurrences")
@@ -647,6 +655,7 @@ export async function listPublicRecommendationWindowPaginatedHandler(ctx: QueryC
       _id: event._id, title: event.title, venue, date: event.date,
       ...(event.venueId ? { venueId: event.venueId } : {}),
       ...(research?.sources.length ? { genreResearched: true as const } : {}),
+      ...(event.ticketPrice ? { ticketPrice: event.ticketPrice } : {}),
       ...(time ? { time } : {}),
       timeStatus: event.timeEvidenceKind && event.timeEvidenceKind !== "start_time_stated"
         ? "unknown" as const : resolveEventTimeProvenance(event).status,
@@ -887,12 +896,16 @@ export async function getDiscoverFeedHandler(
   ];
   const selectedEventIds = new Set(selectedEvents.map((event) => event._id));
   const { physicalVenueIds, venuesById } = await loadPublicVenueIdsForEvents(ctx, selectedEvents);
+  const starts = new Map<Id<"events">, Doc<"events">>();
+  for (const event of selectedEvents) {
+    if (event.programmeStart && !starts.has(event._id)) starts.set(event._id, await programmeDisplay(ctx, event));
+  }
   const projectGroup = (events: Doc<"events">[]) =>
     events
       .filter((event) => selectedEventIds.has(event._id))
       .map((event) =>
         projectPublicEvent(
-          event,
+          starts.get(event._id) ?? event,
           event.venueId !== undefined && physicalVenueIds.has(event.venueId),
           event.venueId ? venuesById.get(event.venueId) : undefined,
         ),

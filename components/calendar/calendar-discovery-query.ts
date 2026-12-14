@@ -1,10 +1,14 @@
-const queryKeys = ["category", "genre", "format", "hide"] as const;
+const queryKeys = ["category", "genre", "format", "hide", "city", "session"] as const;
 type DiscoveryQueryKey = (typeof queryKeys)[number];
 
 export function copyCalendarDiscoveryFilters(target: URLSearchParams, source: Pick<URLSearchParams, "get">) {
   target.delete("time");
   for (const key of queryKeys) {
     const value = source.get(key);
+    if (key === "session" && !target.get("day")?.endsWith("-12-31")) {
+      target.delete(key);
+      continue;
+    }
     if (value) target.set(key, value);
     else target.delete(key);
   }

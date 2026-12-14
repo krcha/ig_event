@@ -7,7 +7,7 @@ import type { CalendarTimeBandKey } from "./calendar-time-bands";
 export type CalendarEventSummary = Pick<PublicEvent,
   "_id" | "title" | "description" | "date" | "time" | "timeStatus" | "dayPeriod" |
   "displayTimeEnd" | "displayTimeLabel" | "displayTimeSource" | "displayTimeStart" |
-  "venue" | "venueId" | "venueCategory" | "venueHours" | "venueInstagramFollowerCount" | "venueLatitude" | "venueLongitude" | "artists" | "eventType" |
+  "venue" | "venueId" | "venueCategory" | "venueHours" | "venueInstagramFollowerCount" | "venueLatitude" | "venueLongitude" | "venueLocation" | "artists" | "eventType" |
   "ticketPrice" | "attendance" | "attendanceCount" | "attendeeCount" | "attendees" |
   "attendeesCount" | "going" | "goingCount" | "eventTaxonomy" | "timeEvidenceKind"
 >;

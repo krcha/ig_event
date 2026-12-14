@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { FavoriteVenueButton } from "@/components/venues/favorite-venue-button";
 import { VenueWeeklyHours } from "@/components/venues/venue-weekly-hours";
+import { ReportIssue } from "@/components/reports/report-issue";
 import { JsonLd } from "@/components/seo/json-ld";
 import { ResponsiveEventImage } from "@/components/events/responsive-event-image";
 import {
@@ -483,6 +484,7 @@ export default async function VenuePage({ params }: VenuePageProps) {
             </article>
 
             <VenueWeeklyHours className="max-w-xl" hoursJson={venue.hoursJson} hoursSource={venue.hoursSource} />
+            <ReportIssue kind="venue" id={venue._id} locale={locale} />
 
             <LocalizedElement as="section" aria-label={`${venue.name} event posts`} id="posts">
               <div className="flex items-center justify-center border-b border-border/75">

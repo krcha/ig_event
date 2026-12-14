@@ -12,6 +12,8 @@ export type GuestSavedEvent = {
   time?: string;
   venueId?: string;
   ticketPrice?: string;
+  venueLocation?: string;
+  reviewedNotice?: string;
   displayTimeLabel?: string;
   displayTimeStart?: string;
   displayTimeEnd?: string;
@@ -40,7 +42,7 @@ export function guestEventSnapshot(value: unknown): GuestSavedEvent | null {
     venue: row.venue.slice(0, 300),
     eventType: String(row.eventType ?? row.primaryCategory ?? "event").slice(0, 100),
   };
-  for (const field of ["time", "venueId", "ticketPrice", "displayTimeLabel", "displayTimeStart", "displayTimeEnd", "displayTimeSource"] as const) {
+  for (const field of ["time", "venueId", "ticketPrice", "venueLocation", "reviewedNotice", "displayTimeLabel", "displayTimeStart", "displayTimeEnd", "displayTimeSource"] as const) {
     const content = row[field];
     if (typeof content === "string") event[field] = content.slice(0, 300);
   }

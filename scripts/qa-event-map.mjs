@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { resolveEventCity, matchesCity } from "../lib/events/event-city.ts";
 await import("./qa-event-map-viewport.mjs");
 
 import {
@@ -30,6 +31,13 @@ for (const date of [
   assert.equal(normalizeMapDateKey(date, fallbackDate), fallbackDate, `Reject invalid date ${date}.`);
 }
 assert.equal(buildEventMapHref("2026-10-16"), "/map?date=2026-10-16");
+assert.equal(buildEventMapHref("2026-10-16", { city: "novi-sad" }), "/map?date=2026-10-16&city=novi-sad");
+assert.equal(resolveEventCity({ venueLatitude: 44.014559, venueLongitude: 20.908773 }), "kragujevac");
+assert.equal(resolveEventCity({ venueLocation: "Živorada Stankovića bb, Kruševac 37000" }), "krusevac");
+assert.equal(resolveEventCity({ venueLocation: "Kralja Petra, Novi Beograd" }), "belgrade");
+assert.equal(resolveEventCity({ venueLatitude: 0, venueLongitude: 0 }), "unknown");
+assert.equal(matchesCity("unknown", "belgrade"), true);
+assert.equal(matchesCity("novi-sad", "belgrade"), false);
 assert.equal(buildEventMapHref("2026-10-16", { openNow: true }), "/map?date=2026-10-16&open=now");
 assert.equal(
   new URL(buildEventMapHref("2026-10-16&category=club"), "https://eventzeka.com").searchParams.get("date"),

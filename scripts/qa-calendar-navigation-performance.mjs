@@ -28,6 +28,8 @@ import * as compressedJson from "../lib/http/compressed-json.ts";
 
 import * as agendaSort from "../lib/events/agenda-sort.ts";
 import * as venueDistance from "../lib/events/venue-distance.ts";
+import * as eventCity from "../lib/events/event-city.ts";
+import { copyCalendarDiscoveryFilters } from "../components/calendar/calendar-discovery-query.ts";
 import { virtualListRange } from "../lib/events/virtual-list-range.ts";
 import * as agendaOptions from "../lib/events/agenda-sort-options.ts";
 import * as localeConfig from "../i18n/config.ts";
@@ -74,6 +76,7 @@ function compile(file, mocks) {
     if (name === "@/lib/http/compressed-json") return compressedJson;
     if (name === "@/lib/events/agenda-sort") return agendaSort;
     if (name === "@/lib/events/venue-distance") return venueDistance;
+    if (name === "@/lib/events/event-city") return eventCity;
     if (name === "next/link") return { __esModule: true, default: "link" };
     if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_target, name) => String(name) }) };
     if (name === "@/lib/utils") return { cn: (...values) => values.filter(Boolean).join(" ") };
@@ -257,6 +260,28 @@ for (const mobile of [false, true]) for (const sortMode of ["time", "popularity"
     assert.deepEqual(nodes(filtered, node => node.props?.["data-calendar-event-id"]).map(row => row.props["data-calendar-event-id"]), [id]);
   }
   discoveryParams = new URLSearchParams();
+  const holiday = [
+    { ...compact[0], _id: "afternoon", time: "17:59" },
+    { ...compact[1], _id: "evening", time: "18:00" },
+    { ...compact[2], _id: "doors", time: "13:00", timeEvidenceKind: "doors_open_only" },
+    { ...compact[3], _id: "tbd", time: "TBD", timeStatus: "unknown" },
+    { ...compact[4], _id: "away", venueLocation: "Dunavska 21, Petrovaradin" },
+  ].map(event => ({ ...event, date: "2026-12-31", displayTimeStart: undefined }));
+  const holidayIds = query => {
+    discoveryParams = new URLSearchParams(query);
+    const tree = CalendarAgenda({ events: holiday, selectedDay: "2026-12-31", sortMode: "venue", openNowActive: false, hasActiveFilters: false, clearFiltersHref: "/" });
+    return nodes(tree, node => node.props?.["data-calendar-event-id"]).map(row => row.props["data-calendar-event-id"]);
+  };
+  assert.deepEqual(holidayIds({}), ["afternoon", "evening", "doors", "tbd"]);
+  assert.deepEqual(holidayIds({ session: "matinee" }), ["afternoon", "doors", "tbd"]);
+  assert.deepEqual(holidayIds({ session: "evening" }), ["evening", "doors", "tbd"]);
+  assert.deepEqual(holidayIds({ city: "novi-sad" }), ["away"]);
+  for (const query of [{ city: "all" }, { venue: "id:away" }, { q: "Petrovaradin" }]) assert.ok(holidayIds(query).includes("away"));
+  const target = new URLSearchParams({ day: "2027-01-01" });
+  copyCalendarDiscoveryFilters(target, new URLSearchParams({ city: "novi-sad", session: "matinee" }));
+  assert.equal(target.get("city"), "novi-sad");
+  assert.equal(target.has("session"), false);
+  discoveryParams = new URLSearchParams();
 }
 
 {
@@ -300,7 +325,7 @@ for (const mobile of [false, true]) for (const sortMode of ["time", "popularity"
     userPosition = sortMode === "distance" ? { latitude: 44, longitude: 20 } : null;
     const expected = userPosition ? [...serverOrder].sort((a, b) => a.distance - b.distance) : serverOrder;
     for (const category of [null, "live", null]) {
-      discoveryParams = new URLSearchParams(category ? { category } : {});
+      discoveryParams = new URLSearchParams(category ? { category, city: "all" } : { city: "all" });
       const tree = CalendarAgenda({ events: JSON.parse(JSON.stringify(rows)), sortMode, openNowActive: false, hasActiveFilters: false, clearFiltersHref: "/" });
       const ids = nodes(tree, node => node.props?.["data-calendar-event-id"]).map(node => node.props["data-calendar-event-id"]);
       assert.deepEqual(ids, expected.filter(row => !category || row.event.eventTaxonomy.primaryCategory === category).map(row => row.event._id),

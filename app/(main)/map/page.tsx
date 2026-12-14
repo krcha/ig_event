@@ -25,6 +25,8 @@ export const dynamic = "force-dynamic";
 type MapSearchParams = {
   date?: string | string[];
   open?: string | string[];
+  city?: string | string[];
+  session?: string | string[];
 };
 
 type EventMapPageProps = {
@@ -34,7 +36,7 @@ type EventMapPageProps = {
 export async function generateMetadata({ searchParams }: EventMapPageProps): Promise<Metadata> {
   const locale = await getMetadataLocale();
   const resolvedSearchParams = await searchParams;
-  const hasDateFilter = Boolean(resolvedSearchParams?.date || resolvedSearchParams?.open);
+  const hasDateFilter = Boolean(resolvedSearchParams?.date || resolvedSearchParams?.open || resolvedSearchParams?.city || resolvedSearchParams?.session);
   return localizedMetadata({ locale, path: "/map", title: SITE_COPY[locale].mapTitle, description: SITE_COPY[locale].mapDescription, index: !hasDateFilter });
 }
 

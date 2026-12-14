@@ -7,6 +7,8 @@ import { useMemo } from "react";
 import { VirtualAgendaList } from "./virtual-agenda-list";
 import { CalendarEventPreviews, CalendarEventPreviewRow } from "./calendar-event-preview";
 import { CalendarDiscoveryFilters } from "./calendar-discovery-filters";
+import { CalendarCityFilter } from "./calendar-city-filter";
+import { matchesCity, matchesSession, resolveEventCity, sessionSelection, type EventCity } from "@/lib/events/event-city";
 import { calendarBandLabels, musicIntents, useCalendarDiscoveryFilters, type DiscoveryCategory, type DiscoveryGenre } from "./calendar-discovery-state";
 import { replaceCalendarDiscoveryFilters } from "./calendar-discovery-query";
 import { EventMetaRow } from "@/components/events/event-meta";
@@ -32,6 +34,7 @@ type AgendaItem = { event: CalendarAgendaEvent; taxonomy: CalendarAgendaEvent["e
 
 type Props = {
   events: CalendarAgendaEvent[];
+  selectedDay: string;
   openNowActive: boolean;
   sortMode?: AgendaSortMode;
   hasActiveFilters: boolean;
@@ -92,16 +95,24 @@ function renderEventRow({ event, taxonomy }: AgendaItem, openNowActive: boolean)
   </article>;
 }
 
-export function CalendarAgenda({ events, openNowActive, sortMode = "time", hasActiveFilters, clearFiltersHref }: Props) {
-  const { categories, genre, format, hiddenCategories } = useCalendarDiscoveryFilters();
+export function CalendarAgenda({ events, selectedDay, openNowActive, sortMode = "time", hasActiveFilters, clearFiltersHref }: Props) {
+  const { categories, genre, format, hiddenCategories, city, requestedSession } = useCalendarDiscoveryFilters();
+  const session = sessionSelection(requestedSession, selectedDay);
   const { position, status: locationStatus, error: locationError, requestLocation } = useUserLocation();
-  const items = useMemo(() => {
+  const { items, cityCounts } = useMemo(() => {
     const distinct = new Map<string, AgendaItem>();
+    const cityCounts = new Map<EventCity, number>();
     for (const event of events) {
       if (!distinct.has(event._id)) distinct.set(event._id, { event, taxonomy: event.eventTaxonomy });
     }
-    return Array.from(distinct.values());
-  }, [events]);
+    const items = Array.from(distinct.values()).filter(({ event }) => {
+      if (!matchesSession(event, session)) return false;
+      const eventCity = resolveEventCity(event);
+      cityCounts.set(eventCity, (cityCounts.get(eventCity) ?? 0) + 1);
+      return matchesCity(eventCity, city);
+    });
+    return { items, cityCounts };
+  }, [events, city, session]);
   const { visible, categoryCounts, genreCounts, unknownGenreCount, standUpCount, allCount } = useMemo(() => {
     const visible: AgendaItem[] = [];
     const categoryCounts = new Map<DiscoveryCategory, number>();
@@ -141,11 +152,12 @@ export function CalendarAgenda({ events, openNowActive, sortMode = "time", hasAc
   const groups = ungrouped
     ? [{ key: "selection", label: sortMode === "distance" && !position ? "Po vremenu" : sortLabel, description: "", events: orderedVisible }]
     : AGENDA_BAND_ORDER.map(key => ({ key, label: calendarBandLabels[key], description: key === "time-not-announced" ? "" : CALENDAR_TIME_BANDS.find(band => band.key === key)!.description, events: visible.filter(({ event }) => event.band === key) })).filter(group => group.events.length);
-  const hasDiscoveryFilters = Boolean(categories.length || genre || format || hiddenCategories.length);
+  const hasDiscoveryFilters = Boolean(categories.length || genre || format || hiddenCategories.length || city !== "belgrade" || session);
 
   return <CalendarEventPreviews><section className={styles.agenda}
     data-calendar-agenda-scope="mobile-week" data-calendar-scroll-region="selected-day-agenda"
     data-calendar-virtualized-agenda="true" data-calendar-sort-mode={sortMode}>
+    <CalendarCityFilter counts={cityCounts} city={city} session={session} newYear={selectedDay?.endsWith("-12-31")} />
     <CalendarDiscoveryFilters categories={categories} categoryCounts={categoryCounts} allCount={allCount} hasLegacyFilter={hiddenCategories.length > 0}
       genre={genre} genreCounts={genreCounts} unknownGenreCount={unknownGenreCount} format={format} standUpCount={standUpCount} />
     <p className={styles.resultCount} role="status"><span data-calendar-visible-event-count="true"><PublicEventCount count={visible.length} /></span> · <PublicText text={sortLabel} /></p>
@@ -164,7 +176,7 @@ export function CalendarAgenda({ events, openNowActive, sortMode = "time", hasAc
         <h2><PublicText text="Nema događaja za ovaj izbor." /></h2>
         <p><PublicText text="Probaj drugu pretragu, kategoriju ili datum." /></p>
         {hasActiveFilters ? <Link className="button-secondary" href={clearFiltersHref} prefetch={false} scroll={false}><PublicText text="Poništi filtere" /></Link>
-          : hasDiscoveryFilters ? <button className="button-secondary" type="button" onClick={() => replaceCalendarDiscoveryFilters({ category: null, genre: null, format: null, hide: null })}><PublicText text="Poništi filtere" /></button> : null}
+          : hasDiscoveryFilters ? <button className="button-secondary" type="button" onClick={() => replaceCalendarDiscoveryFilters({ category: null, genre: null, format: null, hide: null, city: null, session: null })}><PublicText text="Poništi filtere" /></button> : null}
       </div> : null}
       </div>
       <LocalizedElement as="aside" className={styles.side} aria-label="Pregled dana"><h2><PublicText text={sortMode === "time" ? "Po satima" : sortMode === "venue" ? "Abecedni pregled" : sortLabel} /></h2><nav>{groups.map(group => <LocalizedElement as="a" key={group.key} href={`#agenda-${group.key}`}><span><PublicText text={group.label} /></span><span>{group.events.length}</span></LocalizedElement>)}</nav><p><strong><PublicText text={"Vreme i izvor."} /></strong><br /><PublicText text={"Ako početak nije najavljen, prikazujemo dostupno radno vreme mesta za taj dan. Radno vreme mesta nije trajanje programa."} /></p></LocalizedElement>

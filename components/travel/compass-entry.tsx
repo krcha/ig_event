@@ -5,7 +5,8 @@ import { LoaderCircle } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sendTravelMeasurement } from "@/lib/analytics/travel-client";
 import { useLocale } from "@/i18n/client";
-import { requestOutingPart, type OutingPart, type OutingParts } from "@/lib/travel/outing-request";
+import { attachOutingProgrammes, requestOutingPart, type OutingPart, type OutingParts } from "@/lib/travel/outing-request";
+import type { CompassPlan } from "@/lib/travel/compass-plan";
 import { travelText } from "@/lib/travel/copy";
 import { CompassLocationStep } from "./compass-location-step";
 import { useUserLocation } from "./user-location";
@@ -13,6 +14,7 @@ import styles from "./compass-flow.module.css";
 
 const importFlow = () => import("./compass-flow");
 const CompassFlow = dynamic(() => importFlow().then(module => module.CompassFlow), { loading: LoadingFlow });
+const CompassPlanForm = dynamic(() => import("./compass-plan").then(module => module.CompassPlanForm));
 
 function LoadingFlow() {
   const locale = useLocale();
@@ -51,7 +53,9 @@ function useOutingPart<K extends OutingPart>(part: K, enabled: boolean, denied: 
 export function CompassEntry() {
   const locale = useLocale();
   const { position, status } = useUserLocation();
-  const hasLocation = Boolean(position);
+  const [editing, setEditing] = useState(false);
+  const [plan, setPlan] = useState<CompassPlan>();
+  const hasLocation = Boolean(position || plan?.area);
   const clock = useRef<{ start: number; reported: Set<OutingPart> } | null>(null);
   useEffect(() => {
     if (!hasLocation) { clock.current = null; return; }
@@ -69,17 +73,21 @@ export function CompassEntry() {
   useEffect(() => { if (hasLocation && lineup.status === "ready") markReady("programmes"); }, [hasLocation, lineup.status, markReady]);
   const places = useMemo(() => {
     if (!directory.value) return;
-    const byVenue = new Map(lineup.value?.map(group => [group.venueId, group.programmes]));
-    return directory.value.map(place => ({ ...place, programmes: byVenue.get(place.id) ?? [] }));
+    return attachOutingProgrammes(directory.value, lineup.value);
   }, [directory.value, lineup.value]);
 
+  if (editing || (plan && !hasLocation)) return <CompassPlanForm plan={plan}
+    onSubmit={next => { setPlan(next); setEditing(false); }}
+    onBack={() => { setPlan(undefined); setEditing(false); }} />;
+  const edit = () => setEditing(true);
   if (hasLocation && places) return <CompassFlow places={places} programmesStatus={lineup.status} onRetryDirectory={directory.refresh}
-    onRetryProgrammes={lineup.refresh} onFirstPlace={markReady} />;
+    onRetryProgrammes={lineup.refresh} onFirstPlace={markReady} plan={plan} onEditPlan={edit} />;
   return <main className={styles.page} data-compass-phase={hasLocation ? "confirm" : "locate"}>
     <div className={styles.headingRow}><div><h1 className={styles.heading}>{travelText(locale, "next")}</h1></div></div>
-    {!hasLocation ? <CompassLocationStep /> : directory.status === "error" ? <section className={styles.step}>
+    {!hasLocation ? <CompassLocationStep onEditPlan={edit} /> : directory.status === "error" ? <section className={styles.step}>
       <p role="status" className={styles.error}>{travelText(locale, "placesLoadError")}</p>
       <button className={styles.secondary} type="button" onClick={directory.refresh}>{travelText(locale, "refresh")}</button>
+      {plan ? <button className={styles.textButton} type="button" onClick={edit}>{travelText(locale, "editPlan")}</button> : null}
     </section> : <LoadingPlaces />}
   </main>;
 }

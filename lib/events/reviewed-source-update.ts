@@ -1,4 +1,15 @@
 import { canonicalizeSourceUrl } from "../domain/source-url.ts";
+import type { Locale } from "../../i18n/config";
+
+export function reviewedUpdateText(locale: Locale, text: string) {
+  if (locale === "en") return text;
+  const time = /^Start confirmed by the venue at (\d{2}:\d{2})\.$/u.exec(text)?.[1];
+  if (time) return locale === "sr" ? "Lokal je potvrdio početak u " + time + "." : "Начало в " + time + " подтверждено площадкой.";
+  if (text === "The venue also lists this performance in its programme.") {
+    return locale === "sr" ? "Isti nastup je i na programu lokala." : "Это выступление также есть в программе площадки.";
+  }
+  return text;
+}
 
 export type ReviewedSourceUpdate = {
   text: string;

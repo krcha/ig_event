@@ -32,6 +32,7 @@ import type * as eventDomain_moderationUniqueness from "../eventDomain/moderatio
 import type * as eventDomain_moderationVenue from "../eventDomain/moderationVenue.js";
 import type * as eventDomain_nightlifeLineup from "../eventDomain/nightlifeLineup.js";
 import type * as eventDomain_persistence from "../eventDomain/persistence.js";
+import type * as eventDomain_programme from "../eventDomain/programme.js";
 import type * as eventDomain_publicReads from "../eventDomain/publicReads.js";
 import type * as eventDomain_reviewedContinuationFold from "../eventDomain/reviewedContinuationFold.js";
 import type * as eventDomain_reviewedPromotionFold from "../eventDomain/reviewedPromotionFold.js";
@@ -135,6 +136,8 @@ import type * as internal_sourceConflictReviewContext from "../internal/sourceCo
 import type * as internal_sourceOccurrenceLimits from "../internal/sourceOccurrenceLimits.js";
 import type * as internal_sourceOccurrenceReceipts from "../internal/sourceOccurrenceReceipts.js";
 import type * as internal_sourceOccurrenceTopologyEpoch from "../internal/sourceOccurrenceTopologyEpoch.js";
+import type * as issueReportValues from "../issueReportValues.js";
+import type * as issueReports from "../issueReports.js";
 import type * as legacyDefinitiveOutputRecoveryAllowlist from "../legacyDefinitiveOutputRecoveryAllowlist.js";
 import type * as maintenance from "../maintenance.js";
 import type * as mediaActions from "../mediaActions.js";
@@ -148,6 +151,7 @@ import type * as performerDirectory from "../performerDirectory.js";
 import type * as performerRegistry from "../performerRegistry.js";
 import type * as performerRegistryEvidence from "../performerRegistryEvidence.js";
 import type * as performerRegistryValues from "../performerRegistryValues.js";
+import type * as programmeReview from "../programmeReview.js";
 import type * as publicCalendarOverview from "../publicCalendarOverview.js";
 import type * as publicCalendarOverviewAction from "../publicCalendarOverviewAction.js";
 import type * as publicEventGrounding from "../publicEventGrounding.js";
@@ -210,6 +214,7 @@ declare const fullApi: ApiFromModules<{
   "eventDomain/moderationVenue": typeof eventDomain_moderationVenue;
   "eventDomain/nightlifeLineup": typeof eventDomain_nightlifeLineup;
   "eventDomain/persistence": typeof eventDomain_persistence;
+  "eventDomain/programme": typeof eventDomain_programme;
   "eventDomain/publicReads": typeof eventDomain_publicReads;
   "eventDomain/reviewedContinuationFold": typeof eventDomain_reviewedContinuationFold;
   "eventDomain/reviewedPromotionFold": typeof eventDomain_reviewedPromotionFold;
@@ -313,6 +318,8 @@ declare const fullApi: ApiFromModules<{
   "internal/sourceOccurrenceLimits": typeof internal_sourceOccurrenceLimits;
   "internal/sourceOccurrenceReceipts": typeof internal_sourceOccurrenceReceipts;
   "internal/sourceOccurrenceTopologyEpoch": typeof internal_sourceOccurrenceTopologyEpoch;
+  issueReportValues: typeof issueReportValues;
+  issueReports: typeof issueReports;
   legacyDefinitiveOutputRecoveryAllowlist: typeof legacyDefinitiveOutputRecoveryAllowlist;
   maintenance: typeof maintenance;
   mediaActions: typeof mediaActions;
@@ -326,6 +333,7 @@ declare const fullApi: ApiFromModules<{
   performerRegistry: typeof performerRegistry;
   performerRegistryEvidence: typeof performerRegistryEvidence;
   performerRegistryValues: typeof performerRegistryValues;
+  programmeReview: typeof programmeReview;
   publicCalendarOverview: typeof publicCalendarOverview;
   publicCalendarOverviewAction: typeof publicCalendarOverviewAction;
   publicEventGrounding: typeof publicEventGrounding;

@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ChartNoAxesCombined, CalendarDays, MapPinned, ShieldCheck, Telescope } from "lucide-react";
+import { ChartNoAxesCombined, CalendarDays, CalendarSearch, Flag, MapPinned, ShieldCheck, Telescope } from "lucide-react";
 
-type AdminSection = "overview" | "scraper" | "venues" | "analytics";
+type AdminSection = "overview" | "scraper" | "venues" | "analytics" | "reports" | "programme";
 
 type AdminPageShellProps = {
   title: string;
@@ -34,6 +34,20 @@ const NAV_ITEMS: Array<{
     label: "Moderation",
     description: "Review extracted events and approve or reject them.",
     icon: ShieldCheck,
+  },
+  {
+    id: "programme",
+    href: "/admin/programme",
+    label: "Programme",
+    description: "Prioritize upcoming changes, missing times and possible duplicates by announcement.",
+    icon: CalendarSearch,
+  },
+  {
+    id: "reports",
+    href: "/admin/reports",
+    label: "Reports",
+    description: "Check visitor corrections and record how each report was resolved.",
+    icon: Flag,
   },
   {
     id: "scraper",
@@ -120,7 +134,7 @@ export function AdminPageShell(props: AdminPageShellProps) {
         </div>
 
         <div className="overflow-x-auto px-5 py-5 sm:px-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <div className="flex gap-3 md:grid md:grid-cols-4">
+          <div className="flex gap-3 md:grid md:grid-cols-3">
             {NAV_ITEMS.map((item) => {
               const isActive = item.id === props.active;
               const Icon = item.icon;

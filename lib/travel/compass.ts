@@ -5,6 +5,7 @@ import { getOpeningThroughArrival, getProgrammeInterval } from "../venues/venue-
 import { getNightlifeDefaultDateKey } from "../events/nightlife-date";
 import { estimateTravel, haversineMeters, type Coordinates } from "./location";
 import type { CompassVenueType } from "./venue-profile";
+import type { CompassPlan } from "./compass-plan";
 
 export type CompassMusicProfile = {
   genres: MusicGenre[];
@@ -25,6 +26,8 @@ export type CompassRouteEstimate = {
 
 export type CompassPlace = Coordinates & {
   id: string;
+  aliasVenueIds?: string[];
+  aliasNames?: string[];
   name: string;
   address?: string;
   hours?: VenueHoursCacheFields;
@@ -32,7 +35,7 @@ export type CompassPlace = Coordinates & {
   venueType?: CompassVenueType;
   musicProfile?: CompassMusicProfile;
   recentMusicProfile?: CompassMusicProfile;
-  event?: { id: string; title: string; date: string; time?: string; taxonomy: EventDiscoveryTaxonomy };
+  event?: { id: string; title: string; date: string; time?: string; ticketPrice?: string; taxonomy: EventDiscoveryTaxonomy };
   programmes?: CompassProgramme[];
 };
 
@@ -46,7 +49,11 @@ export type CompassRecommendation = (CompassMatch | { score: null; reason: "near
   programmeTiming?: "at-arrival" | "unknown-start";
 };
 export type CompassRankedPlace = CompassPlace & {
-  openNow: boolean;
+  openNow?: boolean;
+  travelMinutes: number;
+  travelMode: CompassRouteEstimate["mode"];
+  arrival: number;
+  eventEndKnown?: boolean;
   recommendation: CompassRecommendation;
   afterArrival?: { minutes: number; until: "programmeEnds" | "venueCloses" };
   preference?: "savedProgramme" | "favoriteVenue" | "savedGenre";
@@ -294,55 +301,63 @@ export function compassPreferences(places: readonly CompassPlace[], savedEventId
 const preferenceMeters = { savedProgramme: 150, favoriteVenue: 100, savedGenre: 50 };
 
 export function compassCandidates(
-  places: readonly CompassPlace[], source: CompassPlace, origin: Coordinates,
+  places: readonly CompassPlace[], source: CompassPlace | undefined, origin: Coordinates,
   vibe: CompassMode | "nearby", now: number, routes?: ReadonlyMap<string, CompassRouteEstimate>,
-  preferences?: CompassPreferences,
+  preferences?: CompassPreferences, plan?: CompassPlan,
 ): CompassRankedPlace[] {
   const outing = getNightlifeDefaultDateKey(new Date(now));
   const arrivalOutings = new Map<number, string>();
-  const currentSource = getCompassSourceAt(source, now);
+  const currentSource = source && getCompassSourceAt(source, now);
   const eligible: { ranked: CompassRankedPlace; distance: number }[] = [];
   for (const place of places) {
-    if (place.id === source.id) continue;
+    if (place.id === source?.id) continue;
     const programmes = programmesFor(place);
-    const event = activeProgramme(programmes, now, outing);
+    if (plan && (plan.genre || plan.budget !== undefined) && !programmes.length) continue;
+    const event = source && activeProgramme(programmes, now, outing);
     if (vibe !== "nearby" && (!event || event.musicProfile?.basis === "recent")) continue;
     const destination = { ...place, event, musicProfile: event?.musicProfile };
     const match = vibe === "nearby" ? { score: null, reason: "nearby", basis: "nearby" } as const
-      : compareCompassPlaces(currentSource, destination, vibe);
+      : currentSource && compareCompassPlaces(currentSource, destination, vibe);
     if (!match || (vibe !== "nearby" && !matchesCompassMode(match.score, vibe))) continue;
     const estimate = estimateTravel(origin, place);
-    const mode = estimate.walkMinutes > 10 ? "car" : "foot";
+    const mode = plan?.mode ?? (estimate.walkMinutes > 10 ? "car" : "foot");
     const route = routes?.get(place.id);
     const minutes = route && route.expiresAt > now && mode === route.mode && haversineMeters(route.origin, origin) <= 50 &&
       Number.isFinite(route.distance) && route.distance > 0
       ? streetTravelMinutes(route) : mode === "car" ? estimate.driveMinutes : estimate.walkMinutes;
+    if (plan?.maxMinutes !== undefined && minutes > plan.maxMinutes) continue;
     const arrival = now + minutes * 60_000;
     if (!Number.isFinite(arrival)) continue;
-    if (event) {
+    if (event || (!source && programmes.length)) {
       const arrivalOuting = arrivalOutings.get(minutes) ?? getNightlifeDefaultDateKey(new Date(arrival));
       arrivalOutings.set(minutes, arrivalOuting);
-      if (activeProgramme(programmes, arrival, arrivalOuting) !== event) {
+      const atArrival = activeProgramme(programmes, arrival, arrivalOuting);
+      if (!source) {
+        destination.event = atArrival;
+        destination.musicProfile = atArrival?.musicProfile;
+      } else if (atArrival !== event) {
         if (vibe !== "nearby") continue;
         destination.event = undefined;
         destination.musicProfile = undefined;
       }
     }
     const programme = match.basis === "venue" ? undefined : destination.event;
-    const opening = getOpeningThroughArrival(place.hours, now, arrival, programme);
+    const opening = getOpeningThroughArrival(place.hours, source ? now : arrival, arrival, programme);
     if (!opening) continue;
     const programmeTiming = match.basis === "programme" ? "at-arrival" : undefined;
-    const ranked: CompassRankedPlace = { ...destination, openNow: true, hoursLabel: opening.closingTime,
+    const ranked: CompassRankedPlace = { ...destination, openNow: source ? true : undefined, hoursLabel: opening.closingTime,
+      travelMinutes: minutes, travelMode: mode, arrival,
       recommendation: { ...match, programmeTiming } };
     const end = programme && getProgrammeInterval(programme)?.end;
+    if (programme) ranked.eventEndKnown = end !== undefined;
     if (end !== undefined && (opening.closingAt === undefined || end <= opening.closingAt)) {
       ranked.afterArrival = { minutes: Math.floor((end - arrival) / 60_000), until: "programmeEnds" };
     } else if (opening.closingAt !== undefined) {
       ranked.afterArrival = { minutes: Math.floor((opening.closingAt - arrival) / 60_000), until: "venueCloses" };
     }
-    if (vibe !== "nearby" && preferences && (!ranked.afterArrival || ranked.afterArrival.minutes >= 15)) {
+    if ((vibe !== "nearby" || !source) && preferences && (!ranked.afterArrival || ranked.afterArrival.minutes >= 15)) {
       if (programme && preferences.savedEventIds.has(programme.id)) ranked.preference = "savedProgramme";
-      else if (preferences.favoriteVenueIds.has(place.id)) ranked.preference = "favoriteVenue";
+      else if (preferences.favoriteVenueIds.has(place.id) || place.aliasVenueIds?.some((id) => preferences.favoriteVenueIds.has(id))) ranked.preference = "favoriteVenue";
       else if (destination.musicProfile?.evidence !== "estimate" && programme?.taxonomy.genres.some(genre => preferences.genres.has(genre))) ranked.preference = "savedGenre";
     }
     const bonus = ranked.preference ? Math.min(estimate.meters / 2, preferenceMeters[ranked.preference]) : 0;

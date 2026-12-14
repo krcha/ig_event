@@ -4,8 +4,11 @@ import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/s
 import { v } from "convex/values";
 import { isVenuePublic } from "../lib/venues/venue-lifecycle";
 import { venueRequiresPhysicalDetails } from "../lib/taxonomy/venue-types";
+import { getPublicReviewedSourceUpdate } from "../lib/events/reviewed-source-update";
+import { compareSavedFacts, MAX_PUBLIC_SAVED_CHECK, savedFacts } from "../lib/user-library/saved-changes";
 import { isAdminSubject, requireViewerIdentity } from "./authz";
 import { projectPublicEvent } from "./publicEventProjection";
+import { programmeDisplay } from "./eventDomain/programme";
 import { isEventPubliclyVisible } from "./publicationPolicy";
 import { savedEventRepository } from "./repositories/savedEvents";
 
@@ -109,6 +112,48 @@ async function loadPublicVenuesForSavedEvents(
 const MAX_USER_LIBRARY_REFERENCES = 100;
 const MAX_USER_LIBRARY_REFERENCE_SCAN = 500;
 
+async function currentListing(ctx: QueryCtx, event: Doc<"events">, venue?: Doc<"venues">) {
+  const display = event.programmeStart ? await programmeDisplay(ctx, event) : event;
+  const projected = projectPublicEvent(display, !!venue && venueRequiresPhysicalDetails(venue.category), venue);
+  return {
+    ...projected,
+    time: projected.timeStatus === "unknown" ? undefined : projected.time,
+    reviewedNotice: getPublicReviewedSourceUpdate(projected)?.text,
+  };
+}
+
+async function captureSavedFacts(ctx: MutationCtx, eventId: Id<"events">) {
+  const event = await ctx.db.get(eventId);
+  if (!event || !(await isEventPubliclyVisible(ctx, event))) {
+    throw new Error("Approved event not found.");
+  }
+  const venues = await loadPublicVenuesForSavedEvents(ctx, [event]);
+  return savedFacts(await currentListing(ctx, event, event.venueId ? venues.get(event.venueId) : undefined));
+}
+
+export const checkPublicSavedListings = query({
+  args: { ids: v.array(v.id("events")) },
+  returns: v.array(v.union(v.null(), v.object({
+    _id: v.id("events"), title: v.string(), date: v.string(), time: v.optional(v.string()),
+    eventType: v.string(), venue: v.string(), venueId: v.optional(v.id("venues")),
+    venueLocation: v.optional(v.string()), ticketPrice: v.optional(v.string()), reviewedNotice: v.optional(v.string()),
+  }))),
+  handler: async (ctx, { ids }) => {
+    if (ids.length > MAX_PUBLIC_SAVED_CHECK) throw new Error("Too many event IDs.");
+    const rows = await Promise.all(ids.map(async id => {
+      const event = await ctx.db.get(id);
+      return event && await isEventPubliclyVisible(ctx, event) ? event : null;
+    }));
+    const venues = await loadPublicVenuesForSavedEvents(ctx, rows.filter(notNull));
+    return Promise.all(rows.map(async event => {
+      if (!event) return null;
+      const listing = await currentListing(ctx, event, event.venueId ? venues.get(event.venueId) : undefined);
+      const { _id, title, date, eventType, venue, venueId, venueLocation, ticketPrice, reviewedNotice, time } = listing;
+      return { _id, title, date, eventType, venue, venueId, venueLocation, ticketPrice, reviewedNotice, time };
+    }));
+  },
+});
+
 async function loadLibraryForUser(ctx: QueryCtx, userId: string) {
   const userRecord = await ctx.db
     .query("users")
@@ -127,9 +172,10 @@ async function loadLibraryForUser(ctx: QueryCtx, userId: string) {
       .take(MAX_USER_LIBRARY_REFERENCES),
   ]);
   const savedEventIds = savedReferenceList.references.map((item) => item.eventId);
-  const approvedSavedEventCandidates = (
-    await Promise.all(savedEventIds.map((eventId) => ctx.db.get(eventId)))
-  )
+  const records = await Promise.all(savedEventIds.map((eventId) => ctx.db.get(eventId)));
+  const cancelled = records.filter(event => event?.publicationReason === "reviewed_venue_cancellation").length;
+  const postponed = records.filter(event => event?.publicationReason === "reviewed_venue_postponement").length;
+  const approvedSavedEventCandidates = records
     .filter(notNull)
     .filter((event) => event.status === "approved");
   const savedEventGrounding = await Promise.all(
@@ -145,14 +191,13 @@ async function loadLibraryForUser(ctx: QueryCtx, userId: string) {
     MAX_USER_LIBRARY_REFERENCES,
   );
   const publicVenues = await loadPublicVenuesForSavedEvents(ctx, approvedSavedEvents);
-  const savedEvents = approvedSavedEvents.map((event) => {
+  const factsById = new Map(savedReferenceList.references.map(ref => [ref.eventId, ref.savedFacts]));
+  const savedEvents = await Promise.all(approvedSavedEvents.map(async (event) => {
     const venue = event.venueId ? publicVenues.get(event.venueId) : undefined;
-    return projectPublicEvent(
-      event,
-      venue !== undefined && venueRequiresPhysicalDetails(venue.category),
-      venue,
-    );
-  });
+    const listing = await currentListing(ctx, event, venue);
+    const changes = compareSavedFacts(factsById.get(event._id), savedFacts(listing));
+    return { ...listing, ...(changes.length ? { changes } : {}) };
+  }));
   const favoriteVenues = (
     await Promise.all(favoriteRefs.map((ref) => ctx.db.get(ref.venueId)))
   )
@@ -162,6 +207,10 @@ async function loadLibraryForUser(ctx: QueryCtx, userId: string) {
   return {
     savedEventIds: savedEvents.map((event) => event._id),
     savedEvents,
+    savedNotices: {
+      cancelled, postponed,
+      unavailable: records.length - allApprovedSavedEvents.length - cancelled - postponed,
+    },
     savedEventReferenceScanLimitReached: savedReferenceList.scanLimitReached,
     savedEventsTruncated:
       savedReferenceList.truncated ||
@@ -249,16 +298,7 @@ async function toggleSavedEventForUser(
   legacyUserId?: Id<"users">,
 ) {
   return savedEventRepository.transitionForSubject(ctx, {
-    ensureCanSave: async () => {
-      const event = await ctx.db.get(eventId);
-      if (
-        !event ||
-        event.status !== "approved" ||
-        !(await isEventPubliclyVisible(ctx, event))
-      ) {
-        throw new Error("Approved event not found.");
-      }
-    },
+    ensureCanSave: () => captureSavedFacts(ctx, eventId),
     eventId,
     ...(legacyUserId ? { legacyUserId } : {}),
     saved,
@@ -380,16 +420,7 @@ export const saveEvent = mutation({
       throw new Error("Cannot save for another user.");
     }
     const result = await savedEventRepository.dualWriteForLegacyAdapter(ctx, {
-      ensureCanSave: async () => {
-        const event = await ctx.db.get(args.eventId);
-        if (
-          !event ||
-          event.status !== "approved" ||
-          !(await isEventPubliclyVisible(ctx, event))
-        ) {
-          throw new Error("Approved event not found.");
-        }
-      },
+      ensureCanSave: () => captureSavedFacts(ctx, args.eventId),
       eventId: args.eventId,
       legacyUserId: args.userId,
       subject: identity.subject,

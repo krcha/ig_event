@@ -49,7 +49,8 @@ import {
 import { sha256Hex } from "../lib/domain/reconciliation/evidence-digest";
 import { exactJsonValue } from "../lib/events/exact-json-value";
 import { compactCompassHoursJson } from "../lib/venues/venue-hours-cache";
-import { isCoordinates } from "../lib/travel/location";
+import { groupPublicVenueProfiles } from "../lib/venues/public-venue-groups";
+import { isCoordinates, type Coordinates } from "../lib/travel/location";
 import { getVenueCoordinates } from "../lib/venues/coordinates";
 import { normalizeInstagramProfileHandle } from "../lib/venues/instagram-follower-observation";
 
@@ -851,19 +852,20 @@ export const listPublicCompassVenues = query({
   args: {},
   returns: v.array(v.object({
     _id: v.id("venues"), name: v.string(), instagramHandle: v.string(),
+    aliasVenueIds: v.optional(v.array(v.id("venues"))), aliasNames: v.optional(v.array(v.string())),
     latitude: v.number(), longitude: v.number(), location: v.optional(v.string()), category: v.optional(v.string()),
     hoursJson: v.optional(v.string()), hoursExpiresAt: v.optional(v.number()),
     hoursTimezone: v.optional(v.string()), hoursSource: v.optional(venueHoursSource),
   })),
   handler: async (ctx) => {
     const venues = (await collectPublicVenues(ctx)).slice(0, DEFAULT_PUBLIC_VENUE_DIRECTORY_LIMIT);
-    return venues.flatMap(venue => {
-      const point = { latitude: venue.latitude, longitude: venue.longitude };
-      if (!isCoordinates(point)) return [];
-      return [{ ...point, _id: venue._id, name: venue.name, instagramHandle: venue.instagramHandle,
-        category: venue.category, location: venue.location, hoursJson: compactCompassHoursJson(venue.hoursJson),
-        hoursExpiresAt: venue.hoursExpiresAt, hoursTimezone: venue.hoursTimezone, hoursSource: venue.hoursSource }];
-    }).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    const places = venues.filter((venue): venue is Doc<"venues"> & Coordinates => isCoordinates(venue));
+    return groupPublicVenueProfiles(places).map(venue => ({
+      latitude: venue.latitude, longitude: venue.longitude, _id: venue._id, name: venue.name, instagramHandle: venue.instagramHandle,
+      ...(venue.aliasVenueIds ? { aliasVenueIds: venue.aliasVenueIds, aliasNames: venue.aliasNames } : {}),
+      category: venue.category, location: venue.location, hoursJson: compactCompassHoursJson(venue.hoursJson),
+      hoursExpiresAt: venue.hoursExpiresAt, hoursTimezone: venue.hoursTimezone, hoursSource: venue.hoursSource,
+    })).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
   },
 });
 
@@ -1014,9 +1016,10 @@ export const listPublicVenueDirectory = query({
       MAX_PUBLIC_VENUE_DIRECTORY_LIMIT,
     );
     const venues = (await collectPublicVenues(ctx)).slice(0, limit);
-    return venues
+    return groupPublicVenueProfiles(venues)
       .map((venue) => ({
         ...toPublicVenue(venue),
+        ...(venue.aliasVenueIds ? { aliasVenueIds: venue.aliasVenueIds } : {}),
         upcomingEventCount: 0,
       }))
       .sort((left, right) =>

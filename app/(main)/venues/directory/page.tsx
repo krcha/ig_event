@@ -33,10 +33,14 @@ import {
   buildVenueDirectoryStructuredData,
 } from "@/lib/seo/site";
 import { cn } from "@/lib/utils";
+import { groupPublicVenueProfiles } from "@/lib/venues/public-venue-groups";
 
 export const revalidate = 60;
 
-const loadVenueDirectory = cache(() => loadPublicVenueDirectory());
+const loadVenueDirectory = cache(async () => {
+  const directory = await loadPublicVenueDirectory();
+  return { ...directory, venues: groupPublicVenueProfiles(directory.venues) };
+});
 
 type VenuesSearchParams = {
   category?: string | string[];
@@ -72,6 +76,7 @@ function normalizeSearchText(value: string): string {
   return value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[,._@→\s]+/gu, " ")
     .toLocaleLowerCase()
     .trim();
 }
@@ -101,6 +106,7 @@ function venueMatchesQuery(venue: PublicVenueDirectoryItem, query: string): bool
     [
       venue.name,
       venue.instagramHandle,
+      ...(venue.aliases ?? []),
       venue.category,
       venue.location,
       venue.neighborhood,

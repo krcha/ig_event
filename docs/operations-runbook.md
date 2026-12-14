@@ -1165,3 +1165,31 @@ activation. Ingestion uses the existing promoter role, and events still require
 their actual host venue rather than the organizer's address or opening hours.
 The venue table supports filtering and sorting each data column; bulk type
 changes use the same classification rules as individual edits.
+
+### Programme and visitor review
+
+Use `/admin/programme` to review retained announcements by date and original
+source. The four queues cover publication holds, missing starts, possible
+duplicates and change notices. A notice can describe an earlier cancelled
+performance and a valid replacement in the same caption. Verify the specific
+day, venue, room, act, package, and performance time before taking action.
+Doors, reservation deadlines and venue closing times do not establish a start.
+These reads do not initiate scraping, paid model calls or hours refreshes.
+
+For two independent announcements by the same venue, the service can check
+`programmeReview:preview` with a versioned choice containing id, version,
+supportId, supportVersion and kind (`start` or `duplicate`). After verifying both
+originals, use the identical choice and checkedBothNotices=true with
+`programmeReview:confirm` through the existing authenticated service client.
+Pass reviewedPrice only for a separately checked exact price from the second
+notice, or the advertised lower bound of the retained listing on a merge.
+Preview again if a version changes. Verify the public calendar, both links,
+saved references and audit entries after a merge. Original occurrences stay
+intact. The supplemental start is suppressed if its source changes.
+
+Use `/admin/reports` to review visitor corrections. Verify evidence independently
+and apply corrections in moderation before closing a report. A resolution note
+does not change the underlying event or venue. Saved listings compare public
+facts captured at save time when the visitor opens Saved. Older saves can lack
+a comparison snapshot. No notification provider or additional scheduler is
+required.

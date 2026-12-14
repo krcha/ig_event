@@ -27,10 +27,14 @@ import { EventCategoryPill, EventMetaRow, EventPriceChip, EventSecondaryTags } f
 import { getEventTags } from "@/lib/taxonomy/event-categories";
 import { DISCOVERY_CATEGORY_TONES, DISCOVERY_FORMATS, MUSIC_GENRES, type EventDiscoveryTaxonomy } from "@/lib/taxonomy/event-discovery";
 import { EventSessionLabel } from "@/components/events/event-session-label";
+import { EventVisitTerms } from "@/components/events/event-visit-terms";
+import { readDoorsOnly, type VisitorDetails } from "@/lib/events/visitor-details";
+import { describeVisit, visitText, visitWarning } from "@/lib/events/visit-presentation";
 import { EventCalendarBackLink } from "@/components/calendar/calendar-scroll-restoration";
 import { ReadMoreText } from "@/components/ui/read-more-text";
 import { JsonLd } from "@/components/seo/json-ld";
 import {
+  normalizeEventTime,
   resolveEventTimeDisplay,
   type EventDayPeriod,
   type EventTimeDisplaySource,
@@ -42,6 +46,7 @@ import { EventShareButton } from "@/components/events/event-share-button";
 import { ResponsiveEventImage } from "@/components/events/responsive-event-image";
 import { FavoriteVenueButton } from "@/components/venues/favorite-venue-button";
 import { VenueWeeklyHours } from "@/components/venues/venue-weekly-hours";
+import { ReportIssue } from "@/components/reports/report-issue";
 import { cn } from "@/lib/utils";
 import { loadPublicEventDetailData } from "@/lib/events/public-event-detail-data";
 import {
@@ -50,6 +55,7 @@ import {
 } from "@/lib/events/public-event-venue-fields";
 import {
   getPublicReviewedSourceUpdate,
+  reviewedUpdateText,
   type ReviewedSourceUpdate,
 } from "@/lib/events/reviewed-source-update";
 import {
@@ -81,6 +87,10 @@ type EventRecord = {
   title: string;
   date: string;
   time?: string;
+  dateEvidenceResolvedDate?: string;
+  timeEvidenceKind?: string;
+  timeEvidenceText?: string;
+  timeSource?: string;
   timeStatus?: EventTimeStatus | null;
   dayPeriod?: EventDayPeriod;
   displayTimeEnd?: string;
@@ -109,6 +119,7 @@ type EventRecord = {
   ticketPrice?: string;
   ticketUrl?: string;
   ticketSeller?: string;
+  visitorDetails?: VisitorDetails;
   confirmedSchedule?: string;
   attendance?: number | string;
   attendanceCount?: number | string;
@@ -232,6 +243,8 @@ const loadEvent = cache(async function loadEvent(eventId: string): Promise<Event
   const publicEvent = projectPublicEventVenueDisplay(event, venue);
   if (!event.venueId || venue?._id !== event.venueId) {
     publicEvent.structuredDataFacts = undefined;
+    publicEvent.visitorDetails = undefined;
+    publicEvent.timeEvidenceText = undefined;
   }
   publicEvent.venueId = venue?._id;
   publicEvent.venueHours = venue
@@ -351,6 +364,11 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
   const artistCredits = event.artistDisplayCredits ?? event.artists;
   const eventTime = resolveEventTimePresentation(event.confirmedSchedule
     ? { ...event, time: event.confirmedSchedule } : event);
+  const doorsAt = event.visitorDetails?.doorsAt ?? readDoorsOnly(event);
+  const visit = describeVisit(locale, event.ticketPrice, event.visitorDetails);
+  const warning = visitWarning(locale, event.venueHours?.hoursJson);
+  const timeLabel = eventTime.inferredEnd
+    ? normalizeEventTime(event.time).startLabel ?? eventTime.label : eventTime.label;
   const preferredText = event.sourceCaption?.trim() || event.description?.trim() || "";
   const localizedDescription = getLocalizedEventDescription({ ...event, description: preferredText }, locale);
   const whatToKnowText = localizedDescription.text;
@@ -409,7 +427,11 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                 <div className="flex flex-wrap gap-2">
                   <EventCategoryPill className="text-xs" event={event} category={discoveryMeta?.category} />
                   <EventSecondaryTags className="text-xs" event={event} tags={discoveryMeta?.tags} />
-                  <EventPriceChip className="text-xs [&>span]:whitespace-normal [&>span]:[overflow-wrap:anywhere]" value={event.ticketPrice} />
+                  {visit.priceUnknown ? (
+                    <span className="app-chip text-xs text-muted-foreground">{visitText(locale, "priceUnknown")}</span>
+                  ) : (
+                    <EventPriceChip className="text-xs [&>span]:whitespace-normal [&>span]:[overflow-wrap:anywhere]" value={visit.chip} />
+                  )}
                   {event.ticketUrl ? (
                     <a href={event.ticketUrl} target="_blank" rel="nofollow noopener noreferrer"
                       className="app-chip gap-1 text-xs hover:text-primary">
@@ -428,21 +450,28 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                     {event.title}
                   </h1>
                   <EventSessionLabel className="text-sm sm:text-base" event={event} />
+                  {warning ? (
+                    <p data-venue-warning="true" className="rounded-xl border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-sm leading-5 text-amber-200">
+                      {warning}
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   <InfoTile icon={CalendarDays} label={publicText(locale, "Date")} value={formatPublicDate(locale, event.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} />
                   <InfoTile
                     icon={Clock3}
-                    label={publicText(locale, eventTime.heading)}
-                    value={publicText(locale, eventTime.label)}
+                    label={doorsAt || eventTime.inferredEnd ? visitText(locale, "start") : publicText(locale, eventTime.heading)}
+                    value={publicText(locale, timeLabel)}
                     valueClassName={eventTime.kind === "unknown" ? "font-normal" : undefined}
-                    detail={eventTime.venueHoursLabel || eventTime.inferredEnd ? (
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {eventTime.venueHoursLabel
-                          ? `${publicText(locale, "Venue opening hours")}: ${publicText(locale, eventTime.venueHoursLabel)}`
-                          : publicText(locale, "Ends at venue closing")}
-                      </p>
+                    detail={doorsAt || eventTime.venueHoursLabel || eventTime.inferredEnd ? (
+                      <div className="mt-1 space-y-1 text-xs text-muted-foreground">
+                        {doorsAt ? <p data-doors-at={doorsAt}>{visitText(locale, "doors")} · {doorsAt}</p> : null}
+                        {eventTime.venueHoursLabel ? (
+                          <p>{publicText(locale, "Venue opening hours")} · {publicText(locale, eventTime.venueHoursLabel)}</p>
+                        ) : null}
+                        {eventTime.inferredEnd ? <p>{visitText(locale, "closes")} {eventTime.endLabel}</p> : null}
+                      </div>
                     ) : undefined}
                   />
                   <div className="relative overflow-hidden rounded-[1rem] border border-border/75 bg-white/[0.025] px-3 py-3 transition hover:border-primary/35 hover:bg-white/[0.045]">
@@ -476,9 +505,11 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                         {event.venueLocation}
                       </p>
                     ) : null}
-                    <EventMetaRow className="pointer-events-none relative z-10 mt-2 pl-6" event={event} presentation={discoveryMeta} />
+                    <EventMetaRow className="pointer-events-none relative z-10 mt-2 pl-6" event={{ ...event, ticketPrice: undefined }} presentation={discoveryMeta} />
                   </div>
                 </div>
+
+                <EventVisitTerms details={event.visitorDetails} locale={locale} post={event.instagramPostUrl} rows={visit.rows} />
 
                 {whatToKnowText || reviewedSourceUpdate ? (
                   <section className="rounded-[1rem] border border-border/75 bg-white/[0.025] px-3 py-3">
@@ -486,7 +517,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                     {reviewedSourceUpdate ? (
                       <p className="mt-2 text-sm leading-6 text-muted-foreground" data-reviewed-source-update="true">
                         <span className="font-semibold text-foreground"><PublicText text={"Update:"} /></span>{" "}
-                        {reviewedSourceUpdate.text}{" "}
+                        {reviewedUpdateText(locale, reviewedSourceUpdate.text)}{" "}
                         <LocalizedElement as="a"
                           className="font-semibold text-primary hover:text-primary/85"
                           href={reviewedSourceUpdate.sourceUrl}
@@ -574,6 +605,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
             </div>
           </article>
 
+          <ReportIssue kind="event" id={event._id} locale={locale} />
           <VenueWeeklyHours
             hoursJson={event.venueHours?.hoursJson}
             hoursSource={event.venueHours?.hoursSource}

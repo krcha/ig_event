@@ -16,6 +16,8 @@ const checks = [
   { script: "build", timeoutMs: 1_200_000 },
   { script: "qa:dedupe", timeoutMs: 60_000 },
   { script: "qa:source-details", timeoutMs: 60_000 },
+  { script: "qa:programme-review", nodeScript: "scripts/qa-programme-review.mjs", timeoutMs: 60_000 },
+  { script: "qa:visitor-reports", nodeScript: "scripts/qa-visitor-reports.mjs", timeoutMs: 60_000 },
   { script: "qa:runtime-watch", nodeScript: "scripts/qa-runtime-watch.mjs", timeoutMs: 60_000 },
   { script: "qa:automerge", timeoutMs: 60_000 },
   { script: "qa:master-review", timeoutMs: 60_000 },

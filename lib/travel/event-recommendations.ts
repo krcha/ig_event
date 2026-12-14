@@ -9,7 +9,7 @@ export function getEventRecommendationWindow(referenceDate: string, now: number)
   return { fromDate, beforeDate: addDaysToDateKey(fromDate, 14) };
 }
 
-export type RecommendationCandidate = Pick<PublicEvent, "_id" | "title" | "venue" | "date" | "time" | "timeStatus" | "status"> & {
+export type RecommendationCandidate = Pick<PublicEvent, "_id" | "title" | "venue" | "date" | "time" | "timeStatus" | "status" | "ticketPrice"> & {
   eventTaxonomy: EventDiscoveryTaxonomy;
   genreEstimated: boolean;
   genreResearched?: true;

@@ -6,6 +6,21 @@ export type OutingParts = {
 };
 export type OutingPart = keyof OutingParts;
 
+export function attachOutingProgrammes(places: OutingParts["places"], groups?: OutingParts["programmes"]) {
+  const byVenue = new Map(groups?.map(group => [group.venueId, group.programmes]));
+  return places.map(place => {
+    const own = byVenue.get(place.id) ?? [];
+    if (!place.aliasVenueIds?.length) return { ...place, programmes: own };
+    const programmes = new Map(own.map(event => [event.id, event]));
+    for (const id of place.aliasVenueIds) {
+      for (const event of byVenue.get(id) ?? []) {
+        if (!programmes.has(event.id)) programmes.set(event.id, event);
+      }
+    }
+    return { ...place, programmes: [...programmes.values()] };
+  });
+}
+
 export type ProgrammeStatus = "loading" | "ready" | "error";
 export function getCompassView(phase: "confirm" | "vibe" | "results", programmes: ProgrammeStatus, needsMusicContext: boolean) {
   if (phase !== "results") return phase;

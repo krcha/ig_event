@@ -2,8 +2,8 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { ConvexError, v } from "convex/values";
 import { DomainError } from "../../../lib/domain/errors";
-import { normalizeHandle, toSearchableText } from "../../../lib/domain/venues/normalization";
-import { rowHasMultipleProgrammeRooms } from "../../../lib/domain/venues/shared-caption-venue";
+import { findPositiveLocativeVenueHandleEvidence, normalizeHandle, toSearchableText } from "../../../lib/domain/venues/normalization";
+import { programmeWithdrawnOrMoved, rowHasMultipleProgrammeRooms } from "../../../lib/domain/venues/shared-caption-venue";
 import {
   hasHumanReviewableStructuredSourceAttestation,
   nextEventUpdatedAt,
@@ -39,6 +39,20 @@ export function ownerConfirmsPremises(handle: string, claims: string[], venueNam
     handle === account && claims.every(claim => toSearchableText(claim) === complex) &&
     toSearchableText(venueName) === name && toSearchableText(location) === address &&
     folded.includes(" " + self + " "));
+}
+
+// Accept a transposed club label only when the same notice explicitly locates
+// the show at a unique directory handle. Never treat a building as a room.
+export function reorderedClubClaim(claim: string, caption: string) {
+  const match = /^(club|klub) ([\p{L}\d][\p{L}\d./ -]{1,42})$/iu.exec(claim.trim());
+  if (!match || programmeWithdrawnOrMoved(caption) || /\b(?:sala|room|stage|bina|hall|hala|klub|club)\b/iu.test(match[2])) return;
+  const handles = new Set([...caption.matchAll(/@([a-z0-9_]+(?:\.[a-z0-9_]+)*)/giu)].map(m => normalizeHandle(m[1])));
+  if (!handles.size || handles.size > 12) return;
+  const alias = match[2].trim() + " " + match[1];
+  const located = [...handles].filter(handle => findPositiveLocativeVenueHandleEvidence({
+    evidenceText: caption, handle, venueNames: [claim, alias, match[2]],
+  }));
+  if (located.length === 1) return { alias, handle: located[0] };
 }
 
 export const upcomingVenueRepairPlan = v.object({
@@ -171,6 +185,20 @@ export async function prepareUpcomingVenueRepair(
   const resolutions = await resolveVenueClaimsForWrite(ctx, [...savedClaims, accountClaim]);
   const explicit = savedClaims.map((claim) => resolutions.get(claim));
   const accountResolution = resolutions.get(accountClaim);
+  if (savedClaims.length === 1 && claims.length === 1 && explicit[0]?.resolution.status === "unresolved" &&
+      !explicit[0].excludedVenueClaim && !explicit[0].resolution.candidates.length &&
+      event.sourceCaption === sourcePost.caption && event.instagramPostId === sourcePost.postId &&
+      event.dateEvidenceResolvedDate === event.date && event.dateEvidenceIsRelative === false &&
+      canRecheck(event) && Array.isArray(raw?.schedule_entries) && raw.schedule_entries.length <= 1) {
+    const evidence = reorderedClubClaim(savedClaims[0], sourcePost.caption ?? "");
+    if (evidence) {
+      const names = await resolveVenueClaimsForWrite(ctx, [evidence.alias, "@" + evidence.handle]);
+      const alias = names.get(evidence.alias), located = names.get("@" + evidence.handle);
+      if (alias?.resolution.status === "resolved" && located?.resolution.status === "resolved" &&
+          alias.venueFields.venueId === located.venueFields.venueId &&
+          normalizeHandle(alias.venueFields.venueInstagramHandle ?? "") === evidence.handle) explicit[0] = alias;
+    }
+  }
   const mappedVenueAccount = fields.sourceAccountRole === "venue" &&
     sourceAccount?.active && sourceAccount.role === "venue" && sourceAccount.venueId &&
     accountResolution?.venueFields.venueId === sourceAccount.venueId &&

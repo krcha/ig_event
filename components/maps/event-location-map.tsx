@@ -24,6 +24,8 @@ const BELGRADE_ZOOM = 14;
 type EventLocationMapProps = {
   className?: string;
   controls?: ReactNode;
+  filters?: ReactNode;
+  fitSelection?: boolean;
   locations: EventMapLocation[];
   selectedLocationId: string | null;
   onSelectLocation: (id: string) => void;
@@ -31,7 +33,7 @@ type EventLocationMapProps = {
   loadingEvents?: boolean;
 };
 
-export function EventLocationMap({ className, controls, locations, selectedLocationId, onSelectLocation, possibleEventIds = [], loadingEvents = false }: EventLocationMapProps) {
+export function EventLocationMap({ className, controls, filters, fitSelection, locations, selectedLocationId, onSelectLocation, possibleEventIds = [], loadingEvents = false }: EventLocationMapProps) {
   const locale = useLocale();
   const locationsSnapshot = JSON.stringify(locations);
   const mapLocations = useMemo(() => JSON.parse(locationsSnapshot) as EventMapLocation[], [locationsSnapshot]);
@@ -354,11 +356,17 @@ export function EventLocationMap({ className, controls, locations, selectedLocat
         map.setView(BELGRADE_CENTER, BELGRADE_ZOOM, { animate: false });
       }
       resetMapRef.current = resetMap;
-      resetMap();
+      function showSelection() {
+        if (fitSelection && mapLocations.length) {
+          map.fitBounds(mapLocations.map(point => [point.latitude, point.longitude] as [number, number]),
+            { animate: false, maxZoom: BELGRADE_ZOOM, paddingTopLeft: [36, 140], paddingBottomRight: [36, 50] });
+        } else resetMap();
+      }
+      showSelection();
       const updateViewport = () => {
         map.closePopup();
         map.invalidateSize({ pan: false });
-        resetMap();
+        showSelection();
       };
       desktopViewport.addEventListener("change", updateViewport);
       removeViewportListener = () => {
@@ -386,7 +394,7 @@ export function EventLocationMap({ className, controls, locations, selectedLocat
       mapRef.current?.remove();
       mapRef.current = null;
     };
-  }, [mapLocations, mapInstanceId, onSelectLocation, possibleIds, locale, loadingEvents]);
+  }, [mapLocations, mapInstanceId, onSelectLocation, possibleIds, locale, loadingEvents, fitSelection]);
 
   useEffect(() => {
     if (status !== "ready") return;
@@ -432,6 +440,7 @@ export function EventLocationMap({ className, controls, locations, selectedLocat
             </>
           ) : null}
         </div>
+        {filters}
         {status === "ready" && !loadingEvents ? (
           <span className="hidden rounded-full border border-border bg-card/95 px-3 py-2 text-xs font-semibold text-foreground shadow-lg lg:inline">
             {mapLocations.length} <PublicText text={mapLocations.length === 1 ? "venue" : "venues"} /><PublicText text={" on the map"} /></span>

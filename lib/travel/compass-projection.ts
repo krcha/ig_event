@@ -6,10 +6,11 @@ import { getNightlifeDefaultDateKey, addDaysToDateKey } from "../events/nightlif
 import { normalizeEventTime } from "../events/event-time";
 import { getBelgradeNow, getOpenNowEventWindow, getVenueClosingForEventStart } from "../venues/venue-open-now";
 import type { PublicVenue } from "../venues/public-venue-pages";
-import { isCoordinates } from "./location";
+import { isCoordinates, type Coordinates } from "./location";
 import { currentProgramme, hasProgrammeStart, eventEndedBeforeArrival, eventStartedBy, isCompassProgrammeInOuting, type CompassMusicProfile, type CompassPlace, type CompassProgramme } from "./compass";
 import { getCompassVenueType } from "./venue-profile";
 import { venueRequiresPhysicalDetails } from "../taxonomy/venue-types";
+import { groupPublicVenueProfiles } from "../venues/public-venue-groups";
 
 export const COMPASS_HISTORY_DAYS = 30;
 const MAX_VENUE_PROGRAMMES = 12;
@@ -35,6 +36,7 @@ export function projectCompassEvent(event: ProgrammeInput): CompassProgramme {
   const taxonomy = "genreEstimated" in event ? event.eventTaxonomy : getEventDiscoveryTaxonomy(event);
   const time = hasProgrammeStart(event) ? event.time : undefined;
   return { id: event._id, title: event.title, date: event.date, ...(time ? { time } : {}),
+    ...(event.ticketPrice ? { ticketPrice: event.ticketPrice } : {}),
     taxonomy, musicProfile: programmeProfile(event, taxonomy) };
 }
 
@@ -110,15 +112,16 @@ function groupByVenue<T extends ProgrammeInput>(events: readonly T[]) {
 }
 
 export function projectOutingDirectory(venues: readonly PublicVenue[]): CompassPlace[] {
-  return venues.flatMap(venue => {
-    const point = { latitude: venue.latitude!, longitude: venue.longitude! };
-    if (!isCoordinates(point) || !venueRequiresPhysicalDetails(venue.category)) return [];
+  const places = venues.filter((venue): venue is PublicVenue & Coordinates =>
+    isCoordinates(venue) && venueRequiresPhysicalDetails(venue.category));
+  return groupPublicVenueProfiles(places).map(venue => {
     const venueType = getCompassVenueType(venue);
-    return [{ ...point, id: venue._id, name: venue.name,
+    return { latitude: venue.latitude, longitude: venue.longitude, id: venue._id, name: venue.name,
+      ...(venue.aliasVenueIds ? { aliasVenueIds: venue.aliasVenueIds, aliasNames: venue.aliasNames } : {}),
       ...(venue.location ? { address: venue.location } : {}),
       hours: { hoursJson: venue.hoursJson, hoursSource: venue.hoursSource, hoursTimezone: venue.hoursTimezone, hoursExpiresAt: venue.hoursExpiresAt },
       ...(venueType ? { venueType } : {}),
-    }];
+    };
   });
 }
 
@@ -126,7 +129,7 @@ export function projectCompassPlaces(venues: readonly PublicVenue[], events: rea
   const current = getBelgradeNow(now);
   const byVenue = groupByVenue(events);
   return projectOutingDirectory(venues).map(place => {
-    const rows = byVenue.get(place.id) ?? [];
+    const rows = [place.id, ...(place.aliasVenueIds ?? [])].flatMap((id) => byVenue.get(id) ?? []);
     const closing = getVenueClosingForEventStart({ date: current.date, startTime: current.time, venueHours: place.hours });
     return { ...place, ...projectCompassMusicContext(rows, now), ...(closing ? { hoursLabel: closing.time } : {}),
       programmes: projectCompassProgrammes(rows, now) };

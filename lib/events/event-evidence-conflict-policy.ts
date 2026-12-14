@@ -300,7 +300,7 @@ function weekdaysMentioned(value: string): number[] {
   return matches;
 }
 
-function explicitDatesMentioned(value: string, resolvedDate: string): string[] {
+export function explicitDatesMentioned(value: string, resolvedDate: string): string[] {
   const matches = new Set<string>();
   for (const match of String(value ?? "").matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/gu)) {
     matches.add(`${match[1]}-${match[2]}-${match[3]}`);

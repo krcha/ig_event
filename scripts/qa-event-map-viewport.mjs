@@ -31,11 +31,15 @@ for (const desktop of [false, true]) for (const pins of [[], locations]) {
   let refsCursor = 0, stateCursor = 0, effects = [];
   const refs = [], states = [], markers = [], views = [], viewportListeners = new Set();
   let initialOptions, removed = false, locationFix;
+  let fitSelection = false, fitted;
   const viewport = { matches: desktop, addEventListener: (_type, cb) => viewportListeners.add(cb), removeEventListener: (_type, cb) => viewportListeners.delete(cb) };
   const map = {
     createPane: () => element(), closePopup() {}, invalidateSize() {}, hasLayer: () => false,
     setView(point, zoom) { views.push({ point: [...point], zoom }); return this; },
-    fitBounds() { assert.fail("Distant venue points must not fit the city viewport."); },
+    fitBounds(points) {
+      assert.equal(fitSelection, true, "Distant venue points must not fit the default city viewport.");
+      fitted = points;
+    },
     getZoom: () => views.at(-1)?.zoom ?? initialOptions.zoom,
     remove() { removed = true; },
   };
@@ -90,7 +94,7 @@ for (const desktop of [false, true]) for (const pins of [[], locations]) {
   let selectedLocationId = null;
   function render() {
     refsCursor = 0; stateCursor = 0; effects = [];
-    return compiled.exports.EventLocationMap({ locations: pins, possibleEventIds: [], selectedLocationId, onSelectLocation() {} });
+    return compiled.exports.EventLocationMap({ locations: pins, possibleEventIds: [], selectedLocationId, fitSelection, onSelectLocation() {} });
   }
   render();
   const cleanup = effects[0]();
@@ -122,5 +126,13 @@ for (const desktop of [false, true]) for (const pins of [[], locations]) {
   cleanup();
   assert.equal(removed, true);
   assert.equal(viewportListeners.size, 0);
+  if (pins.length) {
+    fitSelection = true;
+    render();
+    const dispose = effects[0]();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(fitted, pins.map(pin => [pin.latitude, pin.longitude]), "Explicit mixed-city view includes every selected marker.");
+    dispose();
+  }
 }
 console.log("Map viewport QA passed: empty/mixed-city pins, mobile/desktop, city reset, breakpoint, explicit selection, geolocation and cleanup.");

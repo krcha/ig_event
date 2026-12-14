@@ -4,7 +4,9 @@ import { PublicText } from "@/components/i18n/public-text";
 
 import { Bookmark, CalendarDays, ChevronRight, Heart, Loader2, Sparkles } from "lucide-react";
 import { LocalizedLink as Link } from "@/components/i18n/public-text";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { SavedUpdates, useGuestUpdates } from "./saved-updates";
+import type { SavedChange } from "@/lib/user-library/saved-changes";
 import { EventMetaRow } from "@/components/events/event-meta";
 import { EventSessionLabel } from "@/components/events/event-session-label";
 import { SaveEventButton } from "@/components/events/save-event-button";
@@ -21,6 +23,10 @@ import { nextEventsByVenue } from "@/lib/user-library/next-venue-events";
 import { cn } from "@/lib/utils";
 
 export type SavedLibraryEvent = {
+  changes?: SavedChange[];
+  reviewedNotice?: string;
+  venueLocation?: string;
+  timeStatus?: string;
   _id: string;
   title: string;
   description?: string;
@@ -229,25 +235,13 @@ function mergeDisplayTimeFields(
   event: SavedLibraryEvent,
   reference: SavedLibraryEvent | undefined,
 ): SavedLibraryEvent {
-  if (!reference) {
+  if (!reference?.displayTimeLabel || reference.date !== event.date || reference.time !== event.time ||
+      reference.venueId !== event.venueId || event.timeStatus === "unknown") {
     return event;
   }
 
-  const referenceVenueId =
-    typeof reference.venueId === "string" && reference.venueId.length > 0
-      ? reference.venueId
-      : undefined;
-  const eventWithVenueId =
-    referenceVenueId && referenceVenueId !== event.venueId
-      ? { ...event, venueId: referenceVenueId }
-      : event;
-
-  if (!reference.displayTimeLabel) {
-    return eventWithVenueId;
-  }
-
   return {
-    ...eventWithVenueId,
+    ...event,
     dayPeriod: reference.dayPeriod,
     displayTimeEnd: reference.displayTimeEnd,
     displayTimeLabel: reference.displayTimeLabel,
@@ -470,7 +464,14 @@ export function SavedLibraryPanel({
     outingDate,
     savedEventIds,
     savedEvents,
+    savedNotices,
   } = useUserLibrary();
+  const openedWithCachedLibrary = useRef(isLibraryLoaded && isSignedIn);
+  useEffect(() => {
+    if (!openedWithCachedLibrary.current) return;
+    openedWithCachedLibrary.current = false;
+    void refreshLibrary();
+  }, [refreshLibrary]);
   const [activeSegment, setActiveSegment] = useState<SavedSegment>("events");
   const initialSavedIds = useMemo(() => new Set(initialSavedEventIds), [initialSavedEventIds]);
   const initialFavoriteIds = useMemo(
@@ -483,16 +484,17 @@ export function SavedLibraryPanel({
     () => (isLibraryLoaded ? normalizeEvents(savedEvents) : normalizeEvents(initialSavedEvents)),
     [initialSavedEvents, isLibraryLoaded, savedEvents],
   );
+  const guest = useGuestUpdates(baseSavedEvents, outingDate, isLibraryLoaded);
   const upcomingEventsById = useMemo(
     () => new Map(upcomingEvents.map((event) => [event._id, event])),
     [upcomingEvents],
   );
   const hydratedSavedEvents = useMemo(
     () =>
-      baseSavedEvents.map((event) =>
+      guest.events.map((event) =>
         mergeDisplayTimeFields(event, upcomingEventsById.get(event._id)),
       ),
-    [baseSavedEvents, upcomingEventsById],
+    [guest.events, upcomingEventsById],
   );
   const hydratedFavoriteVenues = isLibraryLoaded
     ? normalizeVenues(favoriteVenues)
@@ -532,6 +534,7 @@ export function SavedLibraryPanel({
 
   return (
     <section className="space-y-3 sm:space-y-4">
+      <SavedUpdates guest={guest} notices={savedNotices} />
       <header className="hero-panel px-4 py-4 sm:px-6 sm:py-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>

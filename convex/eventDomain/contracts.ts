@@ -117,7 +117,18 @@ export const eventTimeEvidenceKind = v.union(
   v.literal("doors_open_only"),
 );
 
+export const programmeStart = v.object({
+  eventVersion: v.number(),
+  supportingId: v.id("events"),
+  supportingVersion: v.number(),
+  includePrice: v.optional(v.boolean()),
+  postId: v.id("scrapedPosts"),
+  revision: v.number(),
+});
+
 export const eventDocument = v.object({
+  programmeStart: v.optional(programmeStart),
+  programmePriceFloorAt: v.optional(v.number()),
   directorySearchCredits: v.optional(directorySearchCredits),
   _creationTime: v.number(),
   _id: v.id("events"),

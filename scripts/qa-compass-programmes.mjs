@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { CLOSE_MUSIC_GENRE_PAIRS, CONTRASTING_MUSIC_GENRE_PAIRS } from "../lib/taxonomy/music-genre-relations.ts";
 import { haversineMeters } from "../lib/travel/location.ts";
-import { getCompassView, requestOutingPart } from "../lib/travel/outing-request.ts";
+import { attachOutingProgrammes, getCompassView, requestOutingPart } from "../lib/travel/outing-request.ts";
+import { groupPublicVenueProfiles } from "../lib/venues/public-venue-groups.ts";
 import { compactCompassHoursJson } from "../lib/venues/venue-hours-cache.ts";
 import { MUSIC_GENRES, getEventDiscoveryTaxonomy } from "../lib/taxonomy/event-discovery.ts";
 import { sortPublicEventsByDateVenueTimeTitle } from "../lib/events/public-event-sort.ts";
@@ -97,6 +98,41 @@ const lineup = [
 const providerHours = { hoursSource: "osm", hoursJson: hoursJson.replace('"manual"', '"osm"') };
 const googleHours = { hoursSource: "google", hoursJson: hoursJson.replace('"manual"', '"google"') };
 assert.deepEqual(projectOutingDirectory([{ ...venue("promoter"), category: "promoter" }]), []);
+{
+  const bam = { ...venue("bam"), instagramHandle: "bamclubbelgrade", name: "BAM Club", location: "Jevrejska 24, Beograd 11000", googlePlaceId: "google-bam" };
+  const jazz = { ...bam, _id: "jazz", name: "Jazz Club BAM Belgrade", instagramHandle: "jazzclubbam", aliases: ["Bam Jazz"] };
+  const alias = { ...bam, _id: "alt", name: "BAM CLUB BELGRADE", instagramHandle: "bamklub011", location: "Jevrejska 24, Beograd", googlePlaceId: undefined };
+  const allProfiles = [alias, bam, jazz];
+  const [grouped] = groupPublicVenueProfiles(allProfiles);
+  assert.equal(grouped._id, "bam");
+  assert.deepEqual(grouped.aliasVenueIds, ["jazz", "alt"]);
+  assert.ok(grouped.aliases.includes("Bam Jazz") && grouped.aliases.includes("bamklub011"));
+  assert.equal(grouped.hoursJson, bam.hoursJson);
+  assert.equal(bam.aliases, undefined);
+  assert.deepEqual(groupPublicVenueProfiles(allProfiles.reverse()), [grouped], "The chosen profile is independent of read order.");
+  for (const patch of [
+    { name: "A separate stage" }, { category: "promoter" }, { publicStatus: "hidden" },
+    { location: "Other street 24" }, { latitude: 44.811 }, { googlePlaceId: "different" },
+  ]) assert.equal(groupPublicVenueProfiles([bam, { ...jazz, ...patch }]).length, 2);
+  const rooms = ["20/44", "Studio Stajga", "Bar44"].map(name => ({ ...venue(name), googlePlaceId: "shared", location: "Karađorđeva 44" }));
+  assert.equal(projectOutingDirectory(rooms).length, 3, "Sharing a Google listing and a pin is insufficient.");
+  const groupedPlaces = projectOutingDirectory(allProfiles);
+  assert.equal(groupedPlaces.length, 1);
+  assert.equal(groupedPlaces[0].id, bam._id);
+  const bookings = [event("main-slot", ["house"], { venueId: bam._id }), event("alt-slot", ["rock"], { venueId: alias._id })];
+  const full = projectCompassPlaces(allProfiles, bookings, now);
+  assert.deepEqual(full[0].programmes.map(item => item.id), ["main-slot", "alt-slot"]);
+  const [combined] = attachOutingProgrammes(groupedPlaces, [
+    { venueId: bam._id, programmes: [full[0].programmes[0]] },
+    { venueId: alias._id, programmes: full[0].programmes },
+  ]);
+  assert.deepEqual(combined.programmes, full[0].programmes, "An alias event survives the independent directory and programme requests exactly once.");
+  const apex = { ...venue("apex"), location: "Strahinjića Bana 71", name: "APEX LAB Beograd", instagramHandle: "apexlab.beograd" };
+  const lako = { ...apex, _id: "lako", name: "Lako → now APEX LAB", instagramHandle: "lako_lounge" };
+  assert.deepEqual(groupPublicVenueProfiles([lako, apex])[0].aliasNames, [lako.name]);
+  const sipaj = { ...venue("sipaj"), name: "SIPAJ, NE PITAJ", location: "Bulevar vojvode Mišića 11", instagramHandle: "sipajnepitajkafana" };
+  assert.deepEqual(groupPublicVenueProfiles([sipaj, { ...sipaj, _id: "second", instagramHandle: "kafanasipajnepitaj" }])[0].aliasVenueIds, ["second"]);
+}
 const projected = projectCompassPlaces([venue("source"), ...lineup.map((row, index) => ({
   ...venue(row.venueId, origin.latitude + (index + 1) * .0004),
   ...(row.venueId === "mismatched" ? { ...providerHours, hoursSource: "google" } : {}),

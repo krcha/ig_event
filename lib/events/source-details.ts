@@ -1,6 +1,7 @@
 import { getConfirmedEventSchemaFacts, readEventEvidenceRecord } from "./confirmed-event-schema-facts";
 import { normalizeEventTime } from "./event-time";
 import { readPersistedSourceOccurrenceBinding } from "./source-occurrence-representation";
+import { readVisitorDetails } from "./visitor-details";
 import type { MusicGenre } from "../taxonomy/event-discovery";
 
 type Source = Parameters<typeof getConfirmedEventSchemaFacts>[0] & {
@@ -172,7 +173,7 @@ export function readSourceDetails(primary: Source, others: readonly Source[] = [
     !unsafeSeller.test(caption) && !/https?:\/\//iu.test(caption)
     ? readTicketSeller(lines) : undefined;
   const prices = lines.flatMap((line) => paidAdmission(line) ?? []);
-  const ticketPrice = prices.length === 1 && !sources.some((row) => row.ticketPrice) &&
+  const ticketPrice = sources.length > 1 && prices.length === 1 && !sources.some((row) => row.ticketPrice) &&
     caption.match(/rsd|din\b|дин|рсд|eur|€|\$/giu)?.length === 1 &&
     !/free|besplat|бесплат|pretprodaj|na ulazu|early bird|presale|donaci|vip|slobodan|guestlist|guest list|at the door/iu.test(caption)
     ? prices[0] : undefined;
@@ -190,6 +191,8 @@ export function readSourceDetails(primary: Source, others: readonly Source[] = [
     return match ? [match.map((value) => value.replace(/h$/iu, ":00"))] : [];
   });
   const start = getConfirmedEventSchemaFacts(primary, primary.venueId)?.time;
+  const visitor = sources.length === 1 && !unsafeSeller.test(caption)
+    ? readVisitorDetails(primary, lines, start) : {};
   const range = schedules[0];
   const duration = range && (toMinutes(range[2]) - toMinutes(range[1]) + 1440) % 1440;
   const confirmedSchedule = start && range && range[1] === start &&
@@ -199,6 +202,7 @@ export function readSourceDetails(primary: Source, others: readonly Source[] = [
     caption.match(/\d{1,2}(?::\d{2}|h\b)/giu)?.length === 2
     ? start + "–" + range[2] : undefined;
   return {
+    ...visitor,
     ...(ticketUrl ? { ticketUrl } : {}),
     ...(ticketSeller ? { ticketSeller } : {}),
     ...(ticketPrice ? { ticketPrice } : {}),

@@ -4,6 +4,8 @@ import { classifyOccurrenceRelationshipInvariant } from "../lib/domain/reconcili
 import { PUBLICATION_POLICY_VERSION } from "../lib/domain/publication/policy.ts";
 import { isExactServiceMerge } from "../lib/events/exact-service-merge.ts";
 import { isBoundDetailSource, readSourceDetails, readSplitSessionPrice } from "../lib/events/source-details.ts";
+import { readDoorsOnly } from "../lib/events/visitor-details.ts";
+import { describeVisit, visitWarning } from "../lib/events/visit-presentation.ts";
 import { loadSourceDetails } from "../convex/eventDomain/publicReads.ts";
 
 const detailPage = readFileSync(new URL("../app/(main)/events/[eventId]/page.tsx", import.meta.url), "utf8");
@@ -96,6 +98,86 @@ assert.equal(readSourceDetails(fixture("alpha", { sourceCaption: "Program: 22:00
 assert.equal(readSourceDetails(primary, [fixture("beta", { sourceCaption: "Genre: techno" })]).genre, undefined);
 
 const fromCaption = (sourceCaption, overrides = {}) => readSourceDetails(fixture("alpha", { sourceCaption, ...overrides }));
+const booking = "📞 Info i rezervacije: +381 60 123 45 67";
+const reserveUrl = "https://www.sevenrooms.com/reservations/test-club";
+assert.deepEqual(fromCaption(booking + "\nAge limit: 25+ | Dress code: Elegant\nStart 22:00h (ulaz od 21:00h)"), {
+  visitorDetails: { phone: "+381601234567", age: 25, doorsAt: "21:00" },
+});
+assert.deepEqual(fromCaption("Rezervacije na broj 060/123-4567."), { visitorDetails: { phone: "+381601234567" } });
+assert.deepEqual(fromCaption("Reservations: " + reserveUrl), { visitorDetails: { bookingUrl: reserveUrl } });
+assert.deepEqual(fromCaption("Rezervacije su obavezne.\nRezervacije se vrše putem DM."), {
+  visitorDetails: { bookingDm: true, bookingRequired: true },
+});
+for (const sourceCaption of [
+  "Informacije: 060 123 4567", "Foto: +381 60 123 4567", "Rezervacije: 060 123 4567#3",
+  "Rezervacije: +381 90 123 4567", "Rezervacije: +1 234 567 8901", "Reservations: javascript:alert(1)",
+  "Reservations: " + reserveUrl + "?redirect=https://evil.example/", "Reservations: " + reserveUrl + "/next",
+  "Reservations: https://www.sevenrooms.com.evil.example/reservations/test-club",
+  "Reservations: http://www.sevenrooms.com/reservations/test-club", "Rezervacije: DM @stranger",
+  booking + "\nNema rezervacija", booking + "\n" + booking, booking + "\nTel: 011 123 4567",
+  booking + "\nVenue: Different club", booking + "\n📍 Lokacija: Drugi klub", booking + "\n21.02.2099\n22.02.2099", booking + "\n22. februar",
+  booking + "\nPrevara", booking + "\nSold out", "Start 20:00h (ulaz od 19:00h)",
+  "Vrata: 21h\nVrata: 20h", "Doors: 22h", "Doors open: 23:00", "Age limit: 18+\nAge limit: 25+",
+]) assert.equal(fromCaption(sourceCaption).visitorDetails, undefined, sourceCaption);
+const bookingRow = fixture("alpha", { sourceCaption: booking });
+assert.deepEqual(readSourceDetails(bookingRow, [fixture("beta", { sourceCaption: booking })]), {});
+assert.deepEqual(readSourceDetails(fixture("alpha", { sourceCaption: booking }, { splitEventTotal: 2 })), {});
+assert.deepEqual(readSourceDetails({ ...bookingRow, sourceCaption: "Revised\n" + booking }), {});
+
+assert.deepEqual(fromCaption("Ulaz je slobodan!"), { ticketPrice: "Free" });
+assert.deepEqual(fromCaption("Ulaz: 1.100 RSD"), { ticketPrice: "1100 RSD" });
+assert.deepEqual(fromCaption("Ulaz: 20 € po osobi\nDepozit: 500 dinara po osobi\nMinimalna potrošnja: 100 EUR po stolu"), {
+  ticketPrice: "20 EUR", visitorDetails: {
+    admission: { amount: "20 EUR", unit: "person" }, deposit: { amount: "500 RSD", unit: "person" },
+    minimumSpend: { amount: "100 EUR", unit: "table" },
+  },
+});
+for (const sourceCaption of [
+  "Garderoba je besplatna", "Free jazz", "Ulaz slobodan do 20h", "Free admission\nVIP 800 RSD",
+  "Free entry\nLadies only", "Besplatan ulaz\nUz prijavu", "Free admission\nBefore 21h",
+  "Besplatan ulaz\nRezervacija je obavezna.", "Ulaz: 1000", "Ulaz: 2.50 RSD",
+  "Ulaz: 800 RSD\nCena ulaznice: 1000 RSD", "Ulaz: 1000 RSD\nPopust za članove",
+  "Pretprodaja: 800 RSD\nNa ulazu: 1000 RSD\nVIP: 2000 RSD", "Free entry\nDeposit: 20 EUR",
+]) assert.equal(fromCaption(sourceCaption).ticketPrice, undefined, sourceCaption);
+const tiers = fromCaption("Pretprodaja: 800 RSD\nNa ulazu: 1.000 RSD");
+assert.deepEqual(describeVisit("sr", tiers.ticketPrice).rows, [
+  { label: "Pretprodaja", value: "800 RSD" }, { label: "Na ulazu", value: "1000 RSD" },
+]);
+assert.equal(describeVisit("ru", tiers.ticketPrice).rows[1].label, "На входе");
+assert.equal(describeVisit("en", "1200").chip, "1200 · Currency not specified");
+assert.equal(describeVisit("sr", "Free").priceUnknown, false);
+assert.equal(describeVisit("sr", "TBD").priceUnknown, true);
+assert.equal(describeVisit("sr").priceUnknown, true);
+const deposit = describeVisit("sr", "Free screening; 900 RSD reservation deposit per person, redeemable on drinks and snacks");
+assert.equal(deposit.chip, undefined);
+assert.equal(deposit.rows[1].label, "Depozit");
+assert.match(deposit.rows[1].value, /^900 RSD po osobi .+piće i grickalice/u);
+const packages = fromCaption("CENA KARTE PO OSOBI:\nOd 01.02. do 10.02. – 60 € 20 karata\n(U cenu je uključeno sve – hrana i piće!)", { ticketPrice: "60 €" });
+assert.deepEqual(packages.visitorDetails, { mealIncluded: true });
+const tables = fromCaption("VAŽNE NAPOMENE ZA REZERVACIJE:\nBarski sto – minimum 4 osobe.\nKontakt: 060 123 4567", { ticketPrice: "10 EUR" });
+assert.deepEqual(tables.visitorDetails, { tableTerms: ["Barski sto – minimum 4 osobe."] });
+assert.deepEqual(fromCaption("( 1 FAZA traje do 01.02.2099)", { ticketPrice: "I faza: 10 EUR" }).visitorDetails,
+  { firstPhaseThrough: "01.02.2099" });
+
+const doorsOnly = { ...primary, time: "TBD", timeStatus: "unknown", timeEvidenceKind: "doors_open_only",
+  timeEvidenceText: "Ulaz od 21h", timeSource: "caption", sourceCaption: "⏰ Ulaz od 21h" };
+assert.equal(readDoorsOnly(doorsOnly), "21:00");
+assert.equal(readDoorsOnly({ ...doorsOnly, timeSource: "poster", timeEvidenceText: "Doors open at 20:30" }), "20:30");
+for (const patch of [
+  { time: "21:30" }, { timeStatus: "confirmed" }, { status: "pending" }, { venueId: undefined },
+  { sourceCaption: "Doors open at 20:00" }, { dateEvidenceResolvedDate: "2099-02-22" },
+  { timeEvidenceKind: "not_stated" }, { sourceCaption: "Ulaz od 21h\nUlaz od 22h" },
+  { sourceCaption: "Otkazano\nUlaz od 21h" },
+  { timeSource: "poster", timeEvidenceText: "Ulaz od 21h, program od 22h" },
+]) assert.equal(readDoorsOnly({ ...doorsOnly, ...patch }), undefined);
+
+const hours = (verified) => JSON.stringify({ version: 1, source: "manual", weekly: [], raw: { operatingStatus: {
+  status: "temporarily_closed", checkedAt: "2020-02-01T10:00:00Z", sourceUrls: ["https://venue.example/"], verified,
+} } });
+assert.match(visitWarning("sr", hours(true)), /privremeno zatvoreno/u);
+assert.equal(visitWarning("en", hours(false)), undefined);
+assert.equal(visitWarning("ru", undefined), undefined);
+assert.match(detailPage, /data-venue-warning="true"/u);
 assert.deepEqual(fromCaption("⏰ Program: 22h–02h\n🎟️ Cena karte: 1.500 RSD\n🎵 Music genre: blues"), {
   confirmedSchedule: "22:00–02:00", ticketPrice: "1500 RSD", genre: "jazz-blues",
 });

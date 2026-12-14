@@ -54,7 +54,8 @@ export function projectPublicEvent(
     sourceCaption: publicEvent.sourceCaption,
     sourcePostedAt: publicEvent.sourcePostedAt,
     status: publicEvent.status,
-    ticketPrice: publicEvent.ticketPrice,
+    ticketPrice: publicEvent.ticketPrice && event.programmePriceFloorAt === event.updatedAt && event.programmePriceFloorAt !== undefined
+      ? "od " + publicEvent.ticketPrice : publicEvent.ticketPrice,
     time: publicEvent.time,
     timeConfidence: publicEvent.timeConfidence,
     timeEvidenceText: publicEvent.timeEvidenceText,

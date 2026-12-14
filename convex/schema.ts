@@ -2,8 +2,9 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { acquisitionIssue, apifyAcquisitionReceipt } from "./internal/durableAcquisitionValues";
 import { analyticsEventFields, travelCounts } from "./analyticsValidators";
+import { issueSummary } from "./issueReportValues";
 import { accountEvidence, accountRank, accountWork, directoryFields, performerBackfillPhase, performerEvidence, performerSupport } from "./performerRegistryValues";
-import { directorySearchCredits } from "./eventDomain/contracts";
+import { directorySearchCredits, programmeStart } from "./eventDomain/contracts";
 import { eventDiscoveryTaxonomy, musicGenre, performerGenreMatch } from "./eventDiscoveryValues";
 
 const eventStatus = v.union(
@@ -303,6 +304,8 @@ export default defineSchema({
     artists: v.array(v.string()),
     description: v.optional(v.string()),
     reviewedDuplicateOf: v.optional(v.id("events")),
+    programmeStart: v.optional(programmeStart),
+    programmePriceFloorAt: v.optional(v.number()),
     reviewedSourceUpdate: v.optional(v.object({
       text: v.string(),
       sourceUrl: v.string(),
@@ -634,6 +637,10 @@ export default defineSchema({
   savedEvents: defineTable({
     userId: v.string(),
     eventId: v.id("events"),
+    savedFacts: v.optional(v.object({
+      date: v.string(), time: v.string(), title: v.string(), venue: v.string(),
+      address: v.string(), price: v.string(), notice: v.string(),
+    })),
     createdAt: v.number(),
   })
     .index("by_user", ["userId"])
@@ -1271,6 +1278,14 @@ export default defineSchema({
       "sourceOccurrenceKey",
     ])
     .index("by_event", ["migrationKey", "eventId"]),
+  issueReports: defineTable({
+    ...issueSummary,
+    reporterDigest: v.string(),
+    reviewedBy: v.optional(v.string()),
+  })
+    .index("by_state_submittedAt", ["state", "submittedAt"])
+    .index("by_reporterDigest_submittedAt", ["reporterDigest", "submittedAt"])
+    .index("by_target_submittedAt", ["target", "submittedAt"]),
   venueAuditLog: defineTable({
     venueId: v.id("venues"),
     action: v.string(),

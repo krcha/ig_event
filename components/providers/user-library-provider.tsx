@@ -55,6 +55,7 @@ type LibraryVenue = {
 };
 
 type UserLibraryPayload = {
+  savedNotices?: SavedNotices;
   favoriteVenueIds?: unknown;
   favoriteVenues?: unknown;
   savedEventIds?: unknown;
@@ -76,6 +77,7 @@ type ToggleFavoriteVenueOptions = {
 };
 
 type UserLibraryContextValue = {
+  savedNotices: SavedNotices;
   error: string | null;
   favoriteVenueIds: ReadonlySet<string>;
   favoriteVenues: readonly LibraryVenue[];
@@ -99,8 +101,11 @@ type UserLibraryContextValue = {
 };
 
 const emptySet = new Set<string>();
+const emptyNotices = { unavailable: 0, postponed: 0, cancelled: 0 };
+type SavedNotices = typeof emptyNotices;
 
 const UserLibraryContext = createContext<UserLibraryContextValue>({
+  savedNotices: emptyNotices,
   error: null,
   favoriteVenueIds: emptySet,
   favoriteVenues: [],
@@ -213,6 +218,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
   const [savedEventIds, setSavedEventIds] = useState<Set<string>>(new Set());
   const [favoriteVenueIds, setFavoriteVenueIds] = useState<Set<string>>(new Set());
   const [savedEvents, setSavedEvents] = useState<LibraryEvent[]>([]);
+  const [savedNotices, setSavedNotices] = useState<SavedNotices>(emptyNotices);
   const [favoriteVenues, setFavoriteVenues] = useState<LibraryVenue[]>([]);
   const [pendingSavedEventIds, setPendingSavedEventIds] = useState<Set<string>>(new Set());
   const [pendingFavoriteVenueIds, setPendingFavoriteVenueIds] = useState<Set<string>>(new Set());
@@ -248,6 +254,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
       setSavedEventIds(new Set(guest.map(record => record.event._id)));
       setFavoriteVenueIds(new Set());
       setSavedEvents(guest.map(record => record.event));
+      setSavedNotices(emptyNotices);
       setFavoriteVenues([]);
       setPendingSavedEventIds(new Set());
       setPendingFavoriteVenueIds(new Set());
@@ -297,6 +304,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
       nextVenues = !edit.favorite ? removeById(nextVenues, id) : edit.venue ? upsertById(nextVenues, edit.venue) : nextVenues;
     }
     setSavedEventIds(nextIds);
+    setSavedNotices(body.savedNotices ?? emptyNotices);
     setFavoriteVenueIds(nextFavoriteIds);
     setSavedEvents(nextEvents);
     setFavoriteVenues(nextVenues);
@@ -315,6 +323,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
           return;
         }
         if (libraryOwnerRef.current !== (isSignedIn ? userId : null)) {
+          setSavedNotices(emptyNotices);
           setSavedEventIds(new Set()); setSavedEvents([]);
           setFavoriteVenueIds(new Set()); setFavoriteVenues([]);
         }
@@ -536,6 +545,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
     catch {
       if (authRef.current.userId !== owner) return;
       if (libraryOwnerRef.current !== owner) {
+        setSavedNotices(emptyNotices);
         setSavedEventIds(new Set()); setSavedEvents([]); setFavoriteVenueIds(new Set()); setFavoriteVenues([]);
       }
       setLibraryUserId(owner); setIsLibraryLoaded(true);
@@ -557,6 +567,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
       refreshLibrary: reloadLibrary,
       savedEventIds: matchingOwner ? savedEventIds : emptySet,
       savedEvents: matchingOwner ? savedEvents : [],
+      savedNotices: matchingOwner && isSignedIn ? savedNotices : emptyNotices,
       saveEvents,
       setSavedEvent,
       toggleFavoriteVenue,
@@ -578,6 +589,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
       matchingOwner,
       savedEventIds,
       savedEvents,
+      savedNotices,
       saveEvents,
       setSavedEvent,
       toggleFavoriteVenue,

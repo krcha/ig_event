@@ -184,6 +184,7 @@ function toCalendarEventSummary(event: PublicEvent): CalendarEventSummary {
     venueInstagramFollowerCount: event.venueInstagramFollowerCount,
     venueLatitude: event.venueLatitude,
     venueLongitude: event.venueLongitude,
+    venueLocation: event.venueLocation,
     artists: event.artists,
     eventType: event.eventType,
     eventTaxonomy: event.eventTaxonomy,
@@ -334,7 +335,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
             height={skylineWide.height} src={skylineWide.src} width={skylineWide.width} />
         </picture>
         <div><h1 className={mobileStyles.heading} id="events-heading" lang={LOCALE_LANGUAGE_TAGS[locale]}>{publicDayHeading(locale, selectedDayKey, todayKey)}</h1>
-          <p className={mobileStyles.total}><span data-calendar-mobile-day-count="true">{selectedDayEventCount}</span> {eventNoun(locale, selectedDayEventCount)}<PublicText text={" u gradu"} /></p>
+          <p className={mobileStyles.total}><span data-calendar-mobile-day-count="true">{selectedDayEventCount}</span> {eventNoun(locale, selectedDayEventCount)} {locale === "sr" ? "ukupno" : locale === "ru" ? "всего" : "in total"}</p>
         </div>
         <p className={mobileStyles.selectedDate}>{dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1)}</p>
       </section>
@@ -344,7 +345,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
       {error ? <p className="py-4 text-sm text-destructive" role="alert"><PublicText text={error} /></p> : <CalendarAgenda
         key={JSON.stringify([selectedDayKey, venueSelection.value, selectedSearchQuery, hiddenCategoriesParam, selectedSortMode, openNowActive])}
         events={projectCalendarAgendaEvents(sortedDayAgendaEvents, new Map(sortedDayAgendaEvents.map((event, index) => [event._id, index])), openNowStates)}
-        openNowActive={openNowActive} sortMode={selectedSortMode} hasActiveFilters={hasActiveFilters}
+        openNowActive={openNowActive} selectedDay={selectedDayKey} sortMode={selectedSortMode} hasActiveFilters={hasActiveFilters}
         clearFiltersHref={`/${buildQueryString({ month: monthParam, day: selectedDayKey })}`} />}
 
       <section

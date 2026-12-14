@@ -1,6 +1,7 @@
 import { getEventTimeSortMinutes } from "./event-time.ts";
 import { addDaysToDateKey, getNightlifeDefaultDateKey } from "./nightlife-date.ts";
 import type { PublicEvent } from "./public-events";
+import type { CityFilter } from "./event-city";
 import type { PublicVenueDirectoryItem } from "../venues/public-venue-pages";
 import { getOpenNowEventWindow, matchesOpenNowEvent } from "../venues/venue-open-now.ts";
 
@@ -62,9 +63,10 @@ export function normalizeMapDateKey(value: string | undefined, fallback: string)
     : fallback;
 }
 
-export function buildEventMapHref(date: string, options: { openNow?: boolean } = {}): string {
+export function buildEventMapHref(date: string, options: { openNow?: boolean; city?: CityFilter } = {}): string {
   const query = new URLSearchParams({ date });
   if (options.openNow) query.set("open", "now");
+  if (options.city && options.city !== "belgrade") query.set("city", options.city);
   return `/map?${query.toString()}`;
 }
 
