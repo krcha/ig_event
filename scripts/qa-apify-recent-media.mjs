@@ -234,6 +234,27 @@ try {
   assert.deepEqual(inaccessibleIssues, [{ reason: "provider_error_row" }]);
   await scenario([], [], { onAcquisitionIssue: () => assert.fail("A genuine empty dataset has no error.") });
 
+  const noItems = { error: "no_items", errorDescription: "Empty or private profile. Private provider text." };
+  for (const [rows, expectedCode] of [
+    [[noItems], "no_items"],
+    [[noItems, { error: "no_items" }], "no_items"],
+    [[{ error: "rate_limit", errorDescription: "no_items" }], undefined],
+    [[{ error: "NO_ITEMS" }], undefined],
+    [[{ error: { code: "no_items" } }], undefined],
+    [[noItems, { error: "provider_down" }], undefined],
+    [[noItems, null], undefined],
+    [[noItems, SINGLE], undefined],
+  ]) {
+    const diagnostics = [];
+    const result = await scenario(rows, [], {
+      onAcquisitionIssue: (issue, code) => diagnostics.push({ issue, code }),
+    });
+    assert.deepEqual(diagnostics, [{ issue: { reason: "provider_error_row" }, code: expectedCode }]);
+    assert.equal(result.calls.length, 1);
+    assert.equal(result.markerCount, 1);
+    assert.deepEqual(result.posts.map(post => post.postId), rows.includes(SINGLE) ? [SINGLE.id] : []);
+  }
+
   for (const failingPhase of ["basic", "details"]) {
     const recorded = {};
     let failOnce = true;

@@ -769,7 +769,7 @@ for (const state of [
   assert.equal(releases, 1);
 }
 
-for (const outcome of ["error", "empty", "partial"]) {
+for (const outcome of ["error", "no_items", "mixed_errors", "empty", "partial"]) {
   const savedReceipt = { basic: { runId: "accepted", datasetId: "known" }, onlyPostsNewerThan: "2026-10-16T12:00:00.000Z" };
   const issue = { reason: "provider_error_row" };
   const submitted = [];
@@ -789,7 +789,9 @@ for (const outcome of ["error", "empty", "partial"]) {
     },
     scrape: async (options) => {
       assert.deepEqual(options.resumeApify, savedReceipt);
-      if (outcome !== "empty") options.onAcquisitionIssue(issue);
+      if (outcome === "no_items" || outcome === "mixed_errors") options.onAcquisitionIssue(issue, "no_items");
+      if (outcome === "mixed_errors") options.onAcquisitionIssue({ reason: "details_unavailable" });
+      if (outcome === "error" || outcome === "partial") options.onAcquisitionIssue(issue);
       return outcome === "partial" ? [post] : [];
     },
     persist: async (_client, _handle, posts) => posts.map((p) => ({ ...p, scrapedPostId: "saved", sourceRevision: 1 })),
@@ -798,10 +800,16 @@ for (const outcome of ["error", "empty", "partial"]) {
   if (outcome === "empty") {
     assert.equal(response.outcome, "no_post");
     assert.equal(submitted.at(-1).args.outcome, "no_post");
-  } else if (outcome === "error") {
+  } else if (outcome !== "partial") {
+    const expectedDetail = outcome === "no_items" ? "provider_no_items_unverified" : "provider_error_row";
     assert.equal(response.outcome, "failed");
+    assert.equal(response.detail, expectedDetail);
     assert.equal(submitted.length, 1);
-    assert.equal(submitted[0].args.acquisitionIssues[0].reason, issue.reason);
+    assert.equal(submitted[0].reference, "durableIngestionRuns:completeReceipt");
+    assert.equal(submitted[0].args.outcome, "failed");
+    assert.equal(submitted[0].args.detail, expectedDetail);
+    assert.deepEqual(Array.from(submitted[0].args.acquisitionIssues),
+      outcome === "mixed_errors" ? [issue, { reason: "details_unavailable" }] : [issue]);
   } else {
     assert.equal(response.processingPending, true);
     assert.equal(submitted.length, 1);

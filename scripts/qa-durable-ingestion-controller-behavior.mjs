@@ -1009,7 +1009,7 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal((await db.get(runId)).status, "completed");
 }
 
-{
+for (const detail of ["provider_error_row", "provider_no_items_unverified"]) {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", ["replay_venue"]);
   const workerId = "replay-worker";
@@ -1036,9 +1036,15 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   await assert.rejects(() => recordApifyAcquisitionPhase._handler(ctx(db), args), /lease/);
   const failedRow = { reason: "provider_error_row" };
   await completeReceipt._handler(ctx(db), { runId, receiptId: fetched.receiptId, workerId: "read-only-worker",
-    outcome: "failed", acquisitionIssues: [failedRow], serviceSecret: process.env.CRON_SECRET });
+    outcome: "failed", detail, acquisitionIssues: [failedRow], serviceSecret: process.env.CRON_SECRET });
   const terminal = await db.get(fetched.receiptId);
   assert.deepEqual(terminal.acquisitionIssues, [failedRow]);
+  assert.equal(terminal.status, "failed");
+  assert.equal(terminal.outcomeDetail, detail);
+  assert.equal(terminal.providerResultStatus, undefined);
+  assert.equal(terminal.providerAttemptCount, 1);
+  assert.equal(terminal.chargedMicros, 10_000);
+  assert.equal(await claim(db, runId, "after-error"), null);
   assert.equal((await db.get(terminal.chunkId)).terminalReceiptCount, 1);
   assert.equal((await probe(db, runId)).failedReceiptCount, 1);
 }

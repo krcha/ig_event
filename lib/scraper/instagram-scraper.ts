@@ -98,7 +98,7 @@ type ScrapeInstagramAccountOptions = {
   resumeApify?: ApifyAcquisitionReceipt;
   finalApifyReadAttempt?: boolean;
   onApifyRunAccepted?: (phase: "basic" | "details", receipt: ApifyPhaseReceipt, cutoff: string) => Promise<void>;
-  onAcquisitionIssue?: (issue: InstagramAcquisitionIssue) => void;
+  onAcquisitionIssue?: (issue: InstagramAcquisitionIssue, datasetError?: "no_items") => void;
   onFollowerObservation?: (observation: InstagramFollowerObservation) => void;
 };
 
@@ -1290,7 +1290,8 @@ export async function scrapeInstagramAccount(
     const basic = await runPhase(input, runOptions.maxTotalChargeUsd);
     const cutoffMs = Date.parse(options.resumeApify?.onlyPostsNewerThan ?? input.onlyPostsNewerThan);
     if (basic.items.some((item) => item && typeof item === "object" && item.error != null)) {
-      options.onAcquisitionIssue?.({ reason: "provider_error_row" });
+      const noItemsOnly = basic.items.every((item) => item?.error === "no_items");
+      options.onAcquisitionIssue?.({ reason: "provider_error_row" }, noItemsOnly ? "no_items" : undefined);
     }
     const freshItems = basic.items.filter((item) => {
       if (!item || typeof item !== "object") return false;

@@ -385,6 +385,7 @@ export async function POST(request: Request) {
       // legacy singleton paid-fetch lease
       const receiptId = claimed.receiptId;
       const issues: InstagramAcquisitionIssue[] = [];
+      let noItemsOnly = false;
       const followerObservations: InstagramFollowerObservation[] = [];
       posts = await scrapeInstagramAccount({
         requestId: `durable:${runId}:${claimed.receiptId}`,
@@ -406,7 +407,10 @@ export async function POST(request: Request) {
             await convex.mutation(checkpointApify, { runId, receiptId, workerId, phase, accepted, onlyPostsNewerThan, serviceSecret });
             hasAcceptedApifyRun = true;
           },
-          onAcquisitionIssue: (issue) => { issues.push(issue); },
+          onAcquisitionIssue: (issue, datasetError) => {
+            noItemsOnly = issue.reason === "provider_error_row" && datasetError === "no_items";
+            issues.push(issue);
+          },
         } : {}),
       });
       const rawItemCount = getInstagramScrapeRawItemCount(posts);
@@ -423,13 +427,14 @@ export async function POST(request: Request) {
         }));
       }
       if (issues.length && posts.length === 0) {
+        const detail = noItemsOnly && issues.length === 1 ? "provider_no_items_unverified" : issues[0].reason;
         const completion = await convex.mutation(complete, {
-          runId, receiptId, workerId, outcome: "failed", detail: issues[0].reason, acquisitionIssues: issues, serviceSecret,
+          runId, receiptId, workerId, outcome: "failed", detail, acquisitionIssues: issues, serviceSecret,
         });
         await persistInstagramFollowerObservations(convex, followerObservations, serviceSecret);
         const cleanupDeferred = await runCompletionCleanupOrDefer(completion, true);
         if (cleanupDeferred) return cleanupDeferred;
-        return NextResponse.json({ claimed: true, handle: claimed.handle, outcome: "failed", detail: issues[0].reason });
+        return NextResponse.json({ claimed: true, handle: claimed.handle, outcome: "failed", detail });
       }
       const persistedPosts = await persistScrapedPostsForHandle(
         convex,
