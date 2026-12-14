@@ -26,6 +26,7 @@ import { exactJsonValue } from "../lib/events/exact-json-value";
 import { canonicalizeSourceUrl } from "../lib/domain/source-url";
 import { loadVerifiedCampaignLineageReattestation } from "./internal/campaignLineageReattestationProof";
 import { hasVerifiedLegacySourceOccurrenceAdmissionForEvent } from "./internal/legacySourceOccurrenceAdmissionProof";
+import { loadPublicationSourcePosts, type PublicationSourceCache } from "./internal/publicationSourceReads";
 import { hasCompleteAutomaticUniqueSourceProof } from "./internal/automaticUniqueSourceProof";
 import { isSupportedExtractionModel } from "./internal/extractionModel";
 import { hasCarouselAnalysisMarker, hasPersistedCarouselEventMediaProof } from "./internal/carouselMediaProof";
@@ -359,6 +360,7 @@ async function isCanonicallyGroundedApprovedEventInternal(
   ctx: QueryCtx | MutationCtx,
   event: Doc<"events">,
   aggregateProofPath: Set<string>,
+  sourceCache?: PublicationSourceCache,
 ): Promise<boolean> {
   if (
     event.status !== "approved" ||
@@ -427,7 +429,7 @@ async function isCanonicallyGroundedApprovedEventInternal(
   );
   const automaticUniqueAuthorized =
     hasAutomaticUniqueStructuredSourceAttestation(event.normalizedFieldsJson, event) &&
-    await hasCompleteAutomaticUniqueSourceProof(ctx, event);
+    await hasCompleteAutomaticUniqueSourceProof(ctx, event, sourceCache);
   const hasHumanReviewMetadata =
     typeof event.reviewedAt === "number" &&
     Number.isFinite(event.reviewedAt) &&
@@ -487,12 +489,7 @@ async function isCanonicallyGroundedApprovedEventInternal(
   );
   const postId = event.instagramPostId?.trim();
   if (!sourceHandle || !postId) return false;
-  const persistedPosts = await ctx.db
-    .query("scrapedPosts")
-    .withIndex("by_handle_postId", (q) =>
-      q.eq("handle", sourceHandle).eq("postId", postId),
-    )
-    .take(2);
+  const persistedPosts = await loadPublicationSourcePosts(ctx, sourceHandle, postId, sourceCache);
   const persistedPost = persistedPosts.length === 1 ? persistedPosts[0] : null;
   if (
     !persistedPost ||
@@ -592,7 +589,8 @@ async function isCanonicallyGroundedApprovedEventInternal(
 export async function isCanonicallyGroundedApprovedEvent(
   ctx: QueryCtx | MutationCtx,
   event: Doc<"events">,
+  sourceCache?: PublicationSourceCache,
 ): Promise<boolean> {
   if (!(await hasPersistedFocusedConflictReviewProof(ctx, event))) return false;
-  return isCanonicallyGroundedApprovedEventInternal(ctx, event, new Set());
+  return isCanonicallyGroundedApprovedEventInternal(ctx, event, new Set(), sourceCache);
 }

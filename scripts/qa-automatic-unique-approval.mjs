@@ -342,6 +342,29 @@ function proofContext(
 const originalProofNow = Date.now;
 try {
   Date.now = () => Date.parse("2035-01-15T00:00:00.000Z");
+  {
+    const ctx = proofContext();
+    const cache = { posts: new Map(), representatives: new Map(), receipts: new Map() };
+    const { query, get } = ctx.db;
+    let posts = 0;
+    let representatives = 0;
+    let receipts = 0;
+    ctx.db.query = table => {
+      if (table === "scrapedPosts") posts += 1;
+      if (table === "instagramSourceOccurrenceReceipts") receipts += 1;
+      return query(table);
+    };
+    ctx.db.get = id => { if (id === proofEvent._id) representatives += 1; return get(id); };
+    const checks = await Promise.all(Array.from({ length: 12 },
+      () => isCanonicallyGroundedApprovedEvent(ctx, proofEvent, cache)));
+    assert.ok(checks.every(Boolean));
+    assert.equal(posts, 1, "Automatic and public grounding must reuse one exact source query.");
+    assert.equal(representatives, 1, "Concurrent receipt proofs must share representative reads by ID.");
+    assert.equal(receipts, 1, "Concurrent receipt proofs must share one read by source identity.");
+    assert.equal(await isCanonicallyGroundedApprovedEvent(ctx, { ...proofEvent, title: "Wrong title" }, cache), false);
+    assert.equal(await isCanonicallyGroundedApprovedEvent(ctx, proofEvent), true);
+    assert.ok(posts > 1 && representatives > 1 && receipts > 1, "Callers without a query cache must re-read the proof.");
+  }
   for (const model of supportedExtractionModels) {
     const source = { ...proofSource, analysisModel: model };
     assert.equal(

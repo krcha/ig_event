@@ -11,6 +11,7 @@ import {
   PUBLICATION_POLICY_VERSION,
   type PublicationDecision,
 } from "../lib/domain/publication/policy";
+import type { PublicationSourceCache } from "./internal/publicationSourceReads";
 import { isCanonicallyGroundedApprovedEvent } from "./publicEventGrounding";
 import { isVenuePublic } from "../lib/venues/venue-lifecycle";
 import {
@@ -193,7 +194,11 @@ export function loadPublicationVenue(
 export async function isEventPubliclyVisible(
   ctx: QueryCtx | MutationCtx,
   event: Doc<"events">,
-  options: { allowNeverMigratedApproved?: boolean; venueCache?: PublicationVenueCache } = {},
+  options: {
+    allowNeverMigratedApproved?: boolean;
+    venueCache?: PublicationVenueCache;
+    sourceCache?: PublicationSourceCache;
+  } = {},
 ): Promise<boolean> {
   if (event.status !== "approved" || event.reviewedDuplicateOf || isReviewedVenueNotice(event.publicationReason)) return false;
   const hasMaterializedDecision =
@@ -260,11 +265,11 @@ export async function isEventPubliclyVisible(
     }
   }
   if (hasMaterializedDecision) {
-    return isCanonicallyGroundedApprovedEvent(ctx, event);
+    return isCanonicallyGroundedApprovedEvent(ctx, event, options.sourceCache);
   }
   return options.allowNeverMigratedApproved === true
     ? true
-    : isCanonicallyGroundedApprovedEvent(ctx, event);
+    : isCanonicallyGroundedApprovedEvent(ctx, event, options.sourceCache);
 }
 
 async function refreshEventPublicationStatesInline(

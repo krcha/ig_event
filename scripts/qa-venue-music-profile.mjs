@@ -137,6 +137,54 @@ try {
     assert.deepEqual(page.upcomingEvents.map(e => e._id), ["early"]);
   }
 
+  const programmes = Array.from({ length: 100 }, (_, index) => {
+    const post = index % 20;
+    return event(`programme-${index}`, {
+      date: addDaysToDateKey(today, index - 50),
+      instagramPostId: `shared-${post}`,
+      instagramPostUrl: `https://www.instagram.com/p/shared${post}/`,
+      sourceCaption: `Reviewed source for programme ${post}`,
+    });
+  });
+  const programmeSources = withSources(programmes.slice(0, 20)).map(post => ({
+    ...post, analysisResultJson: "x".repeat(170_000),
+  }));
+  const programmePage = fixture({ events: programmes, scrapedPosts: programmeSources });
+  const fullPage = { id: venue._id, today, historyLimit: 50, upcomingLimit: 50 };
+  const readPage = () => getPublicVenuePage._handler(programmePage.ctx, fullPage);
+  const firstPage = await readPage();
+  assert.deepEqual(firstPage.upcomingEvents.map(e => e._id), programmes.slice(50).map(e => e._id));
+  assert.deepEqual(firstPage.historyEvents.map(e => e._id), programmes.slice(0, 50).reverse().map(e => e._id));
+  assert.equal(programmePage.reads.filter(r => r.operation === "get" && r.id === venue._id).length, 1);
+  const postReads = programmePage.reads.filter(r => r.table === "scrapedPosts");
+  assert.equal(postReads.length, 20, "Both directions must share the same pending source reads.");
+  assert.ok(postReads.every(r => r.index === "by_handle_postId" && r.limit === 2));
+  programmePage.assertUnchanged();
+  programmePage.tables.scrapedPosts[0].caption = "Source changed between requests";
+  programmePage.tables.scrapedPosts.push({ ...programmeSources[1], _id: "ambiguous" });
+  const changedPage = await readPage();
+  const retained = [...changedPage.historyEvents, ...changedPage.upcomingEvents];
+  assert.equal(retained.length, 90);
+  assert.ok(retained.every(e => !["shared-0", "shared-1"].includes(e.instagramPostId)),
+    "Changed and duplicate persisted sources must fail closed on a fresh read.");
+
+  const shared = { instagramPostId: "p1", instagramPostUrl: "https://www.instagram.com/p/p1/" };
+  const cards = [
+    event("legacy", { ...shared, venueId: undefined, venueInstagramHandle: "@MuSiC_Club",
+      normalizedVenueIdentity: "unrelated venue", sourceCaption: "Verified source" }),
+    event("different-proof", { ...shared, sourceCaption: "Different source" }),
+    event("blocked", { ...shared, sourceCaption: "Verified source", publicationState: "hidden" }),
+  ];
+  const other = event("other-handle", { ...shared, venueInstagramHandle: "another_source" });
+  other.normalizedFieldsJson = JSON.stringify({
+    ...JSON.parse(other.normalizedFieldsJson), sourceGroundingInstagramHandle: "another_source",
+  });
+  const secondSource = { ...withSources([other])[0], handle: "another_source", username: "another_source" };
+  const mixedPage = fixture({ events: [...cards, other], scrapedPosts: [withSources(cards)[0], secondSource] });
+  const verified = await getPublicVenuePage._handler(mixedPage.ctx, fullPage);
+  assert.deepEqual(verified.upcomingEvents.map(e => e._id), ["legacy", "other-handle"],
+    "Mixed-case legacy handles remain eligible and same-post siblings must be verified independently.");
+
   const legacyRows = [
     ...Array.from({ length: 24 }, (_, i) => event(`unbound-${i}`, { venueId: undefined, date: addDaysToDateKey(today, -1) })),
     event("canonical", { date: addDaysToDateKey(today, -2) }),

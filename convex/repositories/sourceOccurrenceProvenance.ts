@@ -166,9 +166,12 @@ function throwTopologyConflict(
   );
 }
 
+export type SourceReceiptReads = Map<string, Promise<Doc<"instagramSourceOccurrenceReceipts">[]>>;
+
 async function loadAndAssertEventOccurrenceTopology(
   ctx: ReadContext,
   eventId: Id<"events">,
+  receiptReads?: SourceReceiptReads,
 ): Promise<EventOccurrenceTopology> {
   const [links, occurrences] = await Promise.all([
     ctx.db
@@ -240,10 +243,15 @@ async function loadAndAssertEventOccurrenceTopology(
     Doc<"instagramSourceOccurrenceReceipts">
   >();
   for (const sourceIdentity of sourceIdentities) {
-    const receiptRows = await ctx.db
-      .query("instagramSourceOccurrenceReceipts")
-      .withIndex("by_sourceIdentity", (q) => q.eq("sourceIdentity", sourceIdentity))
-      .take(2);
+    let pending = receiptReads?.get(sourceIdentity);
+    if (!pending) {
+      pending = ctx.db
+        .query("instagramSourceOccurrenceReceipts")
+        .withIndex("by_sourceIdentity", (q) => q.eq("sourceIdentity", sourceIdentity))
+        .take(2);
+      receiptReads?.set(sourceIdentity, pending);
+    }
+    const receiptRows = await pending;
     if (receiptRows.length !== 1) {
       throwTopologyConflict(
         "Canonical event source identity does not have exactly one occurrence receipt.",

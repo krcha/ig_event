@@ -26,9 +26,11 @@ import {
   type VenueLifecycleFields,
   type VenuePublicStatus,
 } from "../lib/venues/venue-lifecycle";
+import type { PublicationSourceCache } from "./internal/publicationSourceReads";
 import { requireAdminIdentity, requireAdminOrServiceSecret } from "./authz";
 import {
   isEventPubliclyVisible,
+  type PublicationVenueCache,
   scheduleVenuePublicationRefresh,
 } from "./publicationPolicy";
 import {
@@ -428,10 +430,16 @@ function mergeUniqueEvents(events: Doc<"events">[]): Doc<"events">[] {
   return [...eventsById.values()];
 }
 
+type VenuePageReads = {
+  venueCache: PublicationVenueCache;
+  sourceCache: PublicationSourceCache;
+};
+
 async function loadBoundedVenueEventCards(
   ctx: QueryCtx,
   venue: Doc<"venues">,
   options: { direction: "history" | "upcoming"; limit: number; today: string },
+  reads: VenuePageReads,
 ): Promise<Doc<"events">[]> {
   const normalizedHandle = normalizeHandle(venue.instagramHandle);
   const normalizedVenueIdentity = toSearchableText(venue.name);
@@ -481,7 +489,7 @@ async function loadBoundedVenueEventCards(
   const legacy = [...handleMatches, ...identityMatches].filter((event) => !event.venueId);
   const merged = mergeUniqueEvents([...linked, ...legacy]);
   const grounding = await Promise.all(
-    merged.map((event) => isEventPubliclyVisible(ctx, event)),
+    merged.map((event) => isEventPubliclyVisible(ctx, event, reads)),
   );
   const grounded = merged.filter((_, index) => grounding[index]);
   grounded.sort(isHistory ? compareVenueEventsDesc : compareVenueEvents);
@@ -907,17 +915,21 @@ export const getPublicVenuePage = query({
       MAX_PUBLIC_VENUE_EVENT_LIMIT,
     );
 
+    const reads: VenuePageReads = {
+      venueCache: new Map([[venueId, Promise.resolve(venue)]]),
+      sourceCache: { posts: new Map(), representatives: new Map(), receipts: new Map() },
+    };
     const [upcomingEvents, historyEvents] = await Promise.all([
       loadBoundedVenueEventCards(ctx, venue, {
         direction: "upcoming",
         limit: Math.max(upcomingLimit, DEFAULT_PUBLIC_VENUE_EVENT_LIMIT),
         today: args.today,
-      }),
+      }, reads),
       loadBoundedVenueEventCards(ctx, venue, {
         direction: "history",
         limit: historyLimit,
         today: args.today,
-      }),
+      }, reads),
     ]);
 
     return {

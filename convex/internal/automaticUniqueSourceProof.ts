@@ -8,6 +8,7 @@ import { getBelgradeDayKey } from "../../lib/pipeline/belgrade-day-key";
 import { normalizeHandle, toSearchableText } from "../../lib/pipeline/venue-normalization";
 import { sourceOccurrenceProvenanceRepository } from "../repositories/sourceOccurrenceProvenance";
 import { isSupportedExtractionModel } from "./extractionModel";
+import { loadPublicationRepresentative, loadPublicationSourcePosts, type PublicationSourceCache } from "./publicationSourceReads";
 
 type ReadCtx = QueryCtx | MutationCtx;
 export const AUTOMATIC_UNIQUE_SOURCE_PROOF_REASONS = [
@@ -240,7 +241,7 @@ export function hasExactSourceCollisionOrdinalProof(
 }
 
 export async function diagnoseCompleteAutomaticUniqueSourceProof(
-  ctx: ReadCtx, event: Doc<"events">, asOfMs = Date.now(),
+  ctx: ReadCtx, event: Doc<"events">, asOfMs = Date.now(), sourceCache?: PublicationSourceCache,
 ): Promise<AutomaticUniqueSourceProofDiagnostic> {
   let sourcePostId: Id<"scrapedPosts"> | null = null;
   let sourceRevision: number | null = null;
@@ -255,7 +256,7 @@ export async function diagnoseCompleteAutomaticUniqueSourceProof(
   const attestedKey = fields.sourceOccurrenceKey;
   const attestedFingerprint = fields.sourceOccurrenceSourceFingerprint;
   if (!handle || !postId) return result("source_binding_missing");
-  const sourceRows = await ctx.db.query("scrapedPosts").withIndex("by_handle_postId", (q) => q.eq("handle", handle).eq("postId", postId)).take(2);
+  const sourceRows = await loadPublicationSourcePosts(ctx, handle, postId, sourceCache);
   if (sourceRows.length === 0) return result("source_post_missing");
   if (sourceRows.length !== 1) return result("source_post_ambiguous");
   const source = sourceRows[0]!;
@@ -274,7 +275,7 @@ export async function diagnoseCompleteAutomaticUniqueSourceProof(
   const fingerprint = buildInstagramSourceOccurrenceFingerprint(source);
   if (attestedFingerprint !== fingerprint) return result("source_fingerprint_stale");
   let topology: Awaited<ReturnType<typeof sourceOccurrenceProvenanceRepository.loadAndAssertEventOccurrenceTopology>>;
-  try { topology = await sourceOccurrenceProvenanceRepository.loadAndAssertEventOccurrenceTopology(ctx, event._id); }
+  try { topology = await sourceOccurrenceProvenanceRepository.loadAndAssertEventOccurrenceTopology(ctx, event._id, sourceCache?.receipts); }
   catch { return result("occurrence_topology_invalid"); }
   const links = topology.links.filter((link) => link.sourceIdentity === sourceIdentity && link.sourceOccurrenceKey === occurrenceKey && link.sourceFingerprint === fingerprint && link.eventId === event._id);
   const receipts = topology.receipts.filter((receipt) => receipt.sourceIdentity === sourceIdentity && receipt.sourceFingerprint === fingerprint);
@@ -301,7 +302,7 @@ export async function diagnoseCompleteAutomaticUniqueSourceProof(
   for (const binding of expected.filter((item) => satisfiedKeys.has(item.key))) {
     const satisfactions = receipt.satisfiedOccurrences.filter((item) => item.key === binding.key);
     if (satisfactions.length !== 1) return result("source_receipt_bindings_invalid");
-    const representative = await ctx.db.get(satisfactions[0]!.eventId);
+    const representative = await loadPublicationRepresentative(ctx, satisfactions[0]!.eventId, sourceCache);
     if (!sourceOccurrenceRepresentativeMatchesExpected(representative, binding)) return result("source_receipt_representative_mismatch");
   }
   const ownSatisfaction = receipt.satisfiedOccurrences.filter((item) => item.key === occurrenceKey && item.eventId === event._id);
@@ -311,6 +312,8 @@ export async function diagnoseCompleteAutomaticUniqueSourceProof(
   return result("complete");
 }
 
-export async function hasCompleteAutomaticUniqueSourceProof(ctx: ReadCtx, event: Doc<"events">): Promise<boolean> {
-  return (await diagnoseCompleteAutomaticUniqueSourceProof(ctx, event)).complete;
+export async function hasCompleteAutomaticUniqueSourceProof(
+  ctx: ReadCtx, event: Doc<"events">, sourceCache?: PublicationSourceCache,
+): Promise<boolean> {
+  return (await diagnoseCompleteAutomaticUniqueSourceProof(ctx, event, Date.now(), sourceCache)).complete;
 }
