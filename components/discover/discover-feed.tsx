@@ -1,4 +1,6 @@
 "use client";
+import { useTaste } from "@/components/providers/taste-provider";
+import { discoverDeck } from "@/lib/taste/deck";
 import { PublicText, LocalizedElement, PublicDate } from "@/components/i18n/public-text";
 import { useLocale } from "@/i18n/client";
 import { eventNoun } from "@/lib/i18n/display";
@@ -27,6 +29,8 @@ import styles from "./desktop-discover.module.css";
 
 export type DiscoverFeedEvent = {
   _id: string;
+  keys?: string[];
+  popularity?: number;
   artists: string[];
   date: string;
   description?: string;
@@ -205,6 +209,8 @@ export function DesktopDiscoverFeed({
   const locale = useLocale();
   const location = useUserLocation();
   const [sort,setSort] = useState<"recommended"|"distance">("recommended");
+  const {memory,ready}=useTaste();
+  const order=useRef<string[]>([]);
   const [visibleEvents, setVisibleEvents] = useState(events);
   const [nextCursor, setNextCursor] = useState<string | null>(events.at(-1)?._id ?? null);
   const [hasMore, setHasMore] = useState(Boolean(pagination.nextHref && events.length > 0));
@@ -215,11 +221,21 @@ export function DesktopDiscoverFeed({
   const inFlight = useRef(false);
   const distanceOrigin = sort === "distance" ? location.position : null;
   const displayedEvents = useMemo(()=>{
-    if (!distanceOrigin) return visibleEvents;
+    if (!distanceOrigin) {
+      if (!ready || sort==="distance") return visibleEvents;
+      const byId=new Map(visibleEvents.map(event=>[event._id,event]));
+      const previous=order.current.flatMap(id=>byId.has(id)?[byId.get(id)!]:[]);
+      const used=new Set(order.current);
+      return [...previous,...discoverDeck(visibleEvents.filter(e=>!used.has(e._id)),memory,Date.now())];
+    }
     const loaded = new Map(visibleEvents.map(event=>[event._id,event]));
     const complete = distanceEvents.length ? distanceEvents.map(event=>loaded.get(event._id) ?? event) : visibleEvents;
     return sortDiscoverByDistance(complete,distanceOrigin);
-  },[distanceEvents,distanceOrigin,visibleEvents]);
+  },[distanceEvents,distanceOrigin,visibleEvents,ready,memory,sort]);
+  useEffect(()=>{
+    if(!ready) order.current=[];
+    else if(sort==="recommended")order.current=displayedEvents.map(e=>e._id);
+  },[displayedEvents,ready,sort]);
   const hasEvents = displayedEvents.length > 0;
   const fallbackHref = `/discover?date=${encodeURIComponent(selectedDate)}&page=${nextPage}`;
   const reloadHref = `/discover?date=${encodeURIComponent(selectedDate)}`;

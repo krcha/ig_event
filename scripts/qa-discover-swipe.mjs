@@ -101,7 +101,7 @@ for(const time of ["TBD","21:00","21:00-23:30"]){
   assert.equal(projectMobileDiscoverEvent({...fullEvent,time}).timeLabel,resolveEventTimePresentation({...fullEvent,time}).label,"Mobile cards use the same unknown start, inferred closing and announced end as event details.");
 }
 assert.equal(projected.timeLabel,"Time not announced","Opening windows are not an event start on mobile.");
-assert.deepEqual(Object.keys(projected).sort(),["_id","date","primaryCategory","tags","ticketPrice","timeLabel","title","venue"].sort(),"Mobile hydration carries only display values and identity, never descriptions, artists, captions or hours JSON.");
+assert.deepEqual(Object.keys(projected).sort(),["_id","date","keys","primaryCategory","tags","ticketPrice","timeLabel","title","venue"].sort(),"Mobile hydration carries only display values, compact signals and identity, never descriptions, artists, captions or hours JSON.");
 assert.equal(projectMobileDiscoverEvent({...fullEvent,imageStorageId:"poster-v2",updatedAt:100}).imageVersion,"poster-v2","A replaced original refreshes mobile browser image URLs without hydrating source URLs or captions.");
 assert.equal(projectMobileDiscoverEvent({...fullEvent,updatedAt:100}).imageVersion,100);
 assert.ok(JSON.stringify(projected).length<JSON.stringify(fullEvent).length/10,"Long source material must not dominate the mobile deck payload.");

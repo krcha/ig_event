@@ -328,7 +328,7 @@ export const listPublicRecommendationWindowPaginated = query({
     page: v.array(v.object({
       _id: v.id("events"), title: v.string(), venue: v.string(), date: v.string(),
       time: v.optional(v.string()), timeStatus: eventTimeStatus, status: v.literal("approved"),
-      eventTaxonomy: eventDiscoveryTaxonomy, genreEstimated: v.boolean(),
+      eventTaxonomy: eventDiscoveryTaxonomy, genreEstimated: v.boolean(), artists: v.optional(v.array(v.string())),
       ticketPrice: v.optional(v.string()),
       venueId: v.optional(v.id("venues")), genreResearched: v.optional(v.literal(true)),
     })),

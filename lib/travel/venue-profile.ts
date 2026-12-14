@@ -1,6 +1,7 @@
 import { normalizeTaxonomyText } from "../taxonomy/venue-types";
 
 export type CompassVenueType =
+  | "culture" | "recreation" | "event-space" | "shop" | "hotel"
   | "cocktail-bar"
   | "wine-bar"
   | "kafana"

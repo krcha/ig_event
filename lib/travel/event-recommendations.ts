@@ -11,6 +11,7 @@ export function getEventRecommendationWindow(referenceDate: string, now: number)
 
 export type RecommendationCandidate = Pick<PublicEvent, "_id" | "title" | "venue" | "date" | "time" | "timeStatus" | "status" | "ticketPrice"> & {
   eventTaxonomy: EventDiscoveryTaxonomy;
+  artists?: string[];
   genreEstimated: boolean;
   genreResearched?: true;
   venueId?: string;

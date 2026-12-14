@@ -627,6 +627,9 @@ export default defineSchema({
     .index("by_venue_kind", ["venueId", "kind"])
     .index("by_updatedAt", ["updatedAt"])
     .index("by_active_kind", ["active", "kind"]),
+  outingTaste: defineTable({
+    owner: v.string(), memory: v.string(),
+  }).index("by_owner", ["owner"]),
   users: defineTable({
     clerkId: v.string(),
     email: v.optional(v.string()),

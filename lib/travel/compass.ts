@@ -33,9 +33,11 @@ export type CompassPlace = Coordinates & {
   hours?: VenueHoursCacheFields;
   hoursLabel?: string;
   venueType?: CompassVenueType;
+  traits?: string[];
+  usualGenres?: MusicGenre[];
   musicProfile?: CompassMusicProfile;
   recentMusicProfile?: CompassMusicProfile;
-  event?: { id: string; title: string; date: string; time?: string; ticketPrice?: string; taxonomy: EventDiscoveryTaxonomy };
+  event?: { keys?: string[]; id: string; title: string; date: string; time?: string; ticketPrice?: string; taxonomy: EventDiscoveryTaxonomy };
   programmes?: CompassProgramme[];
 };
 
@@ -56,6 +58,8 @@ export type CompassRankedPlace = CompassPlace & {
   eventEndKnown?: boolean;
   recommendation: CompassRecommendation;
   afterArrival?: { minutes: number; until: "programmeEnds" | "venueCloses" };
+  explanation?: "likeTonight" | "fitsYou" | "otherOpen";
+  startsAt?: number;
   preference?: "savedProgramme" | "favoriteVenue" | "savedGenre";
 };
 type CompassPreferences = {
@@ -165,7 +169,7 @@ function venuesContrast(a: CompassVenueType | undefined, b: CompassVenueType | u
   return CONTRASTING_VENUE_TYPES.some(([left, right]) => (a === left && b === right) || (a === right && b === left));
 }
 
-function compareCompassPlaces(source: CompassPlace, candidate: CompassPlace, mode: CompassMode): CompassMatch | undefined {
+export function compareCompassPlaces(source: CompassPlace, candidate: CompassPlace, mode: CompassMode): CompassMatch | undefined {
   const sourceGenres = source.musicProfile?.basis === "recent" && source.venueType && !source.event ? [] : getCompassGenres(source);
   const candidateGenres = candidate.musicProfile?.basis === "recent" ? [] : getCompassGenres(candidate);
   const relation = compareMusicGenres(sourceGenres, candidateGenres);

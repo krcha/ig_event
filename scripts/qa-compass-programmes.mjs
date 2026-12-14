@@ -353,7 +353,7 @@ testVenues.push({ ...venue("closed"), hoursJson: enrichedHours });
 const sorted = sortPublicEventsByDateVenueTimeTitle([houseAtClub, folkAtKafana, sourceEvent, lateEvent, endedEvent,
   houseElsewhere, { ...event("sourced", ["rock"], { venueId: "near-rock" }), performerGenreResearch: { sources: [{ url: "https://example.com/act" }] } },
   { ...event("unknown time", ["house"], { venueId: "far-house", timeStatus: "unknown" }), performerGenreResearch: { estimated: true, sources: [] } }]);
-const compact = sorted.map(row => ({ _id: row._id, title: row.title, venueId: row.venueId, venue: row.venue, date: row.date,
+const compact = sorted.map(row => ({ artists: row.artists, _id: row._id, title: row.title, venueId: row.venueId, venue: row.venue, date: row.date,
   time: row.time, timeStatus: row.timeStatus, eventTaxonomy: getEventDiscoveryTaxonomy(row),
   genreEstimated: row.performerGenreResearch?.estimated === true, genreResearched: Boolean(row.performerGenreResearch?.sources.length) }));
 const split = new Map(projectOutingProgrammes(compact, now).map(group => [group.venueId, group.programmes]));

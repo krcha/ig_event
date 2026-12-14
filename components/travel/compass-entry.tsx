@@ -55,7 +55,8 @@ export function CompassEntry() {
   const { position, status } = useUserLocation();
   const [editing, setEditing] = useState(false);
   const [plan, setPlan] = useState<CompassPlan>();
-  const hasLocation = Boolean(position || plan?.area);
+  const [area,setArea]=useState<CompassPlan["area"]>();
+  const hasLocation = Boolean(position || plan?.area || (!plan && area));
   const clock = useRef<{ start: number; reported: Set<OutingPart> } | null>(null);
   useEffect(() => {
     if (!hasLocation) { clock.current = null; return; }
@@ -80,11 +81,11 @@ export function CompassEntry() {
     onSubmit={next => { setPlan(next); setEditing(false); }}
     onBack={() => { setPlan(undefined); setEditing(false); }} />;
   const edit = () => setEditing(true);
-  if (hasLocation && places) return <CompassFlow places={places} programmesStatus={lineup.status} onRetryDirectory={directory.refresh}
+  if (hasLocation && places) return <CompassFlow area={area} onClearArea={()=>setArea(undefined)} places={places} programmesStatus={lineup.status} onRetryDirectory={directory.refresh}
     onRetryProgrammes={lineup.refresh} onFirstPlace={markReady} plan={plan} onEditPlan={edit} />;
   return <main className={styles.page} data-compass-phase={hasLocation ? "confirm" : "locate"}>
     <div className={styles.headingRow}><div><h1 className={styles.heading}>{travelText(locale, "next")}</h1></div></div>
-    {!hasLocation ? <CompassLocationStep onEditPlan={edit} /> : directory.status === "error" ? <section className={styles.step}>
+    {!hasLocation ? <CompassLocationStep onArea={setArea} onEditPlan={edit} /> : directory.status === "error" ? <section className={styles.step}>
       <p role="status" className={styles.error}>{travelText(locale, "placesLoadError")}</p>
       <button className={styles.secondary} type="button" onClick={directory.refresh}>{travelText(locale, "refresh")}</button>
       {plan ? <button className={styles.textButton} type="button" onClick={edit}>{travelText(locale, "editPlan")}</button> : null}

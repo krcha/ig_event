@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { requireViewerIdentity } from "./authz";
+import { travelStages } from "../lib/analytics/travel-metrics";
 import { analyticsEventFields, analyticsGroup, analyticsReport, travelStage, travelReportRow } from "./analyticsValidators";
 import { isAnalyticsOwner } from "../lib/analytics/access";
 import { addTravelTiming, isTravelMeasurement, summarizeTravelTimings } from "../lib/analytics/travel-metrics";
@@ -113,7 +114,7 @@ export const travelReport = query({
     const identity = await requireViewerIdentity(ctx);
     if (!isAnalyticsOwner(identity.subject, process.env)) throw new Error("Analytics owner access required.");
     if (getAnalyticsRange(start, end, "day").days > 31) throw new Error("Choose at most 31 days.");
-    const rows = await ctx.db.query("travelDailyMetrics").withIndex("by_day_stage", q => q.gte("day", start).lte("day", end)).take(31 * 4);
+    const rows = await ctx.db.query("travelDailyMetrics").withIndex("by_day_stage", q => q.gte("day", start).lte("day", end)).take(31 * travelStages.length);
     return summarizeTravelTimings(rows);
   },
 });

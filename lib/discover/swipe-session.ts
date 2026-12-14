@@ -6,6 +6,7 @@ export type DiscoverChoice = {
   eventId: string;
   category: EventPrimaryCategory;
   decision: "like" | "skip";
+  autoSave?: true;
 };
 export type DiscoverDayChoices = { choices: DiscoverChoice[]; completedScopes: DiscoverScope[]; acknowledgedIds?: string[] };
 export type DiscoverSessions = Record<string, DiscoverDayChoices>;
@@ -33,7 +34,7 @@ export function readDiscoverSessions(raw: string | null, claimOwner?: string): D
       for (const item of record.choices.slice(-500)) {
         if (!item || typeof item !== "object" || typeof item.eventId !== "string" || !isPlausibleConvexPublicId(item.eventId) || seen.has(item.eventId) || !["like", "skip"].includes(item.decision) || !DISCOVER_SCOPES.slice(1).includes(item.category)) continue;
         seen.add(item.eventId);
-        choices.push({eventId:item.eventId, category:item.category, decision:item.decision});
+        choices.push({eventId:item.eventId, category:item.category, decision:item.decision, ...(item.autoSave===true?{autoSave:true}:{})});
       }
       const scopes = record.completedScopes;
       const completedScopes = Array.isArray(scopes)
@@ -114,7 +115,7 @@ export function mergeGuestDiscoverSessions(account:DiscoverSessions,guest:Discov
   for (const [date,day] of Object.entries(guest)) {
     const own = merged[date], guestIds = new Set(day.choices.map(choice=>choice.eventId));
     merged[date] = {
-      choices: [...(own?.choices ?? []).filter(choice => !guestIds.has(choice.eventId)), ...day.choices],
+      choices: [...(own?.choices ?? []).filter(choice => !guestIds.has(choice.eventId)), ...day.choices.map(({eventId,category,decision})=>({eventId,category,decision}))],
       completedScopes: [...new Set([...(own?.completedScopes ?? []), ...day.completedScopes])],
       acknowledgedIds: [
         ...(own?.acknowledgedIds ?? []).filter(id => !guestIds.has(id)),

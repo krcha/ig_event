@@ -8,6 +8,7 @@ import { getBelgradeNow, getOpenNowEventWindow, getVenueClosingForEventStart } f
 import type { PublicVenue } from "../venues/public-venue-pages";
 import { isCoordinates, type Coordinates } from "./location";
 import { currentProgramme, hasProgrammeStart, eventEndedBeforeArrival, eventStartedBy, isCompassProgrammeInOuting, type CompassMusicProfile, type CompassPlace, type CompassProgramme } from "./compass";
+import { programmeKeys, venueCard } from "../taste/profiles";
 import { getCompassVenueType } from "./venue-profile";
 import { venueRequiresPhysicalDetails } from "../taxonomy/venue-types";
 import { groupPublicVenueProfiles } from "../venues/public-venue-groups";
@@ -35,7 +36,7 @@ function programmeProfile(event: ProgrammeInput, taxonomy: ReturnType<typeof get
 export function projectCompassEvent(event: ProgrammeInput): CompassProgramme {
   const taxonomy = "genreEstimated" in event ? event.eventTaxonomy : getEventDiscoveryTaxonomy(event);
   const time = hasProgrammeStart(event) ? event.time : undefined;
-  return { id: event._id, title: event.title, date: event.date, ...(time ? { time } : {}),
+  return { id: event._id, keys: programmeKeys(event, taxonomy), title: event.title, date: event.date, ...(time ? { time } : {}),
     ...(event.ticketPrice ? { ticketPrice: event.ticketPrice } : {}),
     taxonomy, musicProfile: programmeProfile(event, taxonomy) };
 }
@@ -115,12 +116,15 @@ export function projectOutingDirectory(venues: readonly PublicVenue[]): CompassP
   const places = venues.filter((venue): venue is PublicVenue & Coordinates =>
     isCoordinates(venue) && venueRequiresPhysicalDetails(venue.category));
   return groupPublicVenueProfiles(places).map(venue => {
-    const venueType = getCompassVenueType(venue);
+    const card = venueCard(venue._id, venue.instagramHandle);
+    const venueType = getCompassVenueType(venue) ?? card?.type;
     return { latitude: venue.latitude, longitude: venue.longitude, id: venue._id, name: venue.name,
       ...(venue.aliasVenueIds ? { aliasVenueIds: venue.aliasVenueIds, aliasNames: venue.aliasNames } : {}),
       ...(venue.location ? { address: venue.location } : {}),
       hours: { hoursJson: venue.hoursJson, hoursSource: venue.hoursSource, hoursTimezone: venue.hoursTimezone, hoursExpiresAt: venue.hoursExpiresAt },
       ...(venueType ? { venueType } : {}),
+      ...(card?.tags?.length ? { traits: card.tags } : {}),
+      ...(card?.genres?.length ? { usualGenres: card.genres } : {}),
     };
   });
 }

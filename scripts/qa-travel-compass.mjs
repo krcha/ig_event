@@ -277,6 +277,10 @@ const flowSource = await readFile(new URL("../components/travel/compass-flow.tsx
 assert.doesNotMatch(flowSource, /[?&]origin=|\$\{position\.(latitude|longitude)\}/);
 
 async function checkCompassChoices(custom = false) {
+  const quick = await import("../lib/taste/next.ts");
+  const taste = await import("../lib/taste/memory.ts");
+  let memory=taste.emptyTaste;
+  const record=(...items)=>{memory=taste.mergeTaste(memory,{resetAt:0,facts:items.map(item=>({...item,at:instant+memory.facts.length+1}))},instant);};
   const hooks = componentHooks();
   const jsx = (type, props) => ({ type, props });
   let position = origin;
@@ -297,7 +301,9 @@ async function checkCompassChoices(custom = false) {
     "@/components/providers/user-library-provider": { useUserLibrary: () => ({ savedEventIds: new Set(), favoriteVenueIds: new Set() }) },
     "./compass-location-step": { CompassLocationStep: "geolocation" },
     "./compass-plan": { CompassPlanResults: "plan-results" }, "@/lib/travel/compass-plan": plans,
-    "./compass-match-spectrum": { CompassMatchSpectrum: "match" },
+    "@/components/providers/taste-provider": {useTaste:()=>({memory,record})},
+    "@/lib/taste/next": quick,
+    "@/lib/analytics/travel-client": {sendTravelMeasurement(){}},
     "./user-location": { useUserLocation: () => ({ position, status: "ready" }) },
     "./yandex-taxi-button": { YandexTaxiButton: "taxi" }, "./route-map": { preloadLeaflet() {} },
   };
@@ -317,7 +323,7 @@ async function checkCompassChoices(custom = false) {
   const shared = { ...source, ...origin, event: undefined,
     programmes: [{ ...source.event, time: "20:00-22:00" }, { ...rock.event, id: "late-rock", time: "23:00-04:00" }] };
   const skipped = { ...place("skipped", [], "other", origin), event: undefined };
-  const next = { ...techno, event: { ...techno.event, time: "20:00-21:05" } };
+  const next = { ...techno, event: { ...techno.event, time: "20:00-21:35" } };
   const places = [skipped, shared, place("unclear", [], "other"), next, far, rock, place("film", [], "culture")];
   const component = () => compiled.CompassFlow({ places, programmesStatus, onRetryDirectory, onRetryProgrammes, onFirstPlace,
     ...(custom ? { plan: { area: origin, maxMinutes: 2, mode: "foot", genre: "techno" } } : {}) });
@@ -413,7 +419,10 @@ async function checkCompassChoices(custom = false) {
   const pending = requests.at(-1);
   assert.equal(pending.url, "/api/travel/music-profile/source");
   advance(135);
-  assert.equal(heading(), "rock");
+  assert.equal(heading(), travelText("sr","empty"),"Daj drugo still excludes rock when the source programme changes.");
+  places.push(place("other-rock",["rock"]));
+  advance(136);
+  assert.equal(heading(),"other-rock");
   assert.ok(pending.init.signal.aborted);
   click("reset"); click("yes");
   render();

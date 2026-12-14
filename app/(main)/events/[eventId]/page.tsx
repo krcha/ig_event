@@ -5,6 +5,7 @@ import { getEventContentLocales, getLocalizedEventDescription } from "@/lib/i18n
 import { localizeHref, LOCALE_LANGUAGE_TAGS } from "@/i18n/config";
 import { publicText } from "@/lib/i18n/public-messages";
 import { formatPublicDate } from "@/lib/i18n/display";
+import { programmeKeys, artistProfile } from "@/lib/taste/profiles";
 import { travelText } from "@/lib/travel/copy";
 
 import { LocalizedElement, PublicText } from "@/components/i18n/public-text";
@@ -353,6 +354,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
     notFound();
   }
   const taxonomy = event.eventTaxonomy;
+  const saveCard = taxonomy ? {...event, keys:programmeKeys(event,taxonomy)} : event;
   const discoveryTags = taxonomy && [
     ...DISCOVERY_FORMATS.filter(format => taxonomy.formats.includes(format.key)).map(format => format.label),
     ...MUSIC_GENRES.filter(genre => taxonomy.genres.includes(genre.key)).map(genre => genre.label),
@@ -554,11 +556,15 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                       </span>
                     </summary>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {artistCredits.map((artist) => (
-                        <span className="app-chip bg-card/95" key={artist}>
-                          {artist}
-                        </span>
-                      ))}
+                      {artistCredits.map((artist) => {
+                        const card=artistProfile(artist).card;
+                        const styles=MUSIC_GENRES.filter(g=>card?.genres.includes(g.key)).map(g=>g.label);
+                        return <div className="flex flex-col gap-1" key={artist}>
+                          <span className="app-chip bg-card/95">{artist}</span>
+                          {styles.length>0 && <small className="text-muted-foreground">{styles.join(" · ")}</small>}
+                          {card && card.count>1 && <small className="text-muted-foreground">{travelText(locale,"announcementCount")} · {card.count}</small>}
+                        </div>;
+                      })}
                     </div>
                   </details>
                 ) : null}
@@ -568,7 +574,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                 </CompareTravelLink>
 
                 <div className="hidden flex-wrap gap-2 md:flex">
-                  <SaveEventButton event={event} eventId={event._id} eventTitle={event.title} variant="full" />
+                  <SaveEventButton event={saveCard} eventId={event._id} eventTitle={event.title} variant="full" />
                   {event.instagramPostUrl ? (
                     <LocalizedElement as="a"
                       aria-label={`View post: original Instagram announcement for ${event.title}`}
@@ -615,7 +621,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
             <div className="glass-panel flex gap-2 bg-card/95 p-2 shadow-[0_-18px_48px_-34px_rgba(0,0,0,0.9)]">
                 <SaveEventButton
                   className="min-w-0 flex-1 [&>button]:w-full [&>button]:px-3"
-                  event={event}
+                  event={saveCard}
                   eventId={event._id}
                   eventTitle={event.title}
                   variant="full"

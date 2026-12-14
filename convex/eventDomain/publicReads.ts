@@ -652,7 +652,7 @@ export async function listPublicRecommendationWindowPaginatedHandler(ctx: QueryC
     const venue = physicalVenue?.name ?? event.venue;
     const time = getDisplayEventTime(event.time);
     return {
-      _id: event._id, title: event.title, venue, date: event.date,
+      _id: event._id, title: event.title, venue, date: event.date, artists: event.artists.slice(0, 12),
       ...(event.venueId ? { venueId: event.venueId } : {}),
       ...(research?.sources.length ? { genreResearched: true as const } : {}),
       ...(event.ticketPrice ? { ticketPrice: event.ticketPrice } : {}),

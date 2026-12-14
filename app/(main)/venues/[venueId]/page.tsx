@@ -43,6 +43,9 @@ import {
 } from "@/lib/seo/site";
 import { cn } from "@/lib/utils";
 
+import { venueCard } from "@/lib/taste/profiles";
+import { compassVenueTypeText, travelText } from "@/lib/travel/copy";
+
 export const revalidate = 60;
 
 type VenuePageProps = {
@@ -390,6 +393,7 @@ export default async function VenuePage({ params }: VenuePageProps) {
   }
 
   const authEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
+  const profile=venueCard(venue._id,venue.instagramHandle);
   const instagramHref = venue ? getInstagramHref(venue) : "";
   const eventPosts = buildEventPosts(upcomingEvents, historyEvents);
   const calendarHref = venue
@@ -483,6 +487,12 @@ export default async function VenuePage({ params }: VenuePageProps) {
               </div>
             </article>
 
+            {profile && <details className="max-w-xl text-sm">
+              <summary className="cursor-pointer py-3 font-semibold">{travelText(locale,"venueAbout")} · {compassVenueTypeText(locale,profile.type)}</summary>
+              {!!profile.tags?.length && <p className="mb-2 leading-6">{profile.tags.map(tag=>travelText(locale,tag as Parameters<typeof travelText>[1])).join(" · ")}</p>}
+              {profile.price && <p>{travelText(locale,"spotPrice")} · {profile.price}</p>}
+              {(profile.maps || instagramHref) && <a className="inline-flex min-h-11 items-center underline" target="_blank" rel="noopener noreferrer" href={profile.maps ? "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(venue.name)+"&query_place_id="+encodeURIComponent(profile.maps) : instagramHref}>{travelText(locale,"profileSource")} · {profile.maps ? "Google Maps" : "Instagram"}</a>}
+            </details>}
             <VenueWeeklyHours className="max-w-xl" hoursJson={venue.hoursJson} hoursSource={venue.hoursSource} />
             <ReportIssue kind="venue" id={venue._id} locale={locale} />
 

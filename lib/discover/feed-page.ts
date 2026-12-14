@@ -15,8 +15,9 @@ export const DISCOVER_PAGE_SIZE = 12;
 
 function mapPublicEvent(event: PublicEvent): DiscoverFeedEvent {
   const imageUrl = getDiscoverDisplayImageUrl(event, null);
+  const { keys, popularity } = projectMobileDiscoverEvent(event);
   return {
-    _id: event._id,
+    _id: event._id, keys, ...(popularity ? { popularity } : {}),
     updatedAt: event.updatedAt,
     artists: event.artists,
     date: event.date,

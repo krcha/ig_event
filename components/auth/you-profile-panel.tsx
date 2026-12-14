@@ -1,5 +1,7 @@
 "use client";
 
+import { TasteReset } from "@/components/providers/taste-provider";
+
 import { useClerk, useUser } from "@clerk/nextjs";
 import { LogOut, Mail, Plus, UserRound } from "lucide-react";
 import Link from "next/link";
@@ -201,7 +203,7 @@ export function YouProfilePanel() {
   const scenes = useMemo(() => uniqueScenes([...DEFAULT_SCENES, ...customScenes]), [customScenes]);
 
   if (!isLoaded && hasAuthLoadTimedOut) {
-    return <ProfileAuthUnavailableCard />;
+    return <div><ProfileAuthUnavailableCard /><TasteReset /></div>;
   }
 
   if (!isLoaded) {
@@ -209,7 +211,7 @@ export function YouProfilePanel() {
   }
 
   if (!isSignedIn || !user) {
-    return <SignInPromptCard />;
+    return <div><SignInPromptCard /><TasteReset /></div>;
   }
 
   const email = user.primaryEmailAddress?.emailAddress ?? authUser.email ?? t("profile.noEmail");
@@ -249,6 +251,7 @@ export function YouProfilePanel() {
 
   return (
     <section className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-3 pb-5 sm:gap-4">
+      <TasteReset />
       <div className="rounded-[18px] border border-[rgba(255,255,255,0.07)] bg-[#1B2233] px-4 py-5 text-center sm:px-5">
         <img
           alt={displayName}

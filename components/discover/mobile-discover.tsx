@@ -1,4 +1,7 @@
 "use client";
+
+import { useTaste } from "@/components/providers/taste-provider";
+import { discoverDeck } from "@/lib/taste/deck";
 import { PublicText, LocalizedElement } from "@/components/i18n/public-text";
 import { useLocale } from "@/i18n/client";
 import { localizeHref, type Locale } from "@/i18n/config";
@@ -78,6 +81,8 @@ function SwipeDiscover({active,authEnabled,error,events,initialScope,selectedDat
   const locale = useLocale();
   const router = useRouter();
   const [navigating,startNavigation] = useTransition();
+  const {memory,record} = useTaste();
+  const pinned = useRef<{scope:string;id:string} | undefined>(undefined);
   const selection = useDiscoverSelections(identity, events, active);
   const {complete:completeSelection} = selection;
   const [scope,setScope] = useState(initialScope);
@@ -99,11 +104,23 @@ function SwipeDiscover({active,authEnabled,error,events,initialScope,selectedDat
   const dayChoices = selection.sessions[selectedDate];
   const history = dayChoices?.choices ?? [];
   const seen = new Set(history.map(choice=>choice.eventId));
+  useEffect(()=>{
+    if(detail)record({id:"detail:"+detail._id,action:"detail",keys:detail.keys??[],date:detail.date});
+  },[detail,record]);
+  const deckKey=[selectedDate,scope,sort,identity.userId].join(":");
   const queue = useMemo(()=>{
     const matching = events.filter(event=>scope === "all" || getDiscoverCategory(event) === scope);
     return sort === "distance" && location.position ? sortDiscoverByDistance(matching,location.position) : matching;
   },[events,scope,sort,location.position]);
-  const remaining = queue.filter(event=>!seen.has(event._id));
+  const remaining = useMemo(()=>{
+    const unseen = new Set(dayChoices?.choices.map(choice=>choice.eventId));
+    const cards=queue.filter(e=>!unseen.has(e._id));
+    if(sort==="distance")return cards;
+    return discoverDeck(cards,memory,Date.now(),pinned.current?.scope===deckKey?pinned.current.id:undefined);
+  },[dayChoices,queue,memory,deckKey,sort]);
+  useEffect(()=>{
+    if (selection.hydrated && remaining[0]) pinned.current={scope:deckKey,id:remaining[0]._id};
+  },[remaining,deckKey,selection.hydrated]);
   const scopedChoices = choicesForScope(dayChoices,scope);
   const likedIds = new Set(history.filter(choice=>choice.decision === "like").map(choice=>choice.eventId));
   const liked = events.filter(event=>likedIds.has(event._id));
@@ -175,6 +192,7 @@ function SwipeDiscover({active,authEnabled,error,events,initialScope,selectedDat
 
   function undo() {
     if (locked || !scopedChoices.length) return;
+    pinned.current={scope:deckKey,id:scopedChoices.at(-1)!.eventId};
     generation.current++; selection.undo(selectedDate,scope); setSummaryOpen(false);
     setAnnouncement(`Vraćena poslednja kartica: ${scopeLabel}.`);
   }

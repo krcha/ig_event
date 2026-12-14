@@ -1,5 +1,6 @@
 "use client";
 
+import { compassAreas, type CompassPlan } from "@/lib/travel/compass-plan";
 import { LocateFixed } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/i18n/client";
@@ -7,7 +8,7 @@ import { travelText } from "@/lib/travel/copy";
 import { useUserLocation } from "./user-location";
 import styles from "./compass-flow.module.css";
 
-export function CompassLocationStep({ onEditPlan }: { onEditPlan: () => void }) {
+export function CompassLocationStep({ onEditPlan, onArea }: { onEditPlan: () => void; onArea?:(area:CompassPlan["area"])=>void }) {
   const locale = useLocale();
   const { status, error, requestLocation } = useUserLocation();
   const [mounted, setMounted] = useState(false);
@@ -17,8 +18,10 @@ export function CompassLocationStep({ onEditPlan }: { onEditPlan: () => void }) 
     <p className={styles.intro}>{travelText(locale, "locationIntro")}</p>
     <button className={styles.primary} type="button" disabled={!mounted || status === "loading"} onClick={requestLocation}><LocateFixed size={18} />{travelText(locale, status === "loading" ? "locating" : "locate")}</button>
     {error ? <p role="status" className={styles.error}>{error}</p> : null}
-    <button type="button" className={`${styles.secondary} ${styles.planStart}`} onClick={onEditPlan}>
-      {travelText(locale, "plan")}<small className={styles.muted}>{travelText(locale, "planHint")}</small>
-    </button>
+    {onArea && <select aria-label={travelText(locale,"areaStart")} className={styles.areaSelect} value="" onChange={event=>{if(event.target.value)onArea(compassAreas[Number(event.target.value)]);}}>
+      <option value="">{travelText(locale,"areaStart")}</option>
+      {compassAreas.map((area,index)=><option key={area.label} value={index}>{area.label}</option>)}
+    </select>}
+    <button type="button" className={styles.textButton} onClick={onEditPlan}>{travelText(locale, "plan")}</button>
   </section>;
 }

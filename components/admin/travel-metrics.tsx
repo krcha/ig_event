@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { type summarizeTravelTimings } from "@/lib/analytics/travel-metrics";
 import styles from "./analytics.module.css";
 
-const names = { places: "First venue", programmes: "Programme ready", reference: "Comparison title", recommendations: "Comparison results" };
+const names = { places: "First venue", programmes: "Programme ready", reference: "Comparison title", recommendations: "Comparison results", pick: "First suggestion", guideFirst: "First pick · directions", guideOther: "Alternative · directions", another: "Another place", empty: "No eligible place", like: "Discover · saved", skip: "Discover · skipped" };
 type Rows = ReturnType<typeof summarizeTravelTimings>;
 
 export function TravelMetrics({ start, end, refresh }: { start: string; end: string; refresh: number }) {
@@ -30,7 +30,7 @@ export function TravelMetrics({ start, end, refresh }: { start: string; end: str
       : <div className={styles.tableScroll}><table className={styles.table}>
         <thead><tr><th scope="col">Stage</th><th scope="col">p75</th><th scope="col">Ready samples</th><th scope="col">Errors</th><th scope="col">Retries</th></tr></thead>
         <tbody>{data.map(row => <tr key={row.stage}><th scope="row">{names[row.stage]}</th>
-          <td>{row.overflow ? ">120 s" : row.p75Ms === null ? "—" : `${row.p75Ms / 1000} s`}</td>
+          <td>{["like","skip","another"].includes(row.stage) ? "—" : row.overflow ? ">120 s" : row.p75Ms === null ? "—" : `${row.p75Ms / 1000} s`}</td>
           <td>{row.samples}</td><td>{row.errors}</td><td>{row.retries}</td></tr>)}</tbody>
       </table></div>}
     <p className={styles.footnote}>Venue and programme timings start when location is available. Comparison timings start at navigation. p75 is rounded up to 250 ms.</p>

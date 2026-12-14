@@ -19,7 +19,7 @@ export const analyticsReport = v.object({
   sources: v.array(row), pages: v.array(row), buttons: v.array(row),
 });
 
-export const travelStage = v.union(v.literal("places"), v.literal("programmes"), v.literal("reference"), v.literal("recommendations"));
+export const travelStage = v.union(v.literal("places"), v.literal("programmes"), v.literal("reference"), v.literal("recommendations"), v.literal("pick"), v.literal("guideFirst"), v.literal("guideOther"), v.literal("another"), v.literal("empty"), v.literal("like"), v.literal("skip"));
 export const travelCounts = { stage: travelStage, buckets: v.array(v.number()), errors: v.number(), retries: v.number() };
 export const travelReportRow = v.object({
   stage: travelStage, samples: v.number(), errors: v.number(), retries: v.number(), p75Ms: v.union(v.number(), v.null()), overflow: v.boolean(),

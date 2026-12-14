@@ -134,6 +134,7 @@ import type * as maintenance from "../maintenance.js";
 import type * as mediaActions from "../mediaActions.js";
 import type * as mediaAssets from "../mediaAssets.js";
 import type * as occurrencePerformerCredits from "../occurrencePerformerCredits.js";
+import type * as outingTaste from "../outingTaste.js";
 import type * as pendingSourceConflictReclassification from "../pendingSourceConflictReclassification.js";
 import type * as performerAccountEvidence from "../performerAccountEvidence.js";
 import type * as performerAccountQueue from "../performerAccountQueue.js";
@@ -316,6 +317,7 @@ declare const fullApi: ApiFromModules<{
   mediaActions: typeof mediaActions;
   mediaAssets: typeof mediaAssets;
   occurrencePerformerCredits: typeof occurrencePerformerCredits;
+  outingTaste: typeof outingTaste;
   pendingSourceConflictReclassification: typeof pendingSourceConflictReclassification;
   performerAccountEvidence: typeof performerAccountEvidence;
   performerAccountQueue: typeof performerAccountQueue;

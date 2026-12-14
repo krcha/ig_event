@@ -1,5 +1,7 @@
 "use client";
 
+import { TasteProvider, useTasteStore } from "./taste-provider";
+
 import {
   createContext,
   useCallback,
@@ -215,6 +217,8 @@ type LibraryAuth = ReturnType<typeof useRequireAuth>;
 
 function LibraryStateProvider({ children, identity }: { children: React.ReactNode; identity: Pick<LibraryAuth, "isLoaded" | "isSignedIn" | "requireAuth" | "userId"> }) {
   const { isLoaded, isSignedIn, requireAuth, userId } = identity;
+  const taste = useTasteStore(!isLoaded || (isSignedIn && !userId) ? undefined : isSignedIn ? userId : null);
+  const { record } = taste;
   const [savedEventIds, setSavedEventIds] = useState<Set<string>>(new Set());
   const [favoriteVenueIds, setFavoriteVenueIds] = useState<Set<string>>(new Set());
   const [savedEvents, setSavedEvents] = useState<LibraryEvent[]>([]);
@@ -458,9 +462,15 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
     async (eventId: string, options: ToggleSavedEventOptions = {}) => {
       const wasSaved = options.expectedSaved ?? savedEventIds.has(eventId);
       const result = await setSavedEvent(eventId, !wasSaved, options.event);
+      if (result.success && result.saved !== wasSaved) {
+        const info = options.event as { keys?: string[]; venueId?: string; date?: string } | undefined;
+        const keys = Array.isArray(info?.keys) ? info.keys : info?.venueId ? ["v:"+info.venueId] : [];
+        if (result.saved) record({ id:"save:"+eventId, action:"save", keys, date:info?.date });
+        else record({ id:"save:"+eventId, action:"undo", keys:[] }, { id:"swipe:"+eventId, action:"undo", keys:[] });
+      }
       return result.success ? result.saved : wasSaved;
     },
-    [savedEventIds, setSavedEvent],
+    [savedEventIds, setSavedEvent, record],
   );
 
   const toggleFavoriteVenue = useCallback(
@@ -503,6 +513,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
           }
           return venue ? upsertById(current, venue) : current;
         });
+        record({id:"favorite:"+venueId,action:favorite?"favorite":"undo",keys:favorite?["v:"+venueId]:[]});
         return favorite;
       } catch (caughtError) {
         if (authRef.current !== owner) return null;
@@ -521,7 +532,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
         }
       }
     },
-    [favoriteVenueIds, favoriteVenues, requireAuth, userId],
+    [favoriteVenueIds, favoriteVenues, requireAuth, userId, record],
   );
 
   const [outingDate, setOutingDate] = useState(() => getPublicTodayKey());
@@ -601,7 +612,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
     ],
   );
 
-  return <UserLibraryContext.Provider value={value}>{children}</UserLibraryContext.Provider>;
+  return <UserLibraryContext.Provider value={value}><TasteProvider value={taste}>{children}</TasteProvider></UserLibraryContext.Provider>;
 }
 
 function AuthenticatedUserLibraryProvider({ children }: { children: React.ReactNode }) {
