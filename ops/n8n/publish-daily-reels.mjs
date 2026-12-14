@@ -1,6 +1,8 @@
 import { fetchEventZekaPublicationContext, rememberEventZekaSelection } from './social-publication-history.mjs';
+// Facebook Login remains required for Instagram catalog music.
 export async function publishEventZekaReel({ env, httpRequest, getStaticData, now = () => new Date(), random = Math.random, forceDryRun = false }) {
 
+  // Generator GET/selection POST calls are read-only. Never use this for Meta writes.
   async function requestGenerator(options, label) {
     const secrets = [String(env.EVENTZEKA_CRON_SECRET || ''), String(env.EVENTZEKA_IG_ACCESS_TOKEN || ''),
       String(env.EVENTZEKA_REELS_FB_ACCESS_TOKEN || '')].filter(Boolean);
@@ -20,7 +22,7 @@ export async function publishEventZekaReel({ env, httpRequest, getStaticData, no
       if (transportError) detail = safeDetail(transportError instanceof Error ? transportError.message : transportError);
       else {
         let body = response?.body;
-        if (typeof body === 'string') { try { body = JSON.parse(body); } catch {   } }
+        if (typeof body === 'string') { try { body = JSON.parse(body); } catch { /* Plain-text upstream error. */ } }
         const reason = typeof body === 'string' ? body : typeof body?.error === 'string' ? body.error :
           body?.error?.message || body?.message || '';
         detail = safeDetail(typeof reason === 'string' ? reason : '');
@@ -165,6 +167,7 @@ export async function publishEventZekaReel({ env, httpRequest, getStaticData, no
     audioId: prepared.audioId, locationId: prepared.locationId, startedAt: now().toISOString() };
   let published;
   try {
+    // An ambiguous publish is never retried automatically.
     published = await graph(`${userId}/media_publish`, { creation_id: prepared.containerId });
     if (!published.id) throw new Error('Instagram did not return a published Reel ID.');
   } catch (error) {

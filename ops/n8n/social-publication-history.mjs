@@ -1,3 +1,5 @@
+// These declarations are embedded with each publisher; no external modules are
+// required in the n8n Code sandbox. Media includes Reels even off the feed grid.
 export async function fetchEventZekaPublicationContext({ httpRequest, graphBase, graphVersion, accessToken, userId, today, state = {} }) {
   const since = new Date(`${today}T00:00:00Z`);
   since.setUTCDate(since.getUTCDate() - 30);

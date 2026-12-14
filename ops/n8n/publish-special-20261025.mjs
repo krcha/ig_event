@@ -1,3 +1,4 @@
+// Embedded in three sequential Code nodes; imports are not available in n8n.
 export async function publishEventZekaSpecial({env,httpRequest,getStaticData,plan,format,now=()=>new Date(),random=Math.random,forceDryRun=false}) {
   const dry=forceDryRun||String(env.EVENTZEKA_SOCIAL_DRY_RUN||'').toLowerCase()==='true';
   const clock=()=>{
@@ -46,6 +47,7 @@ export async function publishEventZekaSpecial({env,httpRequest,getStaticData,pla
   }
   let campaign;
   try{
+    // Validate every format before the first public action, including exact bytes.
     for(const asset of Object.values(plan.assets)){
       const response=await httpRequest({method:'HEAD',url:asset.url,returnFullResponse:true,ignoreHttpStatusErrors:true,timeout:60000});
       const headers=response.headers||{};
@@ -89,6 +91,7 @@ export async function publishEventZekaSpecial({env,httpRequest,getStaticData,pla
     if(!ready)throw new Error('Special publication container is still processing.');
     const liveClock=clock();
     if(liveClock.date!==plan.date||liveClock.time<'10:00')throw new Error('The special publication date changed during preparation.');
+    // Never repeat media_publish after an ambiguous response.
     campaign.pending={format,containerId:prepared.containerId,startedAt:now().toISOString()};
     let result;
     try{
@@ -104,6 +107,7 @@ export async function publishEventZekaSpecial({env,httpRequest,getStaticData,pla
     if(campaign.completed)campaign.completedAt=now().toISOString();
     return [{json:{status:'published',...preview,mediaId:result.id,audio:format==='reel'?campaign.audio:null,completed:campaign.completed,continue:true}}];
   }catch(error){
+    // Return normally so n8n retains earlier successes and any prepared container.
     if(campaign)campaign.lastError={format,message:safe(error),at:now().toISOString()};
     return [{json:{status:'blocked_special_preparation',...preview,reason:safe(error),continue:false}}];
   }
