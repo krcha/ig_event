@@ -100,6 +100,73 @@ function nodes(tree, predicate) {
   if (Array.isArray(tree)) return tree.flatMap(node => nodes(node, predicate));
   return [...(predicate(tree) ? [tree] : []), ...nodes(tree.props?.children, predicate)];
 }
+
+{
+  const ui = { filtersOpen: false, setFiltersOpen: open => { ui.filtersOpen = open; } };
+  const provider = { useEventsUi: () => ui };
+  const params = new URLSearchParams("sort=popularity&open=now");
+  const { EventsToolbar } = compile("components/calendar/events-toolbar.tsx", {
+    "./events-ui-provider": provider,
+    "./auto-apply-filter-form": components,
+    "next/navigation": { useSearchParams: () => params },
+    react: { useEffect() {}, useState: value => [value, () => {}], useRef: current => ({ current }) },
+  });
+  const { CalendarCityFilter } = compile("components/calendar/calendar-city-filter.tsx", {
+    "./events-ui-provider": provider,
+    "@/i18n/client": { useLocale: () => "sr" },
+  });
+  const counts = new Map([["belgrade", 3], ["novi-sad", 1]]);
+  const filters = (options = {}) => CalendarCityFilter({ counts, city: params.get("city") ?? "belgrade", newYear: false, ...options });
+  const select = tree => nodes(tree, node => node.props?.["data-city-filter"])[0];
+  for (const expanded of [false, true, false]) {
+    const toolbar = EventsToolbar({ sortMode: "popularity", openNowActive: true, openNowHref: "/", now: 0 });
+    const toggle = nodes(toolbar, node => node.props?.["aria-controls"])[0];
+    assert.equal(toggle.props["aria-expanded"], expanded);
+    assert.equal(Boolean(toggle.props["data-filters-active"]), params.has("city"));
+    assert.equal(nodes(toolbar, node => node.props?.hidden).length, 0);
+    const openNow = nodes(toolbar, node => node.type === "OpenNowFilter");
+    assert.equal(openNow.length, 1);
+    assert.equal(openNow[0].props.selectedSort, "popularity");
+    const sort = nodes(toolbar, node => node.props?.["data-calendar-sort-select"])[0];
+    assert.deepEqual(nodes(sort, node => node.type === "option").map(node => node.props.value), ["time", "popularity", "venue", "distance"]);
+    const city = select(filters());
+    assert.equal(city.props.id, toggle.props["aria-controls"]);
+    assert.equal(city.props.hidden, !expanded);
+    assert.equal(city.props.value, params.get("city") ?? "belgrade");
+    assert.equal(filters().props.hidden, !expanded);
+    assert.equal(filters({ newYear: true }).props.hidden, false);
+    assert.equal(select(filters({ compact: true })).props.hidden, false);
+    if (expanded) {
+      assert.ok(select(filters({ counts: new Map([["belgrade", 3]]) })));
+      params.set("city", "novi-sad");
+    }
+    toggle.props.onClick();
+  }
+}
+
+{
+  let target;
+  const { OpenNowFilter } = compile("components/calendar/open-now-filter.tsx", {
+    react: { useEffect() {}, useTransition: () => [false, run => run()] },
+    "@/components/i18n/public-text": {
+      LocalizedElement: localizedComponents.LocalizedElement, PublicText: localizedComponents.PublicText,
+      useLocalizedRouter: () => ({ replace: href => { target = new URL(href, seo.SITE_ORIGIN); } }),
+    },
+    "./calendar-discovery-query": { copyCalendarDiscoveryFilters },
+  });
+  const prior = globalThis.window;
+  try {
+    globalThis.window = { location: new URL("/?city=novi-sad&sort=venue", seo.SITE_ORIGIN) };
+    const button = OpenNowFilter({ appearance: "events", active: false, href: "/?open=now", selectedSort: "popularity" });
+    button.props.onClick();
+    assert.equal(target.searchParams.get("open"), "now");
+    assert.equal(target.searchParams.get("city"), "novi-sad");
+    assert.equal(target.searchParams.get("sort"), "popularity", "Open now retains a sort selection while navigation is pending.");
+  } finally {
+    if (prior === undefined) delete globalThis.window;
+    else globalThis.window = prior;
+  }
+}
 const events = Array.from({ length: 8 }, (_, index) => ({
   _id: `event-${index}`, date: "2026-10-31", title: index === 0 ? "Children workshop" : `Concert ${index}`,
   description: index === 0 ? "For ages 5-8. Art workshop." : "Jazz live concert.",

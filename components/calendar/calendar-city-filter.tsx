@@ -3,6 +3,7 @@
 import { useLocale } from "@/i18n/client";
 import type { CityFilter, EventCity, SessionFilter } from "@/lib/events/event-city";
 import { replaceCalendarDiscoveryFilters } from "./calendar-discovery-query";
+import { useEventsUi } from "./events-ui-provider";
 
 const labels = {
   sr: { city: "Grad", all: "Svi gradovi", belgrade: "Beograd i okolina", other: "Ostali gradovi", krusevac: "Kruševac", "novi-sad": "Novi Sad", kragujevac: "Kragujevac",
@@ -19,14 +20,17 @@ export function CalendarCityFilter({ counts, city, newYear, session, compact = f
   counts: ReadonlyMap<EventCity, number>; city: CityFilter; newYear: boolean; session?: SessionFilter; compact?: boolean;
 }) {
   const text = labels[useLocale()];
+  const { filtersOpen } = useEventsUi();
+  const hideCity = !compact && !filtersOpen;
   const total = Array.from(counts.values()).reduce((sum, count) => sum + count, 0);
   const local = (counts.get("belgrade") ?? 0) + (counts.get("unknown") ?? 0);
-  const showCities = city !== "belgrade" || total > local;
+  const showCities = !compact || city !== "belgrade" || total > local;
   if (!showCities && !newYear) return null;
   const control = "max-w-full min-w-0 flex-1 rounded-xl border border-border bg-card/95 px-2 py-1 text-foreground focus-visible:outline-2 focus-visible:outline-primary";
-  return <div className={compact ? "pointer-events-auto max-w-full text-[11px]" : "my-2 text-xs"}>
+  return <div hidden={hideCity && !newYear} className={compact ? "pointer-events-auto max-w-full text-[11px]" : "my-2 text-xs"}>
     <div className={compact ? "flex min-h-9 gap-1" : "flex min-h-11 gap-2"}>
       {showCities ? <select className={control} value={city} aria-label={text.city} data-city-filter="true"
+        id={compact ? undefined : "events-extra-filters"} hidden={hideCity}
         onChange={event => replaceCalendarDiscoveryFilters({ city: event.target.value })}>
         {cityOptions.filter(key => key === city || key === "belgrade" || key === "all" || counts.has(key)).map(key =>
           <option key={key} value={key}>{text[key]} · {key === "all" ? total : key === "belgrade" ? local : counts.get(key) ?? 0}</option>)}

@@ -4,16 +4,18 @@ import { useLocalizedRouter as useRouter, PublicText, LocalizedElement } from "@
 import { useEffect, useTransition } from "react";
 import { Check, Clock3, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { AgendaSortMode } from "@/lib/events/agenda-sort-options";
 import { copyCalendarDiscoveryFilters } from "./calendar-discovery-query";
 
 type OpenNowFilterProps = {
   active: boolean;
   href: string;
   initialNow: number;
+  selectedSort?: AgendaSortMode;
   appearance?: "default" | "map" | "chip" | "events";
 };
 
-export function OpenNowFilter({ active, href, appearance = "default" }: OpenNowFilterProps) {
+export function OpenNowFilter({ active, href, appearance = "default", selectedSort }: OpenNowFilterProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -80,8 +82,8 @@ export function OpenNowFilter({ active, href, appearance = "default" }: OpenNowF
           const current = new URL(window.location.href);
           copyCalendarDiscoveryFilters(target.searchParams, current.searchParams);
           for (const key of ["q", "venue", "sort"]) {
-            const value = current.searchParams.get(key);
-            if (value) target.searchParams.set(key, value);
+            const value = key === "sort" && selectedSort ? selectedSort : current.searchParams.get(key);
+            if (value && !(key === "sort" && value === "time")) target.searchParams.set(key, value);
             else target.searchParams.delete(key);
           }
           targetHref = `${target.pathname}${target.search}`;
