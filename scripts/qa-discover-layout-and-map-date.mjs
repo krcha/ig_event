@@ -5,6 +5,8 @@ import ts from "typescript";
 import * as dates from "../lib/events/nightlife-date.ts";
 import * as maps from "../lib/events/event-map.ts";
 import { discoverPhotoSnapTarget } from "../lib/discover/photo-scroll-snap.ts";
+import { sortDiscoverByDistance } from "../lib/discover/distance-sort.ts";
+import { buildCalendarFilterUrl } from "../lib/events/calendar-filter-url.ts";
 import * as localizedSeo from "../lib/i18n/seo.ts";
 import { LOCALES } from "../i18n/config.ts";
 
@@ -103,6 +105,91 @@ for (const reduced of [false, true]) {
 }
 
 const jsx = (type, props) => ({ type, props });
+{
+  const events = Array.from({ length: 73 }, (_, index) => ({
+    _id: String(index), venueLatitude: 44 + (72 - index) / 1000, venueLongitude: 20,
+  }));
+  const location = { status: "idle", position: null, requestLocation: () => { requests++; } };
+  let requests = 0, sort = "recommended";
+  const { DiscoverFeed } = compile("components/discover/discover-feed.tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    react: {
+      useMemo: fn => fn(), useCallback: fn => fn, useRef: current => ({ current }), useEffect: () => {},
+      useState: initial => initial === "recommended" ? [sort, next => { sort = next; }] : [initial, () => {}],
+    },
+    "@/i18n/client": { useLocale: () => "sr" },
+    "@/components/travel/user-location": { useUserLocation: () => location },
+    "@/lib/i18n/display": { eventNoun: () => "događaja" },
+    "@/lib/discover/distance-sort": { sortDiscoverByDistance },
+    "@/components/i18n/public-text": {}, "lucide-react": {}, "@/components/events/event-meta": {},
+    "@/components/events/save-event-button": {}, "@/lib/events/event-time": {}, "@/lib/events/event-session": {},
+    "./mobile-discover": {}, "@/components/brand/event-zeka-brand": {}, "@/components/events/responsive-event-image": {},
+    "@/lib/discover/discover-image-source": {}, "./desktop-discover.module.css": { default: {} },
+  });
+  function find(node, key) {
+    if (Array.isArray(node)) return node.map(child => find(child, key)).find(Boolean);
+    if (!node?.props) return;
+    return node.props[key] ? node : find(node.props.children, key);
+  }
+  function render() {
+    const child = DiscoverFeed({
+      dateTabs: [], events: events.slice(0, 12), distanceEvents: events, selectedDate: "2026-10-31",
+      pagination: { nextHref: "/discover?page=2", currentPage: 1, totalEvents: events.length },
+    }).props.children;
+    const tree = child.type(child.props);
+    return {
+      ids: Array.from(find(tree, "data-discover-post-grid").props.children, node => node.props.event._id),
+      next: find(tree, "data-discover-pagination"),
+      change: value => find(tree, "data-discover-sort").props.onChange({ target: { value } }),
+    };
+  }
+  render().change("distance");
+  assert.equal(requests, 1);
+  for (const status of ["loading", "error"]) {
+    location.status = status;
+    const view = render();
+    assert.deepEqual(view.ids, events.slice(0, 12).map(event => event._id));
+    assert.ok(view.next, "The next page must stay reachable pending or denied GPS.");
+  }
+  location.position = { latitude: 44, longitude: 20 };
+  location.status = "ready";
+  const nearby = render();
+  assert.deepEqual(nearby.ids, events.map(event => event._id).reverse(), "Nearby order spans the full day.");
+  assert.equal(nearby.next, undefined);
+  nearby.change("recommended");
+  assert.ok(render().next);
+  render().change("distance");
+  assert.equal(requests, 1, "Switching back to distance reuses the shared location.");
+}
+
+{
+  const navigations = [], timers = new Map();
+  class HTMLInputElement { type = "search"; }
+  class HTMLSelectElement { name = "sort"; }
+  const { AutoApplyFilterForm } = compile("components/calendar/auto-apply-filter-form.tsx", {
+    "react/jsx-runtime": { jsx },
+    react: { useEffect: () => {}, useRef: current => ({ current }), useTransition: () => [false, fn => fn()], useCallback: fn => fn },
+    "next/navigation": { usePathname: () => "/" },
+    "@/components/i18n/public-text": { useLocalizedRouter: () => ({ replace: href => navigations.push(href) }) },
+    "@/lib/events/calendar-filter-url": { buildCalendarFilterUrl },
+  }, {
+    window: { location: { href: "https://example.invalid/?genre=house" } },
+    HTMLInputElement, HTMLSelectElement,
+    FormData: class { entries() { return [["q", "jazz"], ["sort", "title"]]; } },
+    setTimeout: callback => { timers.set(1, callback); return 1; },
+    clearTimeout: id => timers.delete(id),
+  });
+  const { props } = AutoApplyFilterForm({ searchDebounceMs: 300 });
+  for (const action of ["submit", "sort"]) {
+    props.onChange({ target: new HTMLInputElement(), currentTarget: {} });
+    assert.equal(timers.size, 1);
+    if (action === "submit") props.onSubmit({ preventDefault() {}, currentTarget: {} });
+    else props.onChange({ target: new HTMLSelectElement(), currentTarget: {} });
+    assert.equal(timers.size, 0, "Immediate navigation cancels the queued search.");
+    assert.deepEqual(navigations.splice(0), ["/?genre=house&q=jazz&sort=title"]);
+  }
+}
+
 for (const [instant, expected] of [
   ["2026-11-01T02:00:00+01:00", "2026-11-01"],
   ["2027-01-01T00:30:00+01:00", "2027-01-01"],

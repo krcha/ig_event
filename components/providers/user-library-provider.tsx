@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { getPublicTodayKey } from "@/lib/events/public-date";
 import { useRequireAuth } from "@/lib/auth/use-require-auth";
 import {
   failedSavedEventResult,
@@ -18,6 +19,7 @@ import {
   type SetSavedEventResult,
 } from "@/lib/user-library/saved-events-client";
 import {
+  claimGuestSavedEvents,
   GUEST_SAVED_EVENT_PREFIX,
   readGuestSavedEvents,
   removeGuestSavedEventForOwner,
@@ -90,6 +92,7 @@ type UserLibraryContextValue = {
     options?: ToggleFavoriteVenueOptions,
   ) => Promise<boolean | null>;
   toggleSavedEvent: (eventId: string, options?: ToggleSavedEventOptions) => Promise<boolean | null>;
+  outingDate: string;
   upcomingSavedEventCount: number;
 };
 
@@ -115,6 +118,7 @@ const UserLibraryContext = createContext<UserLibraryContextValue>({
   setSavedEvent: async (eventId) => failedSavedEventResult(eventId, "Authentication required.", true),
   toggleFavoriteVenue: async () => null,
   toggleSavedEvent: async () => null,
+  outingDate: getPublicTodayKey(),
   upcomingSavedEventCount: 0,
 });
 
@@ -179,13 +183,7 @@ function removeById<T extends { _id: string }>(items: readonly T[], id: string):
   return items.filter((item) => item._id !== id);
 }
 
-function formatLocalDateKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
-    date.getDate(),
-  ).padStart(2, "0")}`;
-}
-
-function isUpcomingSavedEvent(event: LibraryEvent, activeIds: ReadonlySet<string>): boolean {
+function isUpcomingSavedEvent(event: LibraryEvent, activeIds: ReadonlySet<string>, today: string): boolean {
   if (!activeIds.has(event._id) || typeof event.date !== "string") {
     return false;
   }
@@ -194,7 +192,7 @@ function isUpcomingSavedEvent(event: LibraryEvent, activeIds: ReadonlySet<string
     return false;
   }
 
-  return event.date >= formatLocalDateKey(new Date());
+  return event.date >= today;
 }
 
 async function readErrorMessage(response: Response, fallback: string): Promise<string> {
@@ -227,15 +225,20 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
   const syncAgain = useRef(new Set<string>());
   const editClock = useRef(0);
   const confirmedEdits = useRef(new Map<string, { owner: string; saved: boolean; event: LibraryEvent | null; clock: number }>());
+  const confirmedFavorites = useRef(new Map<string, { favorite: boolean; venue: LibraryVenue | null; clock: number }>());
   const explicitIntent = useRef(new Map<string, boolean>());
   const authRef = useRef({ isLoaded, isSignedIn, userId });
-  authRef.current = { isLoaded, isSignedIn, userId };
+  if (authRef.current.userId !== userId || authRef.current.isSignedIn !== isSignedIn || authRef.current.isLoaded !== isLoaded) {
+    authRef.current = { isLoaded, isSignedIn, userId };
+  }
   const savedEventRequests = useRef(new Map<string, {
     promise: Promise<SetSavedEventResult>;
     saved: boolean;
   }>());
 
   const refreshLibrary = useCallback(async () => {
+    const owner = authRef.current;
+    if (!isLoaded || owner.userId !== userId || owner.isSignedIn !== isSignedIn) return;
     if (!isSignedIn || !userId) {
       const guest = readGuestSavedEvents(window.localStorage);
       setSavedEventIds(new Set(guest.map(record => record.event._id)));
@@ -253,6 +256,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
     setIsLibraryLoaded(false);
     setError(null);
     const startedAt = editClock.current;
+    try { claimGuestSavedEvents(window.localStorage, userId); } catch {}
 
     const response = await fetch("/api/user/library", { cache: "no-store" });
     if (!response.ok) {
@@ -260,7 +264,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
     }
 
     const body = (await response.json()) as UserLibraryPayload;
-    if (authRef.current.userId !== userId || !authRef.current.isSignedIn) return;
+    if (authRef.current !== owner) return;
     let guest: ReturnType<typeof readGuestSavedEvents> = [];
     try { guest = readGuestSavedEvents(window.localStorage, userId); } catch {}
     let nextIds = idsFromPayload(body.savedEventIds);
@@ -274,13 +278,20 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
       nextIds = toggleSetValue(nextIds, id, edit.saved);
       nextEvents = !edit.saved ? removeById(nextEvents, id) : edit.event ? upsertById(nextEvents, edit.event) : nextEvents;
     }
+    let nextFavoriteIds = idsFromPayload(body.favoriteVenueIds);
+    let nextVenues = venuesFromPayload(body.favoriteVenues);
+    for (const [id, edit] of confirmedFavorites.current) {
+      if (edit.clock <= startedAt) continue;
+      nextFavoriteIds = toggleSetValue(nextFavoriteIds, id, edit.favorite);
+      nextVenues = !edit.favorite ? removeById(nextVenues, id) : edit.venue ? upsertById(nextVenues, edit.venue) : nextVenues;
+    }
     setSavedEventIds(nextIds);
-    setFavoriteVenueIds(idsFromPayload(body.favoriteVenueIds));
+    setFavoriteVenueIds(nextFavoriteIds);
     setSavedEvents(nextEvents);
-    setFavoriteVenues(venuesFromPayload(body.favoriteVenues));
+    setFavoriteVenues(nextVenues);
     setLibraryUserId(userId);
     setIsLibraryLoaded(true);
-  }, [isSignedIn, userId]);
+  }, [isSignedIn, userId, isLoaded]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -311,9 +322,12 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
 
   useEffect(() => {
     setPendingSavedEventIds(new Set());
+    setPendingFavoriteVenueIds(new Set());
     explicitIntent.current.clear();
     confirmedEdits.current.clear();
-  }, [userId]);
+    confirmedFavorites.current.clear();
+    savedEventRequests.current.clear();
+  }, [userId, isSignedIn, isLoaded]);
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
@@ -350,13 +364,13 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
 
       const promise = (async () => {
         if (previous) await previous.promise;
-        if (!authRef.current.isSignedIn || authRef.current.userId !== owner.userId) {
+        if (authRef.current !== owner) {
           return failedSavedEventResult(eventId, "Authentication required.", true);
         }
         setError(null);
         setPendingSavedEventIds((current) => toggleSetValue(current, eventId, true));
         const result = await requestSavedEventState(eventId, saved);
-        if (!authRef.current.isSignedIn || authRef.current.userId !== owner.userId) {
+        if (authRef.current !== owner) {
           return failedSavedEventResult(eventId, "Authentication required.", true);
         }
         if (result.success) {
@@ -388,8 +402,11 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
 
   const saveEvents = useCallback(
     (eventIds: readonly string[], events: readonly { _id: string }[] = []) => {
+      const owner = authRef.current;
       const byId = new Map(events.map(event => [event._id, event]));
-      return saveEventSelection(eventIds, (id, saved) => setSavedEvent(id, saved, byId.get(id)));
+      return saveEventSelection(eventIds, (id, saved) => authRef.current === owner
+        ? setSavedEvent(id, saved, byId.get(id))
+        : Promise.resolve(failedSavedEventResult(id, "Authentication required.", true)));
     },
     [setSavedEvent],
   );
@@ -426,8 +443,9 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
 
   const toggleFavoriteVenue = useCallback(
     async (venueId: string, options: ToggleFavoriteVenueOptions = {}) => {
+      const owner = authRef.current;
       setError(null);
-      if (!requireAuth()) {
+      if (!requireAuth() || !owner.isSignedIn || !owner.userId || owner.userId !== userId) {
         return null;
       }
 
@@ -452,8 +470,10 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
         }
 
         const body = (await response.json()) as ToggleFavoriteVenuePayload;
+        if (authRef.current !== owner) return null;
         const favorite = typeof body.favorite === "boolean" ? body.favorite : optimisticFavorite;
         const venue = venueFromPayload(body.venue);
+        confirmedFavorites.current.set(venueId, { favorite, venue, clock: ++editClock.current });
         setFavoriteVenueIds((current) => toggleSetValue(current, venueId, favorite));
         setFavoriteVenues((current) => {
           if (!favorite) {
@@ -463,6 +483,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
         });
         return favorite;
       } catch (caughtError) {
+        if (authRef.current !== owner) return null;
         setFavoriteVenueIds((current) => toggleSetValue(current, venueId, wasFavorite));
         setFavoriteVenues((current) => {
           if (!wasFavorite) {
@@ -473,15 +494,28 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
         setError(caughtError instanceof Error ? caughtError.message : "Could not update this venue.");
         return wasFavorite;
       } finally {
-        setPendingFavoriteVenueIds((current) => toggleSetValue(current, venueId, false));
+        if (authRef.current === owner) {
+          setPendingFavoriteVenueIds((current) => toggleSetValue(current, venueId, false));
+        }
       }
     },
-    [favoriteVenueIds, favoriteVenues, requireAuth],
+    [favoriteVenueIds, favoriteVenues, requireAuth, userId],
   );
 
+  const [outingDate, setOutingDate] = useState(() => getPublicTodayKey());
+  useEffect(() => {
+    const refresh = () => setOutingDate(getPublicTodayKey());
+    const timer = window.setInterval(refresh, 60_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+
   const upcomingSavedEventCount = useMemo(
-    () => savedEvents.filter((event) => isUpcomingSavedEvent(event, savedEventIds)).length,
-    [savedEventIds, savedEvents],
+    () => savedEvents.filter((event) => isUpcomingSavedEvent(event, savedEventIds, outingDate)).length,
+    [savedEventIds, savedEvents, outingDate],
   );
 
   const reloadLibrary = useCallback(async () => {
@@ -515,6 +549,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
       setSavedEvent,
       toggleFavoriteVenue,
       toggleSavedEvent,
+      outingDate,
       upcomingSavedEventCount: matchingOwner ? upcomingSavedEventCount : 0,
     }),
     [
@@ -527,7 +562,6 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
       libraryUserId,
       pendingFavoriteVenueIds,
       pendingSavedEventIds,
-      refreshLibrary,
       reloadLibrary,
       matchingOwner,
       savedEventIds,
@@ -536,6 +570,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
       setSavedEvent,
       toggleFavoriteVenue,
       toggleSavedEvent,
+      outingDate,
       upcomingSavedEventCount,
       userId,
     ],

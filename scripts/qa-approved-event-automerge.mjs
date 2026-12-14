@@ -13,27 +13,24 @@ import {
   simulateApprovedEventAutoMerge,
 } from "../lib/events/approved-event-automerge.ts";
 
-const fixtureStartDate = new Date();
-const todayDate = createFixtureDate(0);
+import { getBelgradeDayKey } from "../lib/pipeline/belgrade-day-key.ts";
+
+const todayDate = getBelgradeDayKey();
 const sameNightDate = createFixtureDate(1);
 const followingNightDate = createFixtureDate(2);
 const staleFixtureDate = createFixtureDate(-1);
 
-function formatLocalDate(date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+function createFixtureDate(offsetDays) {
+  return getBelgradeDayKey(Date.parse(todayDate + "T12:00:00Z") + offsetDays * 86_400_000);
 }
 
-function createFixtureDate(offsetDays) {
-  return formatLocalDate(
-    new Date(
-      fixtureStartDate.getFullYear(),
-      fixtureStartDate.getMonth(),
-      fixtureStartDate.getDate() + offsetDays,
-    ),
-  );
+const originalDateNow = Date.now;
+try {
+  Date.now = () => Date.parse("2026-12-31T23:01:00Z");
+  const boundary = ["2026-12-31", "2027-01-01", "2027-02-29"].map(date => ({ date }));
+  assert.deepEqual(filterUpcomingApprovedEventsForDuplicateCleanup(boundary), [boundary[1]]);
+} finally {
+  Date.now = originalDateNow;
 }
 
 function createNormalizedFields(date, fields) {

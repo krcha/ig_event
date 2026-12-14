@@ -7,6 +7,11 @@ import { formatTravelDuration } from "../lib/travel/duration.ts";
 import { bearingDegrees, estimateTravel, haversineMeters, isCoordinates, yandexDestinationHref } from "../lib/travel/location.ts";
 import { matchesVibe, compassCandidates, eventEndedBeforeArrival } from "../lib/travel/compass.ts";
 import { sortDiscoverByDistance } from "../lib/discover/distance-sort.ts";
+import * as compass from "../lib/travel/compass.ts";
+import * as location from "../lib/travel/location.ts";
+import * as taxonomy from "../lib/taxonomy/event-discovery.ts";
+import * as opening from "../lib/venues/venue-open-now.ts";
+import * as nightlife from "../lib/events/nightlife-date.ts";
 
 const origin = { latitude: 44.8125, longitude: 20.4612 };
 const point = { latitude: 44.8135, longitude: 20.4612 };
@@ -73,10 +78,9 @@ assert.deepEqual(compassCandidates([techno], source, origin, "same", Date.parse(
 const locationSource = await readFile(new URL("../components/travel/user-location.tsx", import.meta.url), "utf8");
 assert.doesNotMatch(locationSource, /sessionStorage|console\.|sendBeacon/);
 
-function locationHarness({ permission = "prompt", saved = null, deferred = false, permissionApi = true, hidden = false } = {}) {
-  const slots = [], effects = [], documentListeners = new Map(), permissionListeners = new Map(), watches = new Map();
-  const storage = new Map(saved ? [["eventzeka.location-permission.v1", saved]] : []), writes = [], calls = [], cleared = [];
-  let cursor = 0, watchId = 0, resolvePermission;
+function componentHooks() {
+  const slots = [], effects = [];
+  let cursor = 0;
   const same = (a, b) => a && b && a.length === b.length && a.every((value, index) => Object.is(value, b[index]));
   const react = {
     createContext: value => ({ Provider: "provider", value }),
@@ -87,6 +91,24 @@ function locationHarness({ permission = "prompt", saved = null, deferred = false
     useCallback(callback, deps) { return react.useMemo(() => callback, deps); },
     useEffect(callback, deps) { const index = cursor++, old = slots[index]; if (same(old?.deps, deps)) return; slots[index] = { deps, cleanup: old?.cleanup }; effects.push(() => { old?.cleanup?.(); slots[index].cleanup = callback(); }); },
   };
+  return {
+    react,
+    render(component) {
+      cursor = 0;
+      const tree = component();
+      effects.splice(0).forEach(callback => callback());
+      return tree;
+    },
+    unmount: () => slots.forEach(slot => slot?.cleanup?.()),
+  };
+}
+
+function locationHarness({ permission = "prompt", saved = null, deferred = false, permissionApi = true, hidden = false } = {}) {
+  const hooks = componentHooks();
+  const { react } = hooks;
+  const documentListeners = new Map(), permissionListeners = new Map(), watches = new Map();
+  const storage = new Map(saved ? [["eventzeka.location-permission.v1", saved]] : []), writes = [], calls = [], cleared = [];
+  let watchId = 0, resolvePermission, timer;
   const permissionStatus = { state: permission, addEventListener: (name, callback) => permissionListeners.set(name, callback), removeEventListener: name => permissionListeners.delete(name) };
   const document = { hidden, addEventListener: (name, callback) => documentListeners.set(name, callback), removeEventListener: name => documentListeners.delete(name) };
   const navigator = {
@@ -99,20 +121,36 @@ function locationHarness({ permission = "prompt", saved = null, deferred = false
   const compiled = { exports: {} };
   const output = ts.transpileModule(locationSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
   const imports = { react, "react/jsx-runtime": { jsx: (type, props) => ({ type, props }) }, "@/i18n/client": { useLocale: () => "sr" }, "@/lib/travel/copy": { travelText }, "@/lib/travel/location": { isCoordinates } };
-  runInNewContext(output, { exports: compiled.exports, require: name => { if (name in imports) return imports[name]; throw Error(name); }, navigator, document, window: { isSecureContext: true }, localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => { storage.set(key, value); writes.push([key, value]); } } });
-  const render = () => { cursor = 0; return compiled.exports.UserLocationProvider({ children: null }).props.value; };
-  render(); effects.splice(0).forEach(callback => callback());
+  runInNewContext(output, { exports: compiled.exports, require: name => { if (name in imports) return imports[name]; throw Error(name); }, navigator, document, window: { isSecureContext: true }, localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => { storage.set(key, value); writes.push([key, value]); } },
+    Date: { now: () => now }, setTimeout: (callback, ms) => { timer = { callback, ms }; return 1; }, clearTimeout: () => { timer = null; } });
+  const render = () => hooks.render(() => compiled.exports.UserLocationProvider({ children: null }).props.value);
+  render();
   return {
     calls, cleared, storage, writes, state: render,
     settle: async () => { for (let turn = 0; turn < 4; turn++) await Promise.resolve(); },
-    fix: (latitude = 44.81) => watches.get(calls.at(-1).id)?.success({ coords: { latitude, longitude: 20.46, accuracy: 8 }, timestamp: 1_000 + calls.length }),
+    fix: (latitude = 44.81, timestamp = now) => watches.get(calls.at(-1).id)?.success({ coords: { latitude, longitude: 20.46, accuracy: 8 }, timestamp }),
+    expiration: () => timer,
     deny: () => watches.get(calls.at(-1).id)?.error({ code: 1 }),
     visibility(value) { document.hidden = value; documentListeners.get("visibilitychange")?.(); },
     permission(value) { permissionStatus.state = value; permissionListeners.get("change")?.(); },
     resolvePermission: () => resolvePermission?.(permissionStatus),
-    unmount: () => slots.forEach(slot => slot?.cleanup?.()),
+    unmount: hooks.unmount,
     listenerCount: () => documentListeners.size + permissionListeners.size,
   };
+}
+{
+  const h = locationHarness({ permission: "granted" }); await h.settle();
+  h.fix(44.81, now - 60_000);
+  assert.equal(h.state().position, null, "A cached GPS reading must not rank places.");
+  h.fix(44.82, now - 500);
+  h.fix(44.83, now - 999);
+  assert.equal(h.state().position.latitude, 44.82, "A delayed older reading cannot displace a fresher fix.");
+  assert.equal(h.expiration().ms, 59_500);
+  h.expiration().callback();
+  assert.equal(h.calls.length, 2);
+  assert.equal(h.state().position, null);
+  h.fix(); h.unmount();
+  assert.equal(h.expiration(), null);
 }
 {
   const h = locationHarness(); await h.settle();
@@ -149,6 +187,11 @@ for (const permissionApi of [true, false]) {
   assert.equal(h.calls.length, 1, "A late permission query cannot duplicate an explicit request."); h.unmount();
 }
 {
+  const h = locationHarness({ deferred: true, permission: "granted" });
+  h.visibility(true); h.visibility(false); h.resolvePermission(); await h.settle();
+  assert.equal(h.calls.length, 1, "Returning while permission is pending must still start a fresh watch."); h.unmount();
+}
+{
   const h = locationHarness({ deferred: true }); h.unmount(); h.resolvePermission(); await h.settle();
   assert.equal(h.calls.length, 0, "A late permission query cannot start GPS after unmount.");
 }
@@ -161,6 +204,121 @@ assert.doesNotMatch(yandexSource, /target=["']_blank/);
 assert.match(yandexSource, /width=\{32\}/);
 assert.match(yandexSource, /h-11 w-11/);
 const flowSource = await readFile(new URL("../components/travel/compass-flow.tsx", import.meta.url), "utf8");
+assert.doesNotMatch(flowSource, /[?&]origin=|\$\{position\.(latitude|longitude)\}/);
+
+async function checkCompassChoices() {
+  const hooks = componentHooks();
+  const jsx = (type, props) => ({ type, props });
+  const router = { refresh: () => assert.fail("Same-night changes must not require a reload.") };
+  const imports = {
+    react: hooks.react, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+    "next/dynamic": { default: () => "route-map" }, "next/navigation": { useRouter: () => router },
+    "next/link": { default: "link" }, "lucide-react": {}, "./compass-flow.module.css": { default: {} },
+    "@/i18n/client": { useLocale: () => "sr" }, "@/i18n/config": { localizeHref: href => href },
+    "@/lib/taxonomy/event-discovery": taxonomy, "@/lib/travel/compass": compass, "@/lib/travel/location": location,
+    "@/lib/events/nightlife-date": nightlife, "@/lib/venues/venue-open-now": opening,
+    "@/lib/travel/copy": { travelText }, "@/lib/travel/duration": { formatTravelDuration },
+    "./user-location": { useUserLocation: () => ({ position: origin, status: "ready" }) },
+    "./yandex-taxi-button": { YandexTaxiButton: "taxi" }, "./route-map": { preloadLeaflet() {} },
+  };
+  const compiled = {};
+  const output = ts.transpileModule(flowSource, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022,
+  } }).outputText;
+  const requests = [], timers = new Map();
+  let instant = now;
+  runInNewContext(output, {
+    exports: compiled, require(name) { if (!(name in imports)) throw Error(name); return imports[name]; },
+    window: {}, document: { hidden: false, addEventListener() {}, removeEventListener() {} }, AbortController,
+    Date: class extends Date { static now() { return instant; } }, requestAnimationFrame: callback => callback(),
+    setTimeout: (callback, ms) => { timers.set(callback, ms); return callback; }, clearTimeout: callback => timers.delete(callback),
+    fetch: (url, init) => new Promise(resolve => requests.push({ url, init, resolve })),
+  });
+  const shared = { ...source, ...origin, event: { ...source.event, time: "20:00-22:00" },
+    otherProgrammes: [{ ...rock.event, id: "late-rock", time: "23:00-04:00" }] };
+  const skipped = { ...place("skipped", [], "other", origin), event: undefined };
+  const next = { ...techno, event: { ...techno.event, time: "20:00-21:05" } };
+  const places = [skipped, shared, place("unclear", [], "other"), next, far, rock, place("film", [], "culture")];
+  const component = () => compiled.CompassFlow({ places, initialNow: now, loadFailed: false });
+  const render = () => { hooks.render(component); return hooks.render(component); };
+  const nodes = tree => Array.isArray(tree) ? tree.flatMap(nodes) : tree?.props ? [tree, ...nodes(tree.props.children)] : [];
+  const text = tree => Array.isArray(tree) ? tree.map(text).join("") : tree?.props ? text(tree.props.children) : String(tree ?? "");
+  const button = key => nodes(render()).find(node => node.type === "button" &&
+    (text(node).startsWith(travelText("sr", key)) || node.props["aria-label"] === travelText("sr", key)));
+  const click = key => {
+    const control = button(key);
+    assert.ok(control && !control.props.disabled, `Button unavailable: ${key}`);
+    return control.props.onClick();
+  };
+  const heading = () => text(nodes(render()).find(node => node.type === "h2"));
+  const advance = minutes => {
+    instant = now + minutes * 60_000;
+    const tick = [...timers].find(([, ms]) => ms === 60_000)?.[0];
+    assert.ok(tick);
+    tick();
+  };
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  click("yes");
+  assert.ok(button("same").props.disabled);
+  assert.equal(requests[0].url, "/api/travel/music-profile/skipped");
+  click("reset"); click("no"); click("yes");
+  assert.ok(requests[0].init.signal.aborted);
+  requests[0].resolve(Response.json({ musicProfile: { basis: "recent", eventCount: 3, evidence: "announcement", genres: ["rock"] } }));
+  await settle();
+  assert.ok(text(render()).includes("House"));
+  click("different");
+  assert.equal(heading(), "rock");
+  assert.ok(text(render()).includes(travelText("sr", "compassUnavailable")));
+  click("nextPlace"); assert.equal(heading(), "film");
+  click("previous"); assert.equal(heading(), "rock");
+  assert.equal(requests.length, 1);
+  const firstRoute = click("route");
+  assert.equal(requests.at(-1).url, "/api/travel/route");
+  requests.at(-1).resolve(Response.json({ coordinates: [[20, 44], [21, 45]], distance: 180 }));
+  await firstRoute;
+  assert.ok(nodes(render()).some(node => node.type === "route-map"));
+  click("backToCompass");
+  assert.ok(!nodes(render()).some(node => node.type === "route-map"));
+  click("route"); click("backToCompass");
+  click("nextPlace");
+  const slowRoute = click("route");
+  const slowRequest = requests.at(-1);
+  const deadline = [...timers].find(([, ms]) => ms === 8000)?.[0];
+  assert.ok(deadline);
+  deadline();
+  assert.ok(slowRequest.init.signal.aborted);
+  slowRequest.resolve(Response.json({ coordinates: [[20, 44], [21, 45]], distance: 180 }));
+  await slowRoute;
+  assert.ok(text(render()).includes(travelText("sr", "routeError")));
+  assert.ok(!nodes(render()).some(node => node.type === "route-map"));
+  click("change"); click("same");
+  assert.equal(heading(), "techno");
+  const longRoute = click("route");
+  requests.at(-1).resolve(Response.json({ coordinates: [[20, 44], [21, 45]], distance: 450 }));
+  await longRoute;
+  assert.equal(heading(), "far");
+  assert.equal(heading(), "far", "Hiding an invalid route must not reinsert the destination.");
+  advance(90);
+  assert.equal(heading(), travelText("sr", "empty"));
+  const pending = requests.at(-1);
+  assert.equal(pending.url, "/api/travel/music-profile/source");
+  advance(135);
+  assert.equal(heading(), "rock");
+  assert.ok(pending.init.signal.aborted);
+  click("reset"); click("yes");
+  render();
+  requests.at(-1).resolve(Response.json({}, { status: 503 }));
+  await settle();
+  assert.ok(text(render()).includes(travelText("sr", "musicLookupFailed")));
+  click("refresh"); render();
+  requests.at(-1).resolve(Response.json({ musicProfile: { basis: "programme", genres: [], eventCount: 0, evidence: "unknown" } }));
+  await settle();
+  assert.ok(text(render()).includes(travelText("sr", "unknownVibe")));
+  assert.ok(requests.every(request => request.url.startsWith("/api/travel/")));
+  hooks.unmount();
+  assert.equal(timers.size, 0);
+}
+await checkCompassChoices();
 const flowAst = ts.createSourceFile("compass-flow.tsx", flowSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let permissionCallback;
 function findPermissionCallback(node) {

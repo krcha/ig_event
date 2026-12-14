@@ -119,7 +119,7 @@ function SwipeDiscover({authEnabled,error,events,selectedDate,today,identity}:Mo
     gesture.current = null;
     stage.current?.getAnimations({subtree:true}).forEach(animation=>animation.cancel());
     setSort(next);
-    if (next === "distance") location.requestLocation();
+    if (next === "distance" && !location.position) location.requestLocation();
   }
   async function decide(decision:"like"|"skip",drag={x:0,y:0}) {
     const event = remaining[0], card = stage.current?.querySelector<HTMLElement>('[data-layer="0"]');

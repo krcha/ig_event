@@ -1,3 +1,5 @@
+import { getNightlifeDefaultDateKey } from "./nightlife-date";
+
 export function formatLocalDateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
     date.getDate(),
@@ -11,6 +13,6 @@ export function addDaysToDateKey(value: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-export function getPublicTodayKey(): string {
-  return formatLocalDateKey(new Date());
+export function getPublicTodayKey(now = new Date()): string {
+  return getNightlifeDefaultDateKey(now);
 }

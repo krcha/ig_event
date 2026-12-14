@@ -44,6 +44,7 @@
 .hours svg { flex: none; margin-top: 2px; }
 .body {
   position: relative;
+  pointer-events: none;
   z-index: 2;
   display: flex;
   min-width: 0;
@@ -56,6 +57,7 @@
   color: #f5f4f0;
   text-shadow: 0 1px 4px rgb(10 15 25 / .75);
 }
+.body > * { pointer-events: auto; }
 .body p { max-width: 75ch; }
 .readMore { border-radius: 4px; background: rgb(12 17 29 / .85); padding-inline: 4px; }
 .travel { min-width: 0; font-size: 11px; }

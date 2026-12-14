@@ -8,6 +8,20 @@ export const DURABLE_INGESTION_FULL_PROFILE_BUDGET_MICROS = 10_000_000;
 export type DurableIngestionMode = "canary" | "catch_up" | "daily";
 export type DurablePinnedPostPolicy = "exclude_all" | "include_recent";
 
+export type DurableFetchFence = { runId: string; receiptId: string; workerId: string };
+
+export function ownsActiveFetchReceipt(
+  run: { _id: string; status: string },
+  receipt: { _id: string; runId: string; status: string; leaseOwner?: string; leaseExpiresAt?: number },
+  fence: DurableFetchFence,
+  now: number,
+): boolean {
+  return run._id === fence.runId && receipt._id === fence.receiptId &&
+    (run.status === "queued" || run.status === "running") &&
+    receipt.runId === fence.runId && receipt.status === "running" &&
+    receipt.leaseOwner === fence.workerId && (receipt.leaseExpiresAt ?? 0) > now;
+}
+
 export type DurableIngestionControls = {
   resultsLimit: 4 | 6;
   daysBack?: 1;

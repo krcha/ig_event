@@ -546,10 +546,13 @@ async function loadApprovedEvents(
   serviceSecret: string,
 ): Promise<{ events: ApprovedCrossPostCampaignSourceEvent[]; complete: boolean }> {
   const events: ApprovedCrossPostCampaignSourceEvent[] = [];
+  const fromDate = getBelgradeDayKey();
+  const seen = new Set<string>();
   let cursor: string | null = null;
   while (events.length < MAX_APPROVED_SCAN) {
     const result = (await convex.query(listByStatusQuery, {
       status: "approved",
+      fromDate,
       paginationOpts: {
         cursor,
         numItems: Math.min(APPROVED_PAGE_SIZE, MAX_APPROVED_SCAN - events.length),
@@ -562,9 +565,10 @@ async function loadApprovedEvents(
     };
     events.push(...result.page);
     if (result.isDone) return { events, complete: true };
-    if (!result.continueCursor || result.continueCursor === cursor) {
+    if (!result.continueCursor || seen.has(result.continueCursor) || seen.size >= MAX_APPROVED_SCAN) {
       throw new Error("Cross-post campaign approved-event pagination did not advance.");
     }
+    seen.add(result.continueCursor);
     cursor = result.continueCursor;
   }
   return { events: events.slice(0, MAX_APPROVED_SCAN), complete: false };

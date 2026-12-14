@@ -16,6 +16,7 @@ import {
   getSourceUrlLookupVariants,
 } from "../lib/domain/source-url";
 import { normalizeHandle } from "../lib/pipeline/venue-normalization";
+import { ownsActiveFetchReceipt } from "../lib/pipeline/durable-ingestion-controller";
 import {
   buildInstagramImageCoverage,
   buildInstagramCarouselImageCoverage,
@@ -698,6 +699,11 @@ export const upsertManyByHandle = mutation({
     handle: v.string(),
     posts: v.array(v.object(scrapedPostRecord)),
     fetchLeaseOwner: v.optional(v.string()),
+    durableFetchFence: v.optional(v.object({
+      runId: v.id("ingestionRuns"),
+      receiptId: v.id("ingestionRunHandleReceipts"),
+      workerId: v.string(),
+    })),
     serviceSecret: v.optional(v.string()),
   },
   returns: v.array(
@@ -726,6 +732,18 @@ export const upsertManyByHandle = mutation({
       throw new Error("Scraped-post source identity must match the requested handle.");
     }
     const now = Date.now();
+    const fence = args.durableFetchFence;
+    if (fence) {
+      const [run, receipt] = await Promise.all([ctx.db.get(fence.runId), ctx.db.get(fence.receiptId)]);
+      if (
+        !run || !receipt || !ownsActiveFetchReceipt(run, receipt, fence, now) ||
+        receipt.handle !== normalizedHandle || (receipt.providerAttemptCount ?? 0) < 1 ||
+        receipt.providerResultStatus !== undefined || args.posts.length > run.controls.resultsLimit ||
+        args.fetchLeaseOwner !== undefined
+      ) {
+        throw new Error("Durable fetch persistence fence mismatch.");
+      }
+    }
     const paidFetchControl = await ctx.db
       .query("instagramPaidFetchControl")
       .withIndex("by_key", (q) => q.eq("key", "apify"))
@@ -1198,6 +1216,20 @@ export const claimProcessing = mutation({
     if (!existing) {
       throw new Error("Cannot claim processing for an unknown scraped post.");
     }
+    const now = Date.now();
+    const sourceRevision = existing.sourceRevision ?? 1;
+    if (
+      args.expectedSourceRevision !== undefined &&
+      (!Number.isSafeInteger(args.expectedSourceRevision) || args.expectedSourceRevision < 1)
+    ) {
+      throw new Error("Expected source revision must be a positive integer.");
+    }
+    if (args.expectedSourceRevision !== undefined && sourceRevision !== args.expectedSourceRevision) {
+      return { claimed: false, reason: "source_revision_mismatch" as const, sourceRevision };
+    }
+    if (existing.processingStatus === "processing" && (existing.processingLeaseExpiresAt ?? 0) > now) {
+      return { claimed: false, reason: "busy" as const };
+    }
     if (
       existing.processingStatus === "completed" &&
       ["terminal_no_event", "terminal_permanent_failure", "terminal_canonical_duplicate", "receipt_complete"].includes(existing.processingOutcome ?? "")
@@ -1206,7 +1238,7 @@ export const claimProcessing = mutation({
         existing.analysisRevision === (existing.sourceRevision ?? 1) &&
         parseCachedInstagramImageCoveragePartial(existing.analysisResultJson, existing, existing.analysisImageSourceUrl)
       ) {
-        const retryAt = getProcessingRetryAt(Date.now(), existing.processingAttempts);
+        const retryAt = getProcessingRetryAt(now, existing.processingAttempts);
         await ctx.db.patch(existing._id, {
           processingStatus: "retryable_failure",
           processingOutcome: "source_media_partial",
@@ -1217,24 +1249,6 @@ export const claimProcessing = mutation({
         return { claimed: false, reason: "deferred" as const, retryAt };
       }
       return { claimed: false, reason: "terminal" as const };
-    }
-    const now = Date.now();
-    const sourceRevision = existing.sourceRevision ?? 1;
-    if (
-      args.expectedSourceRevision !== undefined &&
-      (!Number.isInteger(args.expectedSourceRevision) || args.expectedSourceRevision < 1)
-    ) {
-      throw new Error("Expected source revision must be a positive integer.");
-    }
-    if (
-      args.expectedSourceRevision !== undefined &&
-      sourceRevision !== args.expectedSourceRevision
-    ) {
-      return {
-        claimed: false,
-        reason: "source_revision_mismatch" as const,
-        sourceRevision,
-      };
     }
     if (
       existing.analysisAttemptRevision === sourceRevision &&
@@ -1288,13 +1302,6 @@ export const claimProcessing = mutation({
         reason: "deferred" as const,
         retryAt: existing.processingRetryAt,
       };
-    }
-    if (
-      existing.processingStatus === "processing" &&
-      (existing.processingLeaseExpiresAt ?? 0) > now &&
-      existing.processingLeaseOwner !== args.owner
-    ) {
-      return { claimed: false, reason: "busy" as const };
     }
     const leaseMs = Math.max(30_000, Math.min(15 * 60_000, Math.trunc(args.leaseMs ?? 180_000)));
     await ctx.db.patch(existing._id, {

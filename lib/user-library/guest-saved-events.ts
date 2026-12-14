@@ -92,6 +92,21 @@ export function removeGuestSavedEventForOwner(storage: GuestSavedStorage, eventI
   if (record && (!record.ownerId || record.ownerId === ownerId)) storage.removeItem(GUEST_SAVED_EVENT_PREFIX + eventId);
 }
 
+export function claimGuestSavedEvents(storage: GuestSavedStorage, ownerId: string) {
+  const claimed: GuestSavedRecord[] = [];
+  const failedEventIds: string[] = [];
+  for (const record of readGuestSavedEvents(storage, ownerId)) {
+    const id = record.event._id;
+    try {
+      const latest = readRecord(storage, id);
+      if (!latest || latest.revision !== record.revision || (latest.ownerId && latest.ownerId !== ownerId)) continue;
+      if (!latest.ownerId) storage.setItem(GUEST_SAVED_EVENT_PREFIX + id, JSON.stringify({ ...latest, ownerId }));
+      claimed.push({ ...latest, ownerId });
+    } catch { failedEventIds.push(id); }
+  }
+  return { claimed, failedEventIds };
+}
+
 export async function syncGuestSavedEvents(
   storage: GuestSavedStorage,
   ownerId: string,
@@ -99,8 +114,9 @@ export async function syncGuestSavedEvents(
   isCurrentOwner: () => boolean,
   shouldSync: (eventId: string) => boolean = () => true,
 ): Promise<{ failedEventIds: string[]; savedEventIds: string[] }> {
-  const records = readGuestSavedEvents(storage, ownerId);
-  const savedEventIds: string[] = [], failedEventIds: string[] = [];
+  if (!isCurrentOwner()) return { failedEventIds: [], savedEventIds: [] };
+  const { claimed: records, failedEventIds } = claimGuestSavedEvents(storage, ownerId);
+  const savedEventIds: string[] = [];
   let cursor = 0;
   async function next() {
     while (cursor < records.length && isCurrentOwner()) {
@@ -109,8 +125,7 @@ export async function syncGuestSavedEvents(
       try {
         if (!shouldSync(id)) continue;
         const latest = readRecord(storage, id);
-        if (!latest || latest.revision !== record.revision || (latest.ownerId && latest.ownerId !== ownerId)) continue;
-        storage.setItem(GUEST_SAVED_EVENT_PREFIX + id, JSON.stringify({ ...latest, ownerId }));
+        if (!latest || latest.revision !== record.revision || latest.ownerId !== ownerId) continue;
         if (!isCurrentOwner()) break;
         const result = await save(id);
         if (!isCurrentOwner()) break;

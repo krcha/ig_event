@@ -216,6 +216,7 @@ export const listByStatus = query({
 export const listByStatusPaginated = query({
   args: {
     status: eventStatus,
+    fromDate: v.optional(v.string()),
     paginationOpts: paginationOptsValidator,
     serviceSecret: v.optional(v.string()),
   },

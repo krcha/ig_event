@@ -648,6 +648,23 @@ export function getPosterScheduleAutoApprovalBlockers(options: {
   }).blockers;
 }
 
+export function hasCancellationNotice(
+  post: Pick<InstagramScrapedPost, "caption" | "altText">,
+  sourceRow: string | null,
+  singleOccurrence: boolean,
+): boolean {
+  const isCancelled = (text: string) =>
+    /(?<!\bnot )(?<!\bnije )(?<!\bnisu )(?<!\bne )\b(?:cancelled|canceled|otkazan[aoie]?|otkazujemo|otkazuje se)\b/u.test(text);
+  const row = toSearchableText(sourceRow ?? "");
+  const sources = [post.caption, post.altText].filter((text): text is string => Boolean(text));
+  if (singleOccurrence) return sources.some((text) => isCancelled(toSearchableText(text))) || isCancelled(row);
+  if (!row) return false;
+  return isCancelled(row) || sources.some((source) => source.split(/\r?\n|;/u).some((line) => {
+    const text = toSearchableText(line);
+    return text.includes(row) && isCancelled(text);
+  }));
+}
+
 export function isNonEventClosureNotice(value: string | null | undefined): boolean {
   const text = normalizeString(value);
   if (!text) {

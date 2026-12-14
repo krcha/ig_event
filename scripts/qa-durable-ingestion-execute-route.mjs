@@ -441,6 +441,15 @@ function loadRouteWithMocks({
   assert.equal(cleanupCalls, 0, "a non-complete probe must not launch cleanup");
 }
 
+for (const state of [null, {}, { complete: "false", status: "running" }, { complete: true }]) {
+  const POST = loadRouteWithMocks({
+    mutation: async () => null,
+    query: async () => state,
+    cleanup: async () => assert.fail("An unverifiable probe cannot start duplicate cleanup."),
+  });
+  await assertDeferredExecutorResponse(await executeRequest(POST), { claimed: false }, "Missing or malformed probe state must defer.");
+}
+
 function executeRequest(POST, queryString = "?runId=run-1&workerSlot=0", authorized = true) {
   return POST(new Request(`https://events.example/api/cron/durable-ingestion/execute${queryString}`, {
     method: "POST",
@@ -631,11 +640,16 @@ async function assertDeferredExecutorResponse(response, claimState, message) {
       assert.equal(request.maxTotalChargeUsd, 0.01);
       return providerPosts;
     },
-    persist: async (_client, _handle, posts) => posts.map((post, index) => ({
-      scrapedPostId: `saved-${index}`,
-      postId: post.postId,
-      sourceRevision: 1,
-    })),
+    persist: async (_client, _handle, posts, _secret, fence) => {
+      assert.equal(fence.runId, "run-1");
+      assert.equal(fence.receiptId, "multi-fetch-receipt");
+      assert.equal(fence.workerId, "vps:run-1:0:qa-worker-id");
+      return posts.map((post, index) => ({
+        scrapedPostId: `saved-${index}`,
+        postId: post.postId,
+        sourceRevision: 1,
+      }));
+    },
   });
   const response = await executeRequest(POST);
   assert.equal(response.status, 202);

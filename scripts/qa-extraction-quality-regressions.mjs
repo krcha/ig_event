@@ -146,6 +146,50 @@ function prepare(post, rows, venue, category = "nightlife") {
   return bound;
 }
 
+const jazzAnnouncement = "Jazz Night 21.10.2026 at 19:00";
+const jazzPost = makePost({
+  handle: "sala",
+  sourceUrl: "https://www.instagram.com/p/jazz/",
+  caption: jazzAnnouncement,
+});
+const jazzEntry = {
+  date: "2026-10-21",
+  dateText: "21.10.2026",
+  title: "Jazz Night",
+  time: "19:00",
+  venue: "Sala",
+  source: "caption",
+  sourceText: jazzAnnouncement,
+};
+for (const [caption, overrides, blocker] of [
+  [jazzAnnouncement, {}, null],
+  [jazzAnnouncement, { dateText: "21.10" }, null],
+  [jazzAnnouncement, { date: "2026-10-01", dateText: "1.10.2026" }, "invalid_date_evidence"],
+  [jazzAnnouncement, { time: "09:00", timeText: "9:00" }, "invalid_time_evidence"],
+  [jazzAnnouncement, { time: "21:10" }, "invalid_time_evidence"],
+  ["Jazz Night 21.10.2025 at 19:00", { dateText: "21.10" }, "invalid_date_evidence"],
+  ["Jazz Night 21.10.2026 vrata se otvaraju u 19:00, koncert u 20:00", {}, "invalid_time_evidence"],
+  ["Jazz Night 21.10.2026 doors open at 19:00, concert at 20:00", { time: "20:00" }, null],
+  [jazzAnnouncement + " OTKAZANO", {}, "non_event_cancellation_notice"],
+  [jazzAnnouncement + " ОТКАЗАНО", {}, "non_event_cancellation_notice"],
+  [jazzAnnouncement + " CANCELLED", {}, "non_event_cancellation_notice"],
+  [jazzAnnouncement + " nije otkazano", {}, null],
+  [jazzAnnouncement + " not cancelled", {}, null],
+]) {
+  const [result] = prepare({ ...jazzPost, caption }, [entry({ ...jazzEntry, sourceText: caption, ...overrides })], "Sala");
+  assert.equal(result.event.status, blocker ? "pending" : "approved", JSON.stringify({ caption, overrides }));
+  if (blocker) assert.ok(result.normalizedFields.moderationPendingReasons.includes(blocker), blocker);
+}
+const bluesAnnouncement = "Blues Night 22.10.2026 at 20:00";
+const splitNotice = prepare(
+  { ...jazzPost, caption: jazzAnnouncement + " OTKAZANO\n" + bluesAnnouncement },
+  [entry(jazzEntry), entry({
+    ...jazzEntry, sourceText: bluesAnnouncement, date: "2026-10-22", dateText: "22.10.2026", title: "Blues Night", time: "20:00",
+  })],
+  "Sala",
+);
+assert.deepEqual(splitNotice.map(({ event }) => event.status), ["pending", "approved"]);
+
 const dubPost = makePost({
   handle: "dubgastropub",
   sourceUrl: "https://www.instagram.com/p/DdugAI8Et6q/",

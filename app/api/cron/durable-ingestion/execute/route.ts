@@ -270,12 +270,17 @@ export async function POST(request: Request) {
     } catch (error) {
       return deferredExecutorResponse(error, { runId, workerSlot, workerId, claimed: false });
     }
+    if (typeof state?.complete !== "boolean" || typeof state.status !== "string" || !state.status) {
+      return deferredExecutorResponse(new Error("Durable run status unavailable."), {
+        runId, workerSlot, workerId, claimed: false,
+      });
+    }
     const cleanupDeferred = await runCompletionCleanupOrDefer(state, false);
     if (cleanupDeferred) return cleanupDeferred;
     return NextResponse.json({
       claimed: false,
-      complete: state?.complete ?? true,
-      status: state?.status ?? "missing",
+      complete: state.complete,
+      status: state.status,
     });
   }
   try {
@@ -394,6 +399,7 @@ export async function POST(request: Request) {
         claimed.handle,
         posts,
         serviceSecret,
+        { runId, receiptId: claimed.receiptId, workerId },
       );
       const savedPostLinks = posts.map((post) => {
         const persisted = persistedPosts.find((candidate) => candidate.postId === post.postId);

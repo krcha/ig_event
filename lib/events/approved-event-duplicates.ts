@@ -9,6 +9,7 @@ import {
   hasVenueContextSupport,
   normalizeInstagramUrl,
 } from "./deduplication-shared.ts";
+import { getBelgradeDayKey } from "../pipeline/belgrade-day-key.ts";
 
 const SERBIAN_CYRILLIC_TO_LATIN: Record<string, string> = {
   а: "a",
@@ -121,22 +122,17 @@ function parseNormalizedEventDate(value: string): Date | null {
   const year = Number.parseInt(match[1], 10);
   const month = Number.parseInt(match[2], 10);
   const day = Number.parseInt(match[3], 10);
-  const parsed = new Date(year, month - 1, day);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
 
   if (
-    parsed.getFullYear() !== year ||
-    parsed.getMonth() !== month - 1 ||
-    parsed.getDate() !== day
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
   ) {
     return null;
   }
 
   return parsed;
-}
-
-function getStartOfLocalToday(): Date {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
 type DecoratedDuplicateEvent = ApprovedEventDuplicateRecord & {
@@ -692,11 +688,11 @@ function toApprovedEventRecord(event: DecoratedDuplicateEvent): ApprovedEventDup
 export function filterUpcomingApprovedEventsForDuplicateCleanup(
   events: ApprovedEventDuplicateRecord[],
 ): ApprovedEventDuplicateRecord[] {
-  const startOfToday = getStartOfLocalToday();
+  const today = getBelgradeDayKey();
   return events
     .filter((event) => {
       const parsedDate = parseNormalizedEventDate(event.date);
-      return Boolean(parsedDate && parsedDate >= startOfToday);
+      return Boolean(parsedDate && event.date >= today);
     })
     .sort((left, right) => left.date.localeCompare(right.date) || right.updatedAt - left.updatedAt);
 }

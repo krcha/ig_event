@@ -1,4 +1,5 @@
 import "server-only";
+import { getEventDiscoveryTaxonomy } from "@/lib/taxonomy/event-discovery";
 import { getEventPrimaryCategory, getEventTags } from "../taxonomy/event-categories";
 import { resolveEventTimePresentation } from "./event-time-presentation";
 import { normalizeEventTime } from "./event-time";
@@ -19,9 +20,13 @@ export function projectCalendarAgendaEvents(
     const row = { ...event };
     delete row.description;
     delete row.venueHours;
+    const category = getEventPrimaryCategory(event);
+    if (!row.eventTaxonomy && event.description && category !== getEventPrimaryCategory(row)) {
+      row.eventTaxonomy = getEventDiscoveryTaxonomy(event);
+    }
     return {
       ...row,
-      category: getEventPrimaryCategory(event),
+      category,
       tags: getEventTags(event),
       mobileOrder: mobileOrder.get(event._id) ?? 0,
       sessionLabel: getEventSessionLabel(event),

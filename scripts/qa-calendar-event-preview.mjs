@@ -348,6 +348,8 @@ function deferred() { let resolve; const promise = new Promise((finish) => { res
   const posterButton = find(h.panel(), node => node.props["data-calendar-poster-open"]);
   assert.equal(posterButton.type, "button");
   assert.equal(posterButton.props["aria-haspopup"], "dialog");
+  assert.match(previewCss, /\.body\s*\{[^}]*pointer-events:\s*none/);
+  assert.match(previewCss, /\.body\s*>\s*\*\s*\{[^}]*pointer-events:\s*auto/);
   assert.match(previewCss, /\.body\s*\{[^}]*margin-top:\s*-176px;[\s\S]*?background:\s*linear-gradient/,
     "Caption, arrival and actions overlap the lower poster with a continuous readable gradient.");
   assert.match(previewCss, /@media\s*\(min-width:\s*768px\)[\s\S]*grid-template-columns:\s*minmax\(0, 1fr\) minmax\(0, 1fr\)/,
@@ -567,6 +569,7 @@ for (const phase of ["before-timer", "before-idle"]) {
   const fullCaption = "Original source line.\n".repeat(250);
   const d = h.mountDialog({ post: post("event-a", { caption: fullCaption }) });
   assert.equal(d.native.open, true, "The actual popup opens as a native modal with protected keyboard focus.");
+  assert.match(find(d.tree(), node => node.props["data-calendar-event-link"] === "true").props.href, /\/events\/event-a$/, "The full poster's detail link must register for calendar return navigation.");
   assert.equal(d.overflow(), "hidden");
   assert.equal(d.closeButton.focusCalls.length, 1);
   let tabsPrevented = 0;

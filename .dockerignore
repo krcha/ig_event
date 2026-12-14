@@ -3,6 +3,13 @@
 .next
 node_modules
 .convex
+.instaloader-session
+.instaloader-state
+.seo-cache
+**/*.pem
+**/__pycache__
+playwright-report
+coverage
 data/*
 !data/venue-coordinates-2026-10-15.json
 test-results

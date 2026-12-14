@@ -604,10 +604,14 @@ export type ProcessIngestionPostDependencies = {
   normalizeToJpeg: typeof normalizeToJpeg;
 };
 
+export type LoadedInstagramPost = InstagramScrapedPost & {
+  savedRef?: { scrapedPostId: string; sourceRevision: number; instagramPostUrl: string };
+};
+
 export type ProcessLoadedPostsForHandleOptions = {
   client: ConvexHttpClient;
   handle: string;
-  posts: InstagramScrapedPost[];
+  posts: LoadedInstagramPost[];
   summary: HandleSummary;
   seenSourceKeys: string[];
   serviceSecret: string;

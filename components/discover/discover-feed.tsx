@@ -230,12 +230,13 @@ function DesktopDiscoverFeed({
   const [loadError, setLoadError] = useState<{ message: string; reload: boolean } | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
+  const distanceOrigin = sort === "distance" ? location.position : null;
   const displayedEvents = useMemo(()=>{
-    if (sort !== "distance" || !location.position) return visibleEvents;
+    if (!distanceOrigin) return visibleEvents;
     const loaded = new Map(visibleEvents.map(event=>[event._id,event]));
     const complete = distanceEvents.length ? distanceEvents.map(event=>loaded.get(event._id) ?? event) : visibleEvents;
-    return sortDiscoverByDistance(complete,location.position);
-  },[distanceEvents,location.position,sort,visibleEvents]);
+    return sortDiscoverByDistance(complete,distanceOrigin);
+  },[distanceEvents,distanceOrigin,visibleEvents]);
   const hasEvents = displayedEvents.length > 0;
   const fallbackHref = `/discover?date=${encodeURIComponent(selectedDate)}&page=${nextPage}`;
   const reloadHref = `/discover?date=${encodeURIComponent(selectedDate)}`;
@@ -290,7 +291,7 @@ function DesktopDiscoverFeed({
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
-    if (sort === "distance" || !sentinel || !hasMore || loadError || typeof IntersectionObserver === "undefined") {
+    if (distanceOrigin || !sentinel || !hasMore || loadError || typeof IntersectionObserver === "undefined") {
       return;
     }
     const observer = new IntersectionObserver(
@@ -303,7 +304,7 @@ function DesktopDiscoverFeed({
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, loadError, loadMore, sort]);
+  }, [distanceOrigin, hasMore, loadError, loadMore]);
 
   return (
     <main className="app-page app-page-wide gap-3 sm:gap-4" data-discover-feed="instagram-profile">
@@ -323,7 +324,7 @@ function DesktopDiscoverFeed({
               {dateTabs.map(tab => <LocalizedElement as="a" aria-current={tab.active ? "date" : undefined} className={styles.date} href={tab.href} key={tab.href}><strong><PublicText text={tab.label} /></strong><span><PublicText text={tab.sublabel} /></span></LocalizedElement>)}
             </LocalizedElement>
             <label className={styles.sort}><span className="sr-only"><PublicText text="Sortiranje događaja" /></span>
-              <LocalizedElement as="select" aria-label="Sortiranje događaja" data-discover-sort="true" value={sort} onChange={event=>{const next=event.target.value as "recommended"|"distance";setSort(next);if(next==="distance")location.requestLocation();}}>
+              <LocalizedElement as="select" aria-label="Sortiranje događaja" data-discover-sort="true" value={sort} onChange={event=>{const next=event.target.value as "recommended"|"distance";setSort(next);if(next==="distance" && !location.position)location.requestLocation();}}>
                 <option value="recommended"><PublicText text="Preporučeno" /></option>
                 <option value="distance"><PublicText text="Udaljeno od mene" /></option>
               </LocalizedElement>
@@ -341,7 +342,7 @@ function DesktopDiscoverFeed({
             <DiscoverPost event={event} key={event._id} />
           ))}
         </section>
-        {hasMore && sort !== "distance" ? (
+        {hasMore && !distanceOrigin ? (
           <div
             className="mx-auto flex w-full max-w-[38rem] flex-col items-center gap-2 py-3 lg:max-w-none"
             data-discover-pagination="infinite"

@@ -5,7 +5,7 @@ import { sourceEvidenceNamesSupportedUnnamedEventKind, specificVenueValueAppears
 import { findPositiveLocativeVenueHandleEvidence, normalizeExtractedArtists, normalizeHandle, toSearchableText } from "@/lib/pipeline/venue-normalization";
 import { type InstagramScrapedPost } from "@/lib/scraper/instagram-scraper";
 import type { EventDateEvidenceSource } from "@/lib/pipeline/ingestion/contracts";
-import { expandNormalizedDateRange, hasExplicitDateText, normalizeEventDate } from "@/lib/pipeline/ingestion/parsing-date";
+import { escapeRegExp, expandNormalizedDateRange, hasExplicitDateText, normalizeEventDate, normalizeYear } from "@/lib/pipeline/ingestion/parsing-date";
 import { normalizeArtistDisplayName } from "@/lib/pipeline/ingestion/parsing-event-text";
 import { buildSharedScheduleIdentitySegments, collectSharedMonthDateListDates, collectSupportedDates, containsNormalizedTokenSequence, isNonBillingEvidenceClause, stripDoorOpeningClockValues } from "@/lib/pipeline/ingestion/parsing-source-evidence";
 import { normalizeString } from "@/lib/pipeline/ingestion/values";
@@ -14,11 +14,40 @@ import { findScopedBranchVenueEvidence, type ScopedBranchVenueEvidence } from "@
 import { sourceIdentityMatchesSelectedDay } from "@/lib/pipeline/ingestion/day-scoped-identity-evidence";
 import { hasPerformingArtistEvidence } from "@/lib/pipeline/ingestion/performer-credit-evidence";
 
+function normalizeCalendarQuote(value: string): string {
+  return value.normalize("NFKC").toLowerCase()
+    .replace(/(\d)[ \t]*([:./-])[ \t]*(?=\d)/gu, "$1$2")
+    .replace(/[^\p{L}\p{N}:./-]|(?<!\d)[:./-]|[:./-](?!\d)/gu, " ")
+    .replace(/\s+/gu, " ").trim();
+}
+
+function calendarQuoteMatchesSource(
+  evidence: string,
+  source: string,
+  expected: "start_time" | { date: string },
+): boolean {
+  const normalize = (text: string) =>
+    normalizeCalendarQuote(expected === "start_time" ? stripDoorOpeningClockValues(text) : text);
+  const quote = normalize(evidence);
+  if (!quote) return false;
+  const text = normalize(source);
+  const pattern = new RegExp("(?<!\\d)" + escapeRegExp(quote) + "(?!\\d)", "gu");
+  for (const match of text.matchAll(pattern)) {
+    if (expected !== "start_time" && /(?:^| )\d{1,2}[./-]\d{1,2}$/u.test(quote)) {
+      const year = text.slice(match.index + quote.length).match(/^[./-](\d{4}|\d{2})(?!\d)/u)?.[1];
+      if (year && normalizeYear(year) !== Number(expected.date.slice(0, 4))) continue;
+    }
+    return true;
+  }
+  return false;
+}
+
 export function extractionEvidenceAppearsInPersistedSource(options: {
   evidenceText: string;
   source: EventDateEvidenceSource;
   post: InstagramScrapedPost;
   hasPoster: boolean;
+  calendarValue?: "start_time" | { date: string };
 }): boolean {
   const needle = toSearchableText(options.evidenceText);
   if (!needle) return false;
@@ -29,7 +58,11 @@ export function extractionEvidenceAppearsInPersistedSource(options: {
       : options.source === "alt_text"
         ? options.post.altText
         : null;
-  return Boolean(sourceText && toSearchableText(sourceText).includes(needle));
+  if (!sourceText) return false;
+  if (options.calendarValue && /\d/u.test(needle)) {
+    return calendarQuoteMatchesSource(options.evidenceText, sourceText, options.calendarValue);
+  }
+  return toSearchableText(sourceText).includes(needle);
 }
 
 export function isVerifiedDateEvidence(options: {
@@ -80,6 +113,8 @@ export function isVerifiedDateEvidence(options: {
       source: options.evidence.source,
       post: options.post,
       hasPoster: options.hasPoster,
+      calendarValue: options.enforceCalendarConsistency && options.resolvedDate
+        ? { date: options.resolvedDate } : undefined,
     })
   );
 }
@@ -114,6 +149,7 @@ export function isVerifiedTimeEvidence(options: {
   post: InstagramScrapedPost;
   hasPoster: boolean;
   verifiedDateEvidence?: ExtractedEventData["date_evidence"];
+  enforceSourceContext?: boolean;
   allowSessionClockList?: boolean;
 }): boolean {
   const evidenceText = normalizeString(options.evidence.exact_text);
@@ -124,6 +160,8 @@ export function isVerifiedTimeEvidence(options: {
       source: options.evidence.source,
       post: options.post,
       hasPoster: options.hasPoster,
+      calendarValue: options.enforceSourceContext && options.evidence.status === "start_time_stated"
+        ? "start_time" : undefined,
     });
 
   if (options.evidence.status === "not_stated") {

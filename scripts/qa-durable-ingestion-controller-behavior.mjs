@@ -23,7 +23,8 @@ const {
 } = await import("../convex/durableIngestionRuns.ts");
 const { createEvent } = await import("../convex/events.ts");
 const { refreshAndAttach } = await import("../convex/mediaAssets.ts");
-const { recordProcessingResult } = await import("../convex/scrapedPosts.ts");
+const { recordProcessingResult, upsertManyByHandle } = await import("../convex/scrapedPosts.ts");
+const { persistScrapedPostsForHandle } = await import("../lib/pipeline/ingestion/source-documents.ts");
 
 class MemoryDb {
   #tables = new Map();
@@ -248,6 +249,55 @@ async function linkPersistedPost(db, runId, receiptId, scrapedPostId) {
 }
 
 const handles = Array.from({ length: 632 }, (_, index) => `venue_${String(index).padStart(3, "0")}`);
+
+{
+  const db = new MemoryDb();
+  const handle = "expired_fetch";
+  const runId = await queue(db, "daily", [handle]);
+  const workerId = "original-worker";
+  const { receiptId } = await claim(db, runId, workerId);
+  const serviceSecret = process.env.CRON_SECRET;
+  const fence = { receiptId, runId, workerId };
+  const original = await db.get(receiptId);
+  const persist = (caption, fetchFence = fence) => persistScrapedPostsForHandle({
+    mutation: async (name, args) => {
+      assert.equal(name, "scrapedPosts:upsertManyByHandle");
+      return upsertManyByHandle._handler(ctx(db), args);
+    },
+  }, handle, [{
+    username: handle, postId: "published", instagramPostUrl: "https://www.instagram.com/reel/published/",
+    caption, imageUrls: [], postType: "video",
+  }], serviceSecret, fetchFence);
+  await db.patch(receiptId, { leaseExpiresAt: Date.now() });
+  await assert.rejects(startProviderAttempt(db, runId, receiptId, workerId), /lease mismatch/i);
+  assert.equal((await db.get(receiptId)).providerAttemptCount, 0);
+  await db.patch(receiptId, { leaseExpiresAt: original.leaseExpiresAt });
+  await assert.rejects(persist("before payment"), /fetch.*fence/i);
+  await startProviderAttempt(db, runId, receiptId, workerId);
+  await assert.rejects(persist("wrong owner", { ...fence, workerId: "other" }), /fetch.*fence/i);
+  for (const postCount of [-1, 0.5, NaN]) {
+    await assert.rejects(markReceiptPostsPersisted._handler(ctx(db), {
+      ...fence, postCount, serviceSecret,
+    }), /nonnegative integer post count/i);
+  }
+  const [saved] = await persist("first");
+  assert.deepEqual(await persist("first"), [saved]);
+  assert.equal(saved.sourceRevision, 1);
+  assert.equal(db.rows("scrapedPosts").length, 1);
+  await db.patch(receiptId, { leaseExpiresAt: Date.now() });
+  const expired = await db.get(receiptId);
+  await assert.rejects(persist("stale response"), /fetch.*fence/i);
+  await assert.rejects(markPersisted(db, runId, receiptId, workerId, saved.scrapedPostId), /fence mismatch|lease mismatch/i);
+  await assert.rejects(complete(db, runId, receiptId, workerId, "no_post"), /lease mismatch/i);
+  await assert.rejects(releaseReceiptForRetry._handler(ctx(db), {
+    ...fence, reason: "stale", serviceSecret,
+  }), /lease mismatch/i);
+  assert.deepEqual(await db.get(receiptId), expired);
+  assert.equal((await db.get(saved.scrapedPostId)).caption, "first");
+  assert.equal(await claim(db, runId, "recovery"), null);
+  assert.equal((await db.get(receiptId)).status, "deferred");
+  assert.equal((await db.get(receiptId)).chargedMicros, 10_000);
+}
 
 {
   const db = new MemoryDb();
@@ -670,6 +720,13 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   });
   assert.equal(marker.processingPending, false);
   assert.equal((await db.get(fetched.receiptId)).status, "running");
+  const confirmed = await db.get(fetched.receiptId);
+  await assert.rejects(markReceiptPostsPersisted._handler(ctx(db), {
+    runId, receiptId: fetched.receiptId, workerId: "old-web-worker",
+    postCount: 0, serviceSecret: process.env.CRON_SECRET,
+  }), /already recorded/i);
+  await assert.rejects(complete(db, runId, fetched.receiptId, "old-web-worker", "no_post"), /provider result/i);
+  assert.deepEqual(await db.get(fetched.receiptId), confirmed);
   await complete(db, runId, fetched.receiptId, "old-web-worker", "fetched");
   assert.equal((await db.get(fetched.receiptId)).status, "fetched");
 }

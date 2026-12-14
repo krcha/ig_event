@@ -92,6 +92,7 @@ export function coalesceNightlifeLineupEventVariants(options: {
         timeEvidenceText: variant.timeEvidence.exact_text,
         timeEvidenceVerified: isVerifiedTimeEvidence({
           evidence: variant.timeEvidence,
+          enforceSourceContext: options.extracted._extractionPolicyVersion === "event_quality_v1",
           resolvedStartTime: variant.time || null,
           post: options.post,
           hasPoster: options.hasPoster,

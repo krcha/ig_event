@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { EventMetaRow } from "@/components/events/event-meta";
 import { EventSessionLabel } from "@/components/events/event-session-label";
 import { SaveEventButton } from "@/components/events/save-event-button";
+import { getPublicTodayKey } from "@/lib/events/public-date";
 import { useUserLibrary } from "@/components/providers/user-library-provider";
 import { FavoriteVenueButton } from "@/components/venues/favorite-venue-button";
 import {
@@ -16,7 +17,7 @@ import {
   normalizeEventTime,
   type EventDayPeriod,
 } from "@/lib/events/event-time";
-import { toSearchableText } from "@/lib/pipeline/venue-normalization";
+import { nextEventsByVenue } from "@/lib/user-library/next-venue-events";
 import { cn } from "@/lib/utils";
 
 export type SavedLibraryEvent = {
@@ -97,36 +98,9 @@ function VenueNameLink({
   );
 }
 
-function formatLocalDateKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
-    date.getDate(),
-  ).padStart(2, "0")}`;
-}
-
-function parseLocalDate(value: string): Date | null {
-  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) {
-    return null;
-  }
-
-  const year = Number.parseInt(match[1], 10);
-  const month = Number.parseInt(match[2], 10);
-  const day = Number.parseInt(match[3], 10);
-  if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) {
-    return null;
-  }
-
-  return new Date(year, month - 1, day);
-}
-
-function getDayDelta(dateValue: string, today = new Date()): number | null {
-  const date = parseLocalDate(dateValue);
-  if (!date) {
-    return null;
-  }
-
-  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  return Math.round((date.getTime() - todayStart.getTime()) / 86_400_000);
+function getDayDelta(dateValue: string, today = getPublicTodayKey()): number | null {
+  const delta = Date.parse(dateValue) - Date.parse(today);
+  return Number.isFinite(delta) ? Math.round(delta / 86_400_000) : null;
 }
 
 function getRelativeDateLabel(dateValue: string): string {
@@ -154,9 +128,10 @@ function compareChronological(left: SavedLibraryEvent, right: SavedLibraryEvent)
     return dateResult;
   }
 
-  const timeResult = parseEventTimeMinutes(left.time) - parseEventTimeMinutes(right.time);
-  if (timeResult !== 0) {
-    return timeResult;
+  const leftTime = parseEventTimeMinutes(left.time);
+  const rightTime = parseEventTimeMinutes(right.time);
+  if (leftTime !== rightTime) {
+    return leftTime - rightTime;
   }
 
   const titleResult = left.title.localeCompare(right.title, undefined, { sensitivity: "base" });
@@ -190,9 +165,8 @@ function normalizeVenues(venues: readonly unknown[]): SavedLibraryVenue[] {
 function getUpcomingSavedEvents(
   events: readonly SavedLibraryEvent[],
   activeIds: ReadonlySet<string>,
+  todayKey: string,
 ): SavedLibraryEvent[] {
-  const todayKey = formatLocalDateKey(new Date());
-
   return events
     .filter((event) => activeIds.has(event._id))
     .filter((event) => event.date >= todayKey)
@@ -216,27 +190,6 @@ function groupSavedEvents(events: readonly SavedLibraryEvent[]): GroupedSavedEve
   }
 
   return Array.from(groups.values()).sort((left, right) => left.key.localeCompare(right.key));
-}
-
-function getVenueLookupKey(value: string): string {
-  return toSearchableText(value);
-}
-
-function getNextEventForVenue(
-  venue: SavedLibraryVenue,
-  upcomingEvents: readonly SavedLibraryEvent[],
-): SavedLibraryEvent | null {
-  const venueNameKey = getVenueLookupKey(venue.name);
-  return (
-    [...upcomingEvents]
-      .sort(compareChronological)
-      .find((event) => {
-        if (event.venueId && event.venueId === venue._id) {
-          return true;
-        }
-        return getVenueLookupKey(event.venue) === venueNameKey;
-      }) ?? null
-  );
 }
 
 function getNextEventMeta(event: SavedLibraryEvent | null): string {
@@ -514,6 +467,7 @@ export function SavedLibraryPanel({
     isSignedIn,
     isSyncing,
     refreshLibrary,
+    outingDate,
     savedEventIds,
     savedEvents,
   } = useUserLibrary();
@@ -545,15 +499,16 @@ export function SavedLibraryPanel({
     : normalizeVenues(initialFavoriteVenues);
 
   const upcomingSavedEvents = useMemo(
-    () => getUpcomingSavedEvents(hydratedSavedEvents, activeSavedIds),
-    [activeSavedIds, hydratedSavedEvents],
+    () => getUpcomingSavedEvents(hydratedSavedEvents, activeSavedIds, outingDate),
+    [activeSavedIds, hydratedSavedEvents, outingDate],
   );
   const savedEventGroups = useMemo(() => groupSavedEvents(upcomingSavedEvents), [upcomingSavedEvents]);
   const favoriteVenueItems = useMemo<FavoriteVenueWithNextEvent[]>(() => {
+    const next = nextEventsByVenue(hydratedFavoriteVenues, upcomingEvents, compareChronological);
     return hydratedFavoriteVenues
       .filter((venue) => activeFavoriteIds.has(venue._id))
       .map((venue) => ({
-        nextEvent: getNextEventForVenue(venue, upcomingEvents),
+        nextEvent: next.get(venue._id) ?? null,
         venue,
       }))
       .sort((left, right) => {

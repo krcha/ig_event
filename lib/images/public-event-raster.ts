@@ -42,7 +42,7 @@ export async function fetchPublicEventRaster(
       timeoutPromise,
     ]);
     if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
+      void response.body?.cancel().catch(() => undefined);
       throw new Error(`Stored image fetch failed with status ${response.status}.`);
     }
     const contentType = assertImageResponseHeaders(response);
@@ -51,6 +51,9 @@ export async function fetchPublicEventRaster(
       timeoutPromise,
     ]);
     return { bytes, contentType };
+  } catch (error) {
+    controller.abort();
+    throw error;
   } finally {
     if (timeoutId) clearTimeout(timeoutId);
   }

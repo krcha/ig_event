@@ -2,21 +2,17 @@ import type { PublicEvent } from "../events/public-events";
 import { getEventDiscoveryTaxonomy, type MusicGenre } from "../taxonomy/event-discovery";
 import { compareMusicGenres } from "../taxonomy/music-genre-relations";
 import { getNightlifeDefaultDateKey, addDaysToDateKey } from "../events/nightlife-date";
-import { getBelgradeNow, getOpenNowEventState, getVenueClosingForEventStart } from "../venues/venue-open-now";
 import type { PublicVenue } from "../venues/public-venue-pages";
 import { isCoordinates } from "./location";
-import { eventEndedBeforeArrival, eventStartedBy, type CompassMusicProfile, type CompassPlace } from "./compass";
+import { currentProgramme, type CompassMusicProfile, type CompassPlace, type CompassProgramme } from "./compass";
 
 export const COMPASS_HISTORY_DAYS = 30;
 const musical = (event: PublicEvent) => getEventDiscoveryTaxonomy(event).categories.some(category => category === "party" || category === "live");
 
-function programmeProfile(event: PublicEvent): CompassMusicProfile {
-  const genres = [...getEventDiscoveryTaxonomy(event).genres];
-  return {
-    genres, basis: "programme", eventCount: 1,
-    evidence: !genres.length ? "unknown" : event.performerGenreResearch?.estimated ? "estimate" : event.performerGenreResearch?.sources.length ? "research" : "announcement",
-    fromDate: event.date, toDate: event.date, sources: [{ eventId: event._id, date: event.date }],
-  };
+function projectProgramme(event: PublicEvent): CompassProgramme {
+  const taxonomy = getEventDiscoveryTaxonomy(event);
+  const evidence = !taxonomy.genres.length ? "unknown" : event.performerGenreResearch?.estimated ? "estimate" : event.performerGenreResearch?.sources.length ? "research" : "announcement";
+  return { id: event._id, title: event.title, date: event.date, time: event.time, taxonomy, evidence };
 }
 
 export function buildRecentVenueMusicProfile(events: readonly PublicEvent[], now: number): CompassMusicProfile | undefined {
@@ -45,37 +41,29 @@ export function buildRecentVenueMusicProfile(events: readonly PublicEvent[], now
   return {
     genres, basis: "recent", evidence: rows.some(row => row.performerGenreResearch?.estimated) ? "estimate" : rows.some(row => row.performerGenreResearch?.sources.length) ? "research" : "announcement",
     eventCount: best.support.length, fromDate: dated[0], toDate: dated.at(-1),
-    sources: best.support.slice(0, 3).map(sample => ({ eventId: sample.rows[0]._id, date: sample.date })),
+    sources: best.support.slice(0, 3).map(sample => ({
+      eventId: sample.rows.find(row => getEventDiscoveryTaxonomy(row).genres.length)!._id, date: sample.date,
+    })),
   };
 }
 
-export function selectCompassProgramme(events: readonly PublicEvent[], now: number): PublicEvent | undefined {
-  return events.filter(event => getOpenNowEventState({ date: event.date, time: event.timeStatus === "unknown" ? undefined : event.time }, now) !== "inactive" &&
-    !eventEndedBeforeArrival({ date: event.date, time: event.timeStatus === "unknown" ? undefined : event.time }, now))
-    .map((event, index) => {
-      const time = event.timeStatus === "unknown" ? undefined : event.time;
-      const started = eventStartedBy({ date: event.date, time }, now);
-      const start = time?.match(/^(\d{2}):(\d{2})/);
-      const timestamp = start ? Date.parse(`${event.date}T00:00:00Z`) + (Number(start[1]) * 60 + Number(start[2])) * 60_000 : 0;
-      return { event, index, rank: started && start ? 0 : !start ? 1 : 2, timestamp };
-    }).sort((a, b) => a.rank - b.rank || (a.rank === 0 ? b.timestamp - a.timestamp : a.timestamp - b.timestamp) || a.index - b.index)[0]?.event;
-}
+export const selectCompassProgramme = currentProgramme;
 
-export function projectCompassMusicContext(rows: readonly PublicEvent[], now: number): { musicProfile: CompassMusicProfile; event?: CompassPlace["event"] } {
-  const event = selectCompassProgramme(rows, now);
-  const eventTime = event?.timeStatus === "unknown" ? undefined : event?.time;
-  const currentProgramme = event && eventStartedBy({ date: event.date, time: eventTime }, now);
-  const knownNonMusicProgramme = currentProgramme && event && !musical(event);
-  const direct = currentProgramme && event ? programmeProfile(event) : undefined;
-  const recent = !direct?.genres.length && !knownNonMusicProgramme ? buildRecentVenueMusicProfile(rows, now) : undefined;
+export function projectCompassMusicContext(rows: readonly PublicEvent[], now: number, outing = getNightlifeDefaultDateKey(new Date(now))): { musicProfile: CompassMusicProfile; event?: CompassPlace["event"] } {
+  const selected = currentProgramme(rows, now, outing);
+  const event = selected && projectProgramme(selected);
+  const direct: CompassMusicProfile | undefined = event && {
+    genres: [...event.taxonomy.genres], basis: "programme", evidence: event.evidence ?? "unknown", eventCount: 1,
+    fromDate: event.date, toDate: event.date, sources: [{ eventId: event.id, date: event.date }],
+  };
+  const recent = !direct?.genres.length && (!selected || musical(selected)) && rows.length >= 3
+    ? buildRecentVenueMusicProfile(rows, now) : undefined;
   const musicProfile: CompassMusicProfile = direct?.genres.length ? direct : recent ?? direct ?? { genres: [], basis: "programme", evidence: "unknown", eventCount: 0 };
-  return { musicProfile,
-    ...(event ? { event: { id: event._id, title: event.title, date: event.date, ...(eventTime ? { time: eventTime } : {}), taxonomy: { ...getEventDiscoveryTaxonomy(event), genres: [...getEventDiscoveryTaxonomy(event).genres] } } } : {}),
-  };
+  return { musicProfile, ...(event ? { event } : {}) };
 }
 
 export function projectCompassPlaces(venues: readonly PublicVenue[], events: readonly PublicEvent[], now: number): CompassPlace[] {
-  const current = getBelgradeNow(now);
+  const outing = getNightlifeDefaultDateKey(new Date(now));
   const byVenue = new Map<string, PublicEvent[]>();
   for (const event of events) {
     if (!event.venueId) continue;
@@ -86,12 +74,13 @@ export function projectCompassPlaces(venues: readonly PublicVenue[], events: rea
     const point = { latitude: venue.latitude!, longitude: venue.longitude! };
     if (!isCoordinates(point)) return [];
     const rows = byVenue.get(venue._id) ?? [];
-    const context = projectCompassMusicContext(rows, now);
-    const closing = getVenueClosingForEventStart({ date: current.date, startTime: current.time, venueHours: venue });
+    const context = projectCompassMusicContext(rows, now, outing);
+    const others = rows.filter(row => row._id !== context.event?.id && row.date >= outing &&
+      row.time && row.timeStatus !== "unknown" && row.timeStatus !== "inferred").map(projectProgramme);
     return [{ ...point, id: venue._id, name: venue.name,
       ...(venue.location ? { address: venue.location } : {}),
       hours: { hoursJson: venue.hoursJson, hoursSource: venue.hoursSource, hoursTimezone: venue.hoursTimezone, hoursExpiresAt: venue.hoursExpiresAt },
-      ...(closing ? { hoursLabel: closing.time } : {}), ...context,
+      ...(others.length ? { otherProgrammes: others } : {}), ...context,
     }];
   });
 }

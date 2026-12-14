@@ -63,7 +63,7 @@ const NEGATIVE_END = /^ (?:is |will be |je |bice )?(?:excluded|canceled|cancelle
 const NON_MUSIC_GENRE_PHRASES = /\b(?:blues|jazz|rock|house|techno|pop) (?:club|bar|stage|venue|wine)\b/g;
 const PROGRAMME_STYLE_SUFFIX = /\b(?:vece|evening|night|session|sesij\w*|muzik\w*|music|svirk\w*|koncert\w*|concert\w*)$/;
 const SPECIALIST_LIVE_HOST = /\b(?:jazz|dzez|dzhaz|blues|bluz|blyuz) (?:club|klub|bar)\b/;
-const DATED_PROGRAMME_ROW = /^(?:(\p{L}+)\.?\s+)?(\d{1,2})[./](\d{1,2})(?:[./](\d{4}))?\.?\s*[-–—|:]\s*(\S.*)$/u;
+const DATED_PROGRAMME_ROW = /^(?:(\p{L}+)\.?\s+)?(\d{1,2})[./](\d{1,2})(?:[./](\d{4}))?\.?(?:\s*[-–—|:]\s*|\s+(?=\d{1,2}:\d{2}\b))(\S.*)$/u;
 const WEEKDAY = /^(?:pon|ponedeljak|uto|utorak|sre|sreda|cet|cetvrtak|pet|petak|sub|subota|ned|nedelja|mon|monday|tue|tuesday|wed|wednesday|thu|thursday|fri|friday|sat|saturday|sun|sunday)$/;
 
 type Clause = { quote: string; words: string };
@@ -146,6 +146,7 @@ function containsTerm(text: string, part: string): boolean {
 }
 
 function hasAffirmedMatch(text: string, quote: string, pattern: RegExp, includeGenreList = false): boolean {
+  if (!quote.trim()) return false;
   const claims = [...text.matchAll(new RegExp(pattern.source, "g"))];
   if (!claims.length) return false;
   for (let start = text.indexOf(quote); start >= 0; start = text.indexOf(quote, start + 1)) {
@@ -227,7 +228,7 @@ const UNCONFIRMED_LIVE_ACT = /^(?:dj|di ?dzej|deejay|tba|tbc|unknown|nepoznat\w*
 const ACTIVITIES: readonly ActivityRule[] = [
   { category: "other", cue: /\b(?:gledanj\w* utakmic\w*|prenos\w* utakmic\w*|projekc\w* utakmic\w*|sports? watch party|sports? screening|watch party za utakmic\w*)\b/ },
   { category: "party", format: "dj-set", cue: /\b(?:dj set\w*|di ?dzej set\w*|dj lineup|open decks|behind the decks|(?:dj|di ?dzej)(?: [a-z0-9]+){0,4} (?:pusta\w*|vrti\w*|plays?|spins?))\b/,
-    except: /\b(?:dj radionic\w*|radionic\w* dj|dj workshop|dj school|skola dj|background music|u pozadini)\b/ },
+    except: /\b(?:dj (?:set\w* )?(?:radionic\w*|workshop\w*|school)|(?:radionic\w*|workshop\w*) dj|skola dj|background music|u pozadini)\b/ },
   { category: "party", format: "party", cue: /\b(?:zurk\w*|club night|afterparty|after party|dance party|dance night|rave|rejv|maskenbal\w*)\b/,
     except: /\b(?:watch party|birthday party|zurk\w* za decu|rodjendansk\w* zurk\w*|projekc\w*|kviz\w*)\b/ },
   { category: "live", format: "concert", cue: /\b(?:koncert\w*|concert\w*|recital\w*|resital\w*)\b/,

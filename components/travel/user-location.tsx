@@ -14,6 +14,7 @@ type LocationState = {
 const initialState: LocationState = { position: null, status: "idle", error: null };
 const LocationContext = createContext<LocationState & { requestLocation: () => void }>({ ...initialState, requestLocation() {} });
 const permissionPreferenceKey = "eventzeka.location-permission.v1";
+const freshFixMs = 60_000;
 
 function rememberPermission(value: "granted" | "denied") {
   try { localStorage.setItem(permissionPreferenceKey, value); } catch {}
@@ -29,13 +30,16 @@ export function UserLocationProvider({ children }: { children: ReactNode }) {
   currentLocale.current = locale;
   const [state, setState] = useState<LocationState>(initialState);
   const watch = useRef<number | null>(null);
+  const expiration = useRef<ReturnType<typeof setTimeout> | null>(null);
   const request = useRef(0);
   const resume = useRef(false);
   const stop = useCallback(() => {
+    if (expiration.current !== null) clearTimeout(expiration.current);
+    expiration.current = null;
     if (watch.current !== null) navigator.geolocation?.clearWatch(watch.current);
     watch.current = null;
   }, []);
-  const requestLocation = useCallback(() => {
+  const requestLocation = useCallback(function requestFreshLocation() {
     stop();
     const id = ++request.current;
     resume.current = true;
@@ -47,8 +51,19 @@ export function UserLocationProvider({ children }: { children: ReactNode }) {
     if (document.hidden) return;
     setState({ position: null, status: "loading", error: null });
     let grantRecorded = false;
+    let latestTimestamp = -Infinity;
     watch.current = navigator.geolocation.watchPosition((fix) => {
-      if (id !== request.current || !isCoordinates(fix.coords)) return;
+      if (id !== request.current || document.hidden || fix.timestamp < latestTimestamp) return;
+      const age = Date.now() - fix.timestamp;
+      if (!isCoordinates(fix.coords) || !Number.isFinite(age) || age < -1000 || age >= freshFixMs) {
+        if (!grantRecorded) setState({ position: null, status: "error", error: travelText(currentLocale.current, "timeout") });
+        return;
+      }
+      latestTimestamp = fix.timestamp;
+      if (expiration.current !== null) clearTimeout(expiration.current);
+      expiration.current = setTimeout(() => {
+        if (id === request.current && !document.hidden) requestFreshLocation();
+      }, freshFixMs - age);
       if (!grantRecorded) { rememberPermission("granted"); grantRecorded = true; }
       setState({
         position: { latitude: fix.coords.latitude, longitude: fix.coords.longitude, accuracy: fix.coords.accuracy, timestamp: fix.timestamp },
@@ -56,6 +71,7 @@ export function UserLocationProvider({ children }: { children: ReactNode }) {
       });
     }, (error) => {
       if (id !== request.current) return;
+      request.current++;
       stop();
       if (error.code === 1) { resume.current = false; rememberPermission("denied"); }
       setState({ position: null, status: "error", error: travelText(currentLocale.current, error.code === 1 ? "denied" : error.code === 3 ? "timeout" : "unavailable") });
@@ -64,7 +80,7 @@ export function UserLocationProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let disposed = false;
     let permission: PermissionStatus | undefined;
-    const initialRequest = request.current;
+    let initialRequest = request.current;
     function invalidate() { request.current++; stop(); }
     function blocked() {
       resume.current = false;
@@ -92,6 +108,7 @@ export function UserLocationProvider({ children }: { children: ReactNode }) {
     void start();
     function visibilityChanged() {
       if (document.hidden) {
+        if (request.current === initialRequest) initialRequest++;
         invalidate();
         setState(initialState);
       } else if (resume.current && watch.current === null) requestLocation();

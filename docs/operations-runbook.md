@@ -687,6 +687,38 @@ again, and then runs the persisted daily snapshot; a restart repeats the same
 run IDs instead of creating another paid run. The global active-run guard,
 receipt leases, provider lease, and daily provider budgets remain authoritative.
 
+### Durable completion and recovery
+
+Use the dedicated host inventory and [backup procedure](server-backups.md) before
+changing a deployment. Confirm the private Compose pins, both serving roles,
+an independently usable previous image and source, the protected migration
+checkpoint and the current verified recovery archive. Stop removal if ownership,
+locks, references or health change. The daily lock covers all six workers.
+Do not take it away from a live process. Keep Python 3 available to both runners.
+Keep the executor origin private and credentials in root-only curl configuration.
+
+Deploy the backward-compatible Convex functions first. The matching web and
+renderer builds use the optional fetch fence and the approved-event query's
+`fromDate` argument. Verify both roles before installing the runner and its
+unit together. For rollback restore the previous runner and unit together,
+then the previous web and renderer. Keep compatible validators until all new
+callers have drained. Never bypass a lease, clear a provider attempt, or create
+a fresh paid run to resolve completion cleanup.
+
+The two approved duplicate passes use the Belgrade calendar day and the
+status/date index. A non-advancing cursor or an exhausted scan budget blocks
+that pass before its first write. Investigate retained historical rows through
+the independent expiry checks above. Preserve the receipt and approval gates.
+
+After twelve consecutive transport failures, malformed replies or explicit
+deferrals in a lane, the executor reports `retry_exhausted` and exits 75.
+The daily unit remains failed until the next start and skips automatic restart
+for that code. A valid busy lease can still wait. Check the run and all receipt
+states, failed lane, error class, ownership and provider budgets before a
+supervised resume. A completed run can have outstanding cleanup. Daily admission
+can skip its executor, so verify the next global cleanup or separately authorize
+a supervised retry for that same run. Check the discovery pass independently.
+
 New daily and catch-up durable runs admit up to 1000 unique profiles. Their
 frozen provider budget is 10,000,000 micros ($10), reserving 10,000 micros per
 profile. A larger snapshot is rejected before creating a run; it is never

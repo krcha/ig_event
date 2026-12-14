@@ -318,7 +318,7 @@ function runLauncherFixture(mode) {
   const fakeRunner = join(fakeBin, "durable-runner");
   writeFileSync(
     fakeRunner,
-    "#!/usr/bin/env bash\nset -Eeuo pipefail\nprintf '%s\\n' \"$1\" >> \"$FAKE_RUNNER_LOG\"\n[[ \"$FAKE_DAILY_MODE\" != \"runner-failed\" ]]\n",
+    "#!/usr/bin/env bash\nset -Eeuo pipefail\nprintf '%s\\n' \"$1\" >> \"$FAKE_RUNNER_LOG\"\nif [[ \"$FAKE_DAILY_MODE\" == \"exhausted\" ]]; then exit 75; fi\n[[ \"$FAKE_DAILY_MODE\" != \"runner-failed\" ]]\n",
     { mode: 0o755 },
   );
   chmodSync(fakeRunner, 0o755);
@@ -343,7 +343,7 @@ function runLauncherFixture(mode) {
       },
       timeout: 10_000,
     });
-    assert.equal(result.status, mode === "runner-failed" ? 1 : 0, `${mode}: stdout=${result.stdout}; stderr=${result.stderr}`);
+    assert.equal(result.status, mode === "runner-failed" ? 1 : mode === "exhausted" ? 75 : 0, `${mode}: stdout=${result.stdout}; stderr=${result.stderr}`);
     assert.equal(readFileSync(secretLeakLog, "utf8"), "", "curl must not inherit the secret");
     assert.deepEqual(readdirSync(runtimeDir), [], "sensitive curl files must be cleaned");
     if (["discovery-failed", "stalled"].includes(mode)) {
@@ -371,7 +371,7 @@ assert.deepEqual(runLauncherFixture("satisfied"), {
   runs: [],
   discovery: [discoveryUrl],
 });
-for (const mode of ["failed", "runner-failed", "older", "catch-up"]) {
+for (const mode of ["failed", "runner-failed", "exhausted", "older", "catch-up"]) {
   assert.deepEqual(runLauncherFixture(mode).discovery, [], `${mode} cannot trigger daily genre discovery.`);
 }
 assert.deepEqual(runLauncherFixture("discovery-failed").discovery, [discoveryUrl], "A discovery failure preserves the completed ingestion result.");

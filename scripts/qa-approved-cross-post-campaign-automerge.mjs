@@ -836,3 +836,71 @@ assert.equal(
 console.log(
   "Approved cross-post campaign automerge QA passed: exact legacy campaign proofs coalesce idempotently; verified-topology safety refusals become skipped cohorts without failing completed-run cleanup; different themes or shared boilerplate remain separate events.",
 );
+{
+  const { getBelgradeDayKey } = await import("../lib/pipeline/belgrade-day-key.ts");
+  const { listByStatusPaginatedHandler } = await import("../convex/eventDomain/compatibilityReads.ts");
+  const previousSecret = process.env.CRON_SECRET;
+  process.env.CRON_SECRET = serviceSecret;
+  const date = getBelgradeDayKey();
+  const rows = Array.from({ length: 5181 }, (_, index) => ({
+    ...event(index),
+    _id: `record-${index}`,
+    date: index < 4398 ? "2001-01-01" : date,
+    title: `Independent programme ${index}`,
+    timeStatus: "unknown",
+    status: "approved",
+    venueId: `venue-${index}`,
+  }));
+  let returned = 0;
+  let reads = 0;
+  const ctx = {
+    auth: { getUserIdentity: async () => null },
+    db: {
+      query(table) {
+        assert.equal(table, "events");
+        let matches = rows;
+        const index = {
+          eq(field, value) { matches = matches.filter(row => row[field] === value); return index; },
+          gte(field, value) { matches = matches.filter(row => row[field] >= value); return index; },
+        };
+        return {
+          withIndex(name, bind) {
+            assert.ok(["by_status_date", "by_status"].includes(name));
+            bind(index);
+            return this;
+          },
+          order() { return this; },
+          async paginate({ cursor, numItems }) {
+            const start = Number(cursor ?? 0);
+            const page = matches.slice(start, start + numItems);
+            reads++;
+            returned += page.length;
+            return { page, isDone: start + numItems >= matches.length, continueCursor: String(start + numItems) };
+          },
+        };
+      },
+    },
+  };
+  const client = {
+    async query(reference, args) {
+      if (reference === "venues:listPublicVenueFields") return [];
+      assert.equal(reference, "events:listByStatusPaginated");
+      return listByStatusPaginatedHandler(ctx, args);
+    },
+    async mutation() { assert.fail("Independent bills must remain separate"); },
+  };
+  try {
+    const summary = await runApprovedEventAutoMergeOnceForCompletedRun(client, { runId: "qa-indexed-cleanup", serviceSecret });
+    assert.equal(summary.approvedCount, 783);
+    assert.equal(summary.crossPostCampaignCoalescing.scannedEventCount, 783);
+    assert.equal(returned, 1566);
+    assert.equal(reads, 95);
+    const ordinary = await listByStatusPaginatedHandler(ctx, { serviceSecret, status: "approved", paginationOpts: { cursor: null, numItems: 2 } });
+    assert.equal(ordinary.page[0].date, "2001-01-01");
+    const stalled = { ...client, query: async () => ({ page: [], isDone: false, continueCursor: "stuck" }) };
+    await assert.rejects(runApprovedEventAutoMergeOnceForCompletedRun(stalled, { runId: "qa-stalled-cleanup", serviceSecret }), /pagination did not advance/);
+  } finally {
+    if (previousSecret === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = previousSecret;
+  }
+}

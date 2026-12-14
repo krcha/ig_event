@@ -120,6 +120,9 @@ function createBelgradeInstantResolver(): InstantResolver {
         })
         .sort((left, right) => left - right);
       candidatesByWallMinute.set(wallMinutes, candidates);
+      if (candidatesByWallMinute.size > 512) {
+        candidatesByWallMinute.delete(candidatesByWallMinute.keys().next().value!);
+      }
     }
     return candidates.length
       ? candidates[boundary === "start" ? 0 : candidates.length - 1]
@@ -127,12 +130,28 @@ function createBelgradeInstantResolver(): InstantResolver {
   };
 }
 
+const resolveBelgradeInstant = createBelgradeInstantResolver();
+
+export function getProgrammeInterval(event: { date: string; time?: string }) {
+  const date = readDateMinutes(event.date);
+  const { startLabel, endLabel } = normalizeEventTime(event.time);
+  if (date === null || !startLabel) return;
+  const startMinutes = readMinutes(startLabel);
+  const start = resolveBelgradeInstant(date + startMinutes, "start");
+  if (start === null) return;
+  const outing = startMinutes < NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR * 60
+    ? addDaysToDateKey(event.date, -1) : event.date;
+  if (!endLabel) return { start, outing };
+  const endMinutes = readMinutes(endLabel);
+  const end = resolveBelgradeInstant(date + endMinutes + (endMinutes <= startMinutes ? DAY_MINUTES : 0), "end");
+  if (end !== null) return { start, end, outing };
+}
+
 function getOpeningIntervals(
-  venueHours: VenueHoursCacheFields | null | undefined,
+  hours: ReturnType<typeof readOpeningHours>,
   date: string,
   lastDayOffset = 0,
 ): OpeningInterval[] {
-  const hours = readOpeningHours(venueHours);
   const dateMinutes = readDateMinutes(date);
   if (!hours || dateMinutes === null) {
     return [];
@@ -177,7 +196,7 @@ export function getVenueClosingForEventStart(options: {
   startTime: string;
   venueHours?: VenueHoursCacheFields | null;
 }): { date: string; time: string } | null {
-  const closingMinutes = resolveVenueClosingMinutes(options, createBelgradeInstantResolver());
+  const closingMinutes = resolveVenueClosingMinutes(options, resolveBelgradeInstant);
   if (closingMinutes === null) {
     return null;
   }
@@ -209,7 +228,7 @@ function resolveVenueOpeningForEventStart(options: {
   if (dateMinutes === null || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(options.startTime)) {
     return null;
   }
-  const intervals = getOpeningIntervals(options.venueHours, options.date, 8);
+  const intervals = getOpeningIntervals(readOpeningHours(options.venueHours), options.date, 8);
   if (intervals.length === 0) {
     return null;
   }
@@ -257,14 +276,32 @@ function getOpeningState(
     return { current, open: false, operatingStatus };
   }
   const nowTimestamp = now instanceof Date ? now.getTime() : now;
-  const resolveInstant = createBelgradeInstantResolver();
-  const activeOpening = getOpeningIntervals(venueHours, current.date).find((interval) => {
-    const start = resolveInstant(interval.start, "start");
-    const end = resolveInstant(interval.end, "end");
+  const activeOpening = getOpeningIntervals(readOpeningHours(venueHours), current.date).find((interval) => {
+    const start = resolveBelgradeInstant(interval.start, "start");
+    const end = resolveBelgradeInstant(interval.end, "end");
     return start !== null && end !== null && start <= nowTimestamp && nowTimestamp < end;
   });
 
   return { current, open: Boolean(activeOpening), operatingStatus: null };
+}
+
+export function getOpeningThroughArrival(
+  venueHours: VenueHoursCacheFields | undefined, now: number, arrival: number,
+): { closingTime?: string } | undefined {
+  if (!Number.isFinite(now) || !Number.isFinite(arrival) || arrival < now) return;
+  const expires = venueHours?.hoursExpiresAt;
+  if (expires != null && (!Number.isFinite(expires) || expires <= arrival)) return;
+  const hours = readOpeningHours(venueHours);
+  if (!hours || getVenueOperatingStatus(hours, now) || getVenueOperatingStatus(hours, arrival)) return;
+  const current = getBelgradeNow(now);
+  const active = getOpeningIntervals(hours, current.date, 8).find(interval => {
+    const start = resolveBelgradeInstant(interval.start, "start");
+    const end = resolveBelgradeInstant(interval.end, "end");
+    return start !== null && end !== null && start <= now && arrival < end;
+  });
+  if (!active) return;
+  if (active.end - (readDateMinutes(current.date)! + current.minuteOfDay) >= WEEK_MINUTES) return {};
+  return { closingTime: new Date(active.end * 60_000).toISOString().slice(11, 16) };
 }
 
 export function isVenueOpenNow(

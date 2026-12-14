@@ -11,26 +11,42 @@ import { getBelgradeNow } from "../venues/venue-open-now";
 
 export type VenueMusicContext = { musicProfile: CompassMusicProfile; event?: CompassPlace["event"] };
 const query = "venues:getPublicVenueMusicEvents" as unknown as FunctionReference<"query">;
-const cache = new Map<string, { until: number; value: Promise<VenueMusicContext> }>();
+const cache = new Map<string, { until: number; value: Promise<PublicEvent[]> }>();
 let activeQueries = 0;
 
-export function loadVenueMusicContext(venueId: string): Promise<VenueMusicContext> {
-  const hit = cache.get(venueId);
-  if (hit && hit.until > Date.now()) return hit.value;
-  if (activeQueries >= 4) return Promise.reject(new Error("Music lookup is busy. Please retry."));
+async function loadVenueMusicRows(venueId: string): Promise<PublicEvent[]> {
+  const requestedAt = Date.now();
+  const today = getNightlifeDefaultDateKey(new Date(requestedAt));
+  const beforeDate = addDaysToDateKey(getBelgradeNow(requestedAt).date, 1);
+  const key = `${venueId}:${today}:${beforeDate}`;
+  const hit = cache.get(key);
+  if (hit && hit.until > requestedAt) return hit.value;
+  if (activeQueries >= 4) throw new Error("Music lookup is busy. Please retry.");
+  const url = getCalendarConvexUrl();
+  if (!url) throw new Error("Music data is unavailable.");
+  const controller = new AbortController();
+  const client = new ConvexHttpClient(url, {
+    fetch: (input, init) => fetch(input, { ...init, signal: controller.signal, cache: "no-store" }),
+  });
   activeQueries++;
-  const pending = (async () => {
-    const url = getCalendarConvexUrl();
-    if (!url) throw new Error("Music data is unavailable.");
-    const requestedAt = Date.now();
-    const result = await new ConvexHttpClient(url).query(query, {
-      id: venueId, today: getNightlifeDefaultDateKey(new Date(requestedAt)),
-      beforeDate: addDaysToDateKey(getBelgradeNow(requestedAt).date, 1),
-    }) as { asOf: number; events: PublicEvent[] } | null;
-    return projectCompassMusicContext(result?.events ?? [], Date.now());
-  })().finally(() => { activeQueries--; });
-  cache.delete(venueId); cache.set(venueId, { until: Date.now() + 60_000, value: pending });
+  let timer: ReturnType<typeof setTimeout>;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error("Music lookup timed out."));
+    }, 6000);
+  });
+  const pending = Promise.race([client.query(query, { id: venueId, today, beforeDate }), deadline])
+    .then((result: { events: PublicEvent[] } | null) => result?.events ?? [])
+    .finally(() => { clearTimeout(timer); activeQueries--; });
+  cache.delete(key);
+  cache.set(key, { until: requestedAt + 60_000, value: pending });
   while (cache.size > 128) cache.delete(cache.keys().next().value!);
-  pending.catch(() => { if (cache.get(venueId)?.value === pending) cache.delete(venueId); });
+  pending.catch(() => { if (cache.get(key)?.value === pending) cache.delete(key); });
   return pending;
+}
+
+export async function loadVenueMusicContext(venueId: string): Promise<VenueMusicContext> {
+  const rows = await loadVenueMusicRows(venueId);
+  return projectCompassMusicContext(rows, Date.now());
 }

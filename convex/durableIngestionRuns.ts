@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { getBelgradeDayKey } from "../lib/pipeline/belgrade-day-key";
+import { ownsActiveFetchReceipt } from "../lib/pipeline/durable-ingestion-controller";
 import {
   DEFINITIVE_OUTPUT_RECOVERY_PROTOCOL,
   EVENT_EXTRACTION_ANALYSIS_PROTOCOL,
@@ -769,7 +770,7 @@ export const buildQueueBatch = mutation({
       const chunkId = await ctx.db.insert("ingestionRunChunks", {
         runId: run._id,
         ordinal,
-        handleCount: 1,
+        handleCount: MAX_HANDLES_PER_CHUNK,
         terminalReceiptCount: 0,
         status: "queued",
         createdAt: now,
@@ -1202,13 +1203,13 @@ export const markReceiptProviderAttemptStarted = mutation({
     await requireAdminOrServiceSecret(ctx, args.serviceSecret);
     const [run, receipt] = await Promise.all([ctx.db.get(args.runId), ctx.db.get(args.receiptId)]);
     if (!run || !receipt || receipt.runId !== args.runId) throw new Error("Receipt does not belong to this run.");
-    if (receipt.status !== "running" || receipt.leaseOwner !== args.workerId) throw new Error("Receipt lease mismatch.");
+    const now = Date.now();
+    if (!ownsActiveFetchReceipt(run, receipt, args, now)) throw new Error("Receipt lease mismatch.");
 
     const cost = run.controls.costPerProfileMicros;
     if ((receipt.providerAttemptCount ?? 0) > 0) {
       return { started: false, reason: "provider_attempt_already_recorded" };
     }
-    const now = Date.now();
     await ctx.db.patch(receipt._id, {
       providerAttemptCount: (receipt.providerAttemptCount ?? 0) + 1,
       chargedMicros: (receipt.chargedMicros ?? 0) + cost,
@@ -1225,8 +1226,14 @@ export const completeReceipt = mutation({
     await requireAdminOrServiceSecret(ctx, args.serviceSecret);
     const [run, receipt] = await Promise.all([ctx.db.get(args.runId), ctx.db.get(args.receiptId)]);
     if (!run || !receipt || receipt.runId !== args.runId) throw new Error("Receipt does not belong to this run.");
-    if (receipt.status !== "running" || receipt.leaseOwner !== args.workerId) throw new Error("Receipt lease mismatch.");
     const now = Date.now();
+    if (!ownsActiveFetchReceipt(run, receipt, args, now)) throw new Error("Receipt lease mismatch.");
+    if (
+      (receipt.providerResultStatus === "persisted" && args.outcome === "no_post") ||
+      (receipt.providerResultStatus === "no_post" && args.outcome === "fetched")
+    ) {
+      throw new Error("Receipt outcome conflicts with the recorded provider result.");
+    }
     await ctx.db.patch(receipt._id, { status: args.outcome, outcomeDetail: args.detail?.slice(0, 256), terminalAt: now, leaseOwner: undefined, leaseExpiresAt: undefined, updatedAt: now });
     const complete = await finishRunIfTerminal(ctx, run, now);
     const counts = await terminalCountsForRun(ctx, run._id, run.selectedHandleCount);
@@ -1254,21 +1261,26 @@ export const markReceiptPostsPersisted = mutation({
   }),
   handler: async (ctx, args) => {
     await requireAdminOrServiceSecret(ctx, args.serviceSecret);
-    const receipt = await ctx.db.get(args.receiptId);
+    const [run, receipt] = await Promise.all([ctx.db.get(args.runId), ctx.db.get(args.receiptId)]);
+    const now = Date.now();
     if (
+      !run ||
       !receipt ||
-      receipt.runId !== args.runId ||
-      receipt.status !== "running" ||
-      receipt.leaseOwner !== args.workerId ||
+      !ownsActiveFetchReceipt(run, receipt, args, now) ||
       (receipt.providerAttemptCount ?? 0) < 1
     ) {
       throw new Error("Receipt persistence fence mismatch.");
     }
-    const run = await ctx.db.get(args.runId);
-    if (!run) {
-      throw new Error("Durable ingestion run is missing.");
+    const postCount = args.postCount;
+    if (!Number.isSafeInteger(postCount) || postCount < 0) {
+      throw new Error("A durable receipt requires a nonnegative integer post count.");
     }
-    const postCount = Math.max(0, Math.trunc(args.postCount));
+    if (receipt.providerResultStatus !== undefined) {
+      if (receipt.providerResultStatus === "no_post" && postCount === 0) {
+        return { processingPending: false };
+      }
+      throw new Error("Receipt provider result already recorded.");
+    }
     if (postCount > run.controls.resultsLimit) {
       throw new Error("A durable receipt exceeded its bounded provider post window.");
     }
@@ -1352,7 +1364,6 @@ export const markReceiptPostsPersisted = mutation({
         throw new Error("Persisted receipt post could not be linked to durable storage.");
       }
     }
-    const now = Date.now();
     const processingPending =
       (args.processingProtocolVersion === 1 || args.processingProtocolVersion === 2) &&
       postCount > 0 &&
@@ -2784,8 +2795,8 @@ export const releaseReceiptForRetry = mutation({
   handler: async (ctx, args) => {
     await requireAdminOrServiceSecret(ctx, args.serviceSecret);
     const [run, receipt] = await Promise.all([ctx.db.get(args.runId), ctx.db.get(args.receiptId)]);
-    if (!run || !receipt || receipt.runId !== args.runId || receipt.status !== "running" || receipt.leaseOwner !== args.workerId) throw new Error("Receipt lease mismatch.");
     const now = Date.now();
+    if (!run || !receipt || !ownsActiveFetchReceipt(run, receipt, args, now)) throw new Error("Receipt lease mismatch.");
     const retryAfterMs = Math.max(0, Math.min(15 * 60_000, Math.trunc(args.retryAfterMs ?? 0)));
     await ctx.db.patch(receipt._id, {
       status: "queued",

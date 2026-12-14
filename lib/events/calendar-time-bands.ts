@@ -14,11 +14,10 @@ export type CalendarTimeBandEvent = {
 export function getCalendarTimeBandKey(
   event: CalendarTimeBandEvent,
 ): CalendarTimeBandKey {
-  if (event.timeStatus === "unknown") {
-    return "time-not-announced";
-  }
+  return getTimeBandForMinutes(event.timeStatus === "unknown" ? null : getEventTimeSortMinutes(event.displayTimeStart ?? event.time));
+}
 
-  const minutes = getEventTimeSortMinutes(event.displayTimeStart ?? event.time);
+export function getTimeBandForMinutes(minutes: number | null): CalendarTimeBandKey {
   if (minutes === null) {
     return "time-not-announced";
   }

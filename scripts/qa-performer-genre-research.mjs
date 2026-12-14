@@ -190,6 +190,22 @@ const wrongGenreEvidence = await researchPerformerGenresBatch([input], {
 assert.deepEqual(wrongGenreEvidence.results.get(input.key).genres, ["house"],
   "Genre evidence from a same-name act at a different source, a different billed act, or a non-enum claim cannot follow the event identity.");
 
+for (const quote of [
+  "Selka plays house at another space on November 9, 2026.",
+  "Selka plays house at Fabrika Test on November 8, 2026. Start 23:00.",
+  "Another act plays house at Fabrika Test.",
+]) {
+  const scoped = await researchPerformerGenresBatch([{ ...input, time: "20:00" }], {
+    ...options,
+    fetch: async () => {
+      const body = await envelope([row(0, { genres: [genre("house", eventUrl, quote)] })], { annotations: [eventUrl] }).json();
+      body.output[1].content[0].annotations[0].title = "Selka at Fabrika Test";
+      return Response.json(body);
+    },
+  });
+  assert.deepEqual(scoped.results.get(input.key).genres, [], quote);
+}
+
 const corroborated = await researchPerformerGenresBatch([input], {
   ...options,
   fetch: async () => envelope([row(0, {

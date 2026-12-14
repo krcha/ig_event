@@ -202,12 +202,25 @@ export async function listByStatusHandler(
 export async function listByStatusPaginatedHandler(
   ctx: QueryCtx,
   args: {
+    fromDate?: string;
     paginationOpts: PaginationOptions;
     serviceSecret?: string;
     status: EventStatus;
   },
 ) {
   await requireAdminOrServiceSecret(ctx, args.serviceSecret);
+  const { fromDate } = args;
+  if (fromDate !== undefined) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) ||
+        !Number.isFinite(Date.parse(fromDate)) ||
+        new Date(fromDate).toISOString().slice(0, 10) !== fromDate) {
+      throw new Error("Expected a valid calendar date.");
+    }
+    return ctx.db
+      .query("events")
+      .withIndex("by_status_date", (q) => q.eq("status", args.status).gte("date", fromDate))
+      .paginate(buildEventStatusPaginationOptions(args.paginationOpts));
+  }
   return ctx.db
     .query("events")
     .withIndex("by_status", (q) => q.eq("status", args.status))

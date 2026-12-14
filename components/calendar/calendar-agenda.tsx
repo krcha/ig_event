@@ -14,7 +14,7 @@ import { OpenNowStatus } from "@/components/events/open-now-status";
 import { SaveEventButton } from "@/components/events/save-event-button";
 import { CALENDAR_TIME_BANDS } from "@/lib/events/calendar-time-band-definitions";
 import { AGENDA_BAND_ORDER, AGENDA_SORT_OPTIONS, type AgendaSortMode } from "@/lib/events/agenda-sort-options";
-import { sortAgendaEvents } from "@/lib/events/agenda-sort";
+import { sortByVenueDistance } from "@/lib/events/venue-distance";
 import { useUserLocation } from "@/components/travel/user-location";
 import type { CalendarAgendaEvent } from "@/lib/events/calendar-agenda-types";
 import { DISCOVERY_CATEGORIES, DISCOVERY_FORMATS, MUSIC_GENRES, eventMatchesMusicGenre, getEventDiscoveryTaxonomy, type DiscoveryFormat } from "@/lib/taxonomy/event-discovery";
@@ -169,8 +169,7 @@ export function CalendarAgenda({ events, openNowActive, sortMode = "time", hasAc
   }, [categories, format, genre, hiddenCategories, items, time]);
   const orderedVisible = useMemo(() => {
     if (sortMode !== "distance" || !position) return visible;
-    const order = new Map(sortAgendaEvents(visible.map(({ event }) => event), "distance", position).map((event, index) => [event._id, index]));
-    return [...visible].sort((a, b) => order.get(a.event._id)! - order.get(b.event._id)!);
+    return sortByVenueDistance(visible, position, item => item.event);
   }, [position, sortMode, visible]);
   const alphabetical = sortMode === "title" || sortMode === "venue";
   const ungrouped = alphabetical || sortMode === "distance";

@@ -28,8 +28,6 @@ export async function processLoadedPostsForHandle(
     sourceRolesByHandle,
     serviceSecret,
     workOwner,
-    scrapedPostId,
-    expectedSourceRevision,
     onOpenAiTransportStarted,
     requireCachedCanonicalApprovedDuplicate,
     requireCachedAnalysisOnly,
@@ -37,6 +35,16 @@ export async function processLoadedPostsForHandle(
 
   for (const rawPost of posts) {
     let post = rawPost;
+    const { savedRef } = rawPost;
+    if (savedRef && (
+      (options.scrapedPostId !== undefined && savedRef.scrapedPostId !== options.scrapedPostId) ||
+      (options.expectedSourceRevision !== undefined && savedRef.sourceRevision !== options.expectedSourceRevision)
+    )) {
+      throw new Error("Durable saved-post identity or source revision changed before processing.");
+    }
+    const scrapedPostId = savedRef?.scrapedPostId ?? options.scrapedPostId;
+    const expectedSourceRevision = savedRef?.sourceRevision ?? options.expectedSourceRevision;
+    const instagramPostUrl = (savedRef?.instagramPostUrl ?? rawPost.instagramPostUrl) || undefined;
 
     const claim = (await client.mutation(
       claimScrapedPostProcessingMutation,
@@ -45,7 +53,7 @@ export async function processLoadedPostsForHandle(
           handle,
           ...(scrapedPostId ? { scrapedPostId } : {}),
           postId: rawPost.postId || undefined,
-          instagramPostUrl: rawPost.instagramPostUrl || undefined,
+          instagramPostUrl,
           owner: workOwner,
           leaseMs: 15 * 60_000,
           ...(expectedSourceRevision === undefined ? {} : { expectedSourceRevision }),
@@ -86,9 +94,7 @@ export async function processLoadedPostsForHandle(
       handle,
       ...(scrapedPostId ? { scrapedPostId } : {}),
       ...(rawPost.postId ? { postId: rawPost.postId } : {}),
-      ...(rawPost.instagramPostUrl
-        ? { instagramPostUrl: rawPost.instagramPostUrl }
-        : {}),
+      ...(instagramPostUrl ? { instagramPostUrl } : {}),
       owner: workOwner,
       sourceRevision: claim.sourceRevision ?? 1,
     };
@@ -157,7 +163,7 @@ export async function processLoadedPostsForHandle(
             handle,
             scrapedPostId: processingFence.scrapedPostId,
             postId: rawPost.postId || undefined,
-            instagramPostUrl: rawPost.instagramPostUrl || undefined,
+            instagramPostUrl,
             status: "retryable_failure",
             outcome: "normalization_failed",
             error: getErrorMessage(error),
@@ -190,7 +196,7 @@ export async function processLoadedPostsForHandle(
             handle,
             scrapedPostId: processingFence.scrapedPostId,
             postId: rawPost.postId || undefined,
-            instagramPostUrl: rawPost.instagramPostUrl || undefined,
+            instagramPostUrl,
             status: duplicateIsComplete ? "completed" : "retryable_failure",
             outcome: duplicateIsComplete
               ? "receipt_complete"
@@ -250,7 +256,7 @@ export async function processLoadedPostsForHandle(
             handle,
             scrapedPostId: processingFence.scrapedPostId,
             postId: post.postId || undefined,
-            instagramPostUrl: post.instagramPostUrl || undefined,
+            instagramPostUrl,
             status: "retryable_failure",
             outcome: isOpenAiProviderBlockedError(error)
               ? "provider_blocked"
@@ -310,7 +316,7 @@ export async function processLoadedPostsForHandle(
           handle,
           scrapedPostId: processingFence.scrapedPostId,
           postId: post.postId || undefined,
-          instagramPostUrl: post.instagramPostUrl || undefined,
+          instagramPostUrl,
           status: hasRetryableFailure ? "retryable_failure" : "completed",
           owner: workOwner,
           sourceRevision: processingFence.sourceRevision,

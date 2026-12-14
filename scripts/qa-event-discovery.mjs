@@ -651,3 +651,16 @@ assert.equal(categoryWeb.results[1].taxonomy, null);
 assert.equal(categoryWeb.results[2].taxonomy, null);
 
 console.log("Event discovery QA passed: exact occurrence and Instagram caption evidence, existing taxonomy, 20 genre labels, no-search estimates, cited fallback, provider isolation and strict row coverage.");
+
+assert.equal(hasExplicitGenreEvidence({ title: "DJ Mina plays house", artists: ["DJ Mina"] }, "title", "DJ Mina", "house"), false);
+const { hasAffirmedDiscoveryCue } = await import("../lib/taxonomy/explicit-event-discovery.ts");
+assert.equal(hasAffirmedDiscoveryCue("DJ set #Friday", "#Friday", /dj set/, "dj-set"), false);
+for (const title of ["DJ set workshop", "DJ сет радионица"]) {
+  const { taxonomy } = classifyExplicitEventDiscovery({ title });
+  assert.ok(taxonomy.formats.includes("workshop"));
+  assert.ok(!taxonomy.formats.includes("dj-set"));
+}
+const timedRows = "20.12.2026 20:00 DJ set house\n21.12.2026 22:00 DJ set rock";
+for (const [date, genre] of [["2026-12-20", "house"], ["2026-12-21", "rock"]]) {
+  assert.deepEqual(classifyExplicitEventDiscovery({ title: "DJ programme", date, sourceCaption: timedRows }).taxonomy.genres, [genre]);
+}

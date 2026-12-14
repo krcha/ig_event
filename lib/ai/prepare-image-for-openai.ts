@@ -132,6 +132,9 @@ export async function downloadImage(
           contentType,
           sourceUrl: url,
         };
+      } catch (error) {
+        controller.abort();
+        throw error;
       } finally {
         clearTimeout(timeoutId);
       }

@@ -78,6 +78,9 @@ export async function readImageResponseBodyWithLimit(
       }
       chunks.push(value);
     }
+  } catch (error) {
+    void reader.cancel().catch(() => undefined);
+    throw error;
   } finally {
     reader.releaseLock();
   }
@@ -86,5 +89,5 @@ export async function readImageResponseBodyWithLimit(
     throw new Error("Image response body is empty.");
   }
 
-  return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)), totalBytes);
+  return Buffer.concat(chunks, totalBytes);
 }

@@ -155,7 +155,7 @@ assert.match(controller, /by_run_status_executionSlot_retryNotBeforeAt/, "receip
 assert.match(controller, /preserveAttempt/, "waiting for an AI lease must not consume the receipt retry limit");
 assert.match(controller, /Selected profiles exceed this run's frozen budget/);
 assert.match(controller, /markReceiptProviderAttemptStarted/);
-assert.match(executor, /complete: state\?\.complete/, "workers must distinguish completion from a busy lease after restart");
+assert.match(executor, /typeof state\?\.complete !== "boolean"[\s\S]*complete: state\.complete,/, "workers require a verified completion flag after restart");
 assert.match(launcher, /for slot in \{0\.\.5\}/);
 assert.match(
   launcher,
@@ -169,7 +169,7 @@ assert.match(
   /runner_exit_status="\$failed"[\s\S]*exit "\$runner_exit_status"/,
   "a worker failure must reach systemd after cleanup",
 );
-const retryDeferredOffset = launcher.indexOf(`'"retryDeferred":true'`);
+const retryDeferredOffset = launcher.indexOf('payload.get("retryDeferred", False) is not False');
 assert.ok(retryDeferredOffset >= 0, "runner must recognize a durably deferred executor response");
 assert.match(
   launcher.slice(retryDeferredOffset, retryDeferredOffset + 700),
@@ -190,7 +190,7 @@ for (const reason of ["lease_expired_retry_limit", "retry_limit"]) {
 }
 assert.match(controller, /MAX_HANDLES_PER_CHUNK = 1/);
 assert.match(controller, /activeInLane/);
-assert.match(launcher, /"complete":true/, "busy workers must wait rather than treat an active lease as completion");
+assert.match(launcher, /"complete" if payload\["complete"\] else "waiting"/, "busy workers must wait rather than treat an active lease as completion");
 assert.match(dailyRoute, /mode: "daily"/);
 assert.match(dailyRoute, /durableIngestionRuns:queueDailyRun/);
 assert.match(dailyRoute, /followUpRequired/);
@@ -213,6 +213,7 @@ assert.match(dailyLauncher, /curl --disable --config "\$config_file"/);
 assert.doesNotMatch(dailyLauncher, /curl[^\n]*Authorization/, "daily launcher must keep the bearer token out of curl argv");
 assert.match(dailyLauncher, /unset CRON_SECRET/, "daily curl must not inherit the bearer token");
 assert.match(dailyService, /Restart=on-failure/);
+assert.match(dailyService, /RestartPreventExitStatus=75/);
 assert.match(dailyService, /ig-event-durable-daily-runner/);
 assert.match(dailyTimer, /09:00:00 Europe\/Belgrade/);
 assert.match(dailyTimer, /Persistent=true/);
@@ -276,6 +277,15 @@ function runDurableRunnerFixture(mode, expectedStatus) {
     'first_attempt=0',
     'if mkdir "$FAKE_CURL_STATE/${FAKE_CURL_MODE}-${slot}" 2>/dev/null; then first_attempt=1; fi',
     'case "$FAKE_CURL_MODE" in',
+    "  incomplete_body)",
+    "    if [[ \"$slot\" == \"0\" ]]; then printf '{\"claimed\":false}' > \"$body_file\"; printf \"200\"; exit 0; fi",
+    "    ;;",
+    "  truncated_body)",
+    "    if [[ \"$slot\" == \"0\" ]]; then printf '{\"claimed\":false,\"complete\":true' > \"$body_file\"; printf \"200\"; exit 0; fi",
+    "    ;;",
+    "  persistent_cleanup)",
+    "    if [[ \"$slot\" == \"0\" ]]; then printf '{\"claimed\":false,\"complete\":false,\"retryDeferred\":true,\"error\":\"approved_duplicate_cleanup_deferred\"}' > \"$body_file\"; printf \"202\"; exit 0; fi",
+    "    ;;",
     "  http_502)",
     "    if [[ \"$first_attempt\" == \"1\" ]]; then printf '{\"error\":\"bad_gateway\"}' > \"$body_file\"; printf \"502\"; exit 0; fi",
     "    ;;",
@@ -335,6 +345,10 @@ function runDurableRunnerFixture(mode, expectedStatus) {
       `${mode} runner status; stdout=${result.stdout}; stderr=${result.stderr}`,
     );
     const argv = readFileSync(argvLog, "utf8");
+    if (["persistent_cleanup", "incomplete_body", "truncated_body"].includes(mode)) {
+      assert.equal(argv.trim().split("\n").length, 5 + 12);
+      assert.match(result.stderr, /retry_exhausted worker_slot=0/);
+    }
     assert.doesNotMatch(argv, /fixture-super-secret|must-be-replaced-by-fixture/);
     assert.match(argv, /^--disable --config /m, "curl must disable curlrc before its root-only config path");
     assert.equal(
@@ -392,6 +406,9 @@ assert.match(invalidRunnerInvocation.stderr, /usage: ig-event-durable-runner RUN
 
 runDurableRunnerFixture("http_502", 0);
 runDurableRunnerFixture("timeout", 0);
+runDurableRunnerFixture("truncated_body", 75);
+runDurableRunnerFixture("incomplete_body", 75);
+runDurableRunnerFixture("persistent_cleanup", 75);
 runDurableRunnerFixture("one_401", 1);
 runDurableRunnerFixture("one_401_blocked", 1);
 console.log("Durable ingestion controller QA passed.");

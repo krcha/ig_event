@@ -6,6 +6,7 @@ if [[ "$#" -ne 1 || ! "$1" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ ]]; then
   exit 64
 fi
 RUN_ID="$1"
+MAX_CONSECUTIVE_FAILURES=12
 . "$ENV_FILE"
 : "${APP_ORIGIN:?missing APP_ORIGIN}" "${CRON_SECRET:?missing CRON_SECRET}"
 EXECUTOR_ORIGIN="${IG_EVENT_DURABLE_EXECUTOR_ORIGIN:-$APP_ORIGIN}"
@@ -31,7 +32,7 @@ is_transient_http_status() {
 
 worker() {
   local slot="$1"
-  local body body_file="" child_pid="" config_file="" curl_exit http_code pid_file="" ready_file="" status_file=""
+  local result body_file="" child_pid="" config_file="" curl_exit http_code pid_file="" ready_file="" status_file=""
   local consecutive_failure_count=0
   local retry_delay_seconds
 
@@ -97,6 +98,11 @@ worker() {
 
   back_off() {
     consecutive_failure_count=$((consecutive_failure_count + 1))
+    if (( consecutive_failure_count >= MAX_CONSECUTIVE_FAILURES )); then
+      printf 'exhausted\n' > "${START_GATE}.${slot}.exhausted"
+      echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) event=durable_ingestion.executor.retry_exhausted worker_slot=${slot} http_code=${http_code:-000} attempts=${consecutive_failure_count}" >&2
+      exit 75
+    fi
     if [[ "$consecutive_failure_count" -ge 5 ]]; then
       retry_delay_seconds=60
     else
@@ -125,7 +131,6 @@ worker() {
     rm -f "$pid_file"
     [[ -s "$STOP_FILE" ]] && exit 143
     http_code="$(<"$status_file")"
-    body="$(<"$body_file")"
 
     if [[ "$curl_exit" -ne 0 ]]; then
       if is_transient_curl_failure "$curl_exit"; then
@@ -144,14 +149,30 @@ worker() {
       exit 1
     fi
 
-    if [[ "$body" == *'"retryDeferred":true'* ]]; then
-      curl_exit=0
+    if ! result="$(python3 - "$body_file" <<'PY'
+import json, sys
+
+try:
+    with open(sys.argv[1], "rb") as response:
+        payload = json.load(response)
+except (OSError, ValueError, RecursionError):
+    sys.exit(1)
+if not isinstance(payload, dict) or payload.get("retryDeferred", False) is not False:
+    sys.exit(1)
+if payload.get("claimed") is True:
+    print("claimed")
+elif payload.get("claimed") is False and isinstance(payload.get("complete"), bool):
+    print("complete" if payload["complete"] else "waiting")
+else:
+    sys.exit(1)
+PY
+    )"; then
       back_off
       continue
     fi
     consecutive_failure_count=0
-    if [[ "$body" == *'"claimed":false'* ]]; then
-      [[ "$body" == *'"complete":true'* ]] && exit 0
+    [[ "$result" == complete ]] && exit 0
+    if [[ "$result" == waiting ]]; then
       wait_with_supervised_sleep 5
     fi
   done
@@ -185,6 +206,7 @@ cleanup_parent() {
   for slot in {0..5}; do
     rm -f "${START_GATE}.${slot}.ready"
     rm -f "${START_GATE}.${slot}.pid"
+    rm -f "${START_GATE}.${slot}.exhausted"
   done
 }
 
@@ -221,5 +243,10 @@ if [[ "$failed" == "1" ]]; then
   done
 fi
 runner_exit_status="$failed"
+for slot in {0..5}; do
+  if [[ -s "${START_GATE}.${slot}.exhausted" ]]; then
+    runner_exit_status=75
+  fi
+done
 cleanup_parent
 exit "$runner_exit_status"

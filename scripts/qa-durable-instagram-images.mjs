@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { downloadImage } from "../lib/ai/prepare-image-for-openai.ts";
+import { fetchPublicEventRaster } from "../lib/images/public-event-raster.ts";
+import { readImageResponseBodyWithLimit } from "../lib/images/image-response-guardrails.ts";
 import {
   fetchAllowedRemoteRasterImage,
 } from "../lib/images/remote-image-fetch.ts";
@@ -60,6 +63,64 @@ function imageResponse(bytes = [0xff, 0xd8, 0xff], headers = {}) {
 }
 
 assert.equal(assertAllowedRemoteImageUrl(APIFY_IMAGE).hostname, "images.apifyusercontent.com");
+{
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(Uint8Array.of(0, 1, 2, 3).subarray(1, 3));
+      controller.enqueue(Uint8Array.of(4, 5));
+      controller.close();
+    },
+  });
+  const bytes = await readImageResponseBodyWithLimit(new Response(body), { maxBytes: 4 });
+  assert.deepEqual(bytes, Buffer.from([1, 2, 4, 5]));
+  assert.equal(body.locked, false);
+}
+for (const scenario of ["oversize-header", "oversize-body", "invalid-header", "redirect", "stored", "extraction"]) {
+  let signal;
+  let canceled = 0;
+  const fetchImpl = async (_url, options) => {
+    signal = options.signal;
+    const stream = new ReadableStream({
+      start(controller) { controller.enqueue(Uint8Array.of(1, 2, 3, 4)); },
+      cancel() {
+        canceled++;
+        if (scenario === "redirect") return new Promise(() => {});
+      },
+    });
+    return new Response(stream, {
+      status: scenario === "redirect" ? 302 : 200,
+      headers: {
+        "content-type": scenario.startsWith("oversize") ? "image/png" : "text/plain",
+        ...(scenario === "oversize-header" ? { "content-length": "4" } : {}),
+        ...(scenario === "redirect" ? { location: "https://example.invalid/poster.png" } : {}),
+      },
+    });
+  };
+  if (scenario === "stored") {
+    await assert.rejects(fetchPublicEventRaster({ kind: "stored", storageId: "test", url: APIFY_IMAGE }, { fetchImpl }), /content type/);
+  } else if (scenario === "extraction") {
+    const previous = globalThis.fetch;
+    try {
+      globalThis.fetch = fetchImpl;
+      await assert.rejects(downloadImage(APIFY_IMAGE, { maxAttempts: 1 }), /content type/);
+    } finally {
+      globalThis.fetch = previous;
+    }
+  } else {
+    const fetch = fetchAllowedRemoteRasterImage(APIFY_IMAGE, { fetchImpl, maxBytes: 3, timeoutMs: 100 });
+    let timer;
+    try {
+      await assert.rejects(Promise.race([
+        fetch,
+        new Promise((_, reject) => { timer = setTimeout(() => reject(Error("Body cancellation blocked image failure")), 250); }),
+      ]), /content type|exceeds|not allowed/);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  assert.equal(signal.aborted, true, `Rejected image must abort its transport: ${scenario}`);
+  if (scenario === "oversize-body" || scenario === "redirect") assert.equal(canceled, 1);
+}
 assert.equal(isAllowedRemoteImageUrl(INSTAGRAM_IMAGE), true);
 for (const unsafe of [
   "http://images.apifyusercontent.com/x.jpg",

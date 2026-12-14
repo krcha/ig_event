@@ -43,6 +43,10 @@ export function AutoApplyFilterForm({
 
   const applyFilters = useCallback(
     (form: HTMLFormElement) => {
+      if (searchTimer.current !== null) {
+        clearTimeout(searchTimer.current);
+        searchTimer.current = null;
+      }
       const targetUrl = buildFilterUrl(pathname || "/", form);
       if (closeOnApply) {
         form.closest("details")?.removeAttribute("open");
@@ -56,7 +60,6 @@ export function AutoApplyFilterForm({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (searchTimer.current) clearTimeout(searchTimer.current);
     applyFilters(event.currentTarget);
   }
 

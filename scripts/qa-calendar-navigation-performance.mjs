@@ -26,6 +26,8 @@ import * as readCache from "../lib/events/public-event-read-cache.ts";
 import * as compressedJson from "../lib/http/compressed-json.ts";
 
 import * as agendaSort from "../lib/events/agenda-sort.ts";
+import * as venueDistance from "../lib/events/venue-distance.ts";
+import { virtualListRange } from "../lib/events/virtual-list-range.ts";
 import * as agendaOptions from "../lib/events/agenda-sort-options.ts";
 import * as localeConfig from "../i18n/config.ts";
 import * as publicDisplay from "../lib/i18n/display.ts";
@@ -70,6 +72,7 @@ function compile(file, mocks) {
     if (name === "@/lib/events/agenda-sort-options") return agendaOptions;
     if (name === "@/lib/http/compressed-json") return compressedJson;
     if (name === "@/lib/events/agenda-sort") return agendaSort;
+    if (name === "@/lib/events/venue-distance") return venueDistance;
     if (name === "next/link") return { __esModule: true, default: "link" };
     if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_target, name) => String(name) }) };
     if (name === "@/lib/utils") return { cn: (...values) => values.filter(Boolean).join(" ") };
@@ -242,6 +245,67 @@ for (const mobile of [false, true]) for (const sortMode of ["time","late","title
   userPosition = null;
   const fallback = CalendarAgenda({ events: compact, sortMode: "distance", openNowActive: false, hasActiveFilters: false, clearFiltersHref: "/" });
   assert.equal(nodes(fallback, node => node.props?.["data-calendar-distance-location"]).length, 1, "A distance link without a GPS fix offers an explicit permission action.");
+  const legacy = projection.projectCalendarAgendaEvents([
+    { ...events[1], title: "Wednesday", description: "Jazz koncert" },
+    { ...events[2], title: "Thursday", description: "Film screening" },
+    { ...events[3], title: "Friday", description: "Jazz koncert", eventTaxonomy: { primaryCategory: "party", categories: ["party"], genres: ["house"], formats: ["dj-set"] } },
+  ], new Map(), new Map());
+  assert.ok(legacy.every(row => !Object.hasOwn(row, "description")));
+  for (const [category, id] of [["live", "event-1"], ["culture", "event-2"], ["party", "event-3"]]) {
+    discoveryParams = new URLSearchParams({ category });
+    const filtered = CalendarAgenda({ events: legacy, openNowActive: false, hasActiveFilters: false, clearFiltersHref: "/" });
+    assert.deepEqual(nodes(filtered, node => node.props?.["data-calendar-event-id"]).map(row => row.props["data-calendar-event-id"]), [id]);
+  }
+  discoveryParams = new URLSearchParams();
+}
+
+{
+  const names = ["Centrala", "Čarolija", "Ćaskanje", "Dan", "Džez", "Đir", "Klub 2", "Klub 10", "Leto", "Ljubav", "Novi", "Njiva", "Sava", "Šetnja", "Zabava", "Žurka"];
+  const times = ["06:00", "17:59", "18:00", "21:59", "22:00", "23:59", undefined, "00:00", "05:59"];
+  const lateOrder = [8, 7, 5, 4, 3, 2, 1, 0, 6];
+  const fixture = Array.from({ length: 168 }, (_, index) => {
+    const title = (index * 7 + 15) % names.length, venue = (index * 11 + 5) % names.length;
+    const time = (index * 5 + 7) % times.length, distance = (index * 11 + 9) % 19;
+    const category = index % 3 ? "live" : "party";
+    return {
+      title, venue, time, late: lateOrder.indexOf(time), distance,
+      event: {
+        _id: "busy-" + index, date: "2026-10-31", title: names[title], venue: names[venue],
+        time: times[time], timeStatus: times[time] ? "confirmed" : "unknown",
+        venueLatitude: distance === 18 ? undefined : 44 + distance / 1000, venueLongitude: 20,
+        eventTaxonomy: { primaryCategory: category, categories: [category], genres: [], formats: [] },
+      },
+    };
+  });
+  const VirtualAgendaList = Object.assign(({ items, children }) => {
+    const visited = new Set();
+    for (let start = 0; start < items.length; start += 12) {
+      const indexes = virtualListRange({ startIndex: start, endIndex: start + 11, overscan: 3, count: items.length });
+      indexes.forEach(index => visited.add(index));
+    }
+    return Array.from(visited, index => children(items[index]));
+  }, { qaRender: true });
+  const { CalendarAgenda } = compile("components/calendar/calendar-agenda.tsx", {
+    react: { useMemo: callback => callback() },
+    "./virtual-agenda-list": { VirtualAgendaList }, "@/lib/events/calendar-time-band-definitions": bands,
+  });
+  for (const sortMode of ["title", "venue", "time", "late", "distance"]) {
+    const ordered = agendaSort.sortAgendaEvents(fixture.map(row => row.event), sortMode);
+    const rows = projection.projectCalendarAgendaEvents(ordered, new Map(), new Map());
+    const serverKey = sortMode === "distance" ? "time" : sortMode;
+    const serverOrder = [...fixture].sort((a, b) => a[serverKey] - b[serverKey]);
+    assert.deepEqual(rows.map(row => row._id), serverOrder.map(row => row.event._id));
+    userPosition = sortMode === "distance" ? { latitude: 44, longitude: 20 } : null;
+    const expected = userPosition ? [...serverOrder].sort((a, b) => a.distance - b.distance) : serverOrder;
+    for (const category of [null, "live", null]) {
+      discoveryParams = new URLSearchParams(category ? { category } : {});
+      const tree = CalendarAgenda({ events: JSON.parse(JSON.stringify(rows)), sortMode, openNowActive: false, hasActiveFilters: false, clearFiltersHref: "/" });
+      const ids = nodes(tree, node => node.props?.["data-calendar-event-id"]).map(node => node.props["data-calendar-event-id"]);
+      assert.deepEqual(ids, expected.filter(row => !category || row.event.eventTaxonomy.primaryCategory === category).map(row => row.event._id),
+        "Every virtual window must retain exact " + sortMode + " order and stable ties after filter changes.");
+    }
+    userPosition = null;
+  }
 }
 
 {

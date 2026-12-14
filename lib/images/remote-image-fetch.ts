@@ -67,24 +67,22 @@ export async function fetchAllowedRemoteRasterImage(
       ]);
 
       if (REDIRECT_STATUSES.has(response.status)) {
+        void response.body?.cancel().catch(() => undefined);
         if (redirectCount >= maxRedirects) {
-          await response.body?.cancel().catch(() => undefined);
           throw new Error(`Remote image exceeded ${maxRedirects} redirects.`);
         }
         const location = response.headers.get("location");
         if (!location) {
-          await response.body?.cancel().catch(() => undefined);
           throw new Error("Remote image redirect is missing a Location header.");
         }
         const redirectUrl = new URL(location, currentUrl);
         currentUrl = assertAllowedRemoteImageUrl(redirectUrl.toString());
         redirectCount += 1;
-        await response.body?.cancel().catch(() => undefined);
         continue;
       }
 
       if (!response.ok) {
-        await response.body?.cancel().catch(() => undefined);
+        void response.body?.cancel().catch(() => undefined);
         throw new Error(
           `REMOTE_MEDIA_HTTP_STATUS=${response.status}; Remote image fetch failed.`,
         );
@@ -102,6 +100,9 @@ export async function fetchAllowedRemoteRasterImage(
         redirectCount,
       };
     }
+  } catch (error) {
+    controller.abort();
+    throw error;
   } finally {
     if (timeoutId) clearTimeout(timeoutId);
   }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { getPublicVenueMusicEvents, getPublicVenuePage } from "../convex/venues.ts";
 import { addDaysToDateKey } from "../lib/events/nightlife-date.ts";
 
@@ -230,3 +231,9 @@ try {
   Date.now = originalNow;
   globalThis.fetch = originalFetch;
 }
+
+execFileSync(process.execPath, [
+  "--conditions=react-server", "--import", "./scripts/register-ts-paths.mjs",
+  "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "--experimental-strip-types",
+  "scripts/qa-travel-profile-cache.mjs",
+], { stdio: "inherit", timeout: 12_000 });

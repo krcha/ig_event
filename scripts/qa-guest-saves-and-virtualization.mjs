@@ -3,8 +3,10 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { Virtualizer } from "@tanstack/virtual-core";
+import * as dates from "../lib/events/public-date.ts";
 import * as guests from "../lib/user-library/guest-saved-events.ts";
 import * as requests from "../lib/user-library/saved-events-client.ts";
+import { nextEventsByVenue } from "../lib/user-library/next-venue-events.ts";
 import { virtualListRange } from "../lib/events/virtual-list-range.ts";
 
 class MemoryStorage {
@@ -17,6 +19,20 @@ class MemoryStorage {
 }
 const event = id => ({ _id: id, title: `Event ${id}`, date: "2099-11-01", venue: "Venue", eventType: "live", time: "21:00" });
 const success = id => ({ success: true, saved: true, eventId: id, event: event(id), authenticationRequired: false, error: null });
+{
+  const venues = [{ _id: "a", name: "Balcony" }, { _id: "b", name: "Balcony" }, { _id: "c", name: "Hall" }];
+  const events = [
+    { _id: "later", venueId: "a", venue: "Balcony", time: "21:00" },
+    { _id: "earlier", venueId: "b", venue: "Balcony", time: "19:00" },
+    { _id: "ambiguous", venue: "Balcony", time: "17:00" },
+    { _id: "rejected", venueId: "a", venue: "Balcony", time: "18:00", status: "rejected" },
+    { _id: "first", venueId: "a", venue: "Balcony", time: "20:00" },
+    { _id: "legacy", venue: "Hall", time: "19:00" },
+  ];
+  const next = nextEventsByVenue(venues, events, (a, b) => a.time.localeCompare(b.time));
+  assert.deepEqual(venues.map(v => next.get(v._id)?._id), ["first", "earlier", "legacy"]);
+  assert.equal(nextEventsByVenue(venues.slice(0, 1), events.slice(1, 3), () => 0).has("a"), false);
+}
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 
 {
@@ -83,11 +99,12 @@ function providerHarness(storage, transport, initial = { isLoaded: true, isSigne
   const mod = { exports: {} }, listeners = new Set();
   const compiled = ts.transpileModule(readFileSync("components/providers/user-library-provider.tsx", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
   runInNewContext(compiled + "\nexports.TestProvider = LibraryStateProvider;", {
-    exports: mod.exports, window: { localStorage: storage, addEventListener: (_name, fn) => listeners.add(fn), removeEventListener: (_name, fn) => listeners.delete(fn) },
+    exports: mod.exports, window: { setInterval: () => 1, clearInterval() {}, localStorage: storage, addEventListener: (_name, fn) => listeners.add(fn), removeEventListener: (_name, fn) => listeners.delete(fn) },
     Set, Map, Date, Promise, fetch: transport,
     require(name) {
       if (name === "react") return hooks;
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
+      if (name.endsWith("public-date")) return dates;
       if (name.endsWith("guest-saved-events")) return guests;
       if (name.endsWith("saved-events-client")) return { ...requests, requestSavedEventState: (id, saved) => requests.requestSavedEventState(id, saved, transport) };
       if (name.endsWith("use-require-auth")) return { useRequireAuth: () => identity };
@@ -100,7 +117,7 @@ function providerHarness(storage, transport, initial = { isLoaded: true, isSigne
     async settle() {
       let quiet = 0;
       for (let turn = 0; turn < 100; turn++) {
-        if (dirty) { dirty = false; cursor = 0; mod.exports.TestProvider({ children: null, identity: { ...identity, requireAuth: () => { throw Error("Guest save redirected to sign-in"); } } }); for (const effect of effects.splice(0)) effect(); quiet = 0; }
+        if (dirty) { dirty = false; cursor = 0; mod.exports.TestProvider({ children: null, identity: { ...identity, requireAuth: () => { if (identity.isSignedIn) return true; throw Error("Guest save redirected to sign-in"); } } }); for (const effect of effects.splice(0)) effect(); quiet = 0; }
         await new Promise(resolve => setImmediate(resolve));
         if (!dirty && ++quiet >= 3) return snapshot;
       }
@@ -110,6 +127,81 @@ function providerHarness(storage, transport, initial = { isLoaded: true, isSigne
 }
 const account = id => ({ isLoaded: true, isSignedIn: true, userId: id });
 const library = events => Response.json({ savedEventIds: events.map(e => e._id), savedEvents: events, favoriteVenueIds: [], favoriteVenues: [] });
+{
+  const storage = new MemoryStorage();
+  const ids = Array.from({ length: 6 }, (_, i) => `pending-${i}`);
+  for (const id of ids) guests.writeGuestSavedEvent(storage, id, true, event(id));
+  const pause = deferred();
+  let owner = "A";
+  const started = [];
+  const importing = guests.syncGuestSavedEvents(storage, owner, async id => {
+    started.push(id);
+    await pause.promise;
+    return success(id);
+  }, () => owner === "A");
+  assert.equal(started.length, 3);
+  owner = "B";
+  pause.resolve();
+  await importing;
+  const second = await guests.syncGuestSavedEvents(storage, owner, async id => success(id), () => true);
+  assert.deepEqual(second.savedEventIds, [], "Unstarted imports must stay with the original account.");
+  assert.equal(guests.readGuestSavedEvents(storage, "A").length, ids.length);
+  const retry = await guests.syncGuestSavedEvents(storage, "A", async id => success(id), () => true);
+  assert.deepEqual(retry.savedEventIds.sort(), ids);
+}
+{
+  const storage = new MemoryStorage();
+  guests.writeGuestSavedEvent(storage, "before-read", true, event("before-read"));
+  const pause = deferred();
+  let reads = 0;
+  const posts = [];
+  const test = providerHarness(storage, async (_url, options) => {
+    if (!options?.method) return ++reads === 1 ? pause.promise : library([]);
+    posts.push(options.body);
+    return Response.json({ saved: true });
+  }, account("A"));
+  await test.settle();
+  test.identity(account("B"));
+  await test.settle();
+  pause.resolve(library([]));
+  await test.settle();
+  assert.equal(posts.length, 0, "The account that starts a library read owns its pending imports.");
+  assert.equal(guests.readGuestSavedEvents(storage, "A").length, 1);
+  assert.equal(test.value.savedEventIds.size, 0);
+}
+for (const ok of [true, false]) {
+  const pause = deferred();
+  const test = providerHarness(new MemoryStorage(), async (_url, options) => options?.method ? pause.promise : library([]), account("A"));
+  await test.settle();
+  const pending = test.value.toggleFavoriteVenue("venue-A");
+  await test.settle();
+  assert.equal(test.value.isVenuePending("venue-A"), true);
+  test.identity(account("B"));
+  await test.settle();
+  assert.equal(test.value.isVenuePending("venue-A"), false);
+  pause.resolve(ok ? Response.json({ favorite: true, venue: { _id: "venue-A", name: "A favorite" } })
+    : Response.json({ error: "A failure" }, { status: 503 }));
+  assert.equal(await pending, null);
+  await test.settle();
+  assert.equal(test.value.favoriteVenueIds.size, 0);
+  assert.equal(test.value.favoriteVenues.length, 0);
+  assert.equal(test.value.error, null);
+}
+{
+  const pause = deferred();
+  let reads = 0;
+  const test = providerHarness(new MemoryStorage(), async (_url, options) => options?.method
+    ? Response.json({ favorite: true, venue: { _id: "place", name: "Place" } })
+    : ++reads === 1 ? library([]) : pause.promise, account("A"));
+  await test.settle();
+  const refresh = test.value.refreshLibrary();
+  assert.equal(await test.value.toggleFavoriteVenue("place"), true);
+  pause.resolve(library([]));
+  await refresh;
+  await test.settle();
+  assert.equal(test.value.favoriteVenueIds.has("place"), true);
+  assert.equal(test.value.favoriteVenues[0]._id, "place");
+}
 {
   const storage = new MemoryStorage(); guests.writeGuestSavedEvent(storage, "guest", true, event("guest"));
   let posts = [], server = [event("cloud")];
@@ -176,3 +268,13 @@ for (const offset of [0, 2_000, 20_000, 70_000]) {
   assert.equal(virtualizer.getTotalSize(), before + 520, "Expanded posts must reserve their measured height.");
 }
 console.log("Guest saves and virtualization QA passed: persistence, safe snapshots, blocked storage, partial retry, account fences, additive import, stale reads, bounded DOM ranges and expanded-row sizing.");
+
+for (const [instant, day] of [
+  ["2026-12-31T23:00:00Z", "2026-12-31"],
+  ["2027-01-01T05:59:59Z", "2026-12-31"],
+  ["2027-01-01T06:00:00Z", "2027-01-01"],
+  ["2026-03-29T04:59:59Z", "2026-03-28"],
+  ["2026-03-29T05:00:00Z", "2026-03-29"],
+  ["2026-10-25T05:59:59Z", "2026-10-24"],
+  ["2026-10-25T06:00:00Z", "2026-10-25"],
+]) assert.equal(dates.getPublicTodayKey(new Date(instant)), day);

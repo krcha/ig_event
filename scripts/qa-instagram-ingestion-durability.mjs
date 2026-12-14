@@ -41,6 +41,10 @@ import {
 } from "../lib/pipeline/run-instagram-ingestion.ts";
 import { RemoteMediaHttpError } from "../lib/ai/prepare-image-for-openai.ts";
 import { readIngestionArchitectureSource } from "./qa-support/ingestion-architecture-source.mjs";
+import { processLoadedPostsForHandle } from "../lib/pipeline/ingestion/handle-processing.ts";
+import { loadScrapedPostsByIds } from "../lib/pipeline/ingestion/source-documents.ts";
+import { createEmptyHandleSummary } from "../lib/pipeline/ingestion/reporting.ts";
+import { buildSourceOccurrenceIdentity, buildSourceOccurrenceFingerprint } from "../lib/pipeline/source-occurrence-planning.ts";
 
 const startedAt = Date.parse("2026-07-27T10:00:00.000Z");
 assert.equal(
@@ -1494,6 +1498,14 @@ try {
     true,
   );
   assert.equal(analysisTables.ingestionDailyBudgets[0].chargedMicros, 1);
+  const activeAnalysis = structuredClone(analysisTables.scrapedPosts[0]);
+  for (const owner of ["concurrent-owner", startArgs.owner]) {
+    assert.deepEqual(await claimProcessing._handler(analysisCtx, {
+      handle: startArgs.handle, owner, scrapedPostId: activeAnalysis._id,
+      expectedSourceRevision: 3, serviceSecret: process.env.CRON_SECRET,
+    }), { claimed: false, reason: "busy" });
+    assert.deepEqual(analysisTables.scrapedPosts[0], activeAnalysis);
+  }
   assert.deepEqual(
     await markOpenAiAnalysisAttemptStarted._handler(analysisCtx, startArgs),
     { recorded: false, reason: "already_started" },
@@ -1597,6 +1609,59 @@ try {
   assert.equal(dueClaim.claimed, true);
   assert.equal(retryPost.blocksPaidFetch, true);
   assert.equal(retryPost.processingRetryAt, undefined);
+
+  for (const instagramPostUrl of ["https://www.instagram.com/reel/abc/", "https://instagram.com/p/abc/?igsh=fixture"]) {
+    const handle = "saved_url";
+    const saved = {
+      _id: "saved-url", handle, username: handle, postId: "abc", instagramPostUrl, createdAt: 100,
+      sourceRevision: 2, processingStatus: "pending", imageUrls: [], caption: "Synthetic announcement",
+    };
+    const { db: savedDb, tables: savedTables } = createDb({ scrapedPosts: [saved] });
+    const row = savedTables.scrapedPosts[0];
+    const posts = await loadScrapedPostsByIds({
+      query: async () => [structuredClone(saved)],
+    }, [saved._id], process.env.CRON_SECRET);
+    assert.equal(posts[0].instagramPostUrl, "https://www.instagram.com/p/abc/");
+    const receipt = {
+      sourceIdentity: buildSourceOccurrenceIdentity(posts[0]), sourceFingerprint: buildSourceOccurrenceFingerprint(posts[0]),
+      expectedKeys: ["event"], satisfiedKeys: ["event"], satisfiedOccurrences: [{ key: "event", eventId: "abc-1" }],
+      deferredChildCount: 0, deferredChildKeys: [],
+    };
+    let writes = 0;
+    const processSaved = async (exact) => processLoadedPostsForHandle({
+      client: {
+        query: async (name) => name === "events:getInstagramSourceOccurrenceReceipt" ? receipt : [],
+        mutation: async (name, args) => {
+          assert.equal(args.scrapedPostId, saved._id);
+          assert.equal(args.instagramPostUrl, instagramPostUrl);
+          if (name === "scrapedPosts:claimProcessing") {
+            assert.equal(args.expectedSourceRevision, 2);
+            return claimProcessing._handler({ db: savedDb }, args);
+          }
+          assert.equal(name, "scrapedPosts:recordProcessingResult");
+          writes++;
+          return recordProcessingResult._handler({ db: savedDb }, args);
+        },
+      },
+      handle, posts, summary: createEmptyHandleSummary(handle), seenSourceKeys: [],
+      canonicalVenueNamesByHandle: {}, configuredVenueNamesByHandle: {}, venueNameOverridesByHandle: {},
+      serviceSecret: process.env.CRON_SECRET, workOwner: "fixture",
+      ...(exact ? { scrapedPostId: saved._id, expectedSourceRevision: 2 } : {}),
+    });
+    row.sourceRevision = 3;
+    await processSaved(false);
+    assert.equal(row.processingStatus, "pending");
+    assert.equal(writes, 0);
+    row.sourceRevision = 2;
+    await processSaved(true);
+    await processSaved(false);
+    assert.equal(writes, 1);
+    assert.equal(row.processingOutcome, "receipt_complete");
+    assert.equal(row.processingAttempts, 1);
+    assert.equal((await claimProcessing._handler({ db: savedDb }, {
+      handle, scrapedPostId: saved._id, expectedSourceRevision: 1, owner: "stale", serviceSecret: process.env.CRON_SECRET,
+    })).reason, "source_revision_mismatch");
+  }
 
   const { db: duplicateDb, tables: duplicateTables } = createDb({
     scrapedPosts: [

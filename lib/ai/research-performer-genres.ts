@@ -278,7 +278,7 @@ function isOfficialSavaCenter(source: PerformerWebEvidence, venue: string): bool
 function conflictsWithListingTime(quote: string, time: string | undefined): boolean {
   if (!time) return false;
   const starts = [...quote.matchAll(/\b(?:start(?:s)?|showtime|početak|počinje|pocetak|pocinje)\s*:?\s*(?:at\s+|u\s+)?([01]?\d|2[0-3])[:.]([0-5]\d)\b/giu)];
-  return starts.length > 0 && !starts.some(([, hour, minute]) => `${hour.padStart(2, "0")}:${minute}` === time);
+  return starts.some(([, hour, minute]) => `${hour.padStart(2, "0")}:${minute}` !== time);
 }
 
 function matchesEvent(source: PerformerWebEvidence, row: PreparedRow, requireYear = true): boolean {
@@ -391,6 +391,14 @@ function decodeRow(raw: JsonObject, row: PreparedRow, sources: Map<string, Sourc
     const verifiedVenueSubject = !identity.primaryIsProfile && proof.url === identity.primary.url && namesOfficialVenueSubject(proof, row);
     const verifiedProfile = (identity.primaryIsProfile && proof.url === identity.primary.url) ||
       (proof.url === identity.corroboration?.url && hasProfilePath(proof)) || secondSpecialist || verifiedCarrd || verifiedVenueSubject;
+    if (!identity.primaryIsProfile && proof.url === identity.primary.url) {
+      const normalized = normalize(proof.quote);
+      if (conflictsWithListingTime(proof.quote, row.time)) continue;
+      if ((calendarDate.test(normalized) || numericDate.test(proof.quote)) &&
+        !matchesDate(proof.quote, row.date, year.test(normalized))) continue;
+      if (!row.titleOnly && !verifiedVenueSubject && !matchesName(proof.quote, row) &&
+        !matchesHandle(proof, identity.handle)) continue;
+    }
     if (!row.titleOnly && !verifiedProfile && !matchesName(proof.quote, row) && !matchesName(proof.title, row) &&
       !matchesHandle(proof, identity.handle)) continue;
     if (!secondSpecialist && !verifiedCarrd && proof.url !== identity.primary.url && proof.url !== identity.corroboration?.url &&

@@ -7,11 +7,13 @@ import { ArrowLeft, ArrowRight, CarFront, Check, Footprints, LoaderCircle, Locat
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale } from "@/i18n/client";
 import { localizeHref } from "@/i18n/config";
-import { MUSIC_GENRES } from "@/lib/taxonomy/event-discovery";
-import { compassCandidates, getCompassGenres, getCompassMusicBasis, type CompassMusicProfile, type CompassPlace } from "@/lib/travel/compass";
+import { DISCOVERY_CATEGORIES, MUSIC_GENRES } from "@/lib/taxonomy/event-discovery";
+import { compassCandidates, compassPlaceAt, getCompassGenres, getCompassMusicBasis, streetTravelMinutes, type CompassMusicProfile, type CompassPlace, type CompassRouteEstimate } from "@/lib/travel/compass";
+import { getNightlifeDefaultDateKey } from "@/lib/events/nightlife-date";
+import { getBelgradeNow } from "@/lib/venues/venue-open-now";
 import { travelText } from "@/lib/travel/copy";
 import { formatTravelDuration } from "@/lib/travel/duration";
-import { bearingDegrees, estimateTravel, haversineMeters, type Coordinates } from "@/lib/travel/location";
+import { bearingDegrees, estimateTravel, haversineMeters } from "@/lib/travel/location";
 import { useUserLocation } from "./user-location";
 import { YandexTaxiButton } from "./yandex-taxi-button";
 import styles from "./compass-flow.module.css";
@@ -30,10 +32,11 @@ function rememberCompassPermission(value: "granted" | "denied") {
 function rememberedCompassPermission() {
   try { return localStorage.getItem(compassPreferenceKey); } catch { return null; }
 }
-type StreetRoute = { distance: number; coordinates: [number, number][]; origin: Coordinates; mode: "foot" | "car" };
+type StreetRoute = CompassRouteEstimate & { coordinates: [number, number][]; destinationId: string };
 type Orientation = DeviceOrientationEvent & { webkitCompassHeading?: number; webkitCompassAccuracy?: number };
 type SourceMusicContext = { musicProfile: CompassMusicProfile; event?: CompassPlace["event"] };
 const musicGenreKeys = new Set<string>(MUSIC_GENRES.map(genre => genre.key));
+const categoryKeys = new Set<string>(DISCOVERY_CATEGORIES.map(category => category.key));
 
 function readSourceMusicContext(value: unknown): SourceMusicContext {
   if (!value || typeof value !== "object") throw new Error("Invalid music context");
@@ -44,7 +47,8 @@ function readSourceMusicContext(value: unknown): SourceMusicContext {
     !Number.isInteger(profile.eventCount) || profile.eventCount < 0) throw new Error("Invalid music context");
   const event = context.event;
   if (event != null && (typeof event.id !== "string" || typeof event.title !== "string" || typeof event.date !== "string" ||
-    !event.taxonomy || !Array.isArray(event.taxonomy.categories) || !event.taxonomy.categories.every(category => typeof category === "string") ||
+    (event.time !== undefined && typeof event.time !== "string") ||
+    !event.taxonomy || !Array.isArray(event.taxonomy.categories) || !event.taxonomy.categories.every(category => categoryKeys.has(category)) ||
     !Array.isArray(event.taxonomy.genres) || !event.taxonomy.genres.every(genre => musicGenreKeys.has(genre)))) throw new Error("Invalid programme context");
   return { musicProfile: profile, ...(event ? { event } : {}) };
 }
@@ -57,13 +61,14 @@ export function CompassFlow({ places, initialNow, loadFailed }: { places: Compas
   const [now, setNow] = useState(initialNow);
   const [phase, setPhase] = useState<"confirm" | "vibe" | "results">("confirm");
   const [rejectedIds, setRejectedIds] = useState<string[]>([]);
-  const [source, setSource] = useState<CompassPlace | null>(null);
-  const [sourceLookup, setSourceLookup] = useState<{ venueId: string | null; status: "loading" | "ready" | "error" }>({ venueId: null, status: "ready" });
+  const [sourceVenueId, setSourceVenueId] = useState<string | null>(null);
+  const [sourceLookup, setSourceLookup] = useState<{ key: string; status: "loading" | "ready" | "error"; context?: SourceMusicContext }>();
   const [sourceLookupAttempt, setSourceLookupAttempt] = useState(0);
   const [vibe, setVibe] = useState<"same" | "different" | "nearby">("same");
   const [mounted, setMounted] = useState(false);
   const [index, setIndex] = useState(0);
-  const [route, setRoute] = useState<StreetRoute | null>(null);
+  const [loadedRoute, setRoute] = useState<StreetRoute | null>(null);
+  const [routeEstimates, setRouteEstimates] = useState<ReadonlyMap<string, CompassRouteEstimate>>(new Map());
   const [routeVisible, setRouteVisible] = useState(false);
   const [routeStatus, setRouteStatus] = useState<"idle" | "loading" | "error">("idle");
   const routeRequest = useRef<AbortController | null>(null);
@@ -82,41 +87,67 @@ export function CompassFlow({ places, initialNow, loadFailed }: { places: Compas
   const nudgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     setMounted(true);
-    const timer = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 30_000);
-    const visibility = () => setPaused(document.hidden);
+    let civilDay = getBelgradeNow(initialNow).date;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      clearTimeout(timer);
+      if (document.hidden) return;
+      const instant = Date.now();
+      const date = getBelgradeNow(instant).date;
+      if (date !== civilDay) { civilDay = date; router.refresh(); }
+      setNow(instant);
+      timer = setTimeout(tick, 60_000 - instant % 60_000);
+    };
+    tick();
+    const visibility = () => { setPaused(document.hidden); tick(); };
     document.addEventListener("visibilitychange", visibility);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", visibility); if (nudgeTimer.current) clearTimeout(nudgeTimer.current); };
-  }, []);
+    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", visibility); if (nudgeTimer.current) clearTimeout(nudgeTimer.current); };
+  }, [initialNow, router]);
   const nearest = useMemo(() => position ? places.map((place, order) => ({ place, order, meters: haversineMeters(position, place) }))
     .sort((a, b) => a.meters - b.meters || a.order - b.order).map(({ place }) => place) : [], [places, position]);
   const confirmation = nearest.find((place) => !rejectedIds.includes(place.id));
-  const candidates = useMemo(() => source && position ? compassCandidates(places, source, position, vibe, now) : [], [places, source, position, vibe, now]);
+  const outing = useMemo(() => getNightlifeDefaultDateKey(new Date(now)), [now]);
+  const confirmed = useMemo(() => {
+    const place = places.find(place => place.id === sourceVenueId);
+    return place && compassPlaceAt(place, now, outing);
+  }, [places, sourceVenueId, now, outing]);
+  const lookupKey = JSON.stringify([initialNow, outing, confirmed?.id, confirmed?.event?.id, sourceLookupAttempt]);
+  const lookup = sourceLookup?.key === lookupKey ? sourceLookup : undefined;
+  const source = useMemo(() => {
+    const context = lookup?.context;
+    if (!confirmed || !context || getCompassGenres(confirmed).length) return confirmed;
+    if (confirmed.event && context.event?.id !== confirmed.event.id) return confirmed;
+    return compassPlaceAt({ ...confirmed, ...context }, now, outing);
+  }, [confirmed, lookup, now, outing]);
+  const candidates = useMemo(() => phase === "results" && source && position
+    ? compassCandidates(places, source, position, vibe, now, routeEstimates) : [],
+    [phase, places, source, position, vibe, now, routeEstimates]);
   useEffect(() => { setIndex((current) => Math.min(current, Math.max(0, candidates.length - 1))); }, [candidates.length]);
   const destination = candidates[Math.min(index, Math.max(0, candidates.length - 1))];
   const sourceGenres = source ? getCompassGenres(source) : [];
-  const sourceVenueId = source?.id;
-  const sourceHasGenres = sourceGenres.length > 0;
-  const sourceLookupLoading = Boolean(source && !sourceHasGenres && (sourceLookup.venueId !== source.id || sourceLookup.status === "loading"));
-  const sourceLookupFailed = Boolean(source && !sourceHasGenres && sourceLookup.venueId === source.id && sourceLookup.status === "error");
+  const lookupVenue = confirmed && !getCompassGenres(confirmed).length ? confirmed.id : undefined;
+  const sourceLookupLoading = Boolean(lookupVenue && (!lookup || lookup.status === "loading"));
+  const sourceLookupFailed = Boolean(lookupVenue && lookup?.status === "error");
   useEffect(() => {
-    if (!sourceVenueId || sourceHasGenres) return;
+    if (!lookupVenue) return;
     const controller = new AbortController();
     let cancelled = false;
-    let timedOut = false;
-    setSourceLookup({ venueId: sourceVenueId, status: "loading" });
-    const deadline = setTimeout(() => { timedOut = true; controller.abort(); }, 8_000);
-    void fetch(`/api/travel/music-profile/${encodeURIComponent(sourceVenueId)}`, { cache: "no-store", signal: controller.signal })
+    setSourceLookup({ key: lookupKey, status: "loading" });
+    const deadline = setTimeout(() => {
+      controller.abort();
+      setSourceLookup({ key: lookupKey, status: "error" });
+    }, 8_000);
+    void fetch(`/api/travel/music-profile/${encodeURIComponent(lookupVenue)}`, { cache: "no-store", signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error("Music context unavailable");
         const context = readSourceMusicContext(await response.json());
         if (cancelled || controller.signal.aborted) return;
-        setSource(current => current?.id === sourceVenueId ? { ...current, musicProfile: context.musicProfile, ...(context.event ? { event: context.event } : {}) } : current);
-        setSourceLookup({ venueId: sourceVenueId, status: "ready" });
+        setSourceLookup({ key: lookupKey, status: "ready", context });
       }).catch(() => {
-        if (!cancelled && (!controller.signal.aborted || timedOut)) setSourceLookup({ venueId: sourceVenueId, status: "error" });
+        if (!cancelled && !controller.signal.aborted) setSourceLookup({ key: lookupKey, status: "error" });
       }).finally(() => clearTimeout(deadline));
     return () => { cancelled = true; clearTimeout(deadline); controller.abort(); };
-  }, [sourceVenueId, sourceHasGenres, sourceLookupAttempt]);
+  }, [lookupVenue, lookupKey]);
   const destinationGenres = destination ? getCompassGenres(destination) : [];
   const sourceHasCategory = source?.event?.taxonomy.categories.some(category => category !== "other") ?? false;
   const genreLabel = (genres: ReturnType<typeof getCompassGenres>) => genres.map(key => MUSIC_GENRES.find(genre => genre.key === key)?.label).join(" · ");
@@ -124,27 +155,30 @@ export function CompassFlow({ places, initialNow, loadFailed }: { places: Compas
     : place.musicProfile?.evidence === "estimate" ? "musicEstimated"
       : place.musicProfile?.evidence === "research" ? "musicResearch" : "musicProgramme");
   const destinationId = destination?.id;
+  const estimate = position && destination ? estimateTravel(position, destination) : null;
+  const carPreferred = (estimate?.walkMinutes ?? 0) > 10;
+  const mode = carPreferred ? "car" : "foot";
+  const route = loadedRoute && loadedRoute.destinationId === destinationId && loadedRoute.mode === mode &&
+    loadedRoute.expiresAt > now && position && haversineMeters(loadedRoute.origin, position) <= 50 ? loadedRoute : null;
   useEffect(() => { routeRequest.current?.abort(); setRoute(null); setRouteVisible(false); setRouteStatus("idle"); return () => routeRequest.current?.abort(); }, [destinationId, vibe]);
   useEffect(() => {
-    if (route && (!position || haversineMeters(route.origin, position) > 50)) {
+    if (loadedRoute && !route) {
       setRoute(null);
       setRouteVisible(false);
       setRouteStatus("idle");
     }
-  }, [position, route]);
-  const estimate = position && destination ? estimateTravel(position, destination) : null;
-  const walkMinutes = estimate ? route?.mode === "foot" ? Math.max(1, Math.ceil(route.distance / 75)) : estimate.walkMinutes : 0;
-  const driveMinutes = estimate ? route?.mode === "car" ? Math.max(1, Math.ceil(route.distance / (20_000 / 60))) : estimate.driveMinutes : 0;
-  const carPreferred = (estimate?.walkMinutes ?? 0) > 10;
-  const mode = carPreferred ? "car" : "foot";
+  }, [loadedRoute, route]);
+  const walkMinutes = estimate ? route?.mode === "foot" ? streetTravelMinutes(route) : estimate.walkMinutes : 0;
+  const driveMinutes = estimate ? route?.mode === "car" ? streetTravelMinutes(route) : estimate.driveMinutes : 0;
+  const navigation = destination ? `https://www.google.com/maps/dir/?api=1&destination=${destination.latitude},${destination.longitude}&travelmode=${carPreferred ? "driving" : "walking"}` : undefined;
   const bearing = position && destination ? bearingDegrees(position, destination) : 0;
   const angle = useRef(0);
   const targetAngle = bearing - (heading ?? 0);
   const delta = ((targetAngle - angle.current + 540) % 360 + 360) % 360 - 180;
   const displayedAngle = angle.current + delta;
   useEffect(() => { angle.current = displayedAngle; }, [displayedAngle]);
-  function chooseVibe(next: "same" | "different" | "nearby") { void enableCompass(true); warmRouteMap(); routeRequest.current?.abort(); setRouteStatus("idle"); setRouteVisible(false); setVibe(next); setIndex(0); setPhase("results"); }
-  function reset() { routeRequest.current?.abort(); setRouteStatus("idle"); setPhase("confirm"); setSource(null); setRejectedIds([]); setIndex(0); setRoute(null); setRouteVisible(false); }
+  function chooseVibe(next: "same" | "different" | "nearby") { void enableCompass(true); warmRouteMap(); routeRequest.current?.abort(); setNow(Date.now()); setRouteStatus("idle"); setRouteVisible(false); setVibe(next); setIndex(0); setPhase("results"); }
+  function reset() { routeRequest.current?.abort(); setRouteStatus("idle"); setPhase("confirm"); setSourceVenueId(null); setSourceLookup(undefined); setRejectedIds([]); setIndex(0); setRoute(null); setRouteVisible(false); }
   function hideRoute() { void enableCompass(true); routeRequest.current?.abort(); setRouteStatus("idle"); setRouteVisible(false); requestAnimationFrame(() => routeButton.current?.focus({ preventScroll: true })); }
   function nudge() { setNudged(false); requestAnimationFrame(() => setNudged(true)); if (nudgeTimer.current) clearTimeout(nudgeTimer.current); nudgeTimer.current = setTimeout(() => setNudged(false), 800); }
   const stopCompass = useCallback(() => {
@@ -215,16 +249,34 @@ export function CompassFlow({ places, initialNow, loadFailed }: { places: Compas
     if (route && route.mode === mode && haversineMeters(route.origin, position) <= 50) { setRouteVisible(true); return; }
     routeRequest.current?.abort();
     const controller = new AbortController(); routeRequest.current = controller;
+    const deadline = setTimeout(() => {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      setRouteStatus("error");
+      setRouteVisible(false);
+    }, 8000);
+    controller.signal.addEventListener("abort", () => clearTimeout(deadline), { once: true });
     warmRouteMap();
     setRouteStatus("loading");
     setRouteVisible(true);
     try {
       const response = await fetch("/api/travel/route", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ origin: { latitude: position.latitude, longitude: position.longitude }, destination: { latitude: destination.latitude, longitude: destination.longitude }, mode }), signal: controller.signal });
       const result = await response.json();
-      if (!response.ok || !Array.isArray(result.coordinates) || !Number.isFinite(result.distance)) throw new Error("route");
+      if (!response.ok || !Array.isArray(result.coordinates) || !Number.isFinite(result.distance) || result.distance < 0) throw new Error("route");
       if (controller.signal.aborted) return;
-      setRoute({ distance: result.distance, coordinates: result.coordinates, origin: position, mode }); setRouteVisible(true); setRouteStatus("idle");
+      const instant = Date.now();
+      const summary = { distance: result.distance, origin: position, mode, expiresAt: instant + 300_000 } satisfies CompassRouteEstimate;
+      setNow(instant);
+      setRouteEstimates(previous => {
+        const active = new Map([...previous].filter(([, value]) => value.expiresAt > instant));
+        active.set(destination.id, summary);
+        return active;
+      });
+      setRoute({ ...summary, destinationId: destination.id, coordinates: result.coordinates });
+      setRouteVisible(true);
+      setRouteStatus("idle");
     } catch { if (!controller.signal.aborted) { setRouteStatus("error"); setRouteVisible(false); } }
+    finally { clearTimeout(deadline); }
   }
   return <main className={styles.page} data-compass-phase={!position ? "locate" : phase}>
     <div className={styles.headingRow}>
@@ -242,7 +294,7 @@ export function CompassFlow({ places, initialNow, loadFailed }: { places: Compas
       {confirmation ? <>
         <div className={styles.place} key={confirmation.id}><MapPin size={24} className="text-primary" aria-hidden="true" /><h3 className={styles.name}>{confirmation.name}</h3><p className={styles.address}>{confirmation.address}</p>
           <p className={styles.muted}>≈ {formatTravelDuration(estimateTravel(position, confirmation).walkMinutes, locale)} {t("walk")}</p></div>
-        <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => setRejectedIds((ids) => [...ids, confirmation.id])}>{t("no")}</button><button type="button" className={styles.primary} onClick={() => { void enableCompass(true); warmRouteMap(); setSource(confirmation); setPhase("vibe"); }}><Check size={18} />{t("yes")}</button></div>
+        <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => setRejectedIds((ids) => [...ids, confirmation.id])}>{t("no")}</button><button type="button" className={styles.primary} onClick={() => { void enableCompass(true); warmRouteMap(); setNow(Date.now()); setSourceVenueId(confirmation.id); setPhase("vibe"); }}><Check size={18} />{t("yes")}</button></div>
       </> : <><p className={styles.intro}>{t(places.length ? "end" : "noPlaces")}</p><button type="button" className={styles.secondary} onClick={() => { setRejectedIds([]); router.refresh(); }}>{t("refresh")}</button></>}
     </section> : phase === "vibe" ? <section className={`${styles.step} ${styles.vibe}`} key="vibe">
       <p className={styles.muted}>{source?.name}</p>
@@ -273,7 +325,7 @@ export function CompassFlow({ places, initialNow, loadFailed }: { places: Compas
           {routeVisible ? <div className={styles.route} aria-busy={routeStatus === "loading"}>
             <RouteMap origin={route?.origin ?? position} destination={destination} coordinates={route?.coordinates} routePending={routeStatus === "loading"} />
             <button className={styles.closeRoute} type="button" onClick={hideRoute} aria-label={t("backToCompass")} title={t("backToCompass")}><X size={17} aria-hidden="true" /></button>
-            <a className={styles.mapNavigation} href={`https://www.google.com/maps/dir/?api=1&origin=${position.latitude},${position.longitude}&destination=${destination.latitude},${destination.longitude}&travelmode=${carPreferred ? "driving" : "walking"}`} target="_blank" rel="noopener noreferrer">{t("navigation")}<ArrowRight size={14} aria-hidden="true" /></a>
+            <a className={styles.mapNavigation} href={navigation} target="_blank" rel="noopener noreferrer">{t("navigation")}<ArrowRight size={14} aria-hidden="true" /></a>
           </div> : <>
             <div className={`${styles.compass} ${paused ? styles.paused : ""}`}>
               <span className={styles.north}>N</span><button className={styles.needleButton} type="button" onClick={() => { nudge(); void enableCompass(true, true); }} aria-label={t("north")}>
@@ -283,7 +335,7 @@ export function CompassFlow({ places, initialNow, loadFailed }: { places: Compas
             <div className={styles.bearingLabel}>
               {heading !== null ? <span className="sr-only" role="status">{t("compassOn")}</span> : null}
               {orientationUnavailable ? <p className={`${styles.muted} ${styles.orientationStatus}`} role="status">{t("compassUnavailable")}</p> : null}
-              {routeStatus === "error" ? <p className={styles.routeError} role="status"><a className={styles.routeErrorLink} href={`https://www.google.com/maps/dir/?api=1&origin=${position.latitude},${position.longitude}&destination=${destination.latitude},${destination.longitude}&travelmode=${carPreferred ? "driving" : "walking"}`} target="_blank" rel="noopener noreferrer">{t("routeError")}<ArrowRight size={13} aria-hidden="true" /></a></p> : null}
+              {routeStatus === "error" ? <p className={styles.routeError} role="status"><a className={styles.routeErrorLink} href={navigation} target="_blank" rel="noopener noreferrer">{t("routeError")}<ArrowRight size={13} aria-hidden="true" /></a></p> : null}
             </div>
           </>}
         </div>

@@ -1,10 +1,11 @@
 import { buildSourceDocumentIdentity } from "@/lib/domain/source-documents";
+import type { DurableFetchFence } from "@/lib/pipeline/durable-ingestion-controller";
 import { canonicalizeSourceUrl } from "@/lib/domain/source-url";
 import { canonicalizeVenueName, type CanonicalVenueAliasesByHandle, normalizeExtractedArtists, toSearchableText } from "@/lib/pipeline/venue-normalization";
 import { type InstagramScrapedPost } from "@/lib/scraper/instagram-scraper";
 import type { SourceDocument } from "@/lib/domain/source-documents";
 import { ConvexHttpClient } from "convex/browser";
-import type { EventImportRecord, SavedScrapedPostRecord, ScrapedPostsPage } from "@/lib/pipeline/ingestion/contracts";
+import type { EventImportRecord, LoadedInstagramPost, SavedScrapedPostRecord, ScrapedPostsPage } from "@/lib/pipeline/ingestion/contracts";
 import { getScrapedPostsManyByHandleAndPostRefsQuery, getScrapedPostsManyByIdsQuery, listScrapedPostsByHandlePaginatedQuery, listScrapedPostsByHandleQuery, upsertScrapedPostsByHandleMutation } from "@/lib/pipeline/ingestion/convex-bindings";
 import { chunkItems, withServiceSecret } from "@/lib/pipeline/ingestion/runtime";
 import { normalizeString } from "@/lib/pipeline/ingestion/values";
@@ -25,7 +26,7 @@ export async function persistScrapedPostsForHandle(
   handle: string,
   posts: InstagramScrapedPost[],
   serviceSecret: string,
-  fetchLeaseOwner?: string,
+  fetchFence?: string | DurableFetchFence,
 ): Promise<Array<{ scrapedPostId: string; postId: string; sourceRevision: number }>> {
   if (posts.length === 0) {
     return [];
@@ -42,7 +43,9 @@ export async function persistScrapedPostsForHandle(
       withServiceSecret(
         {
           handle,
-          ...(fetchLeaseOwner ? { fetchLeaseOwner } : {}),
+          ...(typeof fetchFence === "string"
+            ? { fetchLeaseOwner: fetchFence }
+            : fetchFence ? { durableFetchFence: fetchFence } : {}),
           posts: postBatch.map((post) => ({
             handle,
             postId: post.postId,
@@ -73,7 +76,7 @@ export async function loadSavedScrapedPostsForHandle(
   resultsLimit: number | undefined,
   daysBack: number | undefined,
   serviceSecret: string,
-): Promise<InstagramScrapedPost[]> {
+): Promise<LoadedInstagramPost[]> {
   const savedPosts = (await client.query(
     listScrapedPostsByHandleQuery,
     withServiceSecret({ handle }, serviceSecret),
@@ -181,7 +184,7 @@ export async function loadScrapedPostsByIds(
   client: ConvexHttpClient,
   ids: string[],
   serviceSecret: string,
-): Promise<InstagramScrapedPost[]> {
+): Promise<LoadedInstagramPost[]> {
   if (ids.length === 0) {
     return [];
   }
@@ -434,10 +437,17 @@ export function isPostWithinDaysBack(postedAt: string | null, daysBack: number |
 
 export function mapSavedScrapedPostToInstagramPost(
   record: SavedScrapedPostRecord,
-): InstagramScrapedPost {
-  return instagramSourceProviderAdapter.projectForCompatibilityParser(
-    mapSavedScrapedPostToSourceDocument(record),
-  );
+): LoadedInstagramPost {
+  return {
+    ...instagramSourceProviderAdapter.projectForCompatibilityParser(
+      mapSavedScrapedPostToSourceDocument(record),
+    ),
+    savedRef: {
+      scrapedPostId: record._id,
+      sourceRevision: record.sourceRevision ?? 1,
+      instagramPostUrl: record.instagramPostUrl,
+    },
+  };
 }
 
 export function extractShortcodeFromPostUrl(url: string): string | null {

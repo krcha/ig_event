@@ -22,7 +22,7 @@ import type {
 } from "@/lib/pipeline/ingestion/contracts";
 import { buildExtractionScorecard, buildSkippedExtractionScorecard } from "@/lib/pipeline/ingestion/extraction-scorecard";
 import type { getEventDateFilterContext } from "@/lib/pipeline/ingestion/parsing-date";
-import { evaluateCoreEventSourceGrounding, getNonEventAutoApprovalBlockers } from "@/lib/pipeline/ingestion/parsing-source-evidence";
+import { evaluateCoreEventSourceGrounding, getNonEventAutoApprovalBlockers, hasCancellationNotice } from "@/lib/pipeline/ingestion/parsing-source-evidence";
 import type { StructuredFactExtractionResult } from "@/lib/pipeline/ingestion/structured-fact-contracts";
 import { isVerifiedDateEvidence, isVerifiedEventIdentityEvidence, isVerifiedEventVenueEvidence, isVerifiedTimeEvidence } from "@/lib/pipeline/ingestion/structured-fact-verification";
 import { normalizeString } from "@/lib/pipeline/ingestion/values";
@@ -247,6 +247,7 @@ export function finalizeStructuredFactVariants({
     });
     const extractedTimeEvidenceVerified = isVerifiedTimeEvidence({
       evidence: variant.timeEvidence,
+      enforceSourceContext: extracted._extractionPolicyVersion === "event_quality_v1",
       resolvedStartTime: eventConsistency.sanitizedTime ?? null,
       post,
       hasPoster: Boolean(selectedImageUrl),
@@ -320,8 +321,11 @@ export function finalizeStructuredFactVariants({
           .filter(Boolean),
       ),
     ];
+    const cancellationNotice = extracted._extractionPolicyVersion === "event_quality_v1" &&
+      hasCancellationNotice(post, variant.splitSourceLine, exactSingleOccurrenceSource);
     const structuredEvidenceVerified =
       usesStructuredEvidence &&
+      !cancellationNotice &&
       extracted.is_event === true &&
       !normalizeString(extracted.non_event_reason) &&
       dateEvidenceVerified &&
@@ -330,6 +334,7 @@ export function finalizeStructuredFactVariants({
       venueEvidenceVerified &&
       sourceConflictFields.length === 0;
     const autoApprovalBlockers = [
+      ...(cancellationNotice ? ["non_event_cancellation_notice"] : []),
       ...(!usesStructuredEvidence ? sourceGrounding.blockers : []),
       ...(variant.occurrencePlanUnverified ? ["unverified_occurrence_plan"] : []),
       ...(!approvalTitleSensible ? ["unusable_event_title"] : []),

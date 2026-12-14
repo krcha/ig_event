@@ -74,7 +74,7 @@ export default function EventPosterDialog({ eventId, title, venue, imageUrl, pos
           : <p role="status" className={styles.caption}><PublicText text="Loading original caption..." /></p>}
         <div className={styles.actions}>
           {post?.instagramPostUrl ? <LocalizedElement as="a" href={post.instagramPostUrl} rel="noopener noreferrer" target="_blank"><Instagram aria-hidden="true" className="h-4 w-4" /><PublicText text="Instagram" /></LocalizedElement> : null}
-          <Link href={`/events/${eventId}`} prefetch={false}><ExternalLink aria-hidden="true" className="h-4 w-4" /><PublicText text="Event details" /></Link>
+          <Link data-calendar-event-link="true" href={`/events/${eventId}`} prefetch={false}><ExternalLink aria-hidden="true" className="h-4 w-4" /><PublicText text="Event details" /></Link>
         </div>
       </div>
     </div>
