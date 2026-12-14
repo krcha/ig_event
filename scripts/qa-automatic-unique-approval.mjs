@@ -1141,6 +1141,12 @@ try {
   await assert.rejects(() => previewVenueRepair._handler(approvedBlank.ctx, repairArgs), /exact alias may represent the same occurrence/);
   assert.equal(approvedBlank.writes.length, 0);
   approvedBlank.tables.get("events").delete(aliasSibling._id);
+  approvedBlank.tables.get("events").set(aliasSibling._id, {
+    ...aliasSibling, venue: repairVenue.name, venueId: repairVenue._id,
+  });
+  await assert.rejects(() => previewVenueRepair._handler(approvedBlank.ctx, repairArgs), /EVENT_DUPLICATE|EVENT_AMBIGUOUS/);
+  assert.equal(approvedBlank.writes.length, 0);
+  approvedBlank.tables.get("events").delete(aliasSibling._id);
   const approvedPlan = await previewVenueRepair._handler(approvedBlank.ctx, repairArgs);
   const approvedRepair = await applyVenueRepair._handler(approvedBlank.ctx, { plan: approvedPlan.plan, serviceSecret: repairArgs.serviceSecret });
   assert.equal(approvedRepair.status, "approved");

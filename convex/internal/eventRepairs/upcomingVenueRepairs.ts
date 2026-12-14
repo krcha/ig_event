@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { ConvexError, v } from "convex/values";
+import { DomainError } from "../../../lib/domain/errors";
 import { normalizeHandle } from "../../../lib/domain/venues/normalization";
 import { rowHasMultipleProgrammeRooms } from "../../../lib/domain/venues/shared-caption-venue";
 import {
@@ -175,6 +176,14 @@ export async function prepareUpcomingVenueRepair(
     throw new ConvexError(error instanceof Error ? error.message : "Saved source proof failed.");
   }
   await assertNoApprovedAliasConflict(ctx, nextEvent);
+  if (event.status === "approved") {
+    try {
+      await assertApprovalCandidatePolicy(ctx, nextEvent, [event._id]);
+    } catch (error) {
+      if (error instanceof DomainError) throw new ConvexError(error.code);
+      throw error;
+    }
+  }
   const plan = {
     id: event._id,
     expectedUpdatedAt: event.updatedAt,
@@ -201,7 +210,6 @@ export async function persistUpcomingVenueRepair(
   actor: string,
 ) {
   const { event, nextEvent, venuePatch, plan } = prepared;
-  if (event.status === "approved") await assertApprovalCandidatePolicy(ctx, nextEvent, [event._id]);
   const { affectedRepresentativeIds, topologyMutated } =
     await rebindCanonicalVenueProvenance(ctx, event, nextEvent);
   await ctx.db.patch(event._id, {

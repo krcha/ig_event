@@ -376,7 +376,7 @@ export function assertPairwiseOccurrenceRelation(
 }
 
 export async function assertApprovalCandidatePolicy(
-  ctx: MutationCtx,
+  ctx: QueryCtx | MutationCtx,
   candidate: ApprovalCandidateFields,
   excludeEventIds: Id<"events">[] = [],
   options: {

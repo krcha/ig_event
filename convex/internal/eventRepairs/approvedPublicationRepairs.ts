@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { ConvexError } from "convex/values";
 import { parseCanonicalEventPayload } from "../../../lib/domain/occurrences/canonical-event-payload";
 import { parseStructuredFactsJson } from "../../../lib/domain/occurrences/facts";
 import { sha256Hex } from "../../../lib/domain/reconciliation/evidence-digest";
@@ -128,7 +129,7 @@ async function loadRepair(ctx: ReadCtx, args: Target) {
   const venue = await ctx.db.get(event.venueId);
   if (!venue || !isVenuePublic(venue) || event.venue !== venue.name ||
       !(await isCanonicallyGroundedApprovedEvent(ctx, event))) {
-    throw new Error("Approved event lacks current canonical venue or source proof.");
+    throw new ConvexError("Approved event lacks current canonical venue or source proof.");
   }
   const decision = await evaluateEventPublication(ctx, event);
   if (decision.state === "publishable") return { event, venue, day, source: null, receipt: null, missing: [] } as const;
@@ -153,10 +154,10 @@ async function loadRepair(ctx: ReadCtx, args: Target) {
       !Array.isArray(raw.schedule_entries) || raw.schedule_entries.length > 64 ||
       receipt.expectedKeys.length > MAX_ROWS || receipt.deferredChildCount !== 0 ||
       !receipt.expectedOccurrences || receipt.expectedOccurrences.length !== receipt.expectedKeys.length) {
-    throw new Error("Receipt and its saved source must be current, complete in shape and bounded.");
+    throw new ConvexError("Receipt and its saved source must be current, complete in shape and bounded.");
   }
   if (source.analysisResultJson !== event.rawExtractionJson || source.postId !== event.instagramPostId) {
-    throw new Error("Use the canonical representative of this source as the repair target.");
+    throw new ConvexError("Use the canonical representative of this source as the repair target.");
   }
   const unsatisfied = receipt.expectedOccurrences.filter((row) => !receipt.satisfiedKeys.includes(row.key));
   if (!unsatisfied.length || unsatisfied.length > MAX_MISSING) throw new Error("Missing receipt row count exceeds the reviewed repair bound.");
