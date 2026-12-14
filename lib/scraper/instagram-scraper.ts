@@ -80,6 +80,15 @@ export type InstagramAcquisitionIssue = {
   postId?: string;
 };
 
+export type InstagramProviderSignal =
+  | "profile_private"
+  | "profile_not_found"
+  | "profile_renamed"
+  | "profile_identity_unconfirmed"
+  | "provider_temporarily_unavailable"
+  | "provider_access_blocked"
+  | "provider_log_unavailable";
+
 type ScrapeInstagramAccountOptions = {
   handle: string;
   resultsLimit?: number;
@@ -100,6 +109,7 @@ type ScrapeInstagramAccountOptions = {
   onApifyRunAccepted?: (phase: "basic" | "details", receipt: ApifyPhaseReceipt, cutoff: string) => Promise<void>;
   onAcquisitionIssue?: (issue: InstagramAcquisitionIssue, datasetError?: "no_items") => void;
   onVerifiedEmptyWindow?: () => void;
+  onProviderSignal?: (signal: InstagramProviderSignal) => void;
   onFollowerObservation?: (observation: InstagramFollowerObservation) => void;
 };
 
@@ -1002,37 +1012,54 @@ async function listRecentSucceededActorRuns(
   });
 
   if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(
-      `Failed to load recent Apify runs: ${response.status} ${response.statusText} - ${errorBody}`,
-    );
+    await response.body?.cancel();
+    throw new Error(`Failed to load recent Apify runs: ${response.status}.`);
   }
 
   const payload = (await response.json()) as ApifyCollectionResponse<ApifyActorRun>;
   return Array.isArray(payload.data?.items) ? payload.data.items : [];
 }
 
+function recordApifyFailure(status: number, report?: ScrapeInstagramAccountOptions["onProviderSignal"]) {
+  if ([401, 402, 403].includes(status)) report?.("provider_access_blocked");
+  else if (status === 429 || status >= 500) report?.("provider_temporarily_unavailable");
+}
+
+async function readApify(
+  url: string,
+  init: RequestInit,
+  report?: ScrapeInstagramAccountOptions["onProviderSignal"],
+) {
+  const response = await fetch(url, init).catch(error => {
+    report?.("provider_temporarily_unavailable");
+    throw error;
+  });
+  if (!response.ok) {
+    recordApifyFailure(response.status, report);
+    await response.body?.cancel();
+  }
+  return response;
+}
+
 async function loadDatasetItemsForRun(
   datasetId: string,
   apiToken: string,
   signal?: AbortSignal,
+  report?: ScrapeInstagramAccountOptions["onProviderSignal"],
 ): Promise<ApifyInstagramItem[]> {
   const query = new URLSearchParams({
     clean: "true",
     format: "json",
   });
   const endpoint = `${APIFY_API_BASE_URL}/datasets/${encodeURIComponent(datasetId)}/items?${query.toString()}`;
-  const response = await fetch(endpoint, {
+  const response = await readApify(endpoint, {
     headers: getApifyHeaders(apiToken),
     cache: "no-store",
     signal,
-  });
+  }, report);
 
   if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(
-      `Failed to load Apify dataset ${datasetId}: ${response.status} ${response.statusText} - ${errorBody}`,
-    );
+    throw new Error(`Failed to load Apify dataset: ${response.status}.`);
   }
 
   return (await response.json()) as ApifyInstagramItem[];
@@ -1155,6 +1182,23 @@ async function readProfileLog(response: Response): Promise<string> {
   }
 }
 
+function profileSignal(item: ApifyInstagramItem, profileUrl: string): InstagramProviderSignal | undefined {
+  if (item.inputUrl !== profileUrl) return;
+  const code = typeof item.error === "string" ? item.error.trim().toLowerCase() : "";
+  if (["rate_limit", "rate_limited", "too_many_requests", "temporarily_unavailable", "timeout"].includes(code)) {
+    return "provider_temporarily_unavailable";
+  }
+  if (["profile_renamed", "username_changed"].includes(code)) return "profile_renamed";
+  if (item.url && item.url !== profileUrl) return "profile_identity_unconfirmed";
+  if (["profile_private", "private_profile", "private_account"].includes(code)) return "profile_private";
+  if (["profile_not_found", "user_not_found", "account_not_found"].includes(code)) return "profile_not_found";
+  // A generic no_items or "empty or private" message is not proof of a private profile.
+  if (code === "no_items" && typeof item.errorDescription === "string") {
+    if (/^(?:this |the )?(?:profile|account) is private[.!]?$/i.test(item.errorDescription.trim())) return "profile_private";
+    if (/^(?:this |the )?(?:profile|user|account) (?:was )?not found[.!]?$/i.test(item.errorDescription.trim())) return "profile_not_found";
+  }
+}
+
 export function confirmedEmptyProfileLog(log: string, handle: string): boolean {
   if (!/^[a-z0-9_.]{1,30}$/.test(handle) || log.length > 65_536 ||
     /\b(?:WARN|ERROR|FATAL)\s|\b(?:private|restricted|blocked|forbidden|unavailable)\b|not found|access denied|login required|rate limit|NO_DATA/i.test(log)) return false;
@@ -1263,9 +1307,9 @@ export async function scrapeInstagramAccount(
     const readRun = async (runId: string, waitForFinish?: number): Promise<ApifyActorRun> => {
       ensureDeadline();
       const query = waitForFinish ? `?waitForFinish=${waitForFinish}` : "";
-      const response = await fetch(`${APIFY_API_BASE_URL}/actor-runs/${encodeURIComponent(runId)}${query}`, {
+      const response = await readApify(`${APIFY_API_BASE_URL}/actor-runs/${encodeURIComponent(runId)}${query}`, {
         headers: getApifyHeaders(apiToken), cache: "no-store", signal: abortController.signal,
-      });
+      }, options.onProviderSignal);
       if (!response.ok) throw new Error(`Apify run receipt request failed: ${response.status}.`);
       const payload = await response.json() as { data?: ApifyActorRun };
       if (!payload.data || payload.data.id !== runId) throw new Error("Apify returned an invalid run receipt.");
@@ -1298,10 +1342,32 @@ export async function scrapeInstagramAccount(
         headers: { ...getApifyHeaders(apiToken), "content-type": "application/json" },
         body: JSON.stringify(phaseInput), cache: "no-store", signal: abortController.signal,
       };
-      options.onTransportInvoked?.();
-      const response = await fetch(endpoint, requestInit);
+      const send = async () => {
+        options.onTransportInvoked?.();
+        try {
+          return await fetch(endpoint, { ...requestInit, redirect: "error" });
+        } catch (error) {
+          options.onProviderSignal?.("provider_temporarily_unavailable");
+          throw error;
+        }
+      };
+      let response = await send();
+      // Only an explicit admission rejection permits a second dispatch. A lost response can conceal a paid run.
+      if (phaseInput.dataDetailLevel === "basicData" && options.onApifyRunAccepted &&
+          response.status === 429 && !options.resumeApify && /^\d$/.test(response.headers.get("retry-after") ?? "")) {
+        const delay = Math.max(1, Number(response.headers.get("retry-after"))) * 1_000;
+        const rejection = await response.json().catch(() => null);
+        if (rejection?.error?.type === "rate-limit-exceeded" && !rejection.data && !rejection.id &&
+            !rejection.defaultDatasetId && deadlineMs - Date.now() > delay + 5_000) {
+          await new Promise<void>(resolve => setTimeout(resolve, delay));
+          ensureDeadline(5_000);
+          response = await send();
+        }
+      }
       if (!response.ok) {
-        throw new Error(`Apify scraper request failed for ${target.label}: ${response.status} ${response.statusText} - ${await response.text()}`);
+        recordApifyFailure(response.status, options.onProviderSignal);
+        if (!response.bodyUsed) await response.body?.cancel();
+        throw new Error(`Apify scraper request failed for ${target.label}: ${response.status}.`);
       }
       const run = (await response.json() as { data?: ApifyActorRun }).data;
       if (!run?.id) throw new Error("Apify did not return a paid run receipt.");
@@ -1322,11 +1388,12 @@ export async function scrapeInstagramAccount(
         run = await readRun(run.id as string, Math.min(60, Math.max(1, Math.floor((deadlineMs - Date.now()) / 1_000) - 1)));
       }
       if (run.status !== "SUCCEEDED" || !run.defaultDatasetId) {
+        if (!recorded) options.onProviderSignal?.("provider_temporarily_unavailable");
         throw new Error(`Apify paid run did not succeed: ${run.status ?? "unknown"}.`);
       }
       if (recorded?.datasetId && recorded.datasetId !== run.defaultDatasetId) throw new Error("Apify run dataset identity changed.");
       ensureDeadline();
-      const items = await loadDatasetItemsForRun(run.defaultDatasetId, apiToken, abortController.signal);
+      const items = await loadDatasetItemsForRun(run.defaultDatasetId, apiToken, abortController.signal, options.onProviderSignal);
       if (!Array.isArray(items)) throw new Error("Apify returned an invalid Instagram dataset.");
       return { run, items };
     };
@@ -1336,8 +1403,10 @@ export async function scrapeInstagramAccount(
       const entry = basic.items[0];
       const handle = normalizeHandle(target.fallbackUsername);
       const url = `https://www.instagram.com/${handle}/`;
+      const signal = basic.items.length === 1 && entry ? profileSignal(entry, url) : undefined;
+      if (signal) options.onProviderSignal?.(signal);
       let verified = false;
-      if (options.onVerifiedEmptyWindow && actorIdForPath === normalizeApifyActorIdForPath(DEFAULT_APIFY_ACTOR_ID) &&
+      if (!signal && options.onVerifiedEmptyWindow && actorIdForPath === normalizeApifyActorIdForPath(DEFAULT_APIFY_ACTOR_ID) &&
           noItemsOnly && basic.items.length === 1 && entry?.inputUrl === url && entry.url === url &&
           Array.isArray(entry.requestErrorMessages) && entry.requestErrorMessages.length === 0 && basic.run.id &&
           !options.resumeApify?.details && deadlineMs - Date.now() > 5_000) {
@@ -1348,8 +1417,12 @@ export async function scrapeInstagramAccount(
           });
           if (response.ok && Number(response.headers.get("content-length") ?? 0) <= 65_536) {
             verified = confirmedEmptyProfileLog(await readProfileLog(response), handle);
-          } else await response.body?.cancel();
+          } else {
+            if (response.status === 429 || response.status >= 500) options.onProviderSignal?.("provider_log_unavailable");
+            await response.body?.cancel();
+          }
         } catch {
+          options.onProviderSignal?.("provider_log_unavailable");
           verified = false;
         }
       }
@@ -1364,6 +1437,13 @@ export async function scrapeInstagramAccount(
         normalizeHandle(readUsername(item, "") ?? "") === normalizeHandle(target.fallbackUsername);
     });
     const apifyOptions = { ...options, noAgeCutoff: false };
+    if (!freshItems.length && basic.items.length && basic.items.every(item =>
+      item && item.error == null && readUsername(item, "") &&
+      normalizeHandle(readUsername(item, "") ?? "") !== normalizeHandle(target.fallbackUsername)
+    )) {
+      options.onProviderSignal?.("profile_identity_unconfirmed");
+      options.onAcquisitionIssue?.({ reason: "provider_error_row" });
+    }
     const selected = normalizeInstagramCollection(freshItems, target, apifyOptions, requestSettings, cutoffMs, basic.items.length, true);
     const selectedKeys = new Set(selected.map((post) => `${post.postId}::${post.instagramPostUrl}`));
     const candidates = freshItems.filter((item) => selectedKeys.has(`${buildPostId(item)}::${buildPostUrl(item)}`));

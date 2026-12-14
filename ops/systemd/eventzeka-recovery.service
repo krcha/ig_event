@@ -1,0 +1,18 @@
+[Unit]
+Description=EventZeka recovery check
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 -B /usr/local/lib/eventzeka/recovery_drill.py
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=2700
+MemoryMax=1400M
+CPUQuota=125%
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/eventzeka-watch /run/lock

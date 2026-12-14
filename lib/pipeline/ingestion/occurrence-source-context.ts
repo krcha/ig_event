@@ -16,16 +16,18 @@ type OccurrenceContext = {
 };
 
 const cancellation = /\b(?:cancelled|canceled|otkazan[aoie]?|otkazujemo|otkazuje se|otkazuju se)\b/u;
+const rescheduling = /\b(?:postponed|rescheduled|relocated|moved to (?:another|a new) (?:date|venue)|odlozen[aoie]?|odlaze se|odlazemo|pomeren[aoie]?|premesten[aoie]?|promena (?:termina|lokacije))\b/u;
+const genericChange = /^(?:(?:the )?(?:event|show|concert|koncert|nastup|dogadjaj) (?:(?:has been|is|je) )?)?(?:postponed|rescheduled|relocated|odlozen[aoie]?|odlaze se|odlazemo|pomeren[aoie]?|premesten[aoie]?|promena (?:termina|lokacije))\b/u;
 const globalNotice = /\b(?:all (?:events|shows|concerts|performances)|svi (?:dogadjaji|koncerti|nastupi)|sve (?:predstave|svirke))\b/u;
 const genericNotice = /^(?:(?:the )?(?:event|show|concert|koncert|nastup|dogadjaj) (?:(?:has been|is|je) )?)?(?:cancelled|canceled|otkazan[aoie]?|otkazujemo|otkazuje se|otkazuju se)(?:$| (?:due to|zbog|until|do)\b)|\bcancell?ed the (?:event|show|concert)\b/u;
 const localCity = /\b(?:belgrade|beograd[au]?|belgrad[aeu]?)\b/u;
 const localCountry = /^(?:rs|srb|serbia|srbija|srbiji)$/u;
 
-function isCancellation(text: string): boolean {
-  const match = cancellation.exec(text);
+function isNotice(text: string, pattern: RegExp): boolean {
+  const match = pattern.exec(text);
   if (!match) return false;
   const before = text.slice(0, match.index).trimEnd();
-  return !/\b(?:not|nije|nisu|ne|if|ako|ukoliko|unless|if the event is|if the show is)$/u.test(before);
+  return !/\b(?:not|nije|nisu|ne|if|ako|ukoliko|unless|if the event is|if the show is|may be|could be|mozda|u slucaju da je)$/u.test(before);
 }
 
 function sourceSegments(text: string): string[] {
@@ -61,24 +63,27 @@ export function getOccurrenceSourceNotices(options: OccurrenceContext) {
   let outsideArea = singleOccurrence && Boolean(post.locationName) &&
     places.some((place) => containsNormalizedTokenSequence(post.locationName ?? "", place));
   let cancelled = false;
+  let rescheduled = false;
   const check = (source: string, rowEvidence: boolean) => {
     const segments = sourceSegments(source);
     for (const [index, line] of segments.entries()) {
       const text = toSearchableText(line);
-      const notice = isCancellation(text);
+      const notice = isNotice(text, cancellation);
+      const changed = isNotice(text, rescheduling);
       const outside = places.length > 0 && namesOutsideLocation(line);
-      if (!notice && !outside) continue;
+      if (!notice && !changed && !outside) continue;
       if (notice && globalNotice.test(text)) cancelled = true;
       if (differentDay(line)) continue;
       const appliesToRow = refersToRow(line);
       if (outside && (appliesToRow || singleOccurrence || rowEvidence)) outsideArea = true;
-      if (!notice) continue;
       const adjacent = segments[index - 1] ?? segments[index + 1];
-      if (appliesToRow || (genericNotice.test(text) && (singleOccurrence || rowEvidence ||
-        (adjacent && refersToRow(adjacent) && !differentDay(adjacent))))) cancelled = true;
+      const matchesContext = singleOccurrence || rowEvidence ||
+        (adjacent && refersToRow(adjacent) && !differentDay(adjacent));
+      if (notice && (appliesToRow || (genericNotice.test(text) && matchesContext))) cancelled = true;
+      if (changed && (appliesToRow || globalNotice.test(text) || (genericChange.test(text) && matchesContext))) rescheduled = true;
     }
   };
   for (const text of [post.caption, post.altText]) if (text) check(text, false);
   for (const text of options.posterQuotes) check(text, true);
-  return { cancelled, outsideArea };
+  return { cancelled, outsideArea, rescheduled };
 }

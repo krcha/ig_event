@@ -7,6 +7,7 @@ type Translation = Record<Locale, string>;
 const extra = {
   ...additional,
   ...supplement,
+  "Tickets": { sr: "Ulaznice", en: "Tickets", ru: "Билеты" },
   "Loading events...": { sr: "Učitavamo događaje…", en: "Loading events…", ru: "Загружаем события…" },
   "Loading event counts...": { sr: "Učitavamo broj događaja…", en: "Loading event counts…", ru: "Загружаем число событий…" },
   "Event count unavailable": { sr: "Broj događaja nije dostupan", en: "Event count unavailable", ru: "Число событий недоступно" },

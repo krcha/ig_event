@@ -16,8 +16,12 @@ assert.deepEqual(Object.keys(jobs).sort(), [
   "cleanup visitor analytics",
   "delete expired events",
   "enrich upcoming event discovery",
+  "recheck approved publication evidence",
   "recover automatic moderation evidence",
 ]);
+assert.deepEqual(jobs["recheck approved publication evidence"], {
+  name: "internal/publicationRecheck:sweep", args: [{}], schedule: { type: "hourly", minuteUTC: 37 },
+});
 assert.deepEqual(jobs["cleanup visitor analytics"], {
   name: "analytics:cleanup",
   args: [{}],

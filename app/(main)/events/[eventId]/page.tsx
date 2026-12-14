@@ -107,6 +107,8 @@ type EventRecord = {
   instagramPostUrl?: string;
   updatedAt?: number;
   ticketPrice?: string;
+  ticketUrl?: string;
+  confirmedSchedule?: string;
   attendance?: number | string;
   attendanceCount?: number | string;
   attendeeCount?: number | string;
@@ -346,7 +348,8 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
     tags: discoveryTags?.length ? discoveryTags : getEventTags(event),
   } : undefined;
   const artistCredits = event.artistDisplayCredits ?? event.artists;
-  const eventTime = resolveEventTimePresentation(event);
+  const eventTime = resolveEventTimePresentation(event.confirmedSchedule
+    ? { ...event, time: event.confirmedSchedule } : event);
   const preferredText = event.sourceCaption?.trim() || event.description?.trim() || "";
   const localizedDescription = getLocalizedEventDescription({ ...event, description: preferredText }, locale);
   const whatToKnowText = localizedDescription.text;
@@ -406,6 +409,12 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                   <EventCategoryPill className="text-xs" event={event} category={discoveryMeta?.category} />
                   <EventSecondaryTags className="text-xs" event={event} tags={discoveryMeta?.tags} />
                   <EventPriceChip className="text-xs" value={event.ticketPrice} />
+                  {event.ticketUrl ? (
+                    <a href={event.ticketUrl} target="_blank" rel="nofollow noopener noreferrer"
+                      className="app-chip gap-1 text-xs hover:text-primary">
+                      <PublicText text={"Tickets"} /><ExternalLink className="h-3 w-3" aria-hidden />
+                    </a>
+                  ) : null}
                 </div>
 
                 <div className="space-y-2">

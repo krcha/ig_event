@@ -73,6 +73,22 @@ assert.equal(apifyQuota.tone, "danger");
 assert.equal(apifyQuota.providerStatus.apify, "blocked");
 assert.equal(apifyQuota.title, "Apify blocked Instagram scraping.");
 
+const clippedIssues = buildOperationsTriageSummary({
+  status: "failed",
+  summary: makeSummary([
+    ...Array.from({ length: 10 }, (_, i) => makeHandle("venue" + i, { skipped_missing_date: 99 })),
+    makeHandle("reported", { insertedEvents: 2, insertedApprovedEvents: 2, errors: ["Apify scraper request failed for user: 401."] }),
+  ]),
+});
+assert.equal(clippedIssues.tone, "danger");
+assert.equal(clippedIssues.providerStatus.apify, "blocked");
+assert.equal(clippedIssues.issueGroups.length, 8);
+assert.equal(clippedIssues.issueGroups[0].category, "apify_access");
+assert.equal(buildOperationsTriageSummary({ status: "failed", summary: null }).tone, "danger");
+assert.equal(buildOperationsTriageSummary({
+  status: "failed", summary: makeSummary([makeHandle("club", { insertedEvents: 1, insertedApprovedEvents: 1 })]),
+}).tone, "danger");
+
 const skippedHandles = buildOperationsTriageSummary({
   status: "completed",
   summary: makeSummary([], {

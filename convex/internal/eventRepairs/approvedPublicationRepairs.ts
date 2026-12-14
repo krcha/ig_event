@@ -119,7 +119,7 @@ async function requireService(ctx: ReadCtx, secret: string) {
   return auth.actor;
 }
 
-async function loadRepair(ctx: ReadCtx, args: Target) {
+async function loadRepair(ctx: ReadCtx, args: Pick<Target, "id" | "sourceIdentity">) {
   const day = getBelgradeDayKey();
   const event = await ctx.db.get(args.id);
   if (!event || event.status !== "approved" || event.date < day || !event.venueId ||
@@ -214,7 +214,7 @@ export async function previewApprovedPublicationRepair(ctx: QueryCtx, args: Targ
   return describe(await loadRepair(withNovember2026ReadCache(ctx), args));
 }
 
-async function refreshRepairedRepresentatives(ctx: MutationCtx, affected: Set<Id<"events">>) {
+async function refreshRepairedRepresentatives(ctx: MutationCtx, affected: Set<Id<"events">>, automatic?: (event: Doc<"events">) => boolean) {
   const readCtx = withNovember2026ReadCache(ctx);
   const decisions = new Map<Id<"events">, { event: Doc<"events">; patch: ReturnType<typeof toPublicationPatch> }>();
   for (const id of affected) {
@@ -228,6 +228,10 @@ async function refreshRepairedRepresentatives(ctx: MutationCtx, affected: Set<Id
   }
   for (const { event, patch } of decisions.values()) {
     if (event.publicationState === "publishable" || patch.publicationState !== "publishable" || !event.venueId) continue;
+    if (automatic) {
+      if (!automatic(event)) throw new Error("A related occurrence requires individual review.");
+      await assertApprovalCandidatePolicy(readCtx, event, [event._id]);
+    }
     const cohort = await readCtx.db.query("events").withIndex("by_venueId_status_date", (q) =>
       q.eq("venueId", event.venueId).eq("status", "approved").eq("date", event.date)).take(17);
     if (cohort.length > 16 || cohort.some((other) => other._id !== event._id &&
@@ -251,6 +255,26 @@ export async function applyApprovedPublicationRepair(ctx: MutationCtx, args: Tar
   const plan = await loadRepair(withNovember2026ReadCache(ctx), args);
   const review = describe(plan);
   if (!review.ready || review.reviewDigest !== args.reviewDigest) throw new Error("The reviewed repair changed or remains blocked. Preview it again.");
+  return commitRepair(ctx, plan, review, actor, note);
+}
+
+export async function recheckPublicationReceipt(ctx: MutationCtx, id: Id<"events">, automatic: (event: Doc<"events">) => boolean) {
+  let plan;
+  try {
+    plan = await loadRepair(withNovember2026ReadCache(ctx), { id });
+  } catch (error) {
+    if (error instanceof ConvexError || (error instanceof Error && /^(Choose one current|Choose an upcoming|Repair requires occurrence|Missing receipt row count)/.test(error.message))) return false;
+    throw error;
+  }
+  const review = describe(plan);
+  if (!automatic(plan.event) || !review.ready) return false;
+  await commitRepair(ctx, plan, review, "system:publication-recheck",
+    "Verified saved source, canonical occurrence and unique representatives in the same transaction.", automatic);
+  return true;
+}
+
+async function commitRepair(ctx: MutationCtx, plan: Awaited<ReturnType<typeof loadRepair>>, review: ReturnType<typeof describe>,
+  actor: string, note: string, automatic?: (event: Doc<"events">) => boolean) {
   await assertApprovalCandidatePolicy(ctx, plan.event, [plan.event._id]);
   const affected = new Set<Id<"events">>([plan.event._id]);
   if (plan.receipt && plan.source) {
@@ -274,7 +298,7 @@ export async function applyApprovedPublicationRepair(ctx: MutationCtx, args: Tar
       for (const affectedId of result.representativeEventIds) affected.add(affectedId);
     }
   }
-  await refreshRepairedRepresentatives(ctx, affected);
+  await refreshRepairedRepresentatives(ctx, affected, automatic);
   const event = await ctx.db.get(plan.event._id);
   if (!event || !(await isEventPubliclyVisible(ctx, event))) {
     throw new Error("Current public source proof still blocks the selected event. Repair was rolled back.");

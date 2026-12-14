@@ -1,3 +1,4 @@
+import { meterUsage } from "./usage-meter";
 import { affiliatedArtistClaim } from "@/lib/taxonomy/performer-account-affiliation";
 import { MUSIC_GENRES, type MusicGenre } from "@/lib/taxonomy/event-discovery";
 import {
@@ -439,6 +440,7 @@ export async function researchPerformerAccount(
       1,
     );
   const envelope = await response.json();
+  meterUsage(envelope, model);
   if (envelope.status !== "completed")
     throw new EventDiscoveryProviderError(
       "performer account search incomplete",

@@ -1,3 +1,4 @@
+import { meterUsage } from "./usage-meter";
 import { canPublishPerformerGenreSource } from "@/lib/taxonomy/performer-genre-research";
 import { MUSIC_GENRES, type EventDiscoveryTaxonomy, type MusicGenre } from "@/lib/taxonomy/event-discovery";
 import { classifyExplicitEventDiscovery, getExcludedDiscoveryGenres } from "@/lib/taxonomy/explicit-event-discovery";
@@ -525,6 +526,7 @@ function decodeBatch(
   domains: string[], model: string, attempts: number,
 ): PerformerGenreResearchBatchResult {
   const envelope = asObject(parseJson(body));
+  meterUsage(envelope, model);
   if (envelope.status !== "completed") throw new EventDiscoveryProviderError("performer research did not complete", undefined, attempts);
   const { calls, completed, sourceMap, text, refused } = readPerformerSearchSources(envelope, domains);
   const parsedClaims = asArray(asObject(parseJson(text)).rows).map(asObject);

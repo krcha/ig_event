@@ -1,3 +1,4 @@
+import { meterUsage } from "./usage-meter";
 import { createHash } from "node:crypto";
 import { getOpenAiModelEnv, getRequiredEnv } from "@/lib/utils/env";
 import { classifyOpenAiHttpFailure, OpenAiProviderBlockedError, OpenAiPermanentError, OpenAiTransientError } from "./extract-event-data";
@@ -79,6 +80,7 @@ export async function reviewSourceConflicts(
       input_tokens?: number; output_tokens?: number; total_tokens?: number; output_tokens_details?: { reasoning_tokens?: number } };
       output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string }> }> };
     try { envelope = JSON.parse(rawResponseJson) as typeof envelope; } catch { throw new OpenAiPermanentError("Focused conflict review returned an invalid response envelope."); }
+    meterUsage(envelope, model);
     if (envelope.status === "incomplete" || envelope.status === "failed") throw new OpenAiPermanentError("Focused conflict review returned " + envelope.status + "; no resolution was applied.");
     const responseText = envelope.output_text ?? envelope.output?.flatMap((item) => item.content ?? []).filter((item) => item.type === "output_text").map((item) => item.text ?? "").join("");
     if (!responseText?.trim()) throw new OpenAiPermanentError("Focused conflict review returned empty output.");

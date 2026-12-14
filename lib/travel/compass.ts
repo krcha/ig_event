@@ -45,7 +45,17 @@ type CompassMatch = { score: number; reason: CompassRecommendationReason; basis:
 export type CompassRecommendation = (CompassMatch | { score: null; reason: "nearby"; basis: "nearby" }) & {
   programmeTiming?: "at-arrival" | "unknown-start";
 };
-export type CompassRankedPlace = CompassPlace & { openNow: boolean; recommendation: CompassRecommendation };
+export type CompassRankedPlace = CompassPlace & {
+  openNow: boolean;
+  recommendation: CompassRecommendation;
+  afterArrival?: { minutes: number; until: "programmeEnds" | "venueCloses" };
+  preference?: "savedProgramme" | "favoriteVenue" | "savedGenre";
+};
+type CompassPreferences = {
+  savedEventIds: ReadonlySet<string>;
+  favoriteVenueIds: ReadonlySet<string>;
+  genres: ReadonlySet<MusicGenre>;
+};
 type CompassGenreEvidence = { sourceEstimated?: boolean; candidateEstimated?: boolean };
 
 export function getCompassGenres(place: CompassPlace): MusicGenre[] {
@@ -268,9 +278,25 @@ export function streetTravelMinutes(route: Pick<CompassRouteEstimate, "distance"
   return Math.max(1, Math.ceil(route.distance / (route.mode === "foot" ? 75 : 20_000 / 60)));
 }
 
+export function compassPreferences(places: readonly CompassPlace[], savedEventIds: ReadonlySet<string>, favoriteVenueIds: ReadonlySet<string>): CompassPreferences {
+  const genres = new Set<MusicGenre>();
+  if (savedEventIds.size) {
+    for (const place of places) {
+      for (const programme of programmesFor(place)) {
+        if (!savedEventIds.has(programme.id) || programme.musicProfile?.evidence === "estimate") continue;
+        for (const genre of programme.taxonomy.genres) genres.add(genre);
+      }
+    }
+  }
+  return { savedEventIds, favoriteVenueIds, genres };
+}
+
+const preferenceMeters = { savedProgramme: 150, favoriteVenue: 100, savedGenre: 50 };
+
 export function compassCandidates(
   places: readonly CompassPlace[], source: CompassPlace, origin: Coordinates,
   vibe: CompassMode | "nearby", now: number, routes?: ReadonlyMap<string, CompassRouteEstimate>,
+  preferences?: CompassPreferences,
 ): CompassRankedPlace[] {
   const outing = getNightlifeDefaultDateKey(new Date(now));
   const arrivalOutings = new Map<number, string>();
@@ -302,12 +328,25 @@ export function compassCandidates(
         destination.musicProfile = undefined;
       }
     }
-    const opening = getOpeningThroughArrival(place.hours, now, arrival);
+    const programme = match.basis === "venue" ? undefined : destination.event;
+    const opening = getOpeningThroughArrival(place.hours, now, arrival, programme);
     if (!opening) continue;
     const programmeTiming = match.basis === "programme" ? "at-arrival" : undefined;
     const ranked: CompassRankedPlace = { ...destination, openNow: true, hoursLabel: opening.closingTime,
       recommendation: { ...match, programmeTiming } };
-    eligible.push({ ranked, distance: estimate.meters });
+    const end = programme && getProgrammeInterval(programme)?.end;
+    if (end !== undefined && (opening.closingAt === undefined || end <= opening.closingAt)) {
+      ranked.afterArrival = { minutes: Math.floor((end - arrival) / 60_000), until: "programmeEnds" };
+    } else if (opening.closingAt !== undefined) {
+      ranked.afterArrival = { minutes: Math.floor((opening.closingAt - arrival) / 60_000), until: "venueCloses" };
+    }
+    if (vibe !== "nearby" && preferences && (!ranked.afterArrival || ranked.afterArrival.minutes >= 15)) {
+      if (programme && preferences.savedEventIds.has(programme.id)) ranked.preference = "savedProgramme";
+      else if (preferences.favoriteVenueIds.has(place.id)) ranked.preference = "favoriteVenue";
+      else if (destination.musicProfile?.evidence !== "estimate" && programme?.taxonomy.genres.some(genre => preferences.genres.has(genre))) ranked.preference = "savedGenre";
+    }
+    const bonus = ranked.preference ? Math.min(estimate.meters / 2, preferenceMeters[ranked.preference]) : 0;
+    eligible.push({ ranked, distance: estimate.meters - bonus });
   }
   return eligible.sort((a, b) => a.distance - b.distance).map(({ ranked }) => ranked);
 }

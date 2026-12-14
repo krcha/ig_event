@@ -265,6 +265,24 @@ function titlesProveDistinct(left: string, right: string): boolean {
   );
 }
 
+function translatedProgrammeTitle(title: string): string {
+  const words = title
+    .replace(/\b(?:docek nove godine|new year s eve|new years eve|novogodisnja noc)\b/gu, "nye")
+    .replace(/\b(?:novogodisnji|novogodisnja|new year s|new year)\b/gu, "newyear")
+    .replace(/\b(?:uz svece|pod svecama|by candlelight|candlelight)\b/gu, "candlelight")
+    .replace(/\b(?:bozicni|bozicna|christmas)\b/gu, "christmas")
+    .replace(/\b(?:svirka|koncert|concert)\b/gu, "concert")
+    .replace(/\b(?:radionica|workshop)\b/gu, "workshop")
+    .replace(/\b(?:projekcija|screening)\b/gu, "screening")
+    .replace(/\b(?:izlozba|exhibition)\b/gu, "exhibition")
+    .replace(/\b(?:otvaranje|opening)\b/gu, "opening")
+    .split(" ");
+  const descriptor = /^(?:nye|newyear|candlelight|christmas|concert|workshop|screening|exhibition|opening)$/u;
+  const descriptors = words.filter((word) => descriptor.test(word));
+  const name = words.filter((word) => !descriptor.test(word));
+  return JSON.stringify([name, descriptors.sort()]);
+}
+
 function sourceBoundLineup(
   candidate: OccurrenceRelationshipCandidate,
 ): readonly string[] | null {
@@ -517,6 +535,24 @@ export function classifyOccurrenceRelationshipInvariant(options: {
     candidateMinutes !== null &&
     existingMinutes !== null &&
     candidateMinutes === existingMinutes;
+
+  const differentScripts = /[а-яђјљњћџ]/iu.test(candidate.title) !== /[а-яђјљњћџ]/iu.test(existing.title);
+  if (sameVenue && !sameSource && (!sameTitle || differentScripts) &&
+      translatedProgrammeTitle(candidateIdentity.title) === translatedProgrammeTitle(existingIdentity.title)) {
+    if (candidate.date && existing.date && candidate.date !== existing.date) return "proven_distinct";
+    if (!candidate.venueId || candidate.venueId !== existing.venueId || !candidate.date ||
+        candidate.date !== existing.date) return "ambiguous";
+    const sameBill = sharedArtist && candidateIdentity.artists.size === existingIdentity.artists.size &&
+      [...candidateIdentity.artists].every((artist) => existingIdentity.artists.has(artist));
+    const a = sameBill && sameReliableTime && readConfirmedTitleSlot(candidate);
+    const b = sameBill && sameReliableTime && readConfirmedTitleSlot(existing);
+    if (a && b && a.exactDate && b.exactDate && a.end === b.end &&
+        a.end === normalizeEventTime(candidate.time).endLabel &&
+        b.end === normalizeEventTime(existing.time).endLabel &&
+        [...candidateIdentity.artists].some((artist) =>
+          artist.length >= 7 && !GENERIC_BILLED_ARTIST_TOKENS.has(artist))) return "proven_duplicate";
+    return "ambiguous";
+  }
 
   if (!sameVenue && !sameSource) {
     if (!unknownVenue || (!sameTitle && !sharedArtist)) return "unrelated";

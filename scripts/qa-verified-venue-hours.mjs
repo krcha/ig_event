@@ -24,8 +24,8 @@ const id = "ChIJfixture123456789";
 const url = "https://www.google.com/maps/search/?api=1&query_place_id=" + id;
 const venue = { _id: "fixture", name: "North Bank", category: "bar", instagramHandle: "north_bank_qa",
   isActive: true, updatedAt: old, latitude: 44.81, longitude: 20.46, location: "Dunavska 54",
-  hoursSource: "manual", hoursExpiresAt: old + 86400000, hoursFetchedAt: old, hoursTimezone: "Europe/Belgrade",
-  hoursJson: JSON.stringify({ version: 1, timezone: "Europe/Belgrade", source: "manual", weekly,
+  hoursSource: "google", hoursExpiresAt: old + 86400000, hoursFetchedAt: old, hoursTimezone: "Europe/Belgrade",
+  hoursJson: JSON.stringify({ version: 1, timezone: "Europe/Belgrade", source: "google", weekly,
     generatedAt: new Date(old).toISOString(), raw: { sourceUrls: [url], reviewNote: "original" } }) };
 const listing = { placeId: id, countryCode: "RS", searchString: "place_id:" + id, title: venue.name,
   location: { lat: venue.latitude, lng: venue.longitude }, address: "Dunavska 54, Belgrade",
@@ -35,7 +35,7 @@ const evaluate = (v={},r={},extra=[]) => {
   return planHours(item, { ...listing, ...r }, directoryIndex([item, ...extra]), date, date);
 };
 const plan = evaluate().args;
-assert.equal(plan.patch.hoursSource, "manual");
+assert.equal(plan.patch.hoursSource, "google");
 assert.equal(plan.expectedFingerprint, fingerprint(venue));
 assert.notEqual(fingerprint({ ...venue, updatedAt: date }), plan.expectedFingerprint);
 const actual = JSON.parse(plan.patch.hoursJson);
@@ -43,6 +43,10 @@ assert.deepEqual(actual.weekly, weekly);
 assert.equal(actual.raw.reviewNote, "original");
 assert.equal(plan.patch.hoursExpiresAt - date, 7 * 86400000);
 const at = Date.parse("2026-12-14T20:00:00Z");
+const manual = { ...venue, hoursSource: "manual", hoursJson: JSON.stringify({ ...JSON.parse(venue.hoursJson), source: "manual" }) };
+assert.ok(getOpeningThroughArrival(manual, at, at+60000));
+assert.equal(lookup(manual, directoryIndex([manual]), date), undefined);
+assert.equal(evaluate(manual).args, undefined);
 assert.equal(getOpeningThroughArrival(venue,at,at+60000),undefined);
 assert.ok(getOpeningThroughArrival(plan.patch,at,at+60000));
 assert.equal(getOpeningThroughArrival(plan.patch,at,Date.parse("2026-12-15T01:00:00Z")),undefined);

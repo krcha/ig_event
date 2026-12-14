@@ -84,12 +84,12 @@ function classifyIngestionError(error: string): {
       normalized,
     )
   ) {
+    const accessDenied = /\b40[13]\b/u.test(normalized);
+    const quota = /quota|monthly|\b402\b|charge/u.test(normalized);
     return {
-      category: /quota|monthly|402|charge/u.test(normalized)
-        ? "apify_quota"
-        : "apify_error",
+      category: accessDenied ? "apify_access" : quota ? "apify_quota" : "apify_error",
       provider: "apify",
-      blocked: /quota|monthly|402|charge/u.test(normalized),
+      blocked: accessDenied || quota,
     };
   }
 
@@ -143,6 +143,10 @@ function addCountIssue(
     count: countValue,
     message,
   });
+}
+
+function blocksProvider(issue: IngestionIssueGroup) {
+  return issue.category === "apify_access" || issue.category.endsWith("_quota");
 }
 
 function collectIssueGroups(
@@ -242,9 +246,9 @@ function collectIssueGroups(
     });
   }
 
-  return [...issues.values()]
-    .sort((left, right) => right.count - left.count || left.category.localeCompare(right.category))
-    .slice(0, 8);
+  return [...issues.values()].sort((left, right) =>
+    Number(blocksProvider(right)) - Number(blocksProvider(left)) ||
+    right.count - left.count || left.category.localeCompare(right.category));
 }
 
 function getProviderStatus(
@@ -255,7 +259,7 @@ function getProviderStatus(
   if (providerIssues.length === 0) {
     return "ok";
   }
-  if (providerIssues.some((issue) => issue.category.endsWith("_quota"))) {
+  if (providerIssues.some(blocksProvider)) {
     return "blocked";
   }
   return "warning";
@@ -285,14 +289,14 @@ export function buildOperationsTriageSummary(
   };
 
   if (!summary) {
+    const failed = options.status === "failed";
+    const running = options.status === "queued" || options.status === "running";
     return {
-      tone: options.status === "queued" || options.status === "running" ? "running" : "neutral",
-      title:
-        options.status === "queued" || options.status === "running"
+      tone: failed ? "danger" : running ? "running" : "neutral",
+      title: failed ? "Ingestion failed before a summary was saved." : running
           ? "Getting new events is in progress."
           : "No ingestion run has been summarized yet.",
-      description:
-        options.status === "queued" || options.status === "running"
+      description: failed ? "Review the job error before starting a new scrape." : running
           ? "Instagram posts are scraped first, then AI extracts events and uncertain results stay pending."
           : "Run ingestion to see provider status, skipped handles, and extraction issues.",
       totals: emptyTotals,
@@ -372,22 +376,26 @@ export function buildOperationsTriageSummary(
     tone = "danger";
     title = "Apify blocked Instagram scraping.";
     description =
-      "No new posts could be fetched because the Instagram scraping provider returned a quota, billing, or actor limit error.";
+      "The Instagram provider blocked access. Check authorization, billing and actor limits.";
+  } else if (status === "failed") {
+    tone = "danger";
+    title = "Ingestion stopped before completion.";
+    description = "Some results may already be saved. Check the failure details and resume only unfinished work.";
   } else if (totals.insertedApprovedEvents > 0) {
     tone = hasWarnings ? "warning" : "success";
     title = hasWarnings
-      ? `Completed with warnings: ${totals.insertedApprovedEvents} approved event${
+      ? `Completed with warnings. ${totals.insertedApprovedEvents} approved event${
           totals.insertedApprovedEvents === 1 ? "" : "s"
         } created.`
-      : `${totals.insertedApprovedEvents} approved event${
+      : `${totals.insertedApprovedEvents} event${
           totals.insertedApprovedEvents === 1 ? "" : "s"
-        } should be visible in the calendar.`;
+        } approved.`;
     description =
       totals.insertedPendingEvents > 0
         ? `${totals.insertedPendingEvents} more event${
             totals.insertedPendingEvents === 1 ? "" : "s"
           } were created as pending review.`
-        : "This run created calendar-visible events.";
+        : "Calendar visibility also requires current source and venue verification.";
   } else if (totals.insertedPendingEvents > 0) {
     tone = "warning";
     title = "New events were created, but they are not in the calendar yet.";
@@ -399,7 +407,7 @@ export function buildOperationsTriageSummary(
     title = "Instagram scraping finished, but no events were created.";
     description =
       "Posts were fetched, but extraction or normalization did not produce approved or pending upcoming events.";
-  } else if (hasWarnings || status === "failed") {
+  } else if (hasWarnings) {
     tone = "danger";
     title = "The ingestion run failed before creating events.";
     description =
@@ -423,6 +431,6 @@ export function buildOperationsTriageSummary(
       skippedDueToRunLimit: summary.runContext?.skippedDueToRunLimit ?? 0,
       fullScrapeCooldownHours: summary.runContext?.fullScrapeCooldownHours ?? null,
     },
-    issueGroups,
+    issueGroups: issueGroups.slice(0, 8),
   };
 }

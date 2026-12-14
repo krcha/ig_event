@@ -1,3 +1,4 @@
+import { meterUsage } from "./usage-meter";
 import {
   EVENT_DISCOVERY_BATCH_LIMIT,
   EventDiscoveryProviderError,
@@ -93,6 +94,7 @@ export async function estimatePerformerGenresBatch(
   }
   if (!response.ok) throw new EventDiscoveryProviderError("performer genre estimate request failed", response.status, 1);
   const envelope = asObject(parseJson(responseText));
+  meterUsage(envelope, model);
   if (envelope.status !== "completed") throw new EventDiscoveryProviderError("performer genre estimate did not complete", undefined, 1);
 
   const content = typeof envelope.output_text === "string" ? envelope.output_text : asArray(envelope.output)

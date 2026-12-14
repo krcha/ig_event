@@ -105,7 +105,8 @@ export function directoryIndex(venues) {
 export function lookup(venue, index, instant, refreshAhead = 36 * 3600000) {
   if (!isVenuePublic(venue) || !isVenueScrapeActive(venue) || !venueRequiresOpeningHours(venue)) return;
   const existing = parseVenueHoursJson(venue.hoursJson);
-  if (venue.hoursSource === "none" || existing?.raw?.operatingStatus || (venue.hoursJson && !existing) ||
+  if (venue.hoursSource === "manual" || existing?.source === "manual" ||
+      venue.hoursSource === "none" || existing?.raw?.operatingStatus || (venue.hoursJson && !existing) ||
       (existing && (existing.source !== venue.hoursSource || existing.timezone !== BELGRADE_TIMEZONE)) ||
       (venue.hoursTimezone && venue.hoursTimezone !== BELGRADE_TIMEZONE)) return;
   if (venue.hoursExpiresAt > instant + refreshAhead || !venue.location || !venue.name ||

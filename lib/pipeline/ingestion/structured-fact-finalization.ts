@@ -354,7 +354,7 @@ export function finalizeStructuredFactVariants({
     });
     const structuredEvidenceVerified =
       usesStructuredEvidence &&
-      !(notices && (notices.cancelled || notices.outsideArea)) &&
+      !(notices && (notices.cancelled || notices.rescheduled || notices.outsideArea)) &&
       extracted.is_event === true &&
       !normalizeString(extracted.non_event_reason) &&
       dateEvidenceVerified &&
@@ -364,6 +364,7 @@ export function finalizeStructuredFactVariants({
       sourceConflictFields.length === 0;
     const autoApprovalBlockers = [
       ...(notices && notices.cancelled ? ["non_event_cancellation_notice"] : []),
+      ...(notices && notices.rescheduled ? ["source_schedule_change_notice"] : []),
       ...(notices && notices.outsideArea ? ["non_event_outside_calendar_area"] : []),
       ...(!usesStructuredEvidence ? sourceGrounding.blockers : []),
       ...(variant.occurrencePlanUnverified ? ["unverified_occurrence_plan"] : []),

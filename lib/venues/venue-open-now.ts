@@ -1,6 +1,7 @@
 import {
   BELGRADE_TIMEZONE,
   getVenueOperatingStatus,
+  hoursForMonth,
   parseVenueHoursJson,
   type VenueHoursCacheFields,
   type VenueHoursWindow,
@@ -162,7 +163,8 @@ function getOpeningIntervals(
   for (let offset = -1; offset <= lastDayOffset; offset += 1) {
     const openingWeekday = (weekday + offset + 7) % 7;
     const dayStart = dateMinutes + offset * DAY_MINUTES;
-    for (const day of hours.weekly) {
+    const week = hours.seasons ? hoursForMonth(hours, new Date(dayStart * 60_000).getUTCMonth() + 1) : hours.weekly;
+    for (const day of week) {
       if (day.day !== openingWeekday || day.closed) {
         continue;
       }
@@ -228,7 +230,9 @@ function resolveVenueOpeningForEventStart(options: {
   if (dateMinutes === null || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(options.startTime)) {
     return null;
   }
-  const intervals = getOpeningIntervals(readOpeningHours(options.venueHours), options.date, 8);
+  const hours = readOpeningHours(options.venueHours);
+  if (!hours || getVenueOperatingStatus(hours)) return null;
+  const intervals = getOpeningIntervals(hours, options.date, 8);
   if (intervals.length === 0) {
     return null;
   }
@@ -254,7 +258,7 @@ function hasKnownHoursForDate(
     return false;
   }
   const weekday = new Date(dateMinutes * 60_000).getUTCDay();
-  return hours.weekly.some((day) => day.day === weekday &&
+  return hoursForMonth(hours, Number(date.slice(5, 7))).some((day) => day.day === weekday &&
     (day.closed || day.windows.some((window) => window.day === weekday)));
 }
 
@@ -265,6 +269,7 @@ function getOpeningState(
 ): {
   current: BelgradeNow;
   open: boolean;
+  eventOnly?: boolean;
   operatingStatus: ReturnType<typeof getVenueOperatingStatus>;
 } | null {
   if (!Number.isFinite(now instanceof Date ? now.getTime() : now)) {
@@ -277,7 +282,9 @@ function getOpeningState(
     return { current, open: false, operatingStatus };
   }
   const nowTimestamp = now instanceof Date ? now.getTime() : now;
-  const activeOpening = getOpeningIntervals(readOpeningHours(venueHours), current.date).find((interval) => {
+  const hours = readOpeningHours(venueHours);
+  if (hours?.eventOnly) return { current, open: false, eventOnly: true, operatingStatus: null };
+  const activeOpening = getOpeningIntervals(hours, current.date).find((interval) => {
     const start = resolveInstant(interval.start, "start");
     const end = resolveInstant(interval.end, "end");
     return start !== null && end !== null && start <= nowTimestamp && nowTimestamp < end;
@@ -288,12 +295,18 @@ function getOpeningState(
 
 export function getOpeningThroughArrival(
   venueHours: VenueHoursCacheFields | undefined, now: number, arrival: number,
-): { closingTime?: string } | undefined {
+  programme?: { date: string; time?: string },
+): { closingTime?: string; closingAt?: number } | undefined {
   if (!Number.isFinite(now) || !Number.isFinite(arrival) || arrival < now) return;
   const expires = venueHours?.hoursExpiresAt;
-  if (expires != null && (!Number.isFinite(expires) || expires <= arrival)) return;
   const hours = readOpeningHours(venueHours);
   if (!hours || getVenueOperatingStatus(hours, now) || getVenueOperatingStatus(hours, arrival)) return;
+  if (hours.source !== "manual" && expires != null && (!Number.isFinite(expires) || expires <= arrival)) return;
+  if (hours.eventOnly) {
+    const interval = programme && getProgrammeInterval(programme);
+    if (!interval?.end || interval.start > now || interval.end <= arrival) return;
+    return {};
+  }
   const current = getBelgradeNow(now);
   const active = getOpeningIntervals(hours, current.date, 8).find(interval => {
     const start = resolveBelgradeInstant(interval.start, "start");
@@ -302,7 +315,8 @@ export function getOpeningThroughArrival(
   });
   if (!active) return;
   if (active.end - (readDateMinutes(current.date)! + current.minuteOfDay) >= WEEK_MINUTES) return {};
-  return { closingTime: new Date(active.end * 60_000).toISOString().slice(11, 16) };
+  return { closingTime: new Date(active.end * 60_000).toISOString().slice(11, 16),
+    closingAt: resolveBelgradeInstant(active.end, "end") ?? undefined };
 }
 
 export function isVenueOpenNow(
@@ -336,6 +350,11 @@ export function getOpenNowEventState(
   const state = getOpeningState(event.venueHours, now);
   if (state?.operatingStatus) {
     return state.operatingStatus === "needs_review" ? "possible" : "inactive";
+  }
+  if (state?.eventOnly) {
+    const interval = getProgrammeInterval({ date: event.date!, time: event.time ?? undefined });
+    if (interval && (interval.start > nowTimestamp || (interval.end !== undefined && interval.end <= nowTimestamp))) return "inactive";
+    return interval?.end === undefined ? "possible" : "active";
   }
   if (state?.open) {
     return "active";

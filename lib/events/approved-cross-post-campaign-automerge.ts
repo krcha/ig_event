@@ -190,7 +190,8 @@ function exactReliableCandidate(
 
 function primaryStrength(event: ApprovedCrossPostCampaignSourceEvent): number {
   return (
-    (event.imageStorageId && event.imageUrl ? 1_000_000 : 0) +
+    (event.imageStorageId ? 1_000_000 : 0) +
+    (event.imageStorageId && event.imageUrl ? 100_000 : 0) +
     event.artists.length * 10_000 +
     Math.min(event.description?.length ?? 0, 5_000) * 10 +
     Math.min(event.title.length, 500)

@@ -14,6 +14,8 @@ export type VenueHoursDay = {
 };
 
 export type VenueHoursJson = {
+  eventOnly?: true;
+  seasons?: { from: number; through: number; weekly: VenueHoursDay[] }[];
   generatedAt: string;
   raw?: Record<string, unknown>;
   source: VenueHoursSource;
@@ -176,6 +178,46 @@ function parseVenueHoursDay(value: unknown): VenueHoursDay | null {
   };
 }
 
+function parseWeek(value: unknown): VenueHoursDay[] | null {
+  if (!Array.isArray(value) || value.length > 7) return null;
+  const days: VenueHoursDay[] = [];
+  for (const row of value) {
+    const day = parseVenueHoursDay(row);
+    if (!day || days.some(other => other.day === day.day) || typeof row.closed !== "boolean" ||
+      row.windows.length !== day.windows.length || (day.closed && day.windows.length) ||
+      day.windows.some(window => window.day !== day.day)) return null;
+    days.push(day);
+  }
+  return days;
+}
+
+export function hoursForMonth(hours: VenueHoursJson, month: number): VenueHoursDay[] {
+  if (hours.eventOnly) return [];
+  if (!hours.seasons) return hours.weekly;
+  return hours.seasons.find(({ from, through }) => from <= through
+    ? month >= from && month <= through : month >= from || month <= through)?.weekly ?? [];
+}
+
+function parseSeasons(value: unknown): VenueHoursJson["seasons"] {
+  if (!Array.isArray(value) || !value.length || value.length > 12) return;
+  const occupied = new Set<number>();
+  const seasons: NonNullable<VenueHoursJson["seasons"]> = [];
+  for (const row of value) {
+    if (!isRecord(row)) return;
+    const { from, through } = row;
+    const weekly = parseWeek(row.weekly);
+    if (!weekly || typeof from !== "number" || typeof through !== "number" ||
+      [from, through].some(n => !Number.isInteger(n) || n < 1 || n > 12)) return;
+    for (let i = from; ; i = i % 12 + 1) {
+      if (occupied.has(i)) return;
+      occupied.add(i);
+      if (i === through) break;
+    }
+    seasons.push({ from, through, weekly });
+  }
+  return seasons;
+}
+
 export function compactCompassHoursJson(value: string | null | undefined): string | undefined {
   const hours = parseVenueHoursJson(value);
   if (!hours) return;
@@ -196,13 +238,16 @@ export function parseVenueHoursJson(value: string | null | undefined): VenueHour
 
     const timezone = typeof parsed.timezone === "string" ? parsed.timezone : BELGRADE_TIMEZONE;
     const generatedAt = typeof parsed.generatedAt === "string" ? parsed.generatedAt : "";
-    const weekly = Array.isArray(parsed.weekly)
-      ? parsed.weekly
-          .map(parseVenueHoursDay)
-          .filter((day): day is VenueHoursDay => Boolean(day))
-      : [];
+    const weekly = parseWeek(parsed.weekly);
+    const seasons = parseSeasons(parsed.seasons);
+    if (!weekly || (parsed.seasons !== undefined && !seasons) ||
+      (parsed.eventOnly !== undefined && parsed.eventOnly !== true) ||
+      (parsed.eventOnly && seasons) ||
+      ((parsed.eventOnly || seasons) && (parsed.source !== "manual" || weekly.length))) return null;
 
     return {
+      ...(parsed.eventOnly ? { eventOnly: true } : {}),
+      ...(seasons ? { seasons } : {}),
       generatedAt,
       raw: isRecord(parsed.raw) ? parsed.raw : undefined,
       source: parsed.source,
@@ -247,11 +292,14 @@ export function getVenueHoursWindowsForDate(
 ): VenueHoursWindowsForDate {
   const hoursJson = parseVenueHoursJson(venueHours?.hoursJson);
   const weekday = parseEventDateWeekday(eventDate);
-  if (!hoursJson || weekday === null) {
+  if (!hoursJson || weekday === null || !eventDate || hoursJson.source === "none" ||
+    hoursJson.timezone !== BELGRADE_TIMEZONE || getVenueOperatingStatus(hoursJson) ||
+    (venueHours?.hoursSource && hoursJson.source !== venueHours.hoursSource) ||
+    (venueHours?.hoursTimezone && venueHours.hoursTimezone !== BELGRADE_TIMEZONE)) {
     return { status: "unknown" };
   }
 
-  const day = hoursJson.weekly.find((candidate) => candidate.day === weekday);
+  const day = hoursForMonth(hoursJson, Number(eventDate.slice(5, 7))).find((candidate) => candidate.day === weekday);
   if (!day) {
     return { status: "unknown" };
   }
@@ -303,7 +351,8 @@ export function shouldRefreshVenueHoursCache(
   venueHours: VenueHoursCacheFields,
   now = Date.now(),
 ): boolean {
-  if (venueHours.hoursSource === "manual" && venueHours.hoursJson) {
+  if (venueHours.hoursJson && (venueHours.hoursSource === "manual" ||
+    parseVenueHoursJson(venueHours.hoursJson)?.source === "manual")) {
     return false;
   }
 

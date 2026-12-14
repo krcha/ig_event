@@ -1,3 +1,4 @@
+import { meterUsage } from "./usage-meter";
 import {
   DISCOVERY_CATEGORIES,
   DISCOVERY_FORMATS,
@@ -299,6 +300,7 @@ function decodeBatch(
   body: string, inputs: readonly EventDiscoveryInput[], rows: PreparedRow[], providerRows: readonly number[], model: string, attempts: number,
 ): EventDiscoveryBatchResult {
   const envelope = asObject(parseJson(body));
+  meterUsage(envelope, model);
   if (envelope.status === "incomplete" || envelope.status === "failed") {
     throw new EventDiscoveryProviderError(String(envelope.status), undefined, attempts);
   }

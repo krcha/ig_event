@@ -1,3 +1,4 @@
+import { meterUsage } from "./usage-meter";
 import { z } from "zod";
 import {
   APPROVED_EVENTS_MASTER_REVIEW_SYSTEM_PROMPT,
@@ -831,6 +832,7 @@ export async function reviewApprovedEventsForMasterReview(options: {
         }>;
       };
 
+      meterUsage(payload, approvedEventsReviewModel);
       const responseText =
         payload.output_text ??
         payload.output

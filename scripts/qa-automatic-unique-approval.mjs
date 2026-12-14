@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { recheck, canRecheck, sweep as recheckSweep } from "../convex/internal/publicationRecheck.ts";
 
 import { recheckNamedPending as recheckNamed } from "../convex/upcomingVenueRepairs.ts";
 import { check as checkNamedVenue } from "../convex/internal/namedPendingVenueApproval.ts";
@@ -1136,6 +1137,31 @@ try {
   assert.equal(await isCanonicallyGroundedApprovedEvent(blank.ctx, blank.tables.get("events").get(blank.eventId)), true);
 
   const approvedBlank = makeBlankVenueRepairContext("approved");
+  const recheckCase = makeBlankVenueRepairContext("approved");
+  const held = recheckCase.tables.get("events").get(recheckCase.eventId);
+  Object.assign(held, { publicationState: "pending_verification", publicationReason: "venue_unresolved" });
+  const target = { id: held._id, version: held.updatedAt };
+  assert.equal(canRecheck(held), true);
+  for (const patch of [{ status: "pending" }, { status: "rejected" }, { publicationState: "hidden" },
+    { publicationReason: "reviewed_venue_cancellation" }, { sourceConflictFields: ["time"] },
+    { date: "2035-01-14" }, { date: "2035-02-30" }, { time: "TBD" }, { time: "12:59" }, { time: "13:00" }]) {
+    assert.equal(canRecheck({ ...held, ...patch }), false, JSON.stringify(patch));
+  }
+  assert.equal(canRecheck({ ...held, time: "13:01" }), true);
+  assert.equal(canRecheck({ ...held, date: "2035-01-16", time: "TBD" }), true);
+  assert.equal(await recheck._handler(recheckCase.ctx, { ...target, version: target.version + 1 }), false);
+  assert.equal(recheckCase.writes.length, 0);
+  assert.equal(await recheck._handler(recheckCase.ctx, target), true);
+  assert.equal(await recheck._handler(recheckCase.ctx, target), false);
+  assert.equal(recheckCase.tables.get("events").get(held._id).publicationState, "publishable");
+  let next;
+  const page = await recheckSweep._handler({
+    runQuery: async () => ({ items: [target, target], next: "next" }),
+    runMutation: async () => true,
+    scheduler: { runAfter: async (_delay, _ref, args) => { next = args.continuation; } },
+  }, {});
+  assert.deepEqual(page, { examined: 2, errors: 0, published: 2, continued: true });
+  assert.deepEqual(next, { day: "2035-01-15", cursor: "next", depth: 1 });
   const aliasSibling = { ...proofEvent, _id: "qa-same-date-alias", venue: "QA Hall Theatre", updatedAt: 14 };
   approvedBlank.tables.get("events").set(aliasSibling._id, aliasSibling);
   await assert.rejects(() => previewVenueRepair._handler(approvedBlank.ctx, repairArgs), /exact alias may represent the same occurrence/);

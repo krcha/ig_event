@@ -8,7 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale } from "@/i18n/client";
 import { localizeHref } from "@/i18n/config";
 import { DISCOVERY_CATEGORIES, DISCOVERY_FORMATS, MUSIC_GENRES } from "@/lib/taxonomy/event-discovery";
-import { compassCandidates, getCompassGenres, getCompassMusicBasis, getCompassSourceAt, getCompassSourceProgrammes, streetTravelMinutes, type CompassRouteEstimate, type CompassMusicProfile, type CompassPlace } from "@/lib/travel/compass";
+import { compassCandidates, compassPreferences, getCompassGenres, getCompassMusicBasis, getCompassSourceAt, getCompassSourceProgrammes, streetTravelMinutes, type CompassRouteEstimate, type CompassMusicProfile, type CompassPlace } from "@/lib/travel/compass";
+import { useUserLibrary } from "@/components/providers/user-library-provider";
 import { compassVenueTypeText, travelText } from "@/lib/travel/copy";
 import { getCompassView, type ProgrammeStatus } from "@/lib/travel/outing-request";
 import { formatTravelDuration } from "@/lib/travel/duration";
@@ -182,7 +183,9 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
   const sourceHasCategory = source?.event?.taxonomy.categories.some(category => category !== "other") ?? false;
   const sourceContextUsable = Boolean(source?.venueType || sourceGenres.length || sourceHasCategory);
   const view = getCompassView(phase, programmesStatus, vibe !== "nearby" && sourceLookupLoading && !sourceContextUsable);
-  const candidates = useMemo(() => view === "results" && source && position ? compassCandidates(places, source, position, vibe, now, routeEstimates) : [], [view, places, source, position, vibe, now, routeEstimates]);
+  const { savedEventIds, favoriteVenueIds } = useUserLibrary();
+  const preferences = useMemo(() => compassPreferences(places, savedEventIds, favoriteVenueIds), [places, savedEventIds, favoriteVenueIds]);
+  const candidates = useMemo(() => view === "results" && source && position ? compassCandidates(places, source, position, vibe, now, routeEstimates, preferences) : [], [view, places, source, position, vibe, now, routeEstimates, preferences]);
   useEffect(() => { setIndex((current) => Math.min(current, Math.max(0, candidates.length - 1))); }, [candidates.length]);
   const destination = candidates[Math.min(index, Math.max(0, candidates.length - 1))];
   const destinationEvent = destination?.recommendation.basis === "venue" ? undefined : destination?.event;
@@ -415,7 +418,10 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
         </div>
         <div className={styles.travelInfo}>
           <div className={styles.eta} data-long-duration={walkMinutes > 60 || driveMinutes > 60 ? "true" : undefined}><span className={!carPreferred ? styles.preferred : ""}><Footprints size={16} aria-hidden="true" />≈ {formatTravelDuration(walkMinutes, locale)} {t("walk")}</span><span className={carPreferred ? styles.preferred : ""}><CarFront size={16} aria-hidden="true" />≈ {formatTravelDuration(driveMinutes, locale)} {t("drive")}</span></div>
-          <p className={styles.estimate}>{t("estimate")}</p>
+          <p className={styles.estimate}>
+            {destination.afterArrival ? <>{t(destination.afterArrival.until)} ≈ {destination.afterArrival.minutes === 0 ? "< " : ""}{formatTravelDuration(Math.max(1, destination.afterArrival.minutes), locale)}</> : t("estimate")}
+            {destination.preference ? ` · ${t(destination.preference)}` : null}
+          </p>
         </div>
         <div className={`${styles.actions} ${styles.routeActions}`}><button className={styles.primary} type="button" disabled={routeStatus === "loading"} onClick={showRoute} onFocus={warmRouteMap} onPointerEnter={warmRouteMap} onPointerDown={warmRouteMap} ref={routeButton} aria-controls="where-next-direction" aria-expanded={routeVisible}><Route size={17} aria-hidden="true" />{t(routeStatus === "loading" ? "routeLoading" : "route")}</button><YandexTaxiButton latitude={destination.latitude} longitude={destination.longitude} venueName={destination.name} /></div>
         <div className={styles.pagination}><button type="button" className={styles.secondary} disabled={index === 0} onClick={() => { void enableCompass(true); setIndex((value) => value - 1); }} aria-label={t("previous")}><ArrowLeft size={17} aria-hidden="true" /></button><button type="button" className={styles.secondary} disabled={index >= candidates.length - 1} onClick={() => { void enableCompass(true); setIndex((value) => value + 1); }}>{t("nextPlace")}<ArrowRight size={17} aria-hidden="true" /></button><span className={styles.muted}>{Math.min(index + 1, candidates.length)} / {candidates.length}</span></div>

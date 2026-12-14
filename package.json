@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "qa:repo-hygiene": "node scripts/check-repository-hygiene.mjs",
     "qa:dedupe": "node --import ./scripts/register-ts-paths.mjs --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/qa-deduplication.mjs",
+    "qa:source-details": "node --import ./scripts/register-ts-paths.mjs --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/qa-source-details.mjs",
     "qa:automerge": "node --import ./scripts/register-ts-paths.mjs --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/qa-approved-event-automerge.mjs",
     "qa:master-review": "node --import ./scripts/register-ts-paths.mjs --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/qa-approved-event-master-review.mjs",
     "qa:extraction": "node --import ./scripts/register-ts-paths.mjs --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/qa-extraction-standardization.mjs",

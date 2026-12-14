@@ -8,7 +8,7 @@ import {
   processSavedScrapedPostForDurableReceipt,
   runApprovedDuplicateCleanupForCompletedDurableRun,
 } from "@/lib/pipeline/run-instagram-ingestion";
-import { getInstagramScrapeRawItemCount, scrapeInstagramAccount, type ApifyAcquisitionReceipt, type InstagramAcquisitionIssue } from "@/lib/scraper/instagram-scraper";
+import { getInstagramScrapeRawItemCount, scrapeInstagramAccount, type ApifyAcquisitionReceipt, type InstagramAcquisitionIssue, type InstagramProviderSignal } from "@/lib/scraper/instagram-scraper";
 import { persistInstagramFollowerObservations } from "@/lib/pipeline/ingestion/follower-observations";
 import type { InstagramFollowerObservation } from "@/lib/venues/instagram-follower-observation";
 import { getInstagramScraperProvider, getInstaloaderReadiness } from "@/lib/scraper/instaloader-client";
@@ -298,6 +298,7 @@ export async function POST(request: Request) {
     });
   }
   let hasAcceptedApifyRun = Boolean(claimed.apifyAcquisition);
+  let providerSignal: InstagramProviderSignal | undefined;
   try {
     let posts: Awaited<ReturnType<typeof scrapeInstagramAccount>> = [];
     const alreadyFetched = (claimed.providerAttemptCount ?? 0) > 0;
@@ -368,6 +369,13 @@ export async function POST(request: Request) {
         serviceSecret,
       }) as { started: boolean; reason?: string };
       if (!providerAttempt.started) {
+        if (providerAttempt.reason === "apify_circuit_open") {
+          await convex.mutation(retry, {
+            runId, receiptId: claimed.receiptId, workerId, serviceSecret,
+            reason: providerAttempt.reason, retryAfterMs: 30_000, preserveAttempt: true,
+          });
+          return NextResponse.json({ claimed: true, work: "provider_wait" }, { status: 202 });
+        }
         const completion = await convex.mutation(complete, {
           runId,
           receiptId: claimed.receiptId,
@@ -404,6 +412,7 @@ export async function POST(request: Request) {
         ...(claimed.apifyAcquisition ? { resumeApify: claimed.apifyAcquisition, finalApifyReadAttempt: claimed.finalApifyReadAttempt } : {}),
         ...(claimed.supportsApifyRecovery ? {
           onVerifiedEmptyWindow: () => { verifiedEmptyWindow = true; },
+          onProviderSignal: (signal) => { providerSignal = signal; },
           onApifyRunAccepted: async (phase, accepted, onlyPostsNewerThan) => {
             await convex.mutation(checkpointApify, { runId, receiptId, workerId, phase, accepted, onlyPostsNewerThan, serviceSecret });
             hasAcceptedApifyRun = true;
@@ -428,7 +437,13 @@ export async function POST(request: Request) {
         }));
       }
       if (issues.length && posts.length === 0) {
-        const detail = noItemsOnly && issues.length === 1 ? "provider_no_items_unverified" : issues[0].reason;
+        if (providerSignal === "provider_log_unavailable" && hasAcceptedApifyRun && !alreadyFetched) {
+          await convex.mutation(retry, {
+            runId, receiptId, workerId, serviceSecret, reason: providerSignal, retryAfterMs: 30_000,
+          });
+          return NextResponse.json({ claimed: true, work: "verification_retry" }, { status: 202 });
+        }
+        const detail = providerSignal ?? (noItemsOnly && issues.length === 1 ? "provider_no_items_unverified" : issues[0].reason);
         const completion = await convex.mutation(complete, {
           runId, receiptId, workerId, outcome: "failed", detail, acquisitionIssues: issues, serviceSecret,
         });
@@ -503,7 +518,7 @@ export async function POST(request: Request) {
     if (cleanupDeferred) return cleanupDeferred;
     return NextResponse.json({ claimed: true, handle: claimed.handle, outcome: result.outcome });
   } catch (error) {
-    const reason = error instanceof Error ? error.message : "unknown execution failure";
+    const reason = providerSignal ?? (error instanceof Error ? error.message : "unknown execution failure");
     const preserveAttempt = !hasAcceptedApifyRun && isTransientSavedPostProcessingError(error);
     try {
       await convex.mutation(retry, {

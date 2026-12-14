@@ -69,6 +69,13 @@ assert.equal(getVenueMapState(venues[2]), "not_applicable");
 assert.equal(getVenueHoursState(venues[2]), "not_applicable");
 assert.equal(getVenueMapState(venues[1]), "missing", "0,0 is not a map location");
 assert.equal(getVenueHoursState({ ...venues[0], hoursJson: "invalid" }), "missing");
+const byEvent = { ...venues[0], hoursJson: JSON.stringify({ ...JSON.parse(hours("manual")), weekly: [], eventOnly: true }) };
+assert.equal(getVenueHoursState(byEvent), "event_only");
+assert.equal(classifyPublicVenue({ ...byEvent, _id: "test" }, now).missingOpeningHours, false);
+const closure = { ...venues[0], hoursJson: JSON.stringify({ ...JSON.parse(hours("manual")), weekly: [],
+  raw: { operatingStatus: { status: "temporarily_closed", verified: true, checkedAt: "2025-01-01T00:00:00Z", sourceUrls: ["https://example.org/closed"] } } }) };
+assert.equal(getVenueHoursState(closure), "temporarily_closed");
+assert.equal(classifyPublicVenue({ ...closure, _id: "test" }, now).missingOpeningHours, false);
 assert.deepEqual(validateVenueBulkPatch({ category: "promoter" }), { category: "promoter" });
 
 const theater = { ...venues[3], id: "t", name: "Atelje 212", instagramHandle: "@Atelje212" };

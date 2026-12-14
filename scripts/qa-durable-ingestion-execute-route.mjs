@@ -769,7 +769,42 @@ for (const state of [
   assert.equal(releases, 1);
 }
 
-for (const outcome of ["error", "no_items", "mixed_errors", "verified_empty", "empty", "partial"]) {
+for (const test of ["provider_log_unavailable", "apify_circuit_open"]) {
+  let released = 0;
+  const POST = loadRouteWithMocks({
+    mutation: async (reference, args) => {
+      if (reference === claimProcessingReference) return null;
+      if (reference === claimFetchReference) return { receiptId: "receipt", handle: "qa", mode: "daily",
+        supportsApifyRecovery: true, providerAttemptCount: 0,
+        controls: { resultsLimit: 6, daysBack: 1, costPerProfileMicros: 10_000, skipPinnedPosts: true } };
+      if (reference === markProviderAttemptReference) return test === "apify_circuit_open"
+        ? { started: false, reason: test } : { started: true };
+      if (reference === "durableIngestionRuns:recordApifyAcquisitionPhase") return null;
+      if (reference === retryFetchReference) {
+        assert.equal(args.reason, test);
+        assert.equal(args.retryAfterMs, 30_000);
+        assert.equal(Boolean(args.preserveAttempt), test === "apify_circuit_open");
+        released++;
+        return { terminal: false };
+      }
+      assert.fail("Unexpected retry mutation: " + reference);
+    },
+    scrape: async options => {
+      assert.notEqual(test, "apify_circuit_open");
+      await options.onApifyRunAccepted("basic", { runId: "accepted" }, "2026-10-16T12:00:00.000Z");
+      options.onProviderSignal(test);
+      options.onAcquisitionIssue({ reason: "provider_error_row" }, "no_items");
+      return [];
+    },
+  });
+  const response = await executeRequest(POST);
+  assert.equal(response.status, 202);
+  assert.equal((await response.json()).work, test === "apify_circuit_open" ? "provider_wait" : "verification_retry");
+  assert.equal(released, 1);
+}
+
+for (const outcome of ["error", "no_items", "mixed_errors", "verified_empty", "empty", "partial",
+  "profile_private", "provider_log_unavailable"]) {
   const savedReceipt = { basic: { runId: "accepted", datasetId: "known" }, onlyPostsNewerThan: "2026-10-16T12:00:00.000Z" };
   const issue = { reason: "provider_error_row" };
   const submitted = [];
@@ -790,6 +825,10 @@ for (const outcome of ["error", "no_items", "mixed_errors", "verified_empty", "e
     scrape: async (options) => {
       assert.deepEqual(options.resumeApify, savedReceipt);
       if (outcome === "verified_empty") options.onVerifiedEmptyWindow();
+      if (outcome === "profile_private" || outcome === "provider_log_unavailable") {
+        options.onProviderSignal(outcome);
+        options.onAcquisitionIssue(issue, "no_items");
+      }
       if (outcome === "no_items" || outcome === "mixed_errors") options.onAcquisitionIssue(issue, "no_items");
       if (outcome === "mixed_errors") options.onAcquisitionIssue({ reason: "details_unavailable" });
       if (outcome === "error" || outcome === "partial") options.onAcquisitionIssue(issue);
@@ -803,7 +842,8 @@ for (const outcome of ["error", "no_items", "mixed_errors", "verified_empty", "e
     assert.equal(response.outcome, "no_post");
     assert.equal(submitted.at(-1).args.outcome, "no_post");
   } else if (outcome !== "partial") {
-    const expectedDetail = outcome === "no_items" ? "provider_no_items_unverified" : "provider_error_row";
+    const expectedDetail = ["profile_private", "provider_log_unavailable"].includes(outcome) ? outcome :
+      outcome === "no_items" ? "provider_no_items_unverified" : "provider_error_row";
     assert.equal(response.outcome, "failed");
     assert.equal(response.detail, expectedDetail);
     assert.equal(submitted.length, 1);

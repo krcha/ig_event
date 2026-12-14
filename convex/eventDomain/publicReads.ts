@@ -25,6 +25,8 @@ import {
 } from "../publicationCutover";
 import { PUBLICATION_POLICY_VERSION } from "../../lib/domain/publication/policy";
 import { getConfirmedEventSchemaFacts } from "../../lib/events/confirmed-event-schema-facts";
+import { isBoundDetailSource, readSourceDetails } from "../../lib/events/source-details";
+import { parseCanonicalEventPayload } from "../../lib/domain/occurrences/canonical-event-payload";
 import { getEventArtistDisplayCredits } from "../../lib/events/event-artist-display-credits";
 import { loadPublicEventDiscoveryLabels } from "../eventDiscovery";
 import { getDisplayEventTime, resolveEventTimeProvenance } from "../../lib/events/event-time";
@@ -424,6 +426,41 @@ async function loadApprovedWindowRawPage(
     .paginate(pagination);
 }
 
+export async function loadSourceDetails(ctx: QueryCtx, event: Doc<"events">) {
+  if (event.status !== "approved" || event.reviewedDuplicateOf ||
+    !event.venueId || !event.sourceOccurrenceKey || event.reviewedSourceUpdate ||
+    event.moderationNote || event.reviewedBy || event.reviewedAt ||
+    event.publicationReason !== "canonical_source_grounding_verified" ||
+    event.publicationPolicyVersion !== PUBLICATION_POLICY_VERSION ||
+    event.publicationState !== "publishable" || !isBoundDetailSource(event)) return {};
+  const rows = await ctx.db.query("sourceOccurrences")
+    .withIndex("by_canonical_event", (q) => q.eq("canonicalEventId", event._id)).take(5);
+  if (!rows.length || rows.length > 4 ||
+    new Set(rows.map((row) => row.sourceIdentity)).size !== rows.length ||
+    rows.filter((row) => row.sourceOccurrenceKey === event.sourceOccurrenceKey).length !== 1) return {};
+  const others = [];
+  for (const row of rows) {
+    if (row.state !== "satisfied" || row.venueResolutionStatus !== "resolved" ||
+        row.venueId !== event.venueId || row.occurrenceDateKey !== event.date) return {};
+    const payload = parseCanonicalEventPayload(row.canonicalEventJson);
+    if (!payload || payload.requestedStatus !== "approved" || payload.sourceConflictFields.length) return {};
+    const post = await ctx.db.get(row.sourceDocumentId);
+    if (!post?.caption || post.processingStatus !== "completed" ||
+      post.sourceRevision !== row.sourceRevision || post.canonicalSourceUrl !== row.canonicalSourceUrl) return {};
+    if (row.sourceOccurrenceKey === event.sourceOccurrenceKey) {
+      if (post.postId !== event.instagramPostId || post.caption.trim() !== event.sourceCaption?.trim() ||
+          payload.normalizedFieldsJson !== event.normalizedFieldsJson) return {};
+    } else {
+      if (post.postId === event.instagramPostId) return {};
+      others.push({
+        ...payload, sourceCaption: post.caption, title: event.title, venueId: event.venueId,
+        venue: event.venue, date: event.date, artists: event.artists,
+      });
+    }
+  }
+  return readSourceDetails(event, others);
+}
+
 export async function getPublicApprovedEventHandler(
   ctx: QueryCtx,
   args: { id: string; includeEventTaxonomy?: boolean; followReviewedBookmark?: boolean },
@@ -451,9 +488,15 @@ export async function getPublicApprovedEventHandler(
   const discovery = args.includeEventTaxonomy
     ? await loadPublicEventDiscoveryLabels(ctx, event, true)
     : undefined;
+  const { genre, ...details } = args.includeEventTaxonomy && structuredDataFacts
+    ? await loadSourceDetails(ctx, event) : {};
+  const taxonomy = genre && (discovery?.eventTaxonomy ?? getEventDiscoveryTaxonomy(projected));
   return {
     ...projected,
     ...discovery,
+    ...details,
+    ...(taxonomy && !taxonomy.genres.length && ["party", "live"].includes(taxonomy.primaryCategory)
+      ? { eventTaxonomy: { ...taxonomy, genres: [genre] } } : {}),
     ...(structuredDataFacts ? { structuredDataFacts } : {}),
     ...(artistDisplayCredits.some((credit, index) => credit !== projected.artists[index])
       ? { artistDisplayCredits }

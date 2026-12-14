@@ -721,6 +721,32 @@ export function createManualVenueHoursPatch(
   now = Date.now(),
 ): VenueHoursPatch {
   const generatedAt = new Date(now).toISOString();
+  const input = openingHoursValue.trim();
+  if (/^event-only$/i.test(input) || /^[a-z]{3}-[a-z]{3}\s+/i.test(input)) {
+    const hoursJson = createEmptyVenueHoursJson({ source: "manual", generatedAt });
+    hoursJson.raw = { manual: true, opening_hours: input };
+    if (/^event-only$/i.test(input)) {
+      hoursJson.eventOnly = true;
+    } else {
+      const months = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
+      const segments = input.split("|");
+      if (segments.length > 12) throw new Error("At most twelve seasons are supported.");
+      hoursJson.seasons = segments.map(segment => {
+        const match = /^([a-z]{3})-([a-z]{3})\s+(.+)$/i.exec(segment.trim());
+        if (!match || /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i.test(match[3])) {
+          throw new Error("Separate seasonal weeks with | and start each with a month range.");
+        }
+        const from = months.indexOf(match[1].toLowerCase()) + 1;
+        const through = months.indexOf(match[2].toLowerCase()) + 1;
+        const { weekly } = normalizeOsmOpeningHours(match[3], { generatedAt, source: "manual" });
+        return { from, through, weekly };
+      });
+      if (!parseVenueHoursJson(serializeVenueHoursJson(hoursJson))) {
+        throw new Error("Use valid, non-overlapping month ranges.");
+      }
+    }
+    return createPatchFromProviderResult({ hoursJson, source: "manual" }, now);
+  }
   const hoursJson = normalizeOsmOpeningHours(openingHoursValue, {
     generatedAt,
     raw: { manual: true },
@@ -736,7 +762,7 @@ export async function fetchVenueHoursPatch(
 ): Promise<VenueHoursPatch | null> {
   if (!venueRequiresPhysicalDetails(venue.category)) return null;
   const now = options.now ?? Date.now();
-  if (venue.hoursSource === "manual" && venue.hoursJson) {
+  if (venue.hoursJson && (venue.hoursSource === "manual" || parseVenueHoursJson(venue.hoursJson)?.source === "manual")) {
     return null;
   }
   if (!options.force && !shouldRefreshVenueHoursCache(venue, now)) {

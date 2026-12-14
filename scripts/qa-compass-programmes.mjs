@@ -94,9 +94,11 @@ const lineup = [
   bill("expires", ["rock"]), bill("unknown-time", ["rock"], "party", { timeStatus: "unknown" }),
   bill("inferred", ["rock"], "party", { timeStatus: "inferred" }),
 ];
+const providerHours = { hoursSource: "google", hoursJson: hoursJson.replace('"manual"', '"google"') };
+assert.deepEqual(projectOutingDirectory([{ ...venue("promoter"), category: "promoter" }]), []);
 const projected = projectCompassPlaces([venue("source"), ...lineup.map((row, index) => ({
   ...venue(row.venueId, origin.latitude + (index + 1) * .0004),
-  ...(row.venueId === "expires" ? { hoursExpiresAt: now + minute } : {}),
+  ...(row.venueId === "expires" ? { ...providerHours, hoursExpiresAt: now + minute } : {}),
 }))], [sourceEvent, lateEvent, ...lineup], now);
 const byId = Object.fromEntries(projected.map(place => [place.id, place]));
 const select = (vibe, instant, set = projected, routes) =>
@@ -149,7 +151,8 @@ const withHours = shifts => ({ ...house, hours: { ...house.hours, hoursJson: JSO
 assert.deepEqual(select("same", now, [withHours([["18:00", "21:02"]])]), []);
 assert.deepEqual(select("same", now, [withHours([["18:00", "21:03"]])]), ["house"]);
 assert.deepEqual(select("same", now, [withHours([["18:00", "21:01"], ["21:02", "23:00"]])]), []);
-assert.deepEqual(select("same", now, [{ ...house, hours: { ...house.hours, hoursExpiresAt: now + 2 * minute } }]), []);
+assert.deepEqual(select("same", now, [{ ...house, hours: { ...house.hours, ...providerHours, hoursExpiresAt: now + 2 * minute } }]), []);
+assert.deepEqual(select("same", now, [{ ...house, hours: { ...house.hours, hoursExpiresAt: now - 1 } }]), ["house"]);
 const handover = { ...house, programmes: [...house.programmes, { ...byId.rock.event, time: "21:01" }] };
 assert.deepEqual(select("same", now, [handover]), []);
 assert.deepEqual(select("different", now, [handover]), [], "Do not borrow the next show.");
@@ -264,7 +267,7 @@ const switchDeck = projectCompassPlaces([venue("source"), venue("switch", 44.818
   event("Old techno set", ["techno"], { venueId: "switch", time: "20:00–21:02" }),
   event("Folk on arrival", ["folk"], { venueId: "switch", time: "21:03–23:00" }),
 ], now);
-switchDeck[2].hours.hoursExpiresAt = now + 60_000;
+Object.assign(switchDeck[2].hours, providerHours, { hoursExpiresAt: now + 60_000 });
 assert.equal(compassCandidates(switchDeck, switchDeck[0], origin, "same", now).length, 0, "A compatible programme ending before arrival is unavailable.");
 assert.deepEqual(compassCandidates(switchDeck, switchDeck[0], origin, "different", now), []);
 assert.equal(compassCandidates(switchDeck, switchDeck[0], origin, "different", now + 3 * minute)[0].event.id, "Folk on arrival");

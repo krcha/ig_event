@@ -1,5 +1,6 @@
 import { AdminPageShell } from "@/components/admin/admin-page-shell";
 import { ModerationDashboard } from "@/components/admin/moderation-dashboard";
+import { RuntimeStatus } from "@/components/admin/runtime-status";
 
 export default function AdminPage() {
   return (
@@ -8,6 +9,7 @@ export default function AdminPage() {
       description="Review extracted events, inspect AI evidence, and resolve edge cases quickly."
       title="Moderation Dashboard"
     >
+      <RuntimeStatus />
       <ModerationDashboard />
     </AdminPageShell>
   );

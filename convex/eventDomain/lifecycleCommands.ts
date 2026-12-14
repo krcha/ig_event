@@ -2,6 +2,9 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { DomainError } from "../../lib/domain/errors";
 import { isCrossPostCampaignLineageEvent } from "../../lib/events/cross-post-campaign-aggregate-attestation";
+import { isExactServiceMerge } from "../../lib/events/exact-service-merge";
+import { parseCanonicalEventPayload } from "../../lib/domain/occurrences/canonical-event-payload";
+import { evaluateEventPublication } from "../publicationPolicy";
 import {
   formatMinutesSinceMidnight,
   getConfiguredEventTimezone,
@@ -222,8 +225,14 @@ export async function mergeApprovedEventsHandler(
     primaryEvent.updatedAt,
     args.expectedPrimaryUpdatedAt,
   );
-  if (kind === "service") {
+  if (kind === "service" && Object.keys(args.patch).length > 0) {
     assertServiceUpdateEventPolicy(primaryEvent.status, args.patch);
+  }
+  if (kind === "service" && (args.expectedPrimaryUpdatedAt === undefined ||
+      !args.expectedDuplicateVersions || args.duplicateIds.length < 1 ||
+      args.duplicateIds.length > 3 || args.duplicateIds.includes(args.primaryId) ||
+      new Set(args.duplicateIds).size !== args.duplicateIds.length)) {
+    throw new Error("Automatic merges require a bounded, versioned set of distinct events.");
   }
 
   const duplicateIds = [...new Set(args.duplicateIds)].filter(
@@ -281,6 +290,17 @@ export async function mergeApprovedEventsHandler(
   }
   if (duplicateIds.length > 0) {
     await assertCompleteReceiptTopologyCoverage(ctx);
+  }
+  if (kind === "service") {
+    const rows = [primaryEvent, ...duplicateEvents];
+    if (!isExactServiceMerge(rows)) {
+      throw new Error("Automatic merge requires exact, independently published occurrences.");
+    }
+    for (const row of rows) {
+      if ((await evaluateEventPublication(ctx, row)).state !== "publishable") {
+        throw new Error("Automatic merge lost current publication proof.");
+      }
+    }
   }
 
   let effectivePrimaryEvent: Doc<"events"> = primaryEvent;
@@ -377,6 +397,36 @@ export async function mergeApprovedEventsHandler(
     );
     duplicateSourceTopologies.set(duplicateEvent._id, topology);
   }
+  if (kind === "service") {
+    const primaryTopology = await assertInstagramOccurrenceReferencesCanBeReassigned(
+      ctx, primaryEvent._id, primaryEvent,
+    );
+    const identities = new Set<string>();
+    for (const row of [primaryEvent, ...duplicateEvents]) {
+      const topology = row === primaryEvent ? primaryTopology : duplicateSourceTopologies.get(row._id)!;
+      const [link] = topology.links;
+      const [receipt] = topology.receipts;
+      const [occurrence] = topology.currentOccurrences;
+      const payload = parseCanonicalEventPayload(occurrence?.canonicalEventJson);
+      const post = occurrence && await ctx.db.get(occurrence.sourceDocumentId);
+      if (topology.links.length !== 1 || topology.receipts.length !== 1 ||
+          topology.currentOccurrences.length !== 1 || !occurrence.canonicalEventJson ||
+          payload?.requestedStatus !== "approved" || payload.normalizedFieldsJson !== row.normalizedFieldsJson ||
+          payload.sourceConflictFields.length || payload.time !== row.time || payload.timeStatus !== "confirmed" ||
+          !post || post.sourceRevision !== occurrence.sourceRevision || post.postId !== row.instagramPostId ||
+          post.caption?.trim() !== row.sourceCaption?.trim() || post.processingStatus !== "completed" ||
+          post.canonicalSourceUrl !== occurrence.canonicalSourceUrl ||
+          occurrence.sourceOccurrenceKey !== row.sourceOccurrenceKey || occurrence.venueId !== row.venueId ||
+          occurrence.venueResolutionStatus !== "resolved" || occurrence.sourceIdentity !== link.sourceIdentity ||
+          link.instagramPostId !== row.instagramPostId || link.sourceOccurrenceKey !== row.sourceOccurrenceKey ||
+          receipt.sourceIdentity !== link.sourceIdentity || receipt.expectedKeys.length !== 1 ||
+          receipt.satisfiedKeys.length !== 1 || receipt.deferredChildCount !== 0 ||
+          identities.has(link.sourceIdentity)) {
+        throw new Error("Automatic merge needs one distinct, complete source for each event.");
+      }
+      identities.add(link.sourceIdentity);
+    }
+  }
 
   await applyPrimaryPatch?.();
 
@@ -409,6 +459,13 @@ export async function mergeApprovedEventsHandler(
   }
 
   await refreshCanonicalEventDerivedStates(ctx, [args.primaryId]);
+  if (kind === "service") {
+    const merged = await ctx.db.get(args.primaryId);
+    if (!merged || merged.publicationState !== "publishable" ||
+        (await evaluateEventPublication(ctx, merged)).state !== "publishable") {
+      throw new Error("Automatic merge would hide the surviving event.");
+    }
+  }
 
   await writeEventAuditLog(ctx, args.primaryId, "merged_duplicates", {
     actor,

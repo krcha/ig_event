@@ -248,6 +248,42 @@ try {
   assert.equal(confirmedEmptyProfileLog(proof, OWNER), true);
   assert.equal(buildApifyInstagramScrapeRequest({ actorUsernameInput: OWNER, maxTotalChargeUsd: 8 }).runOptions.maxTotalChargeUsd, 0.04);
   const candidate = { ...noItems, url: profileUrl, inputUrl: profileUrl, requestErrorMessages: [] };
+  for (const [row, signal] of [
+    [{ ...candidate, error: "private_profile" }, "profile_private"],
+    [{ ...candidate, errorDescription: "This account is private." }, "profile_private"],
+    [{ ...candidate, error: "user_not_found" }, "profile_not_found"],
+    [{ ...candidate, error: "username_changed" }, "profile_renamed"],
+    [{ ...candidate, error: "rate_limit" }, "provider_temporarily_unavailable"],
+    [{ ...candidate, error: "user_not_found", inputUrl: "https://www.instagram.com/foreign/" }, null],
+    [{ ...SINGLE, ownerUsername: "foreign" }, "profile_identity_unconfirmed"],
+    [candidate, null],
+  ]) {
+    const signals = [];
+    await scenario([row], [], { onProviderSignal: value => signals.push(value), onAcquisitionIssue: () => {} });
+    assert.deepEqual(signals, signal ? [signal] : []);
+  }
+  const rejected = { error: { type: "rate-limit-exceeded", message: "sensitive body" } };
+  for (const [status, body, retry] of [
+    [429, rejected, true], [429, { ...rejected, data: { id: "ambiguous" } }, false],
+    [429, { error: {} }, false], [503, rejected, false], [401, rejected, false],
+  ]) {
+    let starts = 0;
+    let accepted = 0;
+    const signals = [];
+    globalThis.fetch = async (url, init) => {
+      if (init.method !== "POST") return Response.json([]);
+      assert.ok(Number(new URL(url).searchParams.get("maxTotalChargeUsd")) <= 0.01);
+      if (++starts === 1) return Response.json(body, { status, headers: { "retry-after": "1" } });
+      return Response.json({ data: { id: "qa", status: "SUCCEEDED", defaultDatasetId: "qa-dataset" } });
+    };
+    const request = scrapeInstagramAccount({ handle: OWNER, maxTotalChargeUsd: 0.01,
+      onApifyRunAccepted: async () => { accepted++; }, onProviderSignal: value => signals.push(value) });
+    if (retry) await request;
+    else await assert.rejects(request, error => error.message.includes(String(status)) && !error.message.includes("sensitive body"));
+    assert.equal(starts, retry ? 2 : 1);
+    assert.equal(accepted, Number(retry));
+    assert.deepEqual(signals, retry ? [] : [status === 401 ? "provider_access_blocked" : "provider_temporarily_unavailable"]);
+  }
   for (const [row, log, expected] of [
     [candidate, proof, true], [candidate, null, false], [candidate, proof.slice(0, -4), false],
     [candidate, proof.replace(OWNER, "other_profile"), false], [candidate, proof + "\nWARN  Request got blocked", false],
@@ -313,6 +349,7 @@ try {
 
   for (const failingPhase of ["basic", "details"]) {
     const recorded = {};
+    const signals = [];
     let failOnce = true;
     let paid = 0;
     const billable = [];
@@ -326,6 +363,8 @@ try {
       if (init?.method === "POST") {
         paid++;
         const phase = JSON.parse(init.body).dataDetailLevel === "basicData" ? "basic" : "details";
+        const cap = Number(new URL(url).searchParams.get("maxTotalChargeUsd"));
+        assert.equal(cap, phase === "basic" ? 0.01 : 0.008);
         assert.equal(billable.includes(phase), false);
         billable.push(phase);
         return Response.json({ data: mockRun(phase) });
@@ -341,6 +380,7 @@ try {
     try {
       const readIssues = [];
       const options = { handle: OWNER, daysBack: 1, resultsLimit: 6, selectAllEligiblePosts: true,
+        onProviderSignal: signal => signals.push(signal),
         maxTotalChargeUsd: 0.01, onAcquisitionIssue: (issue) => readIssues.push(issue),
         onApifyRunAccepted: async (phase, receipt, cutoff) => {
           assert.equal(recorded[phase], undefined);
@@ -348,6 +388,7 @@ try {
           recorded[phase] = receipt;
         } };
       await assert.rejects(() => scrapeInstagramAccount(options), /503/);
+      assert.deepEqual(signals, ["provider_temporarily_unavailable"]);
       const startsBeforeRecovery = paid;
       const beforeReads = urls.length;
       const resumed = await scrapeInstagramAccount({ ...options, resumeApify: recorded });

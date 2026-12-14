@@ -98,6 +98,30 @@ type SavedPost = Doc<"scrapedPosts">;
 type RunReceipt = Doc<"ingestionRunHandleReceipts">;
 type IngestionRun = Doc<"ingestionRuns">;
 
+const MAX_APIFY_PAUSES = 3;
+
+function apifyFailureDetail(receipt: RunReceipt) {
+  const detail = receipt.outcomeDetail;
+  return detail === "provider_access_blocked" || detail === "provider_temporarily_unavailable" ? detail : undefined;
+}
+
+async function noteProviderFailure(ctx: MutationCtx, run: IngestionRun, reason: string | undefined, now: number) {
+  const denied = reason === "provider_access_blocked";
+  if ((!denied && reason !== "provider_temporarily_unavailable") ||
+      (run.apifyBlockedUntil ?? 0) > now || (run.apifyPauseCount ?? 0) >= MAX_APIFY_PAUSES) return;
+  const streak = (run.apifyFailureStreak ?? 0) + 1;
+  const pause = denied || streak >= MAX_CONCURRENCY;
+  const count = (run.apifyPauseCount ?? 0) + 1;
+  await ctx.db.patch(run._id, {
+    apifyFailureStreak: pause ? 0 : streak,
+    updatedAt: now,
+    ...(pause ? {
+      apifyPauseCount: count,
+      apifyBlockedUntil: count >= MAX_APIFY_PAUSES ? undefined : now + (denied ? 10 : count * 2) * 60_000,
+    } : {}),
+  });
+}
+
 function isTerminalScrapedPost(post: SavedPost | null): post is SavedPost & { processingStatus: "completed"; processingOutcome: string } {
   return (
     post?.processingStatus === "completed" &&
@@ -450,7 +474,7 @@ async function settleReceiptAfterProviderBoundary(
       leaseOwner: undefined,
       leaseExpiresAt: undefined,
       retryNotBeforeAt: undefined,
-      outcomeDetail: "provider_attempt_persistence_unconfirmed",
+      outcomeDetail: apifyFailureDetail(receipt) ?? "provider_attempt_persistence_unconfirmed",
       updatedAt: now,
     });
     await markReceiptChunkTerminal(ctx, receipt, now);
@@ -903,6 +927,52 @@ export const probeRun = query({
   },
 });
 
+export const dailyRunHealth = query({
+  args: { serviceSecret: v.optional(v.string()) },
+  returns: v.union(v.null(), v.object({
+    day: v.string(),
+    outcome: v.union(v.literal("in_progress"), v.literal("paused"), v.literal("failed"), v.literal("partial"), v.literal("success")),
+    selected: v.number(), fetched: v.number(), noPost: v.number(), failed: v.number(), deferred: v.number(),
+    privateProfiles: v.number(), missingProfiles: v.number(), renamedProfiles: v.number(),
+    identityUnknown: v.number(), temporaryFailures: v.number(), unverified: v.number(), blocked: v.number(),
+  })),
+  handler: async (ctx, args) => {
+    await requireAdminOrServiceSecret(ctx, args.serviceSecret);
+    const run = await ctx.db.query("ingestionRuns")
+      .withIndex("by_mode_createdAt", q => q.eq("mode", "daily")).order("desc").first();
+    if (!run) return null;
+    const receipts = await ctx.db.query("ingestionRunHandleReceipts")
+      .withIndex("by_run_handle", q => q.eq("runId", run._id)).take(MAX_HANDLES_PER_RUN + 1);
+    const counts = { fetched: 0, noPost: 0, failed: 0, deferred: 0, privateProfiles: 0,
+      missingProfiles: 0, renamedProfiles: 0, identityUnknown: 0, temporaryFailures: 0, unverified: 0, blocked: 0 };
+    for (const row of receipts) {
+      if (row.status === "fetched") counts.fetched++;
+      if (row.status === "no_post") counts.noPost++;
+      if (row.status !== "failed" && row.status !== "deferred") continue;
+      counts[row.status]++;
+      switch (row.outcomeDetail) {
+        case "profile_private": counts.privateProfiles++; break;
+        case "profile_not_found": counts.missingProfiles++; break;
+        case "profile_renamed": counts.renamedProfiles++; break;
+        case "profile_identity_unconfirmed": counts.identityUnknown++; break;
+        case "provider_no_items_unverified": counts.unverified++; break;
+        case "provider_log_unavailable":
+        case "provider_temporarily_unavailable": counts.temporaryFailures++; break;
+        case "apify_outage_deferred":
+        case "provider_access_blocked": counts.blocked++; break;
+      }
+    }
+    const verified = counts.fetched + counts.noPost;
+    const complete = verified === run.selectedHandleCount && receipts.length === run.selectedHandleCount &&
+      receipts.length <= MAX_HANDLES_PER_RUN && run.selectedHandleCount > 0 && !counts.failed && !counts.deferred;
+    let outcome: "failed" | "success" | "partial" | "paused" | "in_progress" = "in_progress";
+    if (run.status === "failed") outcome = "failed";
+    else if (run.status === "completed") outcome = complete ? "success" : verified ? "partial" : "failed";
+    else if ((run.apifyBlockedUntil ?? 0) > Date.now()) outcome = "paused";
+    return { ...counts, selected: run.selectedHandleCount, day: run.dailyDayKey ?? getBelgradeDayKey(run.createdAt), outcome };
+  },
+});
+
 export const getCanaryDeploymentIdentity = query({
   args: { serviceSecret: v.optional(v.string()) },
   returns: v.object({
@@ -1191,14 +1261,13 @@ export const executeNext = mutation({
       }
       return null;
     }
-    const legacyProviderBoundary = (
-      await ctx.db
-        .query("ingestionRunHandleReceipts")
-        .withIndex("by_run_status_executionSlot", (q) =>
-          q.eq("runId", args.runId).eq("status", "queued").eq("executionSlot", workerSlot),
-        )
-        .take(MAX_HANDLES_PER_RUN)
-    ).find(
+    const lane = await ctx.db
+      .query("ingestionRunHandleReceipts")
+      .withIndex("by_run_status_executionSlot", (q) =>
+        q.eq("runId", args.runId).eq("status", "queued").eq("executionSlot", workerSlot),
+      )
+      .take(MAX_HANDLES_PER_RUN);
+    const legacyProviderBoundary = lane.find(
       (candidate) =>
         candidate.providerResultStatus !== undefined ||
         ((candidate.providerAttemptCount ?? 0) > 0 && !candidate.apifyAcquisition),
@@ -1216,6 +1285,9 @@ export const executeNext = mutation({
       )
       .first();
     if (activeInLane) return null;
+    if ((run.apifyBlockedUntil ?? 0) > now && !lane.some(
+      item => item.apifyAcquisition && (item.retryNotBeforeAt ?? 0) <= now,
+    )) return null;
     let receipt = await ctx.db
       .query("ingestionRunHandleReceipts")
       .withIndex("by_run_status_executionSlot_retryNotBeforeAt", (q) =>
@@ -1241,9 +1313,13 @@ export const executeNext = mutation({
         .first();
     }
     if (!receipt) return null;
+    if ((run.apifyBlockedUntil ?? 0) > now && !receipt.apifyAcquisition) {
+      receipt = lane.find(item => item.apifyAcquisition && (item.retryNotBeforeAt ?? 0) <= now) ?? null;
+      if (!receipt) return null;
+    }
     if (await settleReceiptAfterProviderBoundary(ctx, run, receipt, now)) return null;
     if (receipt.attemptCount >= MAX_ATTEMPTS) {
-      await ctx.db.patch(receipt._id, { status: "failed", terminalAt: now, leaseOwner: undefined, leaseExpiresAt: undefined, outcomeDetail: "retry_limit", updatedAt: now });
+      await ctx.db.patch(receipt._id, { status: "failed", terminalAt: now, leaseOwner: undefined, leaseExpiresAt: undefined, outcomeDetail: apifyFailureDetail(receipt) ?? "retry_limit", updatedAt: now });
       await markReceiptChunkTerminal(ctx, receipt, now);
       await finishRunIfTerminal(ctx, run, "failed", now);
       return null;
@@ -1285,6 +1361,8 @@ export const markReceiptProviderAttemptStarted = mutation({
     if ((receipt.providerAttemptCount ?? 0) > 0) {
       return { started: false, reason: "provider_attempt_already_recorded" };
     }
+    if ((run.apifyPauseCount ?? 0) >= MAX_APIFY_PAUSES) return { started: false, reason: "apify_outage_deferred" };
+    if ((run.apifyBlockedUntil ?? 0) > now) return { started: false, reason: "apify_circuit_open" };
     await ctx.db.patch(receipt._id, {
       providerAttemptCount: (receipt.providerAttemptCount ?? 0) + 1,
       chargedMicros: (receipt.chargedMicros ?? 0) + cost,
@@ -1350,6 +1428,11 @@ export const completeReceipt = mutation({
     if (args.acquisitionIssues?.length) {
       if (args.outcome !== "failed") throw new Error("Acquisition issues without persisted posts require a failed receipt.");
       validateAcquisitionIssues(args.acquisitionIssues, run.controls.resultsLimit);
+      if (!apifyFailureDetail(receipt)) {
+        // Count an unavailable verification log only after its read-only retry fails.
+        const reason = args.detail === "provider_log_unavailable" ? "provider_temporarily_unavailable" : args.detail;
+        await noteProviderFailure(ctx, run, reason, now);
+      }
     }
     await ctx.db.patch(receipt._id, { ...(args.acquisitionIssues?.length ? { acquisitionIssues: args.acquisitionIssues } : {}), status: args.outcome, outcomeDetail: args.detail?.slice(0, 256), terminalAt: now, leaseOwner: undefined, leaseExpiresAt: undefined, updatedAt: now });
     await markReceiptChunkTerminal(ctx, receipt, now);
@@ -1490,6 +1573,13 @@ export const markReceiptPostsPersisted = mutation({
       (args.processingProtocolVersion === 1 || args.processingProtocolVersion === 2) &&
       postCount > 0 &&
       scrapedPost !== null;
+    if ((run.apifyFailureStreak || run.apifyPauseCount) && !args.acquisitionIssues?.length &&
+        receipt.attemptCount === 1 && (run.apifyBlockedUntil ?? 0) <= now &&
+        (run.apifyPauseCount ?? 0) < MAX_APIFY_PAUSES) {
+      await ctx.db.patch(run._id, {
+        apifyFailureStreak: undefined, apifyBlockedUntil: undefined, apifyPauseCount: undefined, updatedAt: now,
+      });
+    }
     await ctx.db.patch(receipt._id, {
       providerResultStatus: postCount > 0 ? "persisted" : "no_post",
       persistedPostCount: postCount,
@@ -2919,6 +3009,9 @@ export const releaseReceiptForRetry = mutation({
     const now = Date.now();
     if (!run || !receipt || !ownsActiveFetchReceipt(run, receipt, args, now)) throw new Error("Receipt lease mismatch.");
     const retryAfterMs = Math.max(0, Math.min(15 * 60_000, Math.trunc(args.retryAfterMs ?? 0)));
+    if (receipt.providerAttemptCount === 1 && !receipt.providerResultStatus && !apifyFailureDetail(receipt)) {
+      await noteProviderFailure(ctx, run, args.reason, now);
+    }
     await ctx.db.patch(receipt._id, {
       status: "queued",
       leaseOwner: undefined,

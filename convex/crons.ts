@@ -4,6 +4,8 @@ import { internal } from "./_generated/api";
 
 const crons = cronJobs();
 
+crons.hourly("recheck approved publication evidence", { minuteUTC: 37 }, internal.internal.publicationRecheck.sweep, {});
+
 crons.interval(
   "delete expired events",
   {

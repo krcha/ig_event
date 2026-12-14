@@ -1236,12 +1236,14 @@ try {
       imageUrls: [],
       instagramPostUrl: directPost.instagramPostUrl,
       postId: directPost.postId,
-      postedAt: directPost.postedAt,
+      postedAt: "2026-08-20T20:00:00+02:00",
       username: directPost.username,
     }],
     serviceSecret: "qa-durability-secret",
   });
   assert.equal(directTables.scrapedPosts[0].sourceRevision, 4);
+  assert.equal(directTables.scrapedPosts[0].postedAt, directPost.postedAt,
+    "an equivalent timestamp must preserve the source fingerprint and paid analysis revision");
   assert.equal(
     directTables.events[0].publicationState,
     "publishable",

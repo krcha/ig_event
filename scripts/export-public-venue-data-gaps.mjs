@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { getVenueCoordinates } from "../lib/venues/coordinates.ts";
-import { parseVenueHoursJson } from "../lib/venues/venue-hours-cache.ts";
+import { getVenueOperatingStatus, hoursForMonth, parseVenueHoursJson } from "../lib/venues/venue-hours-cache.ts";
 import { venueRequiresPhysicalDetails } from "../lib/taxonomy/venue-types.ts";
 import { venueRequiresOpeningHours } from "../lib/venues/venue-hours-requirement.ts";
 
@@ -86,20 +86,31 @@ function timezoneStatus(timezone, metadataTimezone) {
 export function classifyPublicVenue(venue, now = Date.now()) {
   const physical = venueRequiresPhysicalDetails(venue.category);
   const handle = typeof venue.instagramHandle === "string" ? venue.instagramHandle.trim().replace(/^@+/, "") : "";
-  const hoursRequired = venueRequiresOpeningHours({ category: venue.category, instagramHandle: handle });
   const coordinates = physical ? getVenueCoordinates(venue.latitude, venue.longitude) : null;
   const hours = physical ? parseVenueHoursJson(venue.hoursJson) : null;
-  const trustedHours = hours && hours.source !== "none" ? hours : null;
+  const trustedHours = hours && hours.source !== "none" && (!venue.hoursSource || venue.hoursSource === hours.source) ? hours : null;
+  const operatingStatus = getVenueOperatingStatus(hours, now);
+  const month = trustedHours?.seasons ? Number(new Intl.DateTimeFormat("en", { timeZone: "Europe/Belgrade", month: "numeric" }).format(now)) : 1;
+  const week = trustedHours ? hoursForMonth(trustedHours, month) : [];
+  const offSeason = trustedHours?.seasons && !week.length;
+  const hoursRequired = !operatingStatus && !trustedHours?.eventOnly && !offSeason &&
+    venueRequiresOpeningHours({ category: venue.category, instagramHandle: handle });
+  const manual = trustedHours?.source === "manual";
   const days = WEEKDAYS.map((weekday) => ({
     weekday,
-    value: trustedHours?.weekly.find((day) => day.day === weekday),
+    value: week.find((day) => day.day === weekday),
   }));
   const knownDays = days.filter(({ value }) => value && (value.closed || value.windows.length > 0));
   const missingDays = days.filter(({ weekday }) => !knownDays.some((day) => day.weekday === weekday));
   const missingOpeningHours = hoursRequired && knownDays.length === 0;
   const partialOpeningHours = hoursRequired && knownDays.length > 0 && knownDays.length < 7;
   const closedOnlyHours = knownDays.length > 0 && knownDays.every(({ value }) => value.closed);
-  const hoursStatus = missingOpeningHours ? "Nedostaje"
+  const hoursStatus = operatingStatus === "permanently_closed" ? "Trajno zatvoreno"
+    : operatingStatus === "temporarily_closed" ? "Privremeno zatvoreno"
+    : operatingStatus === "needs_review" ? "Potrebna provera zatvaranja"
+    : trustedHours?.eventOnly ? "Prema programu"
+    : offSeason ? "Van sezone"
+    : missingOpeningHours ? "Nedostaje"
     : partialOpeningHours ? "Nepotpuno"
     : knownDays.length === 7 ? "Poznato"
     : "Nije primenljivo";
@@ -135,7 +146,7 @@ export function classifyPublicVenue(venue, now = Date.now()) {
     timezoneStatus: physical ? timezoneStatus(timezone, venue.hoursTimezone) : "Nije primenljivo",
     hoursFetchedAt: fetchedAt,
     hoursExpiresAt: expiresAt,
-    hoursCacheStatus: !physical ? "Nije primenljivo" : !expiresAt ? "Nema roka" : venue.hoursSource === "manual" ? "Rucno odrzavano" : venue.hoursExpiresAt < now ? "Za osvezavanje" : "U roku",
+    hoursCacheStatus: !physical ? "Nije primenljivo" : manual ? "Rucno odrzavano" : !expiresAt ? "Nema roka" : venue.hoursExpiresAt <= now ? "Za osvezavanje" : "U roku",
     hoursError: physical ? venue.hoursError ?? "" : "",
     latitude: coordinates?.latitude ?? null,
     longitude: coordinates?.longitude ?? null,
@@ -143,7 +154,7 @@ export function classifyPublicVenue(venue, now = Date.now()) {
     missingOpeningHours,
     partialOpeningHours,
     closedOnlyHours,
-    expiredCache: Boolean(expiresAt && venue.hoursExpiresAt < now),
+    expiredCache: Boolean(!manual && expiresAt && venue.hoursExpiresAt <= now),
   };
 }
 
@@ -173,7 +184,7 @@ export function buildVenueGapSnapshot(venues, options) {
     scope: "Objavljeni profili iz Eventzeka imenika. Promoteri su izuzeti iz spiskova lokacije i radnog vremena. Pozorista i bioskopi su izuzeti iz spiskova nedostajuceg i nepotpunog radnog vremena, jer se termini predstava i projekcija objavljuju u repertoaru. Uloge se ne pretpostavljaju iz naziva.",
     criteria: {
       missingMapLocation: "Nema ispravnog numerickog para geografskih koordinata po istom pravilu kao aplikacija. Sama tekstualna adresa nije lokacija na mapi.",
-      missingOpeningHours: "Nema nijednog poznatog dana iz parsiranog rasporeda sa izvorom razlicitim od none. Potvrdjen zatvoren dan jeste poznat podatak.",
+      missingOpeningHours: "Nema nijednog poznatog dana iz rasporeda. Potvrdjen zatvoren dan jeste poznat podatak. Status zatvaranja, rad prema programu i period van sezone vode se odvojeno.",
       partialOpeningHours: "Raspored postoji za 1 do 6 dana. Nepoznati dani nisu tretirani kao zatvoreni.",
       expiry: "Istek roka za osvezavanje vodi se odvojeno i ne znaci da satnica ne postoji. Rucni rasporedi se odrzavaju rucno.",
     },
@@ -183,6 +194,9 @@ export function buildVenueGapSnapshot(venues, options) {
       missingOpeningHours: missingOpeningHours.length,
       partialOpeningHours: partialOpeningHours.length,
       closedOnlyHours: rows.filter((venue) => venue.closedOnlyHours).length,
+      temporarilyClosed: rows.filter(venue => venue.hoursStatus === "Privremeno zatvoreno").length,
+      permanentlyClosed: rows.filter(venue => venue.hoursStatus === "Trajno zatvoreno").length,
+      closureNeedsReview: rows.filter(venue => venue.hoursStatus === "Potrebna provera zatvaranja").length,
       expiredCaches: rows.filter((venue) => venue.expiredCache).length,
       invalidTimezones: rows.filter((venue) => venue.timezoneStatus === "Neispravna").length,
       timezoneMismatches: rows.filter((venue) => venue.timezoneStatus === "Razlicita zona u metapodacima").length,
@@ -218,7 +232,8 @@ function runSelfTests() {
   const partial = classifyPublicVenue({ ...venue, hoursJson: schedule([openDay]), hoursExpiresAt: now - 1 }, now);
   assert.equal(partial.partialOpeningHours, true);
   assert.equal(partial.missingOpeningHours, false);
-  assert.equal(partial.expiredCache, true);
+  assert.equal(partial.expiredCache, false);
+  assert.equal(classifyPublicVenue({ ...venue, hoursJson: schedule([openDay], "google"), hoursExpiresAt: now - 1 }, now).expiredCache, true);
   assert.equal(partial.knownDays, "Subota");
   assert.equal(partial.missingDays.includes("Subota"), false);
   assert.equal(classifyPublicVenue({ ...venue, hoursJson: schedule([{ day: 0, closed: true, windows: [] }]) }, now).missingOpeningHours, false);

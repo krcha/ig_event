@@ -7,6 +7,7 @@ const {
   queueRun,
   buildQueueBatch,
   probeRun,
+  dailyRunHealth,
   initializeRunProgress,
   executeNext,
   completeReceipt,
@@ -1009,7 +1010,97 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal((await db.get(runId)).status, "completed");
 }
 
-for (const detail of ["provider_error_row", "provider_no_items_unverified"]) {
+{
+  const db = new MemoryDb();
+  const runId = await queue(db, "daily", Array.from({ length: 12 }, (_, n) => "venue_" + n));
+  const serviceSecret = process.env.CRON_SECRET;
+  const health = () => dailyRunHealth._handler(ctx(db), { serviceSecret });
+  await assert.rejects(dailyRunHealth._handler(ctx(db), {}));
+  for (let slot = 0; slot < 6; slot++) {
+    const workerId = "worker-" + slot;
+    const { receiptId } = await claim(db, runId, workerId);
+    assert.equal((await startProviderAttempt(db, runId, receiptId, workerId)).started, true);
+    await completeReceipt._handler(ctx(db), { runId, receiptId, workerId, serviceSecret,
+      outcome: "failed", detail: "provider_temporarily_unavailable", acquisitionIssues: [{ reason: "provider_error_row" }] });
+  }
+  assert.equal((await health()).outcome, "paused");
+  assert.equal((await health()).temporaryFailures, 6);
+  for (let slot = 0; slot < 6; slot++) assert.equal(await claim(db, runId, "worker-" + slot), null);
+  await db.patch(runId, { apifyBlockedUntil: Date.now() - 1 });
+  for (let slot = 0; slot < 6; slot++) {
+    const workerId = "worker-" + slot;
+    const { receiptId } = await claim(db, runId, workerId);
+    assert.equal((await startProviderAttempt(db, runId, receiptId, workerId)).started, true);
+    await markReceiptPostsPersisted._handler(ctx(db), { runId, receiptId, workerId, serviceSecret, postCount: 0 });
+    assert.equal((await db.get(runId)).apifyPauseCount, undefined);
+    await complete(db, runId, receiptId, workerId, "no_post");
+  }
+  assert.equal((await health()).outcome, "partial");
+  assert.equal((await health()).noPost, 6);
+  assert.equal((await health()).failed, 6);
+}
+
+{
+  const db = new MemoryDb();
+  const serviceSecret = process.env.CRON_SECRET;
+  const runId = await queue(db, "daily", ["a1", "a2", "a3", "a4", "a5", "a6"]);
+  const race = await claim(db, runId, "worker-3");
+  for (let slot = 0; slot < 3; slot++) {
+    const workerId = "worker-" + slot;
+    const { receiptId } = await claim(db, runId, workerId);
+    assert.equal((await startProviderAttempt(db, runId, receiptId, workerId)).started, true);
+    await releaseReceiptForRetry._handler(ctx(db), { runId, receiptId, workerId, serviceSecret, reason: "provider_access_blocked" });
+    assert.equal(await claim(db, runId, workerId), null);
+    assert.equal((await db.get(receiptId)).outcomeDetail, "provider_access_blocked");
+    if (slot < 2) {
+      assert.equal((await startProviderAttempt(db, runId, race.receiptId, "worker-3")).reason, "apify_circuit_open");
+      await db.patch(runId, { apifyBlockedUntil: Date.now() - 1 });
+    }
+  }
+  for (let slot = 3; slot < 6; slot++) {
+    const workerId = "worker-" + slot;
+    const { receiptId } = slot === 3 ? race : await claim(db, runId, workerId);
+    assert.deepEqual(await startProviderAttempt(db, runId, receiptId, workerId),
+      { started: false, reason: "apify_outage_deferred" });
+    assert.equal((await db.get(receiptId)).chargedMicros ?? 0, 0);
+    await completeReceipt._handler(ctx(db), { runId, receiptId, workerId, serviceSecret,
+      outcome: "deferred", detail: "apify_outage_deferred" });
+  }
+  const health = await dailyRunHealth._handler(ctx(db), { serviceSecret });
+  assert.equal(health.outcome, "failed");
+  assert.equal(health.blocked, 6);
+  assert.equal(health.deferred, 6);
+  assert.equal(db.rows("ingestionRunHandleReceipts").reduce((n, row) => n + (row.chargedMicros ?? 0), 0), 30_000);
+}
+
+{
+  const db = new MemoryDb();
+  const serviceSecret = process.env.CRON_SECRET;
+  const runId = await queue(db, "daily", ["one_profile"]);
+  for (let n = 0; n < 3; n++) {
+    const workerId = "worker-" + (n * 6);
+    const row = await claim(db, runId, workerId);
+    const args = { runId, workerId, receiptId: row.receiptId, serviceSecret };
+    if (n === 0) {
+      await startProviderAttempt(db, runId, row.receiptId, workerId);
+      await recordApifyAcquisitionPhase._handler(ctx(db), { ...args, phase: "basic",
+        onlyPostsNewerThan: new Date(Date.now() - 86_400_000).toISOString(), accepted: { runId: "paid" } });
+    } else {
+      assert.equal(row.apifyAcquisition.basic.runId, "paid");
+      assert.equal(row.providerAttemptCount, 1);
+      assert.equal(row.finalApifyReadAttempt, n === 2);
+    }
+    await releaseReceiptForRetry._handler(ctx(db), { ...args, reason: "provider_temporarily_unavailable" });
+    assert.equal((await db.get(runId)).apifyFailureStreak, 1, "A single actor may affect the outage threshold only once.");
+    assert.equal((await db.get(row.receiptId)).chargedMicros, 10_000);
+  }
+  assert.equal(await claim(db, runId, "worker-0"), null);
+  const health = await dailyRunHealth._handler(ctx(db), { serviceSecret });
+  assert.equal(health.temporaryFailures, 1);
+  assert.equal(health.outcome, "failed");
+}
+
+for (const detail of ["provider_error_row", "provider_no_items_unverified", "profile_private", "provider_log_unavailable"]) {
   const db = new MemoryDb();
   const runId = await queue(db, "daily", ["replay_venue"]);
   const workerId = "replay-worker";
@@ -1029,6 +1120,7 @@ for (const detail of ["provider_error_row", "provider_no_items_unverified"]) {
   await recordApifyAcquisitionPhase._handler(ctx(db), args);
   await assert.rejects(() => recordApifyAcquisitionPhase._handler(ctx(db), { ...args, accepted: { runId: "other" } }), /identity/);
   await releaseReceiptForRetry._handler(ctx(db), { runId, receiptId: fetched.receiptId, workerId, reason: "temporary dataset read", serviceSecret: process.env.CRON_SECRET });
+  if (detail === "profile_private") await db.patch(runId, { apifyBlockedUntil: Date.now() + 60_000 });
   const recovered = await claim(db, runId, "read-only-worker");
   assert.deepEqual(recovered.apifyAcquisition, { onlyPostsNewerThan: args.onlyPostsNewerThan, basic: args.accepted });
   assert.equal(recovered.providerAttemptCount, 1);
@@ -1047,6 +1139,10 @@ for (const detail of ["provider_error_row", "provider_no_items_unverified"]) {
   assert.equal(await claim(db, runId, "after-error"), null);
   assert.equal((await db.get(terminal.chunkId)).terminalReceiptCount, 1);
   assert.equal((await probe(db, runId)).failedReceiptCount, 1);
+  assert.equal((await db.get(runId)).apifyFailureStreak, detail === "provider_log_unavailable" ? 1 : undefined);
+  const health = await dailyRunHealth._handler(ctx(db), { serviceSecret: process.env.CRON_SECRET });
+  assert.equal(health.privateProfiles, Number(detail === "profile_private"));
+  assert.equal(health.unverified, Number(detail === "provider_no_items_unverified"));
 }
 
 {

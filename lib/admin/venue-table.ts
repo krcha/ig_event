@@ -1,6 +1,6 @@
 import { normalizeTaxonomyText, venueRequiresPhysicalDetails } from "@/lib/taxonomy/venue-types";
 import { getVenueCoordinates } from "@/lib/venues/coordinates";
-import { parseVenueHoursJson } from "@/lib/venues/venue-hours-cache";
+import { getVenueOperatingStatus, parseVenueHoursJson } from "@/lib/venues/venue-hours-cache";
 import { venueRequiresOpeningHours } from "@/lib/venues/venue-hours-requirement";
 
 export type VenueTableColumn = "name" | "instagram" | "category" | "location" | "hours" | "publication" | "scraping";
@@ -10,7 +10,7 @@ export type VenueTableFilters = {
   instagram: string;
   category: string;
   mapStatus: "all" | "present" | "missing" | "not_applicable";
-  hours: "all" | "known" | "missing" | "google" | "manual" | "osm" | "not_applicable";
+  hours: "all" | "known" | keyof typeof VENUE_HOURS_LABELS;
   publication: "all" | "pending" | "published" | "hidden";
   scraping: "all" | "scraping" | "paused";
 };
@@ -39,13 +39,17 @@ export function getVenueMapState(venue: VenueTableRow): "present" | "missing" | 
   return getVenueCoordinates(venue.latitude, venue.longitude) ? "present" : "missing";
 }
 
-export function getVenueHoursState(venue: VenueTableRow): "google" | "manual" | "osm" | "missing" | "not_applicable" {
+export function getVenueHoursState(venue: VenueTableRow): keyof typeof VENUE_HOURS_LABELS {
   if (!venueRequiresPhysicalDetails(venue.category)) return "not_applicable";
   const hours = parseVenueHoursJson(venue.hoursJson);
-  const source = venue.hoursSource;
+  const operatingStatus = getVenueOperatingStatus(hours);
+  if (operatingStatus) return operatingStatus;
+  const source = venue.hoursSource ?? hours?.source;
+  if (source === "manual" && hours?.eventOnly) return "event_only";
+  if (source === "manual" && hours?.seasons) return "seasonal";
   if (
     (source === "google" || source === "manual" || source === "osm")
-    && hours && hours.source !== "none"
+    && hours && hours.source === source
     && hours.weekly.some((day) => day.closed || day.windows.length > 0)
   ) return source;
   return venueRequiresOpeningHours(venue) ? "missing" : "not_applicable";
@@ -56,6 +60,11 @@ export const VENUE_HOURS_LABELS = {
   manual: "Manual",
   osm: "OpenStreetMap",
   missing: "Missing",
+  event_only: "By event",
+  seasonal: "Seasonal",
+  temporarily_closed: "Temporarily closed",
+  permanently_closed: "Permanently closed",
+  needs_review: "Needs confirmation",
   not_applicable: "Not applicable",
 };
 
@@ -80,7 +89,8 @@ export function filterAndSortVenues<T extends VenueTableRow>(
     if (filters.instagram && !contains(venue.instagramHandle, filters.instagram)) return false;
     if (filters.category !== "all" && venue.category !== filters.category) return false;
     if (filters.mapStatus !== "all" && mapState !== filters.mapStatus) return false;
-    if (filters.hours === "known" ? hoursState === "missing" || hoursState === "not_applicable" : filters.hours !== "all" && filters.hours !== hoursState) return false;
+    if (filters.hours === "known" ? !["manual", "seasonal", "osm", "google"].includes(hoursState)
+      : filters.hours !== "all" && filters.hours !== hoursState && !(filters.hours === "manual" && hoursState === "seasonal")) return false;
     if (filters.publication !== "all" && venue.publicStatus !== filters.publication) return false;
     if (filters.scraping === "scraping" && !venue.scrapeActive) return false;
     if (filters.scraping === "paused" && venue.scrapeActive) return false;

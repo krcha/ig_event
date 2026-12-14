@@ -56,6 +56,8 @@
   "Hours source": {"sr":"Izvor radnog vremena","en":"Hours source","ru":"Источник часов работы"},
   "Hours via Google": {"sr":"Radno vreme sa Google-a","en":"Hours via Google","ru":"Часы работы из Google"},
   "Hours set manually": {"sr":"Ručno uneto radno vreme","en":"Hours set manually","ru":"Часы работы указаны вручную"},
+  "Open during scheduled events": {"sr":"Otvoreno tokom najavljenih događaja","en":"Open during scheduled events","ru":"Открыто во время объявленных мероприятий"},
+  "Seasonal hours": {"sr":"Sezonsko radno vreme","en":"Seasonal hours","ru":"Сезонное расписание"},
   "Hours via OpenStreetMap": {"sr":"Radno vreme sa OpenStreetMap-a","en":"Hours via OpenStreetMap","ru":"Часы работы из OpenStreetMap"},
   "Not available": {"sr":"Nije dostupno","en":"Not available","ru":"Недоступно"},
   "Not captured": {"sr":"Nije zabeleženo","en":"Not captured","ru":"Нет данных"},

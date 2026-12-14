@@ -9,6 +9,7 @@ import type { PublicVenue } from "../venues/public-venue-pages";
 import { isCoordinates } from "./location";
 import { currentProgramme, hasProgrammeStart, eventEndedBeforeArrival, eventStartedBy, isCompassProgrammeInOuting, type CompassMusicProfile, type CompassPlace, type CompassProgramme } from "./compass";
 import { getCompassVenueType } from "./venue-profile";
+import { venueRequiresPhysicalDetails } from "../taxonomy/venue-types";
 
 export const COMPASS_HISTORY_DAYS = 30;
 const MAX_VENUE_PROGRAMMES = 12;
@@ -111,7 +112,7 @@ function groupByVenue<T extends ProgrammeInput>(events: readonly T[]) {
 export function projectOutingDirectory(venues: readonly PublicVenue[]): CompassPlace[] {
   return venues.flatMap(venue => {
     const point = { latitude: venue.latitude!, longitude: venue.longitude! };
-    if (!isCoordinates(point)) return [];
+    if (!isCoordinates(point) || !venueRequiresPhysicalDetails(venue.category)) return [];
     const venueType = getCompassVenueType(venue);
     return [{ ...point, id: venue._id, name: venue.name,
       ...(venue.location ? { address: venue.location } : {}),

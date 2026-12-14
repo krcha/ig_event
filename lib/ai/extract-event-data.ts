@@ -1,3 +1,4 @@
+import { meterUsage } from "./usage-meter";
 import { z } from "zod";
 import { getOpenAiModelEnv, getRequiredEnv } from "@/lib/utils/env";
 import {
@@ -838,6 +839,7 @@ export async function extractEventDataFromInstagramPost(
         );
       }
 
+      meterUsage(payload, openAiVisionModel);
       const responseMetadata: OpenAiOutputFailureMetadata = {
         model: payload.model ?? openAiVisionModel,
         inputTokens: payload.usage?.input_tokens,

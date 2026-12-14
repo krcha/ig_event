@@ -873,6 +873,9 @@ export default defineSchema({
   ingestionRuns: defineTable({
     mode: durableIngestionRunMode,
     status: durableIngestionRunStatus,
+    apifyFailureStreak: v.optional(v.number()),
+    apifyBlockedUntil: v.optional(v.number()),
+    apifyPauseCount: v.optional(v.number()),
     sourceSnapshotKey: v.string(),
     dailyDayKey: v.optional(v.string()),
     selectedHandles: v.optional(v.array(v.string())),

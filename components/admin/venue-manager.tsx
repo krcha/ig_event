@@ -278,7 +278,7 @@ function VenueFormFields({
         <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">
           Opening hours
           <input className={`${INPUT_CLASS} font-mono`} onChange={(event) => onChange({ manualOpeningHours: event.target.value })} placeholder="Mo-Su 18:00-02:00" value={form.manualOpeningHours} />
-          <span className="text-xs font-normal text-muted-foreground">Use opening_hours format. Leave blank to keep saved hours.</span>
+          <span className="text-xs font-normal text-muted-foreground">Leave blank to keep saved hours. Manual hours stay valid until edited. Use opening_hours, event-only, or seasonal weeks such as May-Sep Mo-Su 18:00-02:00 | Oct-Apr Fr-Sa 20:00-03:00.</span>
         </label>
       ) : null}
       <label className="grid gap-1.5 text-sm font-medium">
@@ -602,7 +602,7 @@ export function VenueManager() {
             ...physicalDetails,
             scrapeActive: editForm.scrapeActive,
             publicStatus: editForm.publicStatus,
-            ...(requiresPhysicalDetails && editForm.manualOpeningHours.trim()
+            ...(requiresPhysicalDetails && editForm.manualOpeningHours.trim() && editingVenue && editForm.manualOpeningHours.trim() !== getManualOpeningHoursInput(editingVenue)
               ? { manualOpeningHours: editForm.manualOpeningHours.trim() }
               : {}),
           },
@@ -908,7 +908,7 @@ export function VenueManager() {
                 </th>
                 <th aria-sort={columnSortDirection("hours")} className="px-3 py-1 font-medium" scope="col">
                   <VenueColumnMenu column="hours" disabled={isLoading || isMutating} filterActive={columnFilterActive("hours")} label="Hours" onClear={() => clearColumnFilter("hours")} onSort={sortColumn} sort={tableSort}>
-                    <VenueColumnOptions label="Hours filter" onChange={(value) => updateColumnFilter("hours", value as VenueTableFilters["hours"])} options={[["all", "All hours"], ["known", "Known"], ["missing", "Missing"], ["google", "Google"], ["manual", "Manual"], ["osm", "OpenStreetMap"], ["not_applicable", "Not applicable"]]} value={columnFilters.hours} />
+                    <VenueColumnOptions label="Hours filter" onChange={(value) => updateColumnFilter("hours", value as VenueTableFilters["hours"])} options={[["all", "All hours"], ["known", "Known"], ["missing", "Missing"], ["google", "Google"], ["manual", "Manual"], ["osm", "OpenStreetMap"], ["event_only", "By event"], ["seasonal", "Seasonal"], ["temporarily_closed", "Temporarily closed"], ["permanently_closed", "Permanently closed"], ["needs_review", "Needs confirmation"], ["not_applicable", "Not applicable"]]} value={columnFilters.hours} />
                   </VenueColumnMenu>
                 </th>
                 <th aria-sort={columnSortDirection("publication")} className="px-3 py-1 font-medium" scope="col">

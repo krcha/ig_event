@@ -23,6 +23,7 @@ import {
   type ApprovedCrossPostCampaignAutoCoalesceSummary,
 } from "./approved-cross-post-campaign-automerge";
 import { isCrossPostCampaignLineageEvent } from "./cross-post-campaign-aggregate-attestation";
+import { isExactServiceMerge } from "./exact-service-merge";
 
 type EventStatus = "pending" | "approved" | "rejected";
 
@@ -35,6 +36,7 @@ type ApprovedEventSourceRecord = {
   artists: string[];
   description?: string;
   imageUrl?: string;
+  imageStorageId?: string;
   instagramPostUrl?: string;
   instagramPostId?: string;
   ticketPrice?: string;
@@ -97,6 +99,7 @@ function mapApprovedEventRecord(
     artists: event.artists,
     description: event.description ?? null,
     imageUrl: event.imageUrl ?? null,
+    imageStorageId: event.imageStorageId ?? null,
     instagramPostUrl: event.instagramPostUrl ?? null,
     instagramPostId: event.instagramPostId ?? null,
     ticketPrice: event.ticketPrice ?? null,
@@ -257,10 +260,15 @@ export function buildApprovedEventAutoMergeGroups(
 
 function buildCleanupGroupsForApprovedEvents(
   events: ApprovedEventSourceRecord[],
+  serviceSecret?: string,
 ) {
   const duplicateRecords = events.map(mapApprovedEventRecord);
   const upcomingEvents = filterUpcomingApprovedEventsForDuplicateCleanup(duplicateRecords);
-  const cleanupGroups = buildApprovedEventAutoMergeGroups(upcomingEvents);
+  const rows = new Map(events.map((row) => [row._id, row]));
+  const cleanupGroups = buildApprovedEventAutoMergeGroups(upcomingEvents).filter((group) =>
+    !serviceSecret || isExactServiceMerge(
+      [group.primaryEventId, ...group.duplicateEventIds].map((id) => rows.get(id)!),
+    ));
 
   return {
     scannedEventCount: upcomingEvents.length,
@@ -383,7 +391,7 @@ export async function runApprovedEventAutoMerge(
   for (let pass = 1; pass <= maxPasses; pass += 1) {
     const approvedEvents = await loadApprovedEvents(convex, limit, options?.serviceSecret);
     const { scannedEventCount: nextScannedEventCount, cleanupGroups } =
-      buildCleanupGroupsForApprovedEvents(approvedEvents);
+      buildCleanupGroupsForApprovedEvents(approvedEvents, options?.serviceSecret);
 
     approvedCount = approvedEvents.length;
     scannedEventCount = nextScannedEventCount;
@@ -440,7 +448,7 @@ export async function runApprovedEventAutoMerge(
       options?.serviceSecret,
     );
     finalApprovedCount = postMergeApprovedEvents.length;
-    remainingGroupCount = buildCleanupGroupsForApprovedEvents(postMergeApprovedEvents).cleanupGroups.length;
+    remainingGroupCount = buildCleanupGroupsForApprovedEvents(postMergeApprovedEvents, options?.serviceSecret).cleanupGroups.length;
     if (remainingGroupCount === 0) {
       break;
     }
@@ -450,7 +458,7 @@ export async function runApprovedEventAutoMerge(
     const approvedEvents = await loadApprovedEvents(convex, limit, options?.serviceSecret);
     approvedCount = approvedEvents.length;
     finalApprovedCount = approvedEvents.length;
-    const cleanupResult = buildCleanupGroupsForApprovedEvents(approvedEvents);
+    const cleanupResult = buildCleanupGroupsForApprovedEvents(approvedEvents, options?.serviceSecret);
     scannedEventCount = cleanupResult.scannedEventCount;
     remainingGroupCount = cleanupResult.cleanupGroups.length;
   }

@@ -16,6 +16,7 @@ import {
 } from "../lib/events/event-time.ts";
 import {
   BELGRADE_TIMEZONE,
+  compactCompassHoursJson,
   getVenueOperatingStatus,
   getVenueHoursWindowsForDate,
   parseVenueHoursJson,
@@ -23,6 +24,7 @@ import {
   formatVenueHoursWindow,
 } from "../lib/venues/venue-hours-cache.ts";
 import { resolveEventTimePresentation } from "../lib/events/event-time-presentation.ts";
+import { getOpeningThroughArrival } from "../lib/venues/venue-open-now.ts";
 import {
   createManualVenueHoursPatch,
   fetchVenueHoursPatch,
@@ -114,6 +116,22 @@ function createHoursJson(day) {
     hoursJson: serializeVenueHoursJson(hours), hoursSource: hours.source,
   }));
   const closedMarkup = render(withProof(proof));
+  const eventOnly = parseVenueHoursJson(createManualVenueHoursPatch("event-only", NOW).hoursJson);
+  assert.match(render(eventOnly), /Open during scheduled events/);
+  assert.doesNotMatch(render(eventOnly), /<dl/);
+  const seasonal = createManualVenueHoursPatch("May-Sep Mo-Su 18:00-02:00 | Oct-Apr Mo-Su 16:00-23:00", NOW);
+  const markup = render(parseVenueHoursJson(seasonal.hoursJson));
+  assert.match(markup, /Seasonal hours/);
+  assert.match(markup, /18:00–02:00/);
+  assert.match(markup, /16:00–23:00/);
+  assert.equal(getVenueHoursWindowsForDate(seasonal, WEDNESDAY).windows[0].start, "18:00");
+  assert.equal(getVenueHoursWindowsForDate(seasonal, "2026-12-14").windows[0].start, "16:00");
+  const overnight = { ...seasonal, hoursJson: compactCompassHoursJson(seasonal.hoursJson) };
+  const midnight = Date.parse("2026-10-01T00:00:00+02:00");
+  assert.equal(getOpeningThroughArrival(overnight, midnight, midnight + 60_000).closingAt, midnight + 120 * 60_000);
+  assert.equal(getOpeningThroughArrival(overnight, midnight, midnight + 120 * 60_000), undefined);
+  assert.equal(getOpeningThroughArrival({ ...overnight, hoursSource: "google" }, midnight, midnight + 60_000), undefined);
+  assert.throws(() => createManualVenueHoursPatch("Oct-Apr 18:00-02:00 | Feb-Sep 10:00-22:00", NOW));
   assert.match(closedMarkup, /Temporarily closed/);
   assert.match(closedMarkup, /Regular weekly schedule/);
   assert.match(closedMarkup, /10:00–22:00/);
@@ -988,7 +1006,7 @@ assert.equal(osmHours.weekly.every(day => day.windows.length === 1), true, "Ordi
         _id: "fresh",
         hoursExpiresAt: NOW + 1_000,
         hoursFetchedAt: NOW - 1_000,
-        hoursJson: createHoursJson({ closed: false, day: 3, windows: [] }),
+        hoursJson: createHoursJson({ closed: true, day: 3, windows: [] }).replace('"manual"', '"osm"'),
         hoursSource: "osm",
         isActive: true,
         name: "Fresh Venue",
@@ -1002,7 +1020,7 @@ assert.equal(osmHours.weekly.every(day => day.windows.length === 1), true, "Ordi
         _id: "expired-none",
         hoursExpiresAt: NOW - 1,
         hoursFetchedAt: NOW - 10_000,
-        hoursJson: createHoursJson({ closed: true, day: 3, windows: [] }),
+        hoursJson: JSON.stringify({ version: 1, source: "none", timezone: BELGRADE_TIMEZONE, weekly: [] }),
         hoursSource: "none",
         isActive: true,
         name: "Expired None Venue",

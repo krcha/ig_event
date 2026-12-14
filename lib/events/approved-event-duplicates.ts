@@ -90,6 +90,7 @@ export type ApprovedEventDuplicateRecord = {
   artists: string[];
   description: string | null;
   imageUrl: string | null;
+  imageStorageId?: string | null;
   instagramPostUrl: string | null;
   instagramPostId: string | null;
   ticketPrice: string | null;
@@ -297,7 +298,8 @@ function scoreApprovedEventQuality(
 ): number {
   let score = 0;
 
-  if (event.imageUrl) score += 30;
+  if (event.imageStorageId) score += 40;
+  else if (event.imageUrl) score += 30;
   if (event.instagramPostUrl) score += 18;
   if (event.time) score += 14;
   if (event.ticketPrice) score += 10;
@@ -670,6 +672,7 @@ function toApprovedEventRecord(event: DecoratedDuplicateEvent): ApprovedEventDup
     artists: event.artists,
     description: event.description,
     imageUrl: event.imageUrl,
+    ...(event.imageStorageId ? { imageStorageId: event.imageStorageId } : {}),
     instagramPostUrl: event.instagramPostUrl,
     instagramPostId: event.instagramPostId,
     ticketPrice: event.ticketPrice,

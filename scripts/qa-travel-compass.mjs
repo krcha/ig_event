@@ -72,7 +72,28 @@ assert.equal(eventEndedBeforeArrival({ ...source.event, time: "20:00–04:00" },
 assert.equal(eventEndedBeforeArrival({ ...source.event, time: "20:00–04:00" }, Date.parse("2026-11-18T03:00:00Z")), true);
 const far = place("far", ["techno"], "party", { latitude: 44.82, longitude: 20.49 });
 const closed = { ...techno, id: "closed", hours: undefined };
-const expired = { ...techno, id: "expired", hours: { ...hours, hoursExpiresAt: now - 1 } };
+const expired = { ...techno, id: "expired", hours: { ...hours, hoursSource: "google", hoursJson: hours.hoursJson.replace('"manual"', '"google"'), hoursExpiresAt: now - 1 } };
+const trusted = { ...techno, hours: { ...hours, hoursExpiresAt: now - 1 } };
+assert.deepEqual(compassCandidates([trusted], source, origin, "same", now)[0].afterArrival, { minutes: 418, until: "venueCloses" });
+const saved = place("saved", ["house"], "party", { ...point, latitude: point.latitude + .0002 });
+saved.event.time = "19:00-22:00";
+const eventOnly = { ...hours, hoursJson: JSON.stringify({ ...JSON.parse(hours.hoursJson), weekly: [], eventOnly: true }) };
+assert.equal(compassCandidates([{ ...saved, hours: eventOnly }], source, origin, "same", now).length, 1);
+assert.equal(compassCandidates([{ ...techno, hours: eventOnly }], source, origin, "same", now).length, 0);
+assert.equal(compassCandidates([{ ...saved, hours: eventOnly }], source, origin, "nearby", now + 58 * 60_000).length, 0);
+assert.equal(opening.getOpenNowEventState({ ...saved.event, venueHours: eventOnly }, now), "active");
+assert.equal(opening.getOpenNowEventState({ ...techno.event, venueHours: eventOnly }, now), "possible");
+assert.equal(opening.getOpenNowEventState({ ...saved.event, venueHours: eventOnly }, now + 60 * 60_000), "inactive");
+const preferences = compass.compassPreferences([saved], new Set(["saved"]), new Set(["rock"]));
+const choices = (mode, prefs = preferences) => compassCandidates([techno, saved, rock], source, origin, mode, now, undefined, prefs);
+assert.deepEqual(choices("same").map(row => row.id), ["saved", "techno"]);
+assert.equal(choices("same")[0].preference, "savedProgramme");
+assert.deepEqual(choices("same")[0].afterArrival, { minutes: 57, until: "programmeEnds" });
+assert.equal(choices("different")[0].preference, "favoriteVenue");
+assert.equal(choices("same", { ...preferences, savedEventIds: new Set() })[0].preference, "savedGenre");
+assert.deepEqual(choices("nearby").map(row => row.id), ["techno", "rock", "saved"]);
+assert.ok(choices("nearby").every(row => !row.preference));
+assert.equal(compassCandidates([far, techno], source, origin, "same", now, undefined, { ...preferences, favoriteVenueIds: new Set(["far"]) })[0].id, "techno");
 assert.deepEqual(compassCandidates([far, source, closed, expired, rock, techno], source, origin, "same", now).map(x => x.id), ["techno", "far"]);
 assert.deepEqual(compassCandidates([far, source, closed, rock, techno], source, origin, "different", now).map(x => x.id), ["rock"]);
 assert.deepEqual(compassCandidates([techno], source, origin, "same", Date.parse("2026-11-18T08:00:00Z")), []);
@@ -242,6 +263,7 @@ async function checkCompassChoices() {
     "@/lib/events/nightlife-date": nightlife, "@/lib/venues/venue-open-now": opening,
     "@/lib/travel/copy": travelCopy, "@/lib/travel/duration": { formatTravelDuration },
     "@/lib/travel/outing-request": outingRequest,
+    "@/components/providers/user-library-provider": { useUserLibrary: () => ({ savedEventIds: new Set(), favoriteVenueIds: new Set() }) },
     "./compass-location-step": { CompassLocationStep: "geolocation" },
     "./compass-match-spectrum": { CompassMatchSpectrum: "match" },
     "./user-location": { useUserLocation: () => ({ position, status: "ready" }) },

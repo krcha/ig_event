@@ -107,6 +107,7 @@ import type * as internal_migrations_sourceOccurrenceCanonicalPayload from "../i
 import type * as internal_migrations_sourceOccurrenceTopologyAudit from "../internal/migrations/sourceOccurrenceTopologyAudit.js";
 import type * as internal_migrations_venueIdentity from "../internal/migrations/venueIdentity.js";
 import type * as internal_namedPendingVenueApproval from "../internal/namedPendingVenueApproval.js";
+import type * as internal_publicationRecheck from "../internal/publicationRecheck.js";
 import type * as internal_publicationSourceReads from "../internal/publicationSourceReads.js";
 import type * as internal_receiptTopologyCoverage from "../internal/receiptTopologyCoverage.js";
 import type * as internal_reconciliationApplyReadiness from "../internal/reconciliationApplyReadiness.js";
@@ -283,6 +284,7 @@ declare const fullApi: ApiFromModules<{
   "internal/migrations/sourceOccurrenceTopologyAudit": typeof internal_migrations_sourceOccurrenceTopologyAudit;
   "internal/migrations/venueIdentity": typeof internal_migrations_venueIdentity;
   "internal/namedPendingVenueApproval": typeof internal_namedPendingVenueApproval;
+  "internal/publicationRecheck": typeof internal_publicationRecheck;
   "internal/publicationSourceReads": typeof internal_publicationSourceReads;
   "internal/receiptTopologyCoverage": typeof internal_receiptTopologyCoverage;
   "internal/reconciliationApplyReadiness": typeof internal_reconciliationApplyReadiness;
