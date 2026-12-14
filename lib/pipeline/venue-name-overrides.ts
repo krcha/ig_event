@@ -4,7 +4,6 @@ import { parse } from "csv-parse/sync";
 import { normalizeHandle } from "@/lib/pipeline/venue-normalization";
 
 
-/** MIGRATION / OPERATOR COMPATIBILITY ONLY. */
 
 const VENUE_NAME_OVERRIDES_CSV_PATH = path.join(
   process.cwd(),

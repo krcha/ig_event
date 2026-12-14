@@ -386,9 +386,6 @@ export async function getPublicDuplicateEventIds(
   return duplicateIds;
 }
 
-/**
- * Single public-window storage boundary.
- */
 async function loadApprovedWindowRawPage(
   ctx: QueryCtx,
   mode: PublicationReadMode,

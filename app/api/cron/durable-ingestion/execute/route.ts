@@ -382,7 +382,6 @@ export async function POST(request: Request) {
       }
     }
     if (!alreadyFetched || claimed.apifyAcquisition) {
-      // legacy singleton paid-fetch lease
       const receiptId = claimed.receiptId;
       const issues: InstagramAcquisitionIssue[] = [];
       let noItemsOnly = false;

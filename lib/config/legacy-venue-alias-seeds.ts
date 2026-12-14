@@ -1,4 +1,3 @@
-/** LEGACY COMPATIBILITY ONLY. */
 export type LegacyVenueAliasSeed = {
   aliases: readonly string[];
   canonicalHandle: string;
