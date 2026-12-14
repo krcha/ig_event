@@ -125,6 +125,7 @@ import type * as internal_reconciliationSourcePersistence from "../internal/reco
 import type * as internal_reconciliationVerificationInputs from "../internal/reconciliationVerificationInputs.js";
 import type * as internal_requestBounds from "../internal/requestBounds.js";
 import type * as internal_retentionReceiptCoverage from "../internal/retentionReceiptCoverage.js";
+import type * as internal_reviewedReceiptCompaction from "../internal/reviewedReceiptCompaction.js";
 import type * as internal_schedulePublishedDiscovery from "../internal/schedulePublishedDiscovery.js";
 import type * as internal_sourceConflictReviewContext from "../internal/sourceConflictReviewContext.js";
 import type * as internal_sourceOccurrenceLimits from "../internal/sourceOccurrenceLimits.js";
@@ -298,6 +299,7 @@ declare const fullApi: ApiFromModules<{
   "internal/reconciliationVerificationInputs": typeof internal_reconciliationVerificationInputs;
   "internal/requestBounds": typeof internal_requestBounds;
   "internal/retentionReceiptCoverage": typeof internal_retentionReceiptCoverage;
+  "internal/reviewedReceiptCompaction": typeof internal_reviewedReceiptCompaction;
   "internal/schedulePublishedDiscovery": typeof internal_schedulePublishedDiscovery;
   "internal/sourceConflictReviewContext": typeof internal_sourceConflictReviewContext;
   "internal/sourceOccurrenceLimits": typeof internal_sourceOccurrenceLimits;

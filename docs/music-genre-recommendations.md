@@ -12,18 +12,22 @@ permission. The compass uses distance and opening hours for an immediate visit.
 
 The ordered scale runs from strong contrast (0) to the same music or activity
 (100). Similar results score at least 70 and different results at most 30.
-The reason attached to each result describes the matching evidence. Scores
-are product rules; distance resolves ties on the compass. Sharing a format or
-venue type supports a different score from sharing explicit genres.
+The compass checks the requested evidence before ordering eligible destinations
+by distance. The same announced programme must be active now and at arrival.
+Verified hours must cover the trip and remain fresh through arrival. Closing
+or ending at the arrival minute disqualifies the result. A fresh street route
+can rule out a destination. Nearby mode can show an open venue without a
+programme and stays separate from both vibe choices.
 
 `lib/taxonomy/music-genre-relations.ts` defines one-hop relationships.
-House and techno are related; electronic dance music and regional folk can
-be strong contrast. A mixed programme with a clear musical overlap cannot
-become a strong contrast. Estimates can help find similar results and have
-less weight than sourced evidence. Verified venue contrast remains available
-when the programme has insufficient evidence, and is presented as a venue
-suggestion. A known, open cocktail bar can match another cocktail bar even
-without a listing.
+House and techno are related. Rock can contrast with house. Music that overlaps
+the reference, unknown genres and an unclassified activity cannot establish
+musical contrast. A confirmed different activity such as film can qualify.
+Estimates carry less weight than sourced evidence. An explicit venue reference
+can be compared with a typed destination offering a current programme.
+Recent music can support the source only. It requires at least three distinct
+dates within thirty days and two-thirds support among up to twelve recent
+music dates, including unknown nights in the denominator.
 
 `lib/travel/venue-profile.ts` contains the reviewed Belgrade profiles and
 their sources. It binds existing records to their venue identity and checks
