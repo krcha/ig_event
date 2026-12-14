@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { DomainError } from "../../lib/domain/errors";
 import { canonicalizeSourceUrlOrEmpty } from "../../lib/domain/source-url";
 import { normalizeHandle } from "../../lib/domain/venues/normalization";
 import { isVenuePublic } from "../../lib/venues/venue-lifecycle";
@@ -71,11 +72,11 @@ function fallbackVenueClaims(
         evidence.some((item) => item?.source !== "caption" &&
           item?.source !== "poster" && item?.source !== "alt_text")
       ) {
-        throw new Error("Venue account fallback lacks exact coalesced schedule evidence.");
+        throw new DomainError("SOURCE_NOT_GROUNDED", "Venue account fallback lacks exact coalesced schedule evidence.");
       }
       const matches = quotes.map((quote) => entries.filter((entry) => text(entry?.source_text) === quote));
       if (matches.some((rows) => rows.length === 0)) {
-        throw new Error("Venue account fallback coalesced row quotes do not match the saved source.");
+        throw new DomainError("SOURCE_NOT_GROUNDED", "Venue account fallback coalesced row quotes do not match the saved source.");
       }
       selected = matches.flat();
     } else {
@@ -84,7 +85,7 @@ function fallbackVenueClaims(
       : entries.length === 1 ? entries : [];
     }
     if (selected.length === 0 || selected.some((entry) => entry === null)) {
-      throw new Error("Venue account fallback lacks its exact selected schedule row.");
+      throw new DomainError("SOURCE_NOT_GROUNDED", "Venue account fallback lacks its exact selected schedule row.");
     }
     claims.push(...selected.map((entry) => text(entry?.venue)));
   }
@@ -123,7 +124,7 @@ export async function assertSourceAccountVenueFallbackPolicy(
     canonicalizeSourceUrlOrEmpty("instagram", text(fields.sourceGroundingInstagramPostUrl)) !== postUrl ||
     persistedPost.analysisResultJson !== candidate.rawExtractionJson
   ) {
-    throw new Error("Venue account fallback lacks exact persisted source evidence.");
+    throw new DomainError("SOURCE_NOT_GROUNDED", "Venue account fallback lacks exact persisted source evidence.");
   }
 
   const sourceRows = await ctx.db
@@ -137,7 +138,7 @@ export async function assertSourceAccountVenueFallbackPolicy(
     candidate.venueId !== undefined;
   const venueId = reviewUnmappedAccount ? candidate.venueId : source?.venueId;
   if (!source?.active || (!reviewUnmappedAccount && source.role !== "venue") || !venueId) {
-    throw new Error("Venue account fallback requires one active mapped venue account.");
+    throw new DomainError("SOURCE_NOT_GROUNDED", "Venue account fallback requires one active mapped venue account.");
   }
   const venue = await ctx.db.get(venueId);
   if (
@@ -148,7 +149,7 @@ export async function assertSourceAccountVenueFallbackPolicy(
     normalizeHandle(candidate.venueInstagramHandle ?? "") !== sourceHandle ||
     (candidate.venueId !== undefined && candidate.venueId !== venue._id)
   ) {
-    throw new Error("Venue account fallback must bind the exact public catalog venue.");
+    throw new DomainError("SOURCE_NOT_GROUNDED", "Venue account fallback must bind the exact public catalog venue.");
   }
 
   const accountResolution = await resolveVenueForWrite(ctx, `@${sourceHandle}`);
@@ -157,7 +158,7 @@ export async function assertSourceAccountVenueFallbackPolicy(
     accountResolution.venueFields.venueId !== venue._id ||
     accountResolution.canonicalVenueName !== venue.name
   ) {
-    throw new Error("Venue account fallback account identity is unresolved or ambiguous.");
+    throw new DomainError("SOURCE_NOT_GROUNDED", "Venue account fallback account identity is unresolved or ambiguous.");
   }
   const claims = fallbackVenueClaims(fields, raw);
   const resolutions = await resolveVenueClaimsForWrite(ctx, claims);
@@ -166,7 +167,7 @@ export async function assertSourceAccountVenueFallbackPolicy(
     return resolved?.resolution.status !== "resolved" ||
       resolved.venueFields.venueId !== venue._id;
   })) {
-    throw new Error("Venue account fallback cannot replace an explicit different or unresolved venue.");
+    throw new DomainError("SOURCE_NOT_GROUNDED", "Venue account fallback cannot replace an explicit different or unresolved venue.");
   }
   if (reviewUnmappedAccount) return "unverified_venue_account";
 }

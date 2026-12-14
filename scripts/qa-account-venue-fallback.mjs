@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { assertSourceAccountVenueFallbackPolicy } from "../convex/eventDomain/sourceAccountVenueFallback.ts";
+import { isHumanApprovalIneligibleError } from "../lib/domain/moderation/errors.ts";
 
 const venue = {
   _id: "venue-account-hall",
@@ -160,10 +161,20 @@ async function rejects(label, options) {
   const input = fixture(options);
   await assert.rejects(
     assertSourceAccountVenueFallbackPolicy(input.ctx, input.candidate, input.persistedPost),
-    /Venue account fallback/u,
+    (error) => {
+      assert.match(error.message, /Venue account fallback/u);
+      assert.equal(error.code, "SOURCE_NOT_GROUNDED");
+      return isHumanApprovalIneligibleError(error);
+    },
     label,
   );
 }
+
+const oversized = fixture({ raw: { schedule_entries: Array.from({ length: 97 }, () => ({})) } });
+await assert.rejects(
+  assertSourceAccountVenueFallbackPolicy(oversized.ctx, oversized.candidate, oversized.persistedPost),
+  (error) => /safe schedule row bound/u.test(error.message) && !isHumanApprovalIneligibleError(error),
+);
 
 const exact = await accepts("An active known account can bind its exact public venue when no venue is stated.");
 assert.ok(exact.queries.some((query) => query.table === "instagramSources" && query.limit === 2));

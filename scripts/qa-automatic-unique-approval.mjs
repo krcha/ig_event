@@ -875,6 +875,36 @@ const happySweep = makeHappySweepContext();
 const originalHappyNow = Date.now;
 try {
   Date.now = () => proofAsOfMs;
+  const unmapped = makeHappySweepContext();
+  const pending = await unmapped.ctx.db.get(unmapped.eventId);
+  pending.normalizedFieldsJson = JSON.stringify({
+    ...JSON.parse(pending.normalizedFieldsJson),
+    venueAccountFallbackVersion: 1,
+    venueSource: "handle_map",
+    trustedVenueSource: true,
+    sourceAccountRole: "venue",
+  });
+  const unchanged = structuredClone(pending);
+  const unmappedArgs = {
+    items: [{ id: pending._id, expectedUpdatedAt: pending.updatedAt }],
+    asOfMs: proofAsOfMs,
+    serviceSecret: "qa-diagnostic-secret",
+  };
+  const accountCheck = await diagnosePending._handler(unmapped.ctx, unmappedArgs);
+  assert.equal(accountCheck.items[0].holdReason, "ineligible_source_policy");
+  assert.equal(accountCheck.items[0].eligible, false);
+  assert.equal(unmapped.writes.length, 0);
+  const accountSweep = await sweepPage._handler(unmapped.ctx, {});
+  assert.equal(accountSweep.approvedCount, 0);
+  assert.deepEqual(await unmapped.ctx.db.get(unmapped.eventId), unchanged);
+  assert.equal([...unmapped.tables.get("automaticUniqueApprovalState").values()][0].classificationErrorCount, 0);
+  assert.equal([...unmapped.tables.get("automaticApprovalHolds").values()][0].holdReason, "ineligible_source_policy");
+  const readTable = unmapped.ctx.db.query;
+  unmapped.ctx.db.query = (table) => {
+    if (table === "instagramSources") throw new Error("Account lookup unavailable");
+    return readTable(table);
+  };
+  await assert.rejects(diagnosePending._handler(unmapped.ctx, unmappedArgs), /Account lookup unavailable/);
   const observedBeforeApproval = await diagnosePending._handler(happySweep.ctx, { items: [{ id: happySweep.eventId, expectedUpdatedAt: 10 }], asOfMs: proofAsOfMs, serviceSecret: "qa-diagnostic-secret" });
   assert.equal(observedBeforeApproval.items[0].eligible, true);
   assert.equal(observedBeforeApproval.items[0].sourceProofReason, "complete");
