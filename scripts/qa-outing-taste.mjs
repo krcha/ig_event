@@ -125,6 +125,14 @@ assert.notEqual(sorted[1].venue, sorted[0].venue);
 assert.equal(discoverDeck(events, memory, now, id(3))[0]._id, id(3));
 assert.equal(artistProfile(" @The_Act ").id, artistProfile("the_act").id);
 assert.equal(venueCard("k17e6bhe8pb9kbs1wm2a6jy0y5897n7j", "wrong"), undefined);
+for (const [id, handle, type] of [
+  ["k17a8hsmtsfns08846rtrs16gn8c7frw", "agapepoollounge", "event-space"],
+  ["k172shzpe5qrej18ya7fp85zf18c72vc", "bazeni_diamondgarden", "recreation"],
+  ["k174sj0wgsgrt70smq94dgenth8c7ye2", "sipajnepitajkafana", "club"],
+]) {
+  assert.equal(venueCard(id, handle)?.type, type);
+  assert.equal(venueCard(id, "unrelated"), undefined);
+}
 const taxonomy = {
   primaryCategory: "party",
   categories: ["party"],

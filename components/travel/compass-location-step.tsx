@@ -18,7 +18,7 @@ export function CompassLocationStep({ onEditPlan, onArea }: { onEditPlan: () => 
     <p className={styles.intro}>{travelText(locale, "locationIntro")}</p>
     <button className={styles.primary} type="button" disabled={!mounted || status === "loading"} onClick={requestLocation}><LocateFixed size={18} />{travelText(locale, status === "loading" ? "locating" : "locate")}</button>
     {error ? <p role="status" className={styles.error}>{error}</p> : null}
-    {onArea && <select aria-label={travelText(locale,"areaStart")} className={styles.areaSelect} value="" onChange={event=>{if(event.target.value)onArea(compassAreas[Number(event.target.value)]);}}>
+    {onArea && <select disabled={!mounted} aria-label={travelText(locale,"areaStart")} className={styles.areaSelect} value="" onChange={event=>{if(event.target.value)onArea(compassAreas[Number(event.target.value)]);}}>
       <option value="">{travelText(locale,"areaStart")}</option>
       {compassAreas.map((area,index)=><option key={area.label} value={index}>{area.label}</option>)}
     </select>}
