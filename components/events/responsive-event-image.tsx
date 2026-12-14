@@ -20,7 +20,6 @@ export function ResponsiveEventImage({
   const srcSet = getResponsiveEventImageSrcSet(src, version, maxWidth);
   const fallbackWidth = maxWidth === undefined || maxWidth > 768 ? 768 : maxWidth;
   const image = (
-    // eslint-disable-next-line @next/next/no-img-element -- First-party bounded image derivatives provide srcset directly.
     <img
       {...props}
       alt={props.alt}

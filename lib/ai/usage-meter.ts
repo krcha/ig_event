@@ -16,7 +16,6 @@ export function usageSample(envelope: unknown, requestedModel: string) {
   const tier = payload.service_tier ?? "default";
   const long = input > 272000;
   const multiplier = tier === "default" || tier === "auto" ? 1 : tier === "flex" ? 0.5 : null;
-  // Standard token prices per million. Tool charges and contract-specific adjustments are excluded.
   const micros = /^gpt-6-luna(?:-\d{4}-\d{2}-\d{2})?$/.test(model) && multiplier !== null
     ? ((0.10 * (input - cached - writes) + 0.01 * cached + 0.125 * writes) * (long ? 2 : 1)
       + 0.50 * output * (long ? 1.5 : 1)) * multiplier : null;

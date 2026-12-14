@@ -9,7 +9,6 @@ MAX_DRAINED_RUNS=32
 MAX_DISCOVERY_PAGES=64
 
 [[ -r "$ENV_FILE" ]] || { echo "missing cron environment" >&2; exit 78; }
-# shellcheck disable=SC1090
 . "$ENV_FILE"
 : "${APP_ORIGIN:?missing APP_ORIGIN}" "${CRON_SECRET:?missing CRON_SECRET}"
 

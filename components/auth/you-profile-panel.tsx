@@ -250,8 +250,6 @@ export function YouProfilePanel() {
   return (
     <section className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-3 pb-5 sm:gap-4">
       <div className="rounded-[18px] border border-[rgba(255,255,255,0.07)] bg-[#1B2233] px-4 py-5 text-center sm:px-5">
-        { }
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           alt={displayName}
           className="mx-auto h-[60px] w-[60px] rounded-[18px] border border-white/[0.08] bg-white/[0.05] object-cover shadow-[0_18px_42px_-26px_rgba(139,134,251,0.9)]"

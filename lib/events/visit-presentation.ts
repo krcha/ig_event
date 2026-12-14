@@ -69,7 +69,6 @@ function formatAmount(locale: Locale, { amount, unit }: VisitAmount) {
   return unit ? amount + " " + visitText(locale, unit) : amount;
 }
 
-// Translate only complete known price descriptions. Preserve every qualifier for all others.
 function priceBreakdown(locale: Locale, price: string): VisitRow[] {
   const text = (key: keyof typeof labels) => visitText(locale, key);
   const screening = /^Free screening; ([\d,.]+ RSD) reservation deposit per person, redeemable on drinks and snacks$/iu.exec(price);

@@ -77,7 +77,7 @@ for (const reduced of [false, true]) {
   };
   class ResizeObserver { constructor(callback) { resized=callback; } observe(element) { observed.add(element); } disconnect() { resizeDisconnected=true; } }
   class MutationObserver { constructor(callback) { mutation=callback; } observe() {} disconnect() { mutationDisconnected=true; } }
-  const { useDiscoverViewportFit } = compile("components/discover/use-discover-viewport-fit.ts", {
+  const { useDiscoverViewportFit: runViewportFit } = compile("components/discover/use-discover-viewport-fit.ts", {
     react: { useLayoutEffect: effect => { cleanup=effect(); } },
   }, { window, document, ResizeObserver, MutationObserver });
   const settle = () => {
@@ -87,8 +87,7 @@ for (const reduced of [false, true]) {
     }
   };
   const height = () => values.get("--discover-stage-height");
-  // eslint-disable-next-line react-hooks/rules-of-hooks -- Exercise the compiled hook with the mocked effect runtime above.
-  useDiscoverViewportFit({current:surface},true);settle();
+  runViewportFit({current:surface},true);settle();
   assert.equal(height(),"614px","An absent streamed nav uses a safe height estimate, not a zero top edge.");
   navigation={getBoundingClientRect:()=>({height:navigationHeight})};navigationHeight=93;stageTop=180;
   mutation();settle();

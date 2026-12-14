@@ -50,8 +50,6 @@ function cleanLine(line: string) {
 
 const unsafeSeller = /scam|prevar[ae]|fake|invalid|do not buy|ne kupujte|не купујте|превара|ne važe|ne vaze|povraćaj|refund|obustav|nije u prodaji|nisu dostupne|(?:nisu|nema|nema više) (?:u prodaji|karata|ulaznica)|prodaja (?:je )?završena/iu;
 
-// A named outlet is useful even when the organiser supplied no event URL.
-// Return only fixed labels. Never turn a handle or a bare domain into a link.
 function readTicketSeller(lines: readonly string[]) {
   const sellers = new Set<string>();
   const sales = lines.map((line) => line.normalize("NFKC").replace(/\s+/gu, " ").trim()).filter(Boolean);
@@ -80,8 +78,6 @@ function paidAdmission(line: string) {
   return amount ? amount.replace(".", "") + " RSD" : undefined;
 }
 
-// A schedule may advertise different prices on the same date. Require a complete
-// local caption block for every entry before accepting its own admission line.
 export function readSplitSessionPrice(row: Source) {
   if (row.ticketPrice || !row.sourceCaption || row.dateEvidenceSource !== "caption" ||
       !row.dateEvidenceText || !row.timeEvidenceText || row.timeSource !== "schedule_entry" ||

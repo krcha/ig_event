@@ -53,7 +53,6 @@ function act(s: string) {
 
 export const pairedProgrammeNotice = "The venue also lists this performance in its programme.";
 
-// A spelling variation can nominate a review. It never authorizes a merge alone.
 function actMatches(a: string, b: string) {
   const x = act(a), y = act(b);
   return x.length >= 5 && (x === y || (x.length >= 6 && x.replace(/c$/u, "k") === y.replace(/c$/u, "k")));

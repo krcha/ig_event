@@ -40,7 +40,6 @@ function doorTime(line: string) {
   return text ? normalizeEventTime(text).startLabel : undefined;
 }
 
-// Admission evidence never becomes a start time, a calendar entry or a schema fact.
 export function readDoorsOnly(event: {
   status: string;
   date: string;
@@ -183,7 +182,6 @@ function packageFacts(lines: readonly string[], price?: string) {
   return details;
 }
 
-// Only the revision-checked, single-occurrence caption may supply actionable contacts.
 export function readVisitorDetails(source: BoundCaption, lines: readonly string[], start?: string) {
   const cleaned = lines.map((line) => line.replace(/^(?:[📲📱📞🚪⚠]\ufe0f?|[-•])\s*/u, "").replace(/\s+/gu, " ").trim());
   const caption = cleaned.join("\n");

@@ -126,7 +126,6 @@ export function attachReviewedEventMapAddresses(
   const reviewedById = new Map(reviewedLocations.map((venue) => [venue.id, venue]));
 
   return events.map((event) => {
-    // A point may stay fixed when the venue adds a house number or entrance.
     if (/\p{L}\.?\s+(?:\d{1,4}\p{L}?(?:[-/]\d{1,4}\p{L}?)?|bb|бб)(?=[\s,]|$)/iu.test(event.venueLocation ?? "")) {
       return event;
     }

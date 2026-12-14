@@ -114,8 +114,6 @@ export function reviewedReceiptRepresentativeBinding(expected: Expected, event: 
   };
 }
 
-// Only the service preview + digest-confirmed apply path may reconcile a missing
-// time. Both records still need independent dated evidence and a unique session.
 export function reviewedProgrammeBinding(
   expected: Expected, event: Doc<"events">, venue: Doc<"venues">,
 ): Expected | null {
@@ -283,8 +281,6 @@ async function refreshRepairedRepresentatives(ctx: MutationCtx, affected: Set<Id
   for (const id of affected) {
     const event = await readCtx.db.get(id);
     if (!event) throw new Error("A receipt representative disappeared during repair.");
-    // Each held date needs its own full duplicate scan. Keep shared receipt checks atomic,
-    // but leave other held dates for their own review instead of exhausting the read limit.
     if (event.publicationState !== "publishable" && (id !== selected || !canRecheck(event))) continue;
     const patch = toPublicationPatch(await evaluateEventPublication(readCtx, event), event);
     if (event.publicationState === "publishable" && patch.publicationState !== "publishable") {

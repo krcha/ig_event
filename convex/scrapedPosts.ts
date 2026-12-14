@@ -901,7 +901,6 @@ export const upsertManyByHandle = mutation({
       void _rawPostedAt;
       const parsedPostedAtMs = parsePostedAtMs(post.postedAt);
       const effectivePostedAtMs = parsedPostedAtMs ?? existing?.postedAtMs;
-      // Keep the original timestamp bytes when a provider changes only the UTC offset representation.
       const effectivePostedAt =
         parsedPostedAtMs !== undefined && parsedPostedAtMs !== parsePostedAtMs(existing?.postedAt)
           ? post.postedAt : existing?.postedAt;

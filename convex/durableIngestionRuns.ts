@@ -1433,7 +1433,6 @@ export const completeReceipt = mutation({
       if (args.outcome !== "failed") throw new Error("Acquisition issues without persisted posts require a failed receipt.");
       validateAcquisitionIssues(args.acquisitionIssues, run.controls.resultsLimit);
       if (!apifyFailureDetail(receipt)) {
-        // Count an unavailable verification log only after its read-only retry fails.
         const reason = args.detail === "provider_log_unavailable" ? "provider_temporarily_unavailable" : args.detail;
         await noteProviderFailure(ctx, run, reason, now);
       }

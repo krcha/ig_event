@@ -91,6 +91,28 @@ and `npm run build` with timeouts.
 Start from `.env.example` locally and `.env.production.example` in production.
 Never commit filled env files and never bake secrets into the image.
 
+- Set `CLERK_AUTHORIZED_PARTIES` to the canonical and legacy public app origins
+  (`https://eventzeka.com` and `https://events.ineedtofeedmyrabbit.com`), separated
+  by a comma or space. Keep `CONVEX_PREVIEW_DEPLOY_KEY` local to preview tooling.
+- Use a browser-reachable `NEXT_PUBLIC_CONVEX_URL`. For self-hosting, match it to
+  `CONVEX_CLOUD_ORIGIN`, leave `CONVEX_DEPLOYMENT` blank for deploys and imports,
+  and keep `CONVEX_SELF_HOSTED_ADMIN_KEY` private. The optional server-side
+  `CONVEX_PUBLIC_READ_URL` must route to that same backend on the private network.
+  Leave it empty for hosted Convex.
+- Set `ANALYTICS_OWNER_CLERK_USER_ID` in the app and Convex to one ID from
+  `ADMIN_CLERK_USER_IDS`. The default applies only when there is exactly one admin.
+  Leave `ANALYTICS_COUNTRY_HEADER` blank unless a trusted proxy overwrites it
+  and blocks direct origin access. Vercel supplies country data automatically.
+  Keep the optional MMDB file outside Git. Enable `ANALYTICS_TRUST_PROXY` only
+  on a private listener directly behind the proxy that appends `X-Forwarded-For`.
+- Keep Apify as the default until the alternative passes login and real-post
+  comparisons. Start with basic profile data and fetch carousel details as
+  needed. Both stages share `APIFY_MAX_TOTAL_CHARGE_USD_PER_RUN`. Enable fresh
+  paid requests only after the saved backlog drains and continuation is approved.
+- Also set `AUTONOMOUS_MODERATION_EXECUTOR_ORIGIN` in Convex for five-minute
+  recovery. Discovery uses the same origin unless `EVENT_DISCOVERY_EXECUTOR_ORIGIN`
+  overrides it in Convex.
+
 Required or expected runtime variables:
 
 ```env

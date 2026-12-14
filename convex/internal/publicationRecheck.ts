@@ -18,7 +18,6 @@ const LOOKBACK = 90 * 60_000;
 export function dueForReview(event: Doc<"events">, startedAt: number, directoryChanged: boolean) {
   if (event.date === getBelgradeDayKey(startedAt) || event.updatedAt >= startedAt - LOOKBACK) return true;
   if (event.publicationReason === "venue_unresolved" && directoryChanged) return true;
-  // Rotate untouched rows through twelve hourly runs so indirect evidence changes are still picked up.
   let hash = 0;
   for (const ch of event._id) hash = (Math.imul(hash, 31) + ch.charCodeAt(0)) >>> 0;
   return hash % 12 === Math.floor(startedAt / HOUR) % 12;
@@ -78,7 +77,6 @@ export const sweep = internalAction({
       try {
         if (await ctx.runMutation(refs.recheck, item)) published++;
       } catch {
-        // A rejected write must roll back independently of the rest of this page.
         errors++;
       }
     }

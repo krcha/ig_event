@@ -22,7 +22,6 @@ import { diagnoseCompleteAutomaticUniqueSourceProof } from "../automaticUniqueSo
 import { markSourceOccurrenceTopologyMutation } from "../sourceOccurrenceTopologyEpoch";
 import { canRecheck } from "./publicationEligibility";
 
-// Complex names are shared by several venues and must never become global aliases.
 const premises = [
   ["elizabeth.belgrade", "hotel the bristol", "elizabeth bristol", "elizabeth", "karadjordjeva 50 beograd 11000"],
   ["beatricethebristol", "the bristol hotel", "beatrice", "beatrice", "karadjordjeva 50 hotel bristol"],
@@ -41,8 +40,6 @@ export function ownerConfirmsPremises(handle: string, claims: string[], venueNam
     folded.includes(" " + self + " "));
 }
 
-// Accept a transposed club label only when the same notice explicitly locates
-// the show at a unique directory handle. Never treat a building as a room.
 export function reorderedClubClaim(claim: string, caption: string) {
   const match = /^(club|klub) ([\p{L}\d][\p{L}\d./ -]{1,42})$/iu.exec(claim.trim());
   if (!match || programmeWithdrawnOrMoved(caption) || /\b(?:sala|room|stage|bina|hall|hala|klub|club)\b/iu.test(match[2])) return;

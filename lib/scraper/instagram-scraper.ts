@@ -1190,7 +1190,6 @@ function profileSignal(item: ApifyInstagramItem, handle: string): InstagramProvi
   const code = typeof item.error === "string" ? item.error.trim().toLowerCase() : "";
   const exactUrl = item.url === profileUrl || item.url === profileUrl.slice(0, -1);
   const exactUsername = typeof item.username === "string" && item.username.toLowerCase() === handle;
-  // Missing-profile rows can omit inputUrl. Require both remaining identifiers.
   if (code === "not_found" && item.inputUrl === undefined && exactUsername && exactUrl &&
       item.errorDescription === "Profile does not exist") return "profile_not_found";
   if (item.inputUrl !== profileUrl) return;
@@ -1204,7 +1203,6 @@ function profileSignal(item: ApifyInstagramItem, handle: string): InstagramProvi
   }
   if (["profile_private", "private_profile", "private_account"].includes(code)) return "profile_private";
   if (["profile_not_found", "user_not_found", "account_not_found"].includes(code)) return "profile_not_found";
-  // A generic no_items or "empty or private" message is not proof of a private profile.
   if (code === "no_items" && typeof item.errorDescription === "string") {
     if (/^(?:this |the )?(?:profile|account) is private[.!]?$/i.test(item.errorDescription.trim())) return "profile_private";
     if (/^(?:this |the )?(?:profile|user|account) (?:was )?not found[.!]?$/i.test(item.errorDescription.trim())) return "profile_not_found";
@@ -1368,7 +1366,6 @@ export async function scrapeInstagramAccount(
         }
       };
       let response = await send();
-      // Only an explicit admission rejection permits a second dispatch. A lost response can conceal a paid run.
       if (phaseInput.dataDetailLevel === "basicData" && options.onApifyRunAccepted &&
           response.status === 429 && !options.resumeApify && /^\d$/.test(response.headers.get("retry-after") ?? "")) {
         const delay = Math.max(1, Number(response.headers.get("retry-after"))) * 1_000;

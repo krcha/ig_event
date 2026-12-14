@@ -24,7 +24,6 @@ export function selectStructuredOutput(value: unknown, legacy: "joined" | "first
   const aggregate = typeof envelope.output_text === "string" ? envelope.output_text : undefined;
   const phased = messages.some(item => item.phase != null);
   if (phased) {
-    // A Responses aggregate may include commentary. Only the final message can support structured claims.
     const final = messages.at(-1);
     if (final?.phase !== "final_answer" || messages.slice(0, -1).some(item => item.phase !== "commentary")) return invalid;
     const parts = items(final.content);

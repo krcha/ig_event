@@ -1,4 +1,3 @@
-// Preserve the live Code-node failure surface for blocked publication outcomes.
 export function assertSocialPublicationResult(result) {
   const allowed = new Set(['published', 'dry_run', 'skipped_already_published',
     'skipped_no_events', 'skipped_special_publication_day',

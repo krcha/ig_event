@@ -1,6 +1,5 @@
 import { buildApplicationSecurityHeaders } from "./lib/security/headers.mjs";
 
-/** @type {import("next").NextConfig} */
 const CANONICAL_APP_ORIGIN = "https://eventzeka.com";
 const WWW_APP_HOST = "www.eventzeka.com";
 const LEGACY_APP_HOST = "events.ineedtofeedmyrabbit.com";

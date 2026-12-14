@@ -17,7 +17,6 @@ type Profile = {
 
 type Grouped<T extends Profile> = T & { aliasVenueIds?: T["_id"][]; aliasNames?: string[] };
 
-// Editorial matches. A shared building, pin or Google listing alone cannot identify a room.
 const reviewed = [
   {
     profile: ["bamclubbelgrade", "BAM Club"],
@@ -69,7 +68,6 @@ export function groupPublicVenueProfiles<T extends Profile>(venues: readonly T[]
         ? [candidate] : [];
     });
     if (!matches.length) continue;
-    // A legacy directory-only handle shares the verified Jazz Club BAM profile's exact name.
     const legacy = profiles.get("jazz.club.bam");
     if (legacy && matches.some((item) => item === profiles.get("jazzclubbam") && item.name === legacy.name) &&
         !legacy.location && !legacy.googlePlaceId && !legacy.hoursJson && legacy.latitude == null && legacy.longitude == null) {

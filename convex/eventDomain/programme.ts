@@ -11,7 +11,6 @@ export function currentPoster(post: Doc<"scrapedPosts"> | null, row: Event) {
     post.caption?.trim() === row.sourceCaption?.trim() && post.analysisResultJson === row.rawExtractionJson;
 }
 
-// A later announcement can establish a start without changing either occurrence receipt.
 export async function programmeDisplay(ctx: QueryCtx, row: Event): Promise<Event> {
   const proof = row.programmeStart;
   if (!proof || proof.eventVersion !== row.updatedAt) return row;

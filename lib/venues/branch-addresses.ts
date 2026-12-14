@@ -1,4 +1,3 @@
-// Only complete street addresses separated by a middle dot represent distinct branches.
 export function getVenueBranches(location?: string | null) {
   if (!location?.includes(" · ")) return [];
   const addresses = [...new Set(location.split(" · ").map(part => part.trim()))];

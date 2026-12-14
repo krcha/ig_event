@@ -158,7 +158,6 @@ export const checkPublicSavedListings = query({
       if (!event) return null;
       const listing = await currentListing(ctx, event, event.venueId ? venues.get(event.venueId) : undefined);
       const { title, date, eventType, venue, venueId, venueLocation, ticketPrice, reviewedNotice, time } = listing;
-      // Keep the device's bookmark key so removing the original save still works.
       return { _id: ids[index], title, date, eventType, venue, venueId, venueLocation, ticketPrice, reviewedNotice, time };
     }));
   },

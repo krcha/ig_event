@@ -1,5 +1,4 @@
 import { fetchEventZekaPublicationContext, rememberEventZekaSelection } from './social-publication-history.mjs';
-// The Code node embeds these helpers and retains the live Story recovery guards.
 export async function publishPreparedInstagramStory({ graphRequest, userId, containerId, wait }) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const container = await graphRequest(`${containerId}?fields=status_code,status`);
@@ -46,7 +45,6 @@ export async function hasPublishedInstagramStoryToday({ graphRequest, userId, to
 export async function publishEventZekaStories({ env, httpRequest, getStaticData, now = () => new Date(), forceDryRun = false,
   wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)) }) {
 
-  // Generator GET/selection POST calls are read-only. Never use this for Meta writes.
   async function requestGenerator(options, label) {
     const secrets = [String(env.EVENTZEKA_CRON_SECRET || ''), String(env.EVENTZEKA_IG_ACCESS_TOKEN || ''),
       String(env.EVENTZEKA_REELS_FB_ACCESS_TOKEN || '')].filter(Boolean);
@@ -66,7 +64,7 @@ export async function publishEventZekaStories({ env, httpRequest, getStaticData,
       if (transportError) detail = safeDetail(transportError instanceof Error ? transportError.message : transportError);
       else {
         let body = response?.body;
-        if (typeof body === 'string') { try { body = JSON.parse(body); } catch { /* Plain-text upstream error. */ } }
+        if (typeof body === 'string') { try { body = JSON.parse(body); } catch { } }
         const reason = typeof body === 'string' ? body : typeof body?.error === 'string' ? body.error :
           body?.error?.message || body?.message || '';
         detail = safeDetail(typeof reason === 'string' ? reason : '');
@@ -226,7 +224,6 @@ export async function publishEventZekaStories({ env, httpRequest, getStaticData,
   const series = { ...payload, locationId: payload.locationId || locationId,
     frames: payload.frames.map(frame => ({ ...frame, eventIds: [...frame.eventIds], userTags: (frame.userTags || []).map(tag => ({ ...tag })) })) };
   if (series.locationId !== locationId) throw new Error('The saved Story location changed. Reconcile its prepared container before continuing.');
-  // Prepare the exact DANAS video, including its CTA, before publication.
   for (const frame of series.frames.filter(frame => !frame.postId)) {
     if (!frame.containerId) {
       const body = { media_type: 'STORIES', video_url: frame.videoUrl, location_id: series.locationId };

@@ -116,7 +116,6 @@ export function EventShareButton({ eventId, title, url }: { eventId: string; tit
         <div className="space-y-4 p-5">
           <div aria-busy={loading} className="mx-auto flex aspect-[9/16] max-h-[46dvh] min-h-52 items-center justify-center overflow-hidden rounded-xl border border-border bg-card">
             {preview ? (
-              // eslint-disable-next-line @next/next/no-img-element
               <img alt={`Share image for ${title}`} className="h-full w-full object-contain" height={1920} src={preview.url} width={1080} />
             ) : loading ? (
               <p className="flex items-center gap-2 px-4 text-sm text-muted-foreground" role="status">

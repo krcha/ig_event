@@ -347,7 +347,6 @@ export function getVenueHoursWindowForDate(
   return { status: "open", window };
 }
 
-// Existing review receipts include a deadline even when the schedule remains in use.
 export function keepsLastKnownHours(source: VenueHoursSource | null | undefined): boolean {
   return source === "manual" || source === "google" || source === "osm";
 }

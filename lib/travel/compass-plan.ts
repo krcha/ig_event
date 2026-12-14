@@ -21,8 +21,6 @@ export type CompassPlan = {
   mode?: CompassRouteEstimate["mode"];
 };
 
-// Accept only explicit prices. Dates, mandatory extras, deposits, foreign currencies
-// and "from" prices cannot establish a maximum admission cost.
 export function admissionCeilingRsd(input?: string): number | undefined {
   const value = input?.trim().toLowerCase().replace(/\s+/gu, " ");
   if (!value || value.length > 260 || value.includes("#")) return;
