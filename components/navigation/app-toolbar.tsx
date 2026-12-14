@@ -152,6 +152,8 @@ export function AppToolbar({ showAdminNavigation = false }: AppToolbarProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { upcomingSavedEventCount } = useUserLibrary();
+  const [badgeReady, setBadgeReady] = useState(false);
+  useEffect(() => { setBadgeReady(true); }, []);
   const [isHidden, setIsHidden] = useState(false);
   const [isNavigating, startNavigation] = useTransition();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
@@ -226,7 +228,7 @@ export function AppToolbar({ showAdminNavigation = false }: AppToolbarProps) {
   }
 
   function getBadgeCount(item: ToolbarItem): number {
-    return item.badge === "upcomingSavedEvents" ? upcomingSavedEventCount : 0;
+    return badgeReady && item.badge === "upcomingSavedEvents" ? upcomingSavedEventCount : 0;
   }
 
   return (
