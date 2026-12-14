@@ -178,7 +178,14 @@ export function nextPlaces(
         vibe === "same"
           ? Math.max(tonight, history)
           : 1 - Math.max(tonight, history);
-      priority = 1;
+      priority = musical ? 2 : 1;
+      if (
+        !musical &&
+        vibe === "same" &&
+        type !== "club" &&
+        type !== "live-music-venue"
+      )
+        row.explanation = "otherOpen";
     } else {
       if (!nightlife.has(type)) continue;
       row.explanation = "otherOpen";

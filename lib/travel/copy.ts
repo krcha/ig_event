@@ -4,7 +4,7 @@ import type { CompassVenueType } from "./venue-profile";
 
 const messages = {
   venueAbout: ["O lokalu","Venue profile","О месте"],
-  announcementCount: ["Najave u programu", "Listings on the calendar", "Анонсы в афише"],
+  announcementCount: ["Najave do 15.12.2026.", "Listings as of 15 Dec 2026", "Анонсы на 15.12.2026"],
   profileSource: ["Izvor podataka", "Source", "Источник"],
   spotPrice: ["Okvirna potrošnja po osobi","Approximate spend per person","Ориентировочно на человека"],
   dance: ["Ples", "Dancing", "Танцы"],

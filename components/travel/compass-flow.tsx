@@ -461,7 +461,7 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
           {destinationEvent && !destination.eventEndKnown && <p className={styles.muted}>{t("unverifiedEnd")}</p>}
           {!plan && <p className={styles.why}>{destination.explanation ? t(destination.explanation) : destination.preference ? t(destination.preference) :
             destination.recommendation.reason!=="nearby"?compassRecommendationReasonText(locale,destination.recommendation.reason):
-            vibe==="nearby"?t("quickDrink"):!source?t("nearest"):t(vibe==="same"?"alsoType":"differentType")}</p>}
+            vibe==="nearby"?t("quickDrink"):!source?t("nearby"):t(vibe==="same"?"alsoType":"differentType")}</p>}
         </div>
         <div className={styles.directionArea} data-compass-direction="true" data-compass-status={orientationUnavailable || routeStatus === "error" ? "true" : undefined} id="where-next-direction">
           {routeVisible ? <div className={styles.route} aria-busy={routeStatus === "loading"}>

@@ -108,6 +108,11 @@ function providerHarness(storage, transport, initial = { isLoaded: true, isSigne
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
       if (name.endsWith("public-date")) return dates;
       if (name.endsWith("swipe-session")) return swipe;
+      if (name.endsWith("taste-provider")) {
+        const store={record(){}};
+        return {useTasteStore:()=>store,useTaste:()=>store,TasteProvider:"taste"};
+      }
+      if(name.endsWith("travel-client")) return { sendTravelMeasurement(){} };
       if (name.endsWith("user-library-provider")) return { useUserLibrary: () => snapshot };
       if (name.endsWith("guest-saved-events")) return guests;
       if (name.endsWith("saved-events-client")) return { ...requests, requestSavedEventState: (id, saved) => requests.requestSavedEventState(id, saved, transport) };

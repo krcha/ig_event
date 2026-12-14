@@ -13,6 +13,8 @@ export function discoverDeck<T extends Card>(
   memory: TasteMemory,
   now: number,
   pinned?: string,
+  offset = 0,
+  previous?: Card,
 ) {
   const model = tasteModel(memory, now);
   const genres = new Set(
@@ -43,8 +45,9 @@ export function discoverDeck<T extends Card>(
     },
   );
   const result: T[] = [];
-  let lastVenue = "",
-    lastScene: string | undefined;
+  let lastVenue =
+    previous?.keys?.find((k) => k.startsWith("v:")) ?? previous?.venue ?? "";
+  let lastScene = previous?.keys?.find((k) => k.startsWith("c:"));
   const known = model.tonight.size || model.history.size;
   const cycle = [
     "fit",
@@ -59,7 +62,7 @@ export function discoverDeck<T extends Card>(
     "fit",
   ];
   while (pool.length) {
-    const mode = cycle[result.length % cycle.length];
+    const mode = cycle[(offset + result.length) % cycle.length];
     let best = -Infinity,
       index = 0;
     for (let i = 0; i < pool.length; i++) {

@@ -116,8 +116,10 @@ function SwipeDiscover({active,authEnabled,error,events,initialScope,selectedDat
     const unseen = new Set(dayChoices?.choices.map(choice=>choice.eventId));
     const cards=queue.filter(e=>!unseen.has(e._id));
     if(sort==="distance")return cards;
-    return discoverDeck(cards,memory,Date.now(),pinned.current?.scope===deckKey?pinned.current.id:undefined);
-  },[dayChoices,queue,memory,deckKey,sort]);
+    const reviewed=choicesForScope(dayChoices,scope);
+    const previous=queue.find(e=>e._id===reviewed.at(-1)?.eventId);
+    return discoverDeck(cards,memory,Date.now(),pinned.current?.scope===deckKey?pinned.current.id:undefined,reviewed.length,previous);
+  },[dayChoices,queue,memory,deckKey,sort,scope]);
   useEffect(()=>{
     if (selection.hydrated && remaining[0]) pinned.current={scope:deckKey,id:remaining[0]._id};
   },[remaining,deckKey,selection.hydrated]);

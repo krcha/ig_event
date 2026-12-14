@@ -226,7 +226,7 @@ export function DesktopDiscoverFeed({
       const byId=new Map(visibleEvents.map(event=>[event._id,event]));
       const previous=order.current.flatMap(id=>byId.has(id)?[byId.get(id)!]:[]);
       const used=new Set(order.current);
-      return [...previous,...discoverDeck(visibleEvents.filter(e=>!used.has(e._id)),memory,Date.now())];
+      return [...previous,...discoverDeck(visibleEvents.filter(e=>!used.has(e._id)),memory,Date.now(),undefined,previous.length,previous.at(-1))];
     }
     const loaded = new Map(visibleEvents.map(event=>[event._id,event]));
     const complete = distanceEvents.length ? distanceEvents.map(event=>loaded.get(event._id) ?? event) : visibleEvents;

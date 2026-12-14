@@ -108,6 +108,16 @@ const events = Array.from({ length: 12 }, (_, i) => ({
   keys: [i === 3 ? "g:house" : "g:rock", "c:party"],
   popularity: i,
 }));
+assert.equal(
+  discoverDeck(events, memory, now, undefined, 4)[0]._id,
+  id(12),
+  "The fifth swipe uses the popularity slot even when the deck is rebuilt.",
+);
+assert.notEqual(
+  discoverDeck(events, memory, now, undefined, 1, events[0])[0].venue,
+  events[0].venue,
+  "The previous venue remains visible to the next ranking.",
+);
 const sorted = discoverDeck([...events, events[0]], memory, now);
 assert.equal(sorted[0]._id, id(4));
 assert.equal(sorted.length, events.length);

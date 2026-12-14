@@ -170,6 +170,6 @@
 .vibe { justify-content:safe center; overflow-y:auto; }
 .vibe .choice { min-height:76px; }
 .routeActions .primary { min-height:54px; font-size:18px; }
-.results .estimate { font-size:12px; }
+.results .estimate { font-size:12px; text-wrap:balance; }
 .results .pagination .secondary { min-height:46px; }
 .confirm>.secondary { margin-top:12px; }

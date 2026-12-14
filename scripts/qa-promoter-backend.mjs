@@ -496,7 +496,7 @@ try {
         ...(row.venueId ? { venueId: row.venueId } : {}),
         ...(row.performerGenreResearch?.sources.length ? { genreResearched: true } : {}),
         timeStatus: resolveEventTimeProvenance(row).status, status: row.status,
-        eventTaxonomy: getEventDiscoveryTaxonomy({ ...row, venue }), genreEstimated: Boolean(row.performerGenreResearch?.estimated),
+        artists: row.artists.slice(0,12), eventTaxonomy: getEventDiscoveryTaxonomy({ ...row, venue }), genreEstimated: Boolean(row.performerGenreResearch?.estimated),
       };
     }), "Compact rows must preserve exactly the public ranking inputs of the enriched calendar");
     const firstSearch = await listPublicCalendarOverviewRowsPaginatedHandler(comparison.ctx, window);

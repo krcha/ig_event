@@ -6,6 +6,7 @@ import { SITE_COPY } from "@/lib/i18n/seo";
 import { PublicText } from "@/components/i18n/public-text";
 import type { Metadata } from "next";
 import { Download } from "lucide-react";
+import { TasteReset } from "@/components/providers/taste-provider";
 import { YouProfilePanel } from "@/components/auth/you-profile-panel";
 import { LocalizedLink as Link } from "@/components/i18n/public-text";
 
@@ -28,6 +29,7 @@ export default function YouPage() {
           <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-muted-foreground"><PublicText text={"Pokušaj ponovo kasnije. Sačuvani događaji na ovom uređaju ostaju dostupni u Saved."} /></p>
           <Link className="button-secondary mt-4 min-h-11 px-4" href="/"><PublicText text={"Nazad na događaje"} /></Link>
         </section>
+        <TasteReset />
         {installLink}
       </main>
     );

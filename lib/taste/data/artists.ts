@@ -1,4 +1,4 @@
-export default {
+const artists = {
   "102h28p-1qa1qe3": {"count":1,"venues":["k172664z0zz821zsq7c5syvnd5897vzy"],"formats":["theatre"],"genres":[],"scenes":["culture"]},
   "108igud-feqxh5": {"count":1,"venues":["k1732mc9ca2bpnpx4ycmpkzy8d896gs7"],"formats":["live-performance"],"genres":[],"scenes":["live"]},
   "10jwsjo-2tcst0": {"count":2,"venues":["k17bp4t9435fgrfxkbpjb7ax3h897rjd"],"formats":["party"],"genres":[],"scenes":["party"]},
@@ -635,3 +635,5 @@ export default {
   "zy1lwi-1hb3oea": {"count":1,"venues":["k172gb0c7tn740h66t137ddrqx897gjh"],"formats":["dj-set","party"],"genres":[],"scenes":["party"]},
   "zz1sqv-1t2e4mz": {"count":2,"venues":["k17dqbjstn1wtsxn9mhsj7d2h98gaw8p","k173pvx6513bav3z8g2pj0kq4s896y1d"],"formats":[],"genres":[],"scenes":["party"]},
 };
+
+export default artists;

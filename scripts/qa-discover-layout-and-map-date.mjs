@@ -111,6 +111,8 @@ const jsx = (type, props) => ({ type, props });
   const location = { status: "idle", position: null, requestLocation: () => { requests++; } };
   let requests = 0, sort = "recommended";
   const { DesktopDiscoverFeed } = compile("components/discover/discover-feed.tsx", {
+    "@/components/providers/taste-provider": {useTaste:()=>({ready:true,memory:{resetAt:0,facts:[]}})},
+    "@/lib/taste/deck": await import("../lib/taste/deck.ts"),
     "react/jsx-runtime": { jsx, jsxs: jsx },
     react: {
       useMemo: fn => fn(), useCallback: fn => fn, useRef: current => ({ current }), useEffect: () => {},

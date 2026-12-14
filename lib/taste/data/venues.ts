@@ -1,4 +1,4 @@
-export default {
+const venues = {
   "k17011vk1kg4twntk35e231ewx897372": {"handle":"galerija_73","type":"culture"},
   "k17044h7zc44jtgdwnsf6rqxss896fkw": {"handle":"branc_food","type":"restaurant/cafe"},
   "k1704amhmv2tqp4znftzqrpyf9897t6w": {"handle":"msub_mocab","type":"culture","maps":"ChIJxUhwckVlWkcRcpPx-JWhdtY"},
@@ -525,3 +525,5 @@ export default {
   "k17fwnykkswrrewnzsg1t421sh897z6b": {"handle":"baraka_basta","type":"bar","tags":["dance","live","casual","cozy","romantic","book","cocktails"],"maps":"ChIJP1iD2E1lWkcRkOt3K7gy8zc","formats":[]},
   "k17fx16zf0vvzc532872jhab65897xav": {"handle":"luft.kafe","type":"bar","maps":"ChIJJ3NDVQBvWkcRxe-kWeKas74"},
 };
+
+export default venues;
