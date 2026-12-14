@@ -343,7 +343,7 @@ class CollectorTests(unittest.TestCase):
 
     def test_persisted_history_limits_fresh_instaloader_controller_without_network(self):
         try:
-            import instaloader  # noqa: F401
+            import instaloader
         except ImportError:
             self.skipTest("Pinned Instaloader is not installed in this offline Python environment.")
         if instaloader.__version__ != "4.15.3":
@@ -369,7 +369,7 @@ class CollectorTests(unittest.TestCase):
 
     def test_loaded_session_missing_auth_cookie_cannot_bootstrap_instagram(self):
         try:
-            import instaloader  # noqa: F401
+            import instaloader
         except ImportError:
             self.skipTest("Pinned Instaloader is not installed in this offline Python environment.")
         if instaloader.__version__ != "4.15.3":
