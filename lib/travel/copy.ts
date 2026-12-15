@@ -34,7 +34,7 @@ const messages = {
   tasteCleared: ["Zapamćeni ukus je obrisan.", "Taste reset.", "Предпочтения сброшены."],
   alsoType: ["Sličan tip lokala", "Similar venue", "Похожее место"],
   differentType: ["Druga vrsta lokala", "A different kind of venue", "Другой тип места"],
-  yourMusic: ["Muzika za mene", "Music for me", "Музыка для меня"],
+  yourMusic: ["Po mom ukusu", "For me", "В моём вкусе"],
   furtherDrink: ["Za piće malo dalje", "A drink a little further away", "Выпить чуть дальше"],
   quickDrink: ["Piće u blizini", "A drink nearby", "Выпить рядом"],
   taxiWait: ["uključuje oko 5 min čekanja", "includes about 5 min pickup", "ожидание около 5 мин включено"],

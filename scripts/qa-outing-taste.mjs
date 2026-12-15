@@ -213,6 +213,13 @@ const ranked = (
   mode = "nearby",
   routes = new Map(),
 ) => nextPlaces(rows, source, origin, mode, now, routes, prefs, memory);
+const freshArea = [place(1),place(2),place(3,undefined,"pub")];
+const usual = ranked(freshArea, emptyTaste,undefined,"same")[0];
+const surprise = ranked(freshArea,emptyTaste,undefined,"different")[0];
+assert.notEqual(usual.id, surprise.id);
+assert.notEqual(usual.venueType, surprise.venueType);
+assert(!ranked(freshArea,emptyTaste,undefined,"different").some(row=>row.id===usual.id));
+assert.equal(ranked([usual],emptyTaste,undefined,"different").length,0);
 const atThree = (venue) => nextPlaces([venue],undefined,origin,"nearby",Date.parse("2026-12-15T02:00:00Z"),new Map(),prefs,emptyTaste);
 assert.equal(atThree(place(1,undefined,"restaurant/cafe")).length,0);
 assert.equal(atThree({...place(1,undefined,"restaurant/cafe"),traits:["dance"]}).length,1);
