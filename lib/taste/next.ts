@@ -31,7 +31,7 @@ export function placeKeys(place: CompassPlace) {
       ...(place.event?.keys ?? []),
       ...getCompassGenres(place).map((g) => "g:" + g),
       ...(place.venueType ? ["t:" + place.venueType] : []),
-      ...(place.traits ?? []).map((t) => "x:" + t),
+      ...(place.traits ?? []).map((t) => "x:" + t.toLowerCase()),
       ...(!place.event ? (place.usualGenres ?? []) : []).map((g) => "g:" + g),
     ]),
   ].slice(0, 20);

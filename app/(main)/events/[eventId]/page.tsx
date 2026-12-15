@@ -6,7 +6,7 @@ import { localizeHref, LOCALE_LANGUAGE_TAGS } from "@/i18n/config";
 import { publicText } from "@/lib/i18n/public-messages";
 import { formatPublicDate } from "@/lib/i18n/display";
 import { eventOutingDate } from "@/lib/venues/venue-open-now";
-import { programmeKeys, artistProfile } from "@/lib/taste/profiles";
+import { programmeKeys, programmeCredits } from "@/lib/taste/profiles";
 import { travelText } from "@/lib/travel/copy";
 
 import { LocalizedElement, PublicText } from "@/components/i18n/public-text";
@@ -364,7 +364,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
     category: DISCOVERY_CATEGORY_TONES[taxonomy.primaryCategory],
     tags: discoveryTags?.length ? discoveryTags : getEventTags(event),
   } : undefined;
-  const artistCredits = event.artistDisplayCredits ?? event.artists;
+  const artistCredits = programmeCredits(event.artistDisplayCredits ?? event.artists);
   const eventTime = resolveEventTimePresentation(event.confirmedSchedule
     ? { ...event, time: event.confirmedSchedule } : event);
   const doorsAt = event.visitorDetails?.doorsAt ?? readDoorsOnly(event);
@@ -552,13 +552,12 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                     <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-foreground [&::-webkit-details-marker]:hidden">
                       <span><PublicText text={"Artists"} /></span>
                       <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
-                        {event.artistDisplayCredits ? null : event.artists.length}
+                        {event.artistDisplayCredits ? null : artistCredits.length}
                         <ChevronDown className="h-4 w-4 transition group-open:rotate-180" />
                       </span>
                     </summary>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {artistCredits.map((artist) => {
-                        const card=artistProfile(artist).card;
+                      {artistCredits.map(({ title: artist, card }) => {
                         const styles:string[]=MUSIC_GENRES.filter(g=>card?.genres.includes(g.key)).map(g=>g.label);
                         if (card?.style) styles.unshift(card.style);
                         if (card?.role) styles.unshift(travelText(locale,card.role));

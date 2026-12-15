@@ -45,6 +45,25 @@ export function artistProfile(name: string) {
   return { id, card: artists.get(id) };
 }
 
+export function programmeCredits(names: readonly string[]) {
+  const rows = new Map<string, { name: string; handle?: string; card?: ArtistCard }>();
+  for (const name of names) {
+    const { id, card } = artistProfile(name);
+    const key = id || name;
+    const previous = rows.get(key);
+    if (!previous) rows.set(key, { name, card });
+    else if (name.startsWith("@") && !previous.name.startsWith("@")) previous.handle = name;
+    else if (!name.startsWith("@") && previous.name.startsWith("@")) {
+      previous.handle = previous.name;
+      previous.name = name;
+    }
+  }
+  return [...rows.values()].map(({name,handle,card}) => ({
+    title: handle && !name.toLowerCase().includes(handle.toLowerCase()) ? name + " (" + handle + ")" : name,
+    card,
+  }));
+}
+
 export function programmeKeys(
   event: { venueId?: string; artists?: string[]; ticketPrice?: string },
   taxonomy: EventDiscoveryTaxonomy,
@@ -87,7 +106,8 @@ export function programmeKeys(
       ...(energy ? ["x:" + energy] : []),
       ...style.map((g) => "g:" + g),
       ...related.slice(0, 3).map((id) => "s:" + id),
-      ...(venue?.tags ?? []).map((k) => "x:" + k),
+      ...(venue?.tags?.includes("djNight") ? ["x:djnight"] : []),
+      ...(venue?.tags ?? []).map((k) => "x:" + k.toLowerCase()),
     ]),
   ].slice(0, 20);
 }

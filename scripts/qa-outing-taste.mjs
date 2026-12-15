@@ -7,9 +7,12 @@ import {
 } from "../lib/taste/memory.ts";
 import { eventOutingDate } from "../lib/venues/venue-open-now.ts";
 import { discoverDeck } from "../lib/taste/deck.ts";
-import { nextPlaces } from "../lib/taste/next.ts";
+import venueRows from "../lib/taste/data/venues.ts";
+import artistRows from "../lib/taste/data/artists.ts";
+import { nextPlaces, placeKeys } from "../lib/taste/next.ts";
 import {
   programmeKeys,
+  programmeCredits,
   artistProfile,
   venueCard,
 } from "../lib/taste/profiles.ts";
@@ -96,6 +99,15 @@ assert.equal(artistProfile("Marko Nastić").id,artistProfile("@markonast").id);
 assert(artistProfile("Nexie").card.genres.includes("house"));
 assert(artistProfile("Nexie").card.similar.length);
 assert.equal(artistProfile("Nexie").card.role,"dj");
+for (const billing of [
+  ["VALERON","@valeron_music","NEXIE","@nexie_music"],
+  ["@valeron_music","VALERON","@nexie_music","NEXIE"],
+]) {
+  const credits = programmeCredits(billing);
+  assert.deepEqual(credits.map(c => c.title),["VALERON (@valeron_music)","NEXIE (@nexie_music)"]);
+  assert.equal(credits[1].card.role,"dj");
+}
+assert.equal(programmeCredits(["Ana", "@ana_live", "Ana (vokal)"]).length,3);
 const storage = new Map([
   [
     discoverSessionStorageKey(null),
@@ -171,6 +183,20 @@ const taxonomy = {
 };
 assert(programmeKeys({artists:["DJ Test Newcomer"]}, {...taxonomy,formats:[]}).includes("f:dj-set"));
 assert(!programmeKeys({artists:["DJ Test Newcomer"]}, {...taxonomy,genres:[],formats:[]}).some(k => k.startsWith("g:")));
+for (const [venueId, venue] of Object.entries(venueRows)) {
+  const projected = programmeKeys({venueId,artists:["NEXIE","@nexie_music"]},taxonomy);
+  const fromPlace = placeKeys({id:venueId,traits:venue.tags,venueType:venue.type});
+  for(const keys of [projected,fromPlace]) {
+    assert.equal(data({...like,keys}).facts.length,1,venueId);
+    if(venue.tags?.includes("djNight")) assert(keys.includes("x:djnight"));
+  }
+}
+for (const [artist,profile] of Object.entries(artistRows)) {
+  for(const related of profile.similar ?? []) {
+    assert(artistRows[related]);
+    assert.notEqual(artist,related);
+  }
+}
 const keys = programmeKeys({ artists: ["Act", "Act"] }, taxonomy);
 assert.equal(keys.filter((k) => k.startsWith("a:")).length, 1);
 assert(keys.includes("g:house"));
