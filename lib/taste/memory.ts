@@ -99,9 +99,14 @@ export function mergeTaste(
   };
 }
 
-export function tasteModel(memory: TasteMemory, now: number) {
-  const outing = getNightlifeDefaultDateKey(new Date(now));
-  const civil = getNightlifeDefaultDateKey(new Date(now), { rolloverHour: 0 });
+export function tasteModel(memory: TasteMemory, now: number, targetDate?: string) {
+  const today = getNightlifeDefaultDateKey(new Date(now));
+  const outing = targetDate ?? today;
+  const weekday = new Date(outing).getUTCDay();
+  const priorNights = new Set(memory.facts.filter(f => f.action === "like" || f.action === "save")
+    .map(f => f.date ?? getNightlifeDefaultDateKey(new Date(f.at)))
+    .filter(date => date < outing && new Date(date).getUTCDay() === weekday));
+  const recent = new Map<string, number>();
   const tonight = new Map<string, number>(),
     history = new Map<string, number>();
   const skipped = new Set<string>(),
@@ -128,14 +133,15 @@ export function tasteModel(memory: TasteMemory, now: number) {
     )
       continue;
     const when = getNightlifeDefaultDateKey(new Date(f.at));
-    const current =
-      when === outing && (!f.date || f.date === outing || f.date === civil);
+    const current = f.date ? f.date === outing : when === outing;
+    const future = Boolean(f.date && f.date > outing);
     if (f.action === "dismiss") {
       if (when === outing) dismissed.add(id);
       continue;
     }
     if (f.action === "skip") {
-      if (when === outing) skipped.add(id);
+      if (current) skipped.add(id);
+      if (future) continue;
       for (const k of f.keys)
         if (k.startsWith("g:")) {
           const dates = negatives.get(k) ?? new Set<string>();
@@ -154,11 +160,15 @@ export function tasteModel(memory: TasteMemory, now: number) {
             ? 1.3
             : 1;
     for (const key of f.keys) {
+      if (current && f.action === "like" && when === today && now - f.at < 45 * 60_000)
+        recent.set(key, (recent.get(key) ?? 0) + 1);
       const scores = current ? tonight : history;
+      const context = future ? 0 : !current && priorNights.size >= 3 && new Date(f.date ?? when).getUTCDay() === weekday ? 1.35 : 1;
+      if (!context) continue;
       scores.set(
         key,
         (scores.get(key) ?? 0) +
-          weight * Math.pow(0.5, Math.max(0, now - f.at) / (35 * day)),
+          context * weight * Math.pow(0.5, Math.max(0, now - f.at) / (35 * day)),
       );
     }
   }
@@ -168,7 +178,7 @@ export function tasteModel(memory: TasteMemory, now: number) {
         key,
         (history.get(key) ?? 0) - Math.min(0.6, dates.size * 0.08),
       );
-  return { tonight, history, skipped, dismissed, liked, outing };
+  return { tonight, history, recent, skipped, dismissed, liked, outing };
 }
 
 export function affinity(scores: Map<string, number>, keys: string[]) {

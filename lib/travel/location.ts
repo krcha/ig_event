@@ -25,6 +25,8 @@ export function bearingDegrees(from: Coordinates, to: Coordinates): number {
   return (Math.atan2(y, x) / rad + 360) % 360;
 }
 
+export const taxiPickupMinutes = 5;
+
 export function estimateTravel(from: Coordinates, to: Coordinates) {
   const meters = haversineMeters(from, to);
   return {

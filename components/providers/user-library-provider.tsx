@@ -1,5 +1,6 @@
 "use client";
 
+import { eventOutingDate } from "@/lib/venues/venue-open-now";
 import { TasteProvider, useTasteStore } from "./taste-provider";
 
 import {
@@ -463,9 +464,9 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
       const wasSaved = options.expectedSaved ?? savedEventIds.has(eventId);
       const result = await setSavedEvent(eventId, !wasSaved, options.event);
       if (result.success && result.saved !== wasSaved) {
-        const info = options.event as { keys?: string[]; venueId?: string; date?: string } | undefined;
+        const info = options.event as { keys?: string[]; venueId?: string; date?: string; outingDate?: string; time?: string; timeStatus?: string } | undefined;
         const keys = Array.isArray(info?.keys) ? info.keys : info?.venueId ? ["v:"+info.venueId] : [];
-        if (result.saved) record({ id:"save:"+eventId, action:"save", keys, date:info?.date });
+        if (result.saved) record({ id:"save:"+eventId, action:"save", keys, date:info?.outingDate ?? (info?.date ? eventOutingDate({ ...info, date:info.date }) : undefined) });
         else record({ id:"save:"+eventId, action:"undo", keys:[] }, { id:"swipe:"+eventId, action:"undo", keys:[] });
       }
       return result.success ? result.saved : wasSaved;

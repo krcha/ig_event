@@ -99,7 +99,14 @@
 .eta svg { flex:none; }
 .eta .preferred { color:var(--foreground); font-size:18px; font-weight:700; }
 .estimate { margin-top:2px; color:var(--muted-foreground); font-size:10px; line-height:1.35; }
-.routeActions { align-items:center; }
+.routeActions { align-items:stretch; }
+.routeActions .secondary { flex:1; }
+.routeActions .primary, .routeActions .secondary { min-width:0; padding-inline:8px; text-align:center; }
+.routeActions svg { flex:none; }
+@media (max-width:390px) {
+  .results .routeActions .primary:not(:only-child) { font-size:15px; }
+  .routeActions .secondary { font-size:13px; }
+}
 .pagination { display:flex; flex:none; align-items:center; gap:8px; }
 .pagination .secondary:first-child { width:44px; padding:8px; }
 .pagination .secondary:nth-child(2) { flex:1; }

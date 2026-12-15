@@ -105,7 +105,7 @@ function SwipeDiscover({active,authEnabled,error,events,initialScope,selectedDat
   const history = dayChoices?.choices ?? [];
   const seen = new Set(history.map(choice=>choice.eventId));
   useEffect(()=>{
-    if(detail)record({id:"detail:"+detail._id,action:"detail",keys:detail.keys??[],date:detail.date});
+    if(detail)record({id:"detail:"+detail._id,action:"detail",keys:detail.keys??[],date:detail.outingDate??detail.date});
   },[detail,record]);
   const deckKey=[selectedDate,scope,sort,identity.userId].join(":");
   const queue = useMemo(()=>{

@@ -5,6 +5,7 @@ import { getEventContentLocales, getLocalizedEventDescription } from "@/lib/i18n
 import { localizeHref, LOCALE_LANGUAGE_TAGS } from "@/i18n/config";
 import { publicText } from "@/lib/i18n/public-messages";
 import { formatPublicDate } from "@/lib/i18n/display";
+import { eventOutingDate } from "@/lib/venues/venue-open-now";
 import { programmeKeys, artistProfile } from "@/lib/taste/profiles";
 import { travelText } from "@/lib/travel/copy";
 
@@ -354,7 +355,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
     notFound();
   }
   const taxonomy = event.eventTaxonomy;
-  const saveCard = taxonomy ? {...event, keys:programmeKeys(event,taxonomy)} : event;
+  const saveCard = taxonomy ? {...event, outingDate:eventOutingDate(event), keys:programmeKeys(event,taxonomy)} : event;
   const discoveryTags = taxonomy && [
     ...DISCOVERY_FORMATS.filter(format => taxonomy.formats.includes(format.key)).map(format => format.label),
     ...MUSIC_GENRES.filter(genre => taxonomy.genres.includes(genre.key)).map(genre => genre.label),
@@ -558,7 +559,9 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                     <div className="mt-2 flex flex-wrap gap-2">
                       {artistCredits.map((artist) => {
                         const card=artistProfile(artist).card;
-                        const styles=MUSIC_GENRES.filter(g=>card?.genres.includes(g.key)).map(g=>g.label);
+                        const styles:string[]=MUSIC_GENRES.filter(g=>card?.genres.includes(g.key)).map(g=>g.label);
+                        if (card?.style) styles.unshift(card.style);
+                        if (card?.role) styles.unshift(travelText(locale,card.role));
                         return <div className="flex flex-col gap-1" key={artist}>
                           <span className="app-chip bg-card/95">{artist}</span>
                           {styles.length>0 && <small className="text-muted-foreground">{styles.join(" · ")}</small>}

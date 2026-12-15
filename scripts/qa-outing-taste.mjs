@@ -5,6 +5,7 @@ import {
   readTaste,
   tasteModel,
 } from "../lib/taste/memory.ts";
+import { eventOutingDate } from "../lib/venues/venue-open-now.ts";
 import { discoverDeck } from "../lib/taste/deck.ts";
 import { nextPlaces } from "../lib/taste/next.ts";
 import {
@@ -45,6 +46,21 @@ assert.equal(
   ).tonight.get("g:house"),
   tasteModel(memory, now).tonight.get("g:house"),
 );
+const eventNight = (date,time,timeStatus="confirmed") => eventOutingDate({date, time, timeStatus});
+assert.equal(eventNight("2026-12-15","00:30"),"2026-12-14");
+assert.equal(eventNight("2026-12-15","06:59"),"2026-12-14");
+assert.equal(eventNight("2026-12-15","07:00"),"2026-12-15");
+assert.equal(eventNight("2026-12-15","00:30","unknown"),"2026-12-15");
+assert.equal(eventNight("2026-10-25","02:30"),"2026-10-24");
+assert.equal(eventNight("2026-03-29","03:30"),"2026-03-28");
+const tomorrow = data({...like,date:eventNight("2026-12-15","21:00")});
+for(const at of [now,now+1800000]) {
+  const current = tasteModel(tomorrow,at);
+  assert.equal(current.liked.size,0);
+  assert.equal(current.tonight.size,0);
+  assert.equal(current.history.size,0);
+}
+assert(tasteModel(tomorrow, Date.parse("2026-12-15T06:00:00Z")).liked.has(id(1)));
 const undone = mergeTaste(
   memory,
   data({ ...like, action: "undo", at: now, keys: [] }),
@@ -75,6 +91,11 @@ assert(
     now,
   ).history.get("g:house") < 0,
 );
+assert.equal(artistProfile("Nexie").id,artistProfile("@nexie_music").id);
+assert.equal(artistProfile("Marko Nastić").id,artistProfile("@markonast").id);
+assert(artistProfile("Nexie").card.genres.includes("house"));
+assert(artistProfile("Nexie").card.similar.length);
+assert.equal(artistProfile("Nexie").card.role,"dj");
 const storage = new Map([
   [
     discoverSessionStorageKey(null),
@@ -118,6 +139,15 @@ assert.notEqual(
   events[0].venue,
   "The previous venue remains visible to the next ranking.",
 );
+const twoLikes = data(like,{...like,id:"swipe:"+id(2)});
+assert.equal(tasteModel(twoLikes,now).recent.get("g:house"),2);
+const learning = [{...events[0],keys:["a:other"]},events[3]];
+const mix = {...twoLikes, facts:[...twoLikes.facts,{...like,id:"swipe:"+id(3),keys:["a:other"],at:now-day,date:"2026-12-13"}]};
+assert.equal(discoverDeck(learning,mix,now)[0]._id,id(4));
+assert.equal(discoverDeck([events[9],events[0]],emptyTaste,now,undefined,8)[0]._id,id(1));
+const monday = [1,2,3].map(i=>({...like,id:"swipe:"+id(i),at:now-7*day*i,date:new Date(Date.parse(like.date)-7*day*i).toISOString().slice(0,10)}));
+const weighed = tasteModel(data(...monday),now).history.get("g:house");
+assert(weighed > tasteModel(data(...monday.map(f=>({...f,date:"2026-12-01"}))),now).history.get("g:house"));
 const sorted = discoverDeck([...events, events[0]], memory, now);
 assert.equal(sorted[0]._id, id(4));
 assert.equal(sorted.length, events.length);
@@ -139,6 +169,8 @@ const taxonomy = {
   formats: ["dj-set"],
   genres: ["house"],
 };
+assert(programmeKeys({artists:["DJ Test Newcomer"]}, {...taxonomy,formats:[]}).includes("f:dj-set"));
+assert(!programmeKeys({artists:["DJ Test Newcomer"]}, {...taxonomy,genres:[],formats:[]}).some(k => k.startsWith("g:")));
 const keys = programmeKeys({ artists: ["Act", "Act"] }, taxonomy);
 assert.equal(keys.filter((k) => k.startsWith("a:")).length, 1);
 assert(keys.includes("g:house"));
@@ -181,6 +213,10 @@ const ranked = (
   mode = "nearby",
   routes = new Map(),
 ) => nextPlaces(rows, source, origin, mode, now, routes, prefs, memory);
+const atThree = (venue) => nextPlaces([venue],undefined,origin,"nearby",Date.parse("2026-12-15T02:00:00Z"),new Map(),prefs,emptyTaste);
+assert.equal(atThree(place(1,undefined,"restaurant/cafe")).length,0);
+assert.equal(atThree({...place(1,undefined,"restaurant/cafe"),traits:["dance"]}).length,1);
+assert.equal(ranked([place(1, "22:00-01:05"),place(2,"22:00-02:00")])[0].id,id(2));
 assert.equal(ranked([place(1, "22:00-00:50")]).length, 0);
 assert.equal(ranked([place(1, "22:00-01:01")]).length, 1);
 assert.equal(

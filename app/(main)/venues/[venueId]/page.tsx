@@ -44,6 +44,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { venueCard } from "@/lib/taste/profiles";
+import { MUSIC_GENRES } from "@/lib/taxonomy/event-discovery";
 import { compassVenueTypeText, travelText } from "@/lib/travel/copy";
 
 export const revalidate = 60;
@@ -490,8 +491,10 @@ export default async function VenuePage({ params }: VenuePageProps) {
             {profile && <details className="max-w-xl text-sm">
               <summary className="cursor-pointer py-3 font-semibold">{travelText(locale,"venueAbout")} · {compassVenueTypeText(locale,profile.type)}</summary>
               {!!profile.tags?.length && <p className="mb-2 leading-6">{profile.tags.map(tag=>travelText(locale,tag as Parameters<typeof travelText>[1])).join(" · ")}</p>}
+              {!!profile.genres?.length && <p>{travelText(locale,"venueMusic")} · {MUSIC_GENRES.filter(g=>profile.genres?.includes(g.key)).map(g=>g.label).join(" · ")}</p>}
               {profile.price && <p>{travelText(locale,"spotPrice")} · {profile.price}</p>}
               {(profile.maps || instagramHref) && <a className="inline-flex min-h-11 items-center underline" target="_blank" rel="noopener noreferrer" href={profile.maps ? "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(venue.name)+"&query_place_id="+encodeURIComponent(profile.maps) : instagramHref}>{travelText(locale,"profileSource")} · {profile.maps ? "Google Maps" : "Instagram"}</a>}
+              {profile.maps && instagramHref && <a className="ml-3 inline-flex min-h-11 items-center underline" target="_blank" rel="noopener noreferrer" href={instagramHref}>Instagram</a>}
             </details>}
             <VenueWeeklyHours className="max-w-xl" hoursJson={venue.hoursJson} hoursSource={venue.hoursSource} />
             <ReportIssue kind="venue" id={venue._id} locale={locale} />

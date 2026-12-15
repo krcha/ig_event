@@ -134,6 +134,10 @@ export function createBelgradeInstantResolver(): InstantResolver {
 
 const resolveBelgradeInstant = createBelgradeInstantResolver();
 
+export function eventOutingDate(event: { date: string; time?: string; timeStatus?: string | null }) {
+  return event.timeStatus === "confirmed" ? getProgrammeInterval(event)?.outing ?? event.date : event.date;
+}
+
 export function getProgrammeInterval(event: { date: string; time?: string }) {
   const date = readDateMinutes(event.date);
   const { startLabel, endLabel } = normalizeEventTime(event.time);

@@ -1,4 +1,4 @@
-import { getProgrammeInterval } from "../venues/venue-open-now";
+import { getBelgradeNow, getProgrammeInterval } from "../venues/venue-open-now";
 import {
   compassCandidates,
   compareCompassPlaces,
@@ -87,6 +87,7 @@ export function nextPlaces(
   memory: TasteMemory,
 ) {
   const model = tasteModel(memory, now);
+  const clock = getBelgradeNow(now).minuteOfDay;
   const excluded = new Set(source ? placeIds(source) : []);
   const ranked: { row: CompassRankedPlace; score: number; priority: number }[] =
     [];
@@ -110,6 +111,7 @@ export function nextPlaces(
     )
       continue;
     atArrival(row, now);
+    if (row.afterArrival && row.afterArrival.minutes < 30) continue;
     const event = row.event;
     if (event && model.skipped.has(event.id)) continue;
     const type = row.venueType ?? "";
@@ -149,6 +151,13 @@ export function nextPlaces(
     const musical = Boolean(
       event?.taxonomy.categories.some((c) => c === "party" || c === "live"),
     );
+    const hour = (clock + row.travelMinutes) % 1440;
+    const late = (hour >= 120 && hour < 420) || (clock >= 120 && clock < 420);
+    const nightTraits = row.traits?.some(t => ["dance", "live", "djNight"].includes(t)
+      || (vibe === "nearby" && (t === "cocktails" || t === "beer")));
+    if (late && !musical && type === "restaurant/cafe" && !nightTraits) continue;
+    if (event && !musical && vibe === "same" && (source && (getCompassGenres(source).length || source.event?.taxonomy.categories.some(c => c === "party" || c === "live")))) continue;
+    if (vibe === "nearby" && row.travelMinutes > 25) continue;
     const comparable =
       source && getCompassGenres(source).length && getCompassGenres(row).length;
     let intent = 0,
@@ -160,7 +169,8 @@ export function nextPlaces(
           : row.traits?.includes("seats")
             ? 0.92
             : 0.83) - (musical ? 0.35 : 0);
-      priority = 1;
+      priority = row.travelMinutes <= 15 ? 1 : 0;
+      if (!priority) row.explanation = "furtherDrink";
     } else if (direct && match) {
       row.recommendation = match;
       intent = match.reason === "contrast-activity" ? 0.68 : 1;
@@ -170,7 +180,7 @@ export function nextPlaces(
       !match &&
       (vibe === "same" ? sameType : different)
     ) {
-      intent = 0.74;
+      intent = musical ? 0.88 : 0.74;
       priority = 1;
       row.recommendation = { basis: "nearby", score: null, reason: "nearby" };
     } else if (!source && (musical || nightlife.has(type))) {
@@ -190,9 +200,12 @@ export function nextPlaces(
       if (!nightlife.has(type)) continue;
       row.explanation = "otherOpen";
     }
+    if (row.travelMinutes > 20 && !liked && row.preference !== "savedProgramme")
+      priority -= 1;
+    if (row.afterArrival && row.afterArrival.minutes < 45) priority -= 0.5;
     const remaining = row.afterArrival
-      ? Math.min(1, row.afterArrival.minutes / 60)
-      : 0.8;
+      ? Math.min(1, Math.max(0, row.afterArrival.minutes - 30) / 30)
+      : 0.45;
     const reliability = event
       ? row.eventEndKnown && row.musicProfile?.evidence !== "estimate"
         ? 1
@@ -211,10 +224,10 @@ export function nextPlaces(
     const score =
       (intent * 25 +
         personal +
-        travel * 15 +
-        remaining * 10 +
+        travel * 20 +
+        remaining * 15 +
         reliability * 10) /
-      (60 +
+      (70 +
         (withTonight && !novelty ? 20 : 0) +
         (withHistory && !novelty ? 20 : 0));
     if (!row.explanation && liked) row.explanation = "likeTonight";

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import ts from "typescript";
 import * as dates from "../lib/events/nightlife-date.ts";
 import * as discoverImages from "../lib/discover/discover-image-source.ts";
+import * as distinct from "../lib/discover/distinct-listings.ts";
 import * as mobileEvent from "../lib/discover/mobile-event.ts";
 import * as categories from "../lib/taxonomy/event-categories.ts";
 import * as sessions from "../lib/events/event-session.ts";
@@ -47,11 +48,19 @@ const discoverPageLoaderSource = read("lib/discover/feed-page.ts");
     _id: String(i).padStart(32, "0"), artists: [], date, eventType: "live", title: "Show " + i,
     time: "20:00", venue: "Hall", updatedAt: 1, instagramPostId: "post-" + i,
   }));
+  const show = { ...rows[4], venueId:"abc", artists:["DJ Example"], timeStatus:"confirmed" };
+  const repost = { ...show, _id:"repost", instagramPostId:"another-post", title:"  SHOW   4" };
+  assert.equal(distinct.distinctListings([show, repost, show]).length, 1);
+  for (const change of [{date:"2026-11-18"},{time:"21:00"},{venue:"Hall B"},{venueId:"xyz"},{venueLocation:"Stage B"},{artists:["DJ Else"]},{timeStatus:"unknown"}])
+    assert.equal(distinct.distinctListings([show, {...repost,...change}]).length,2);
+  rows[4]=show;
+  rows.splice(14,0,repost);
   const imports = {
     "server-only": {}, "node:crypto": { createHash },
     "@/lib/discover/apify-posts": { enrichDiscoverEventsWithApifyPosts: async events => events },
     "@/lib/discover/discover-image-source": discoverImages, "@/lib/events/nightlife-date": dates,
     "@/lib/events/public-events": { loadPublicCalendarEventsWindow: async () => ({ events: rows }) },
+    "@/lib/discover/distinct-listings": distinct,
     "@/lib/discover/mobile-event": mobileEvent, "@/lib/taxonomy/event-categories": categories,
     "@/lib/events/event-session": sessions, "@/lib/events/event-time-presentation": presentation,
   };
@@ -63,7 +72,8 @@ const discoverPageLoaderSource = read("lib/discover/feed-page.ts");
   const cursor = firstDesktop.events.at(-1)._id;
   const second = await api.loadDiscoverEventsAfter(date, cursor, first.revision);
   const final = await api.loadDiscoverEventsAfter(date, second.nextCursor, first.revision);
-  assert.deepEqual([...firstDesktop.events, ...second.events, ...final.events].map(row => row._id), rows.map(row => row._id));
+  assert.deepEqual([...firstDesktop.events, ...second.events, ...final.events].map(row => row._id), rows.filter(row => row !== repost).map(row => row._id));
+  assert.equal(first.mobileEvents.length,25);
   assert.equal(final.hasMore, false);
   Object.assign(rows[0], { time: "23:00", updatedAt: 2 });
   const fresh = await api.loadDiscoverEventsPage(date, 1);

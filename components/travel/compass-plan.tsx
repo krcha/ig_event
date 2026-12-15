@@ -106,7 +106,7 @@ export function CompassPlanResults({ plan, choices, unknownPrices, onSelect, pic
           choice.musicProfile?.evidence === "estimate" && t("musicEstimated"),
           choice.priceRsd === 0 ? t("free") : programme.ticketPrice ? `${t("admission")} · ${programme.ticketPrice}` : t("priceUnknown"),
         ].filter(Boolean).join(" · ")}</span> : null}
-        <span className={styles.pickTime}>{t("arrival")} ≈ {getBelgradeNow(choice.arrival).time} · {formatTravelDuration(choice.travelMinutes, locale)} {t(choice.travelMode === "car" ? "drive" : "walk")}</span>
+        <span className={styles.pickTime}>{t("arrival")} ≈ {getBelgradeNow(choice.arrival).time} · {formatTravelDuration(choice.travelMinutes, locale)} {t(choice.travelMode === "car" ? "drive" : "walk")}{choice.travelMode === "car" ? " · " + t("taxiWait") : ""}</span>
         {after ? <span>{t(after.until)} ≈ {after.minutes === 0 ? "< " : ""}{formatTravelDuration(Math.max(1, after.minutes), locale)}</span> : null}
         {programme && !choice.eventEndKnown ? <span>{t("unknownEnd")}</span> : null}
         {choice.preference ? <span>{t(choice.preference)}</span> : null}

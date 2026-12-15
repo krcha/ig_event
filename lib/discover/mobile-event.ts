@@ -1,3 +1,4 @@
+import { eventOutingDate } from "../venues/venue-open-now";
 import { programmeKeys } from "../taste/profiles";
 import { getEventDiscoveryTaxonomy } from "../taxonomy/event-discovery";
 import { resolveEventTimePresentation } from "../events/event-time-presentation";
@@ -9,6 +10,7 @@ export type MobileDiscoverEvent = {
   keys?: string[];
   popularity?: number;
   date: string;
+  outingDate?: string;
   title: string;
   venue: string;
   venueLatitude?: number;
@@ -21,12 +23,14 @@ export type MobileDiscoverEvent = {
 };
 
 export function projectMobileDiscoverEvent(event: PublicEvent): MobileDiscoverEvent {
+  const outingDate = eventOutingDate(event);
   const tags = getEventTags(event).filter(tag=>tag.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase().trim() !== "besplatan ulaz").slice(0,2);
   return {
     _id:event._id,
     keys:programmeKeys(event,getEventDiscoveryTaxonomy(event)),
     ...(event.venueInstagramFollowerCount ? {popularity: Math.floor(Math.log2(event.venueInstagramFollowerCount+1))} : {}),
     date:event.date,
+    ...(outingDate !== event.date ? { outingDate } : {}),
     title:event.title,
     venue:event.venue,
     ...(event.venueLatitude !== undefined ? {venueLatitude:event.venueLatitude} : {}),

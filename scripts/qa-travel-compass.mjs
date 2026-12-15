@@ -115,7 +115,11 @@ assert.deepEqual(planFor(candidates, { ...plan, budget: 0 }).choices.map(row => 
 assert.equal(planFor(candidates, { ...plan, maxMinutes: 1 }).choices.length, 0);
 assert.equal(planFor([candidates[0]], plan, new Map([["flat", { origin, mode: "foot", distance: 400, expiresAt: now + 1000 }]])).choices.length, 0);
 assert.equal(planFor([far], { maxMinutes: 15, mode: "foot" }).choices.length, 0);
-assert.equal(planFor([far], { maxMinutes: 15, mode: "car" }).choices.length, 1);
+const taxiChoice = planFor([far], { maxMinutes: 30, mode: "car" }).choices[0];
+assert.equal(taxiChoice.travelMinutes, estimateTravel(origin, far).driveMinutes + 5);
+assert.equal(taxiChoice.arrival, now + taxiChoice.travelMinutes * 60_000);
+assert.equal(planFor([far], { maxMinutes: 15, mode: "car" }).choices.length, 0);
+assert.equal(planFor([far], { maxMinutes: 15, mode: "car" }, new Map([[far.id, {origin, distance: 3000, mode:"car", expiresAt:now+60000}]])).choices[0].travelMinutes,14);
 const choices = (mode, prefs = preferences) => compassCandidates([techno, saved, rock], source, origin, mode, now, undefined, prefs);
 assert.deepEqual(choices("same").map(row => row.id), ["saved", "techno"]);
 assert.equal(choices("same")[0].preference, "savedProgramme");
@@ -278,6 +282,8 @@ assert.doesNotMatch(flowSource, /[?&]origin=|\$\{position\.(latitude|longitude)\
 
 async function checkCompassChoices(custom = false) {
   const quick = await import("../lib/taste/next.ts");
+  const metrics = [];
+  const hits = stage => metrics.filter(sample=>sample.stage===stage);
   const taste = await import("../lib/taste/memory.ts");
   let memory=taste.emptyTaste;
   const record=(...items)=>{memory=taste.mergeTaste(memory,{resetAt:0,facts:items.map(item=>({...item,at:instant+memory.facts.length+1}))},instant);};
@@ -303,7 +309,7 @@ async function checkCompassChoices(custom = false) {
     "./compass-plan": { CompassPlanResults: "plan-results" }, "@/lib/travel/compass-plan": plans,
     "@/components/providers/taste-provider": {useTaste:()=>({memory,record})},
     "@/lib/taste/next": quick,
-    "@/lib/analytics/travel-client": {sendTravelMeasurement(){}},
+    "@/lib/analytics/travel-client": {sendTravelMeasurement(sample){metrics.push(sample)}},
     "./user-location": { useUserLocation: () => ({ position, status: "ready" }) },
     "./yandex-taxi-button": { YandexTaxiButton: "taxi" }, "./route-map": { preloadLeaflet() {} },
   };
@@ -324,7 +330,7 @@ async function checkCompassChoices(custom = false) {
     programmes: [{ ...source.event, time: "20:00-22:00" }, { ...rock.event, id: "late-rock", time: "23:00-04:00" }] };
   const skipped = { ...place("skipped", [], "other", origin), event: undefined };
   const next = { ...techno, event: { ...techno.event, time: "20:00-21:35" } };
-  const places = [skipped, shared, place("unclear", [], "other"), next, far, rock, place("film", [], "culture")];
+  const places = [skipped, shared, place("unclear", [], "other"), next, { ...far, longitude: 20.51 }, rock, place("film", [], "culture")];
   const component = () => compiled.CompassFlow({ places, programmesStatus, onRetryDirectory, onRetryProgrammes, onFirstPlace,
     ...(custom ? { plan: { area: origin, maxMinutes: 2, mode: "foot", genre: "techno" } } : {}) });
   const render = () => { hooks.render(component); return hooks.render(component); };
@@ -379,9 +385,17 @@ async function checkCompassChoices(custom = false) {
   click("previous"); assert.equal(heading(), "rock");
   assert.equal(requests.length, 1);
   const firstRoute = click("route");
+  assert.equal(hits("firstTap").length,1);
+  assert.equal(hits("firstRoute").length,0);
+  assert(!memory.facts.some(f=>f.action==="guide"));
   assert.equal(requests.at(-1).url, "/api/travel/route");
   requests.at(-1).resolve(Response.json({ coordinates: [[20, 44], [21, 45]], distance: 180 }));
   await firstRoute;
+  assert.equal(hits("firstRoute").length,1);
+  assert.equal(hits("morePlaces").length,1);
+  assert.equal(hits("choiceReady").length,1);
+  assert.equal(hits("streetRoute")[0].outcome,"ready");
+  assert(nodes(render()).some(n=>n.props?.href?.includes("travelmode=walking")));
   assert.ok(nodes(render()).some(node => node.type === "route-map"));
   click("backToCompass");
   assert.ok(!nodes(render()).some(node => node.type === "route-map"));
@@ -404,6 +418,9 @@ async function checkCompassChoices(custom = false) {
   assert.ok(slowRequest.init.signal.aborted);
   slowRequest.resolve(Response.json({ coordinates: [[20, 44], [21, 45]], distance: 180 }));
   await slowRoute;
+  assert.equal(hits("streetRoute").at(-1).outcome,"error");
+  assert.equal(hits("firstRoute").length,1);
+  assert.equal(hits("firstTap").length,1);
   assert.ok(text(render()).includes(travelText("sr", "routeError")));
   assert.ok(!nodes(render()).some(node => node.type === "route-map"));
   click("change"); click("same");
@@ -411,7 +428,22 @@ async function checkCompassChoices(custom = false) {
   const longRoute = click("route");
   requests.at(-1).resolve(Response.json({ coordinates: [[20, 44], [21, 45]], distance: 450 }));
   await longRoute;
+  assert.equal(hits("routeRejected").length,1);
+  assert.equal(hits("firstRoute").length,1);
   assert.equal(heading(), "far");
+  assert(!nodes(render()).some(n=>n.props?.href?.includes("travelmode=walking")));
+  const taxiLink=nodes(render()).find(n=>n.props?.href?.includes("appmetrica.yandex"));
+  assert(taxiLink);
+  taxiLink.props.onClick();
+  taxiLink.props.onClick();
+  assert.equal(hits("taxiIntent").length,1);
+  assert.equal(hits("otherRoute").length,0);
+  const carRoute=click("taxiRoute");
+  assert.equal(JSON.parse(requests.at(-1).init.body).mode,"car");
+  requests.at(-1).resolve(Response.json({coordinates:[[20,44],[21,45]],distance:4200}));
+  await carRoute;
+  assert(!nodes(render()).some(n=>n.props?.href?.includes("travelmode=walking")));
+  assert.equal(hits("otherRoute").length,1);
   assert.equal(heading(), "far", "Hiding an invalid route must not reinsert the destination.");
   advance(90);
   assert.equal(heading(), "", "A finished source event must immediately stop driving the recommendations.");

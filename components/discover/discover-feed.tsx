@@ -30,6 +30,7 @@ import styles from "./desktop-discover.module.css";
 export type DiscoverFeedEvent = {
   _id: string;
   keys?: string[];
+  outingDate?: string;
   popularity?: number;
   artists: string[];
   date: string;

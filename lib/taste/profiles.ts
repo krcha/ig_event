@@ -19,6 +19,8 @@ type VenueCard = {
 };
 type ArtistCard = {
   count: number;
+  role?: "dj" | "band" | "solo";
+  style?: string;
   venues: string[];
   genres: MusicGenre[];
   formats: string[];
@@ -57,23 +59,21 @@ export function programmeKeys(
     music && !taxonomy.genres.length
       ? profiles.flatMap((p) => p.card?.genres ?? [])
       : [];
-  const formats =
-    taxonomy.formats.length || !music
-      ? taxonomy.formats
-      : profiles
-          .flatMap((p) => p.card?.formats ?? [])
-          .filter((f) =>
-            ["party", "dj-set", "live-performance", "concert"].includes(f),
-          );
-  const related =
-    music && !taxonomy.genres.length
-      ? profiles.flatMap((p) => p.card?.similar ?? [])
-      : [];
+  const explicitFormats = music ? (event.artists ?? []).slice(0,12).flatMap(name =>
+    /^dj[ ._-]+\S/i.test(name.trim()) ? ["dj-set"] :
+    /\b(band|bend|trio|quartet|kvartet)\b/i.test(name) ? ["live-performance"] : []
+  ) : [];
+  const formats = taxonomy.formats.length || !music ? taxonomy.formats :
+    [...new Set([...explicitFormats, ...profiles.flatMap(p => p.card?.formats ?? [])])]
+      .filter(f => ["party", "dj-set", "live-performance", "concert"].includes(f));
+  const related = music ? profiles.flatMap(({card}) =>
+    card && (!taxonomy.genres.length || taxonomy.genres.some(g => card.genres.includes(g))) ? card.similar ?? [] : []
+  ) : [];
   const energy =
-    taxonomy.formats.includes("dj-set") || taxonomy.formats.includes("party")
+    formats.includes("dj-set") || formats.includes("party")
       ? "dance"
-      : taxonomy.formats.includes("concert") ||
-          taxonomy.formats.includes("live-performance")
+      : formats.includes("concert") ||
+          formats.includes("live-performance")
         ? "live"
         : undefined;
   return [

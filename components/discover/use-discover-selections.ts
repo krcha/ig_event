@@ -10,7 +10,7 @@ import {
   type DiscoverChoice, type DiscoverDayChoices, type DiscoverScope, type DiscoverSessions,
 } from "@/lib/discover/swipe-session";
 
-export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:boolean;isSignedIn:boolean;userId:string|null}, events: readonly { _id: string;keys?:string[] }[], active: boolean) {
+export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:boolean;isSignedIn:boolean;userId:string|null}, events: readonly { _id: string;keys?:string[];outingDate?:string }[], active: boolean) {
   const {record}=useTaste();
   const cancelled=useRef(new Set<string>());
   const [sessions,setSessions] = useState<DiscoverSessions>({});
@@ -71,7 +71,7 @@ export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:bo
     const event=events.find(item=>item._id===choice.eventId);
     if(choice.decision==="like" && isLibraryLoaded && !savedEventIds.has(choice.eventId) && !isEventPending(choice.eventId))
       choice={...choice,autoSave:true};
-    record({id:"swipe:"+choice.eventId,action:choice.decision,keys:event?.keys??[],date});
+    record({id:"swipe:"+choice.eventId,action:choice.decision,keys:event?.keys??[],date:event?.outingDate??date});
     sendTravelMeasurement({kind:"travel",stage:choice.decision,outcome:"ready",ms:0});
     commit(date,day=>markDiscoverCompletion(recordDiscoverChoice(day,choice),scope,scopeIds));
   },[commit,events,isEventPending,isLibraryLoaded,record,savedEventIds,storageKey]);
@@ -128,7 +128,8 @@ export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:bo
       if(!result.success || activeKey.current!==key)return false;
     }
     commit(date,day=>({...day,choices:(day?.choices ?? []).map(choice=>choice.eventId===eventId?{...choice,decision:"skip"}:choice),completedScopes:day?.completedScopes ?? []}));
-    record({id:"swipe:"+eventId,action:"skip",date,keys:events.find(event=>event._id===eventId)?.keys??[]});
+    const item = events.find(event=>event._id===eventId);
+    record({id:"swipe:"+eventId,action:"skip",date:item?.outingDate??date,keys:item?.keys??[]});
     attempted.current.delete(eventId);
     return true;
   },[commit,events,record,savedEventIds,setSavedEvent]);

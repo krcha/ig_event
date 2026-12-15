@@ -3,7 +3,7 @@ import { compareMusicGenres, type MusicGenreComparison } from "../taxonomy/music
 import type { VenueHoursCacheFields } from "../venues/venue-hours-cache";
 import { getOpeningThroughArrival, getProgrammeInterval } from "../venues/venue-open-now";
 import { getNightlifeDefaultDateKey } from "../events/nightlife-date";
-import { estimateTravel, haversineMeters, type Coordinates } from "./location";
+import { estimateTravel, haversineMeters, taxiPickupMinutes, type Coordinates } from "./location";
 import type { CompassVenueType } from "./venue-profile";
 import type { CompassPlan } from "./compass-plan";
 
@@ -58,7 +58,7 @@ export type CompassRankedPlace = CompassPlace & {
   eventEndKnown?: boolean;
   recommendation: CompassRecommendation;
   afterArrival?: { minutes: number; until: "programmeEnds" | "venueCloses" };
-  explanation?: "likeTonight" | "fitsYou" | "otherOpen";
+  explanation?: "likeTonight" | "fitsYou" | "otherOpen" | "furtherDrink";
   startsAt?: number;
   preference?: "savedProgramme" | "favoriteVenue" | "savedGenre";
 };
@@ -289,12 +289,13 @@ export function streetTravelMinutes(route: Pick<CompassRouteEstimate, "distance"
   return Math.max(1, Math.ceil(route.distance / (route.mode === "foot" ? 75 : 20_000 / 60)));
 }
 
-export function compassPreferences(places: readonly CompassPlace[], savedEventIds: ReadonlySet<string>, favoriteVenueIds: ReadonlySet<string>): CompassPreferences {
+export function compassPreferences(places: readonly CompassPlace[], savedEventIds: ReadonlySet<string>, favoriteVenueIds: ReadonlySet<string>, now?: number): CompassPreferences {
   const genres = new Set<MusicGenre>();
   if (savedEventIds.size) {
     for (const place of places) {
       for (const programme of programmesFor(place)) {
         if (!savedEventIds.has(programme.id) || programme.musicProfile?.evidence === "estimate") continue;
+        if (now !== undefined && !isCompassProgrammeInOuting(programme, now)) continue;
         for (const genre of programme.taxonomy.genres) genres.add(genre);
       }
     }
@@ -326,9 +327,10 @@ export function compassCandidates(
     const estimate = estimateTravel(origin, place);
     const mode = plan?.mode ?? (estimate.walkMinutes > 10 ? "car" : "foot");
     const route = routes?.get(place.id);
-    const minutes = route && route.expiresAt > now && mode === route.mode && haversineMeters(route.origin, origin) <= 50 &&
+    const transit = route && route.expiresAt > now && mode === route.mode && haversineMeters(route.origin, origin) <= 50 &&
       Number.isFinite(route.distance) && route.distance > 0
       ? streetTravelMinutes(route) : mode === "car" ? estimate.driveMinutes : estimate.walkMinutes;
+    const minutes = transit + (mode === "car" ? taxiPickupMinutes : 0);
     if (plan?.maxMinutes !== undefined && minutes > plan.maxMinutes) continue;
     const arrival = now + minutes * 60_000;
     if (!Number.isFinite(arrival)) continue;

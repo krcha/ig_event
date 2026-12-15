@@ -1,4 +1,4 @@
-export const travelStages = ["places", "programmes", "reference", "recommendations", "pick", "guideFirst", "guideOther", "another", "empty", "like", "skip"] as const;
+export const travelStages = ["places", "programmes", "reference", "recommendations", "pick", "guideFirst", "guideOther", "another", "empty", "like", "skip", "choiceReady", "choiceEmpty", "firstTap", "firstRoute", "otherRoute", "morePlaces", "taxiIntent", "streetRoute", "routeRejected"] as const;
 export type TravelStage = typeof travelStages[number];
 export type TravelMeasurement = { kind: "travel"; stage: TravelStage; outcome: "ready"; ms: number }
   | { kind: "travel"; stage: TravelStage; outcome: "error" | "retry" };

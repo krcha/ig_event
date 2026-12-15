@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { Virtualizer } from "@tanstack/virtual-core";
+import * as opening from "../lib/venues/venue-open-now.ts";
 import * as swipe from "../lib/discover/swipe-session.ts";
 import * as dates from "../lib/events/public-date.ts";
 import * as guests from "../lib/user-library/guest-saved-events.ts";
@@ -108,6 +109,7 @@ function providerHarness(storage, transport, initial = { isLoaded: true, isSigne
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
       if (name.endsWith("public-date")) return dates;
       if (name.endsWith("swipe-session")) return swipe;
+      if (name === "@/lib/venues/venue-open-now") return opening;
       if (name.endsWith("taste-provider")) {
         const store={record(){}};
         return {useTasteStore:()=>store,useTaste:()=>store,TasteProvider:"taste"};

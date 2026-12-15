@@ -6,6 +6,7 @@ import { enrichDiscoverEventsWithApifyPosts } from "@/lib/discover/apify-posts";
 import { getDiscoverDisplayImageUrl } from "@/lib/discover/discover-image-source";
 import { loadPublicCalendarEventsWindow, type PublicEvent } from "@/lib/events/public-events";
 import { addDaysToDateKey } from "@/lib/events/nightlife-date";
+import { distinctListings } from "@/lib/discover/distinct-listings";
 import { projectMobileDiscoverEvent, type MobileDiscoverEvent } from "@/lib/discover/mobile-event";
 import { getEventPrimaryCategory } from "@/lib/taxonomy/event-categories";
 import { getEventSessionLabel } from "@/lib/events/event-session";
@@ -15,9 +16,9 @@ export const DISCOVER_PAGE_SIZE = 12;
 
 function mapPublicEvent(event: PublicEvent): DiscoverFeedEvent {
   const imageUrl = getDiscoverDisplayImageUrl(event, null);
-  const { keys, popularity } = projectMobileDiscoverEvent(event);
+  const { keys, popularity, outingDate } = projectMobileDiscoverEvent(event);
   return {
-    _id: event._id, keys, ...(popularity ? { popularity } : {}),
+    _id: event._id, keys, ...(outingDate ? { outingDate } : {}), ...(popularity ? { popularity } : {}),
     updatedAt: event.updatedAt,
     artists: event.artists,
     date: event.date,
@@ -72,7 +73,7 @@ async function loadDiscoverDayEvents(date: string): Promise<{
   });
   return {
     ...(result.error ? { error: result.error } : {}),
-    events: result.events.filter((event) => event.date === date),
+    events: distinctListings(result.events.filter((event) => event.date === date)),
   };
 }
 

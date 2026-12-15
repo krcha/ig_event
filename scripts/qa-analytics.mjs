@@ -288,6 +288,11 @@ try {
   const travelRows = await travelReport._handler(reportCtx, { start: "2026-10-31", end: "2026-10-31" });
   assert.deepEqual(travelRows[0], { stage: "places", samples: 4, errors: 0, retries: 0, p75Ms: 750, overflow: false });
   assert.deepEqual(travelRows[1], { stage: "programmes", samples: 0, errors: 1, retries: 1, p75Ms: null, overflow: false });
+  for (const stage of ["choiceReady","choiceEmpty","firstTap","firstRoute","otherRoute","morePlaces","taxiIntent","streetRoute","routeRejected"]) {
+    assert(travelRows.some(row => row.stage === stage));
+    assert(travelMetrics.isTravelMeasurement({...travelSample,stage}));
+    assert(!travelMetrics.isTravelMeasurement({...travelSample,stage,position:[44,20]}));
+  }
   const verySlow = travelMetrics.addTravelTiming([], 400_000);
   assert.equal(travelMetrics.summarizeTravelTimings([{ stage: "places", buckets: verySlow, errors: 0, retries: 0 }])[0].overflow, true);
   await assert.rejects(travelReport._handler({ ...reportCtx, auth: { getUserIdentity: async () => ({ subject: "user_other" }) } },
