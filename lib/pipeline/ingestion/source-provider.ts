@@ -83,6 +83,7 @@ function adaptFetchedInstagramPostToSourceDocument(
     postedAt: post.postedAt ?? undefined,
     postType: post.postType ?? undefined,
     isPinned: post.isPinned,
+    collaborationAuthors: post.collaborationAuthors,
   });
 }
 
@@ -161,6 +162,9 @@ export function projectInstagramSourceDocumentForCompatibilityParser(
     instagramPostUrl: document.canonicalSource.canonicalUrl,
     postedAt: document.publishedAt,
     username: document.providerAccount,
+    ...(document.providerMetadata?.collaborationAuthors
+      ? { collaborationAuthors: document.providerMetadata.collaborationAuthors }
+      : {}),
     ...(document.providerMetadata?.isPinned === undefined
       ? {}
       : { isPinned: document.providerMetadata.isPinned }),

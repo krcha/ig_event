@@ -27,7 +27,7 @@ const {
 } = await import("../convex/durableIngestionRuns.ts");
 const { createEvent } = await import("../convex/events.ts");
 const { refreshAndAttach } = await import("../convex/mediaAssets.ts");
-const { claimProcessing: claimSavedPost, recordProcessingResult, upsertManyByHandle } = await import("../convex/scrapedPosts.ts");
+const { claimProcessing: claimSavedPost, recordProcessingResult, upsertManyByHandle, getByHandleAndPostRef } = await import("../convex/scrapedPosts.ts");
 const { persistScrapedPostsForHandle } = await import("../lib/pipeline/ingestion/source-documents.ts");
 
 class MemoryDb {
@@ -296,6 +296,35 @@ async function linkPersistedPost(db, runId, receiptId, scrapedPostId) {
 }
 
 const handles = Array.from({ length: 632 }, (_, index) => `venue_${String(index).padStart(3, "0")}`);
+
+{
+  const db = new MemoryDb();
+  const client = {
+    mutation: (name, args) => {
+      assert.equal(name, "scrapedPosts:upsertManyByHandle");
+      return upsertManyByHandle._handler(ctx(db), args);
+    },
+    query: (name, args) => {
+      assert.equal(name, "scrapedPosts:getByHandleAndPostRef");
+      return getByHandleAndPostRef._handler(ctx(db), args);
+    },
+  };
+  const shared = { postId: "4051959883953869586", instagramPostUrl: "https://www.instagram.com/p/Dg7dAvXNBMS/",
+    imageUrls: [], collaborationAuthors: ["performer", "venue"] };
+  const skipped = [];
+  const save = (handle, posts) => persistScrapedPostsForHandle(client, handle,
+    posts.map(post => ({ ...post, username: handle })), process.env.CRON_SECRET, undefined, id => skipped.push(id));
+  const [first] = await save("venue", [shared]);
+  const sibling = { postId: "other", instagramPostUrl: "https://www.instagram.com/p/other/", imageUrls: [] };
+  const saved = await save("performer", [shared, sibling]);
+  assert.deepEqual(saved.map(post => post.postId), ["other"]);
+  assert.deepEqual(skipped, [shared.postId]);
+  assert.deepEqual(await save("performer", [shared]), []);
+  assert.equal(db.rows("scrapedPosts").length, 2);
+  assert.equal((await db.get(first.scrapedPostId)).handle, "venue");
+  await assert.rejects(save("performer", [{ ...shared, instagramPostUrl: sibling.instagramPostUrl }]), /identity/i);
+  await assert.rejects(save("unrelated", [shared]), /identity/i);
+}
 
 {
   const db = new MemoryDb();

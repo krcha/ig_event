@@ -26,6 +26,7 @@ export type SourceDocument = {
   providerMetadata?: Readonly<{
     contentType?: string | null;
     isPinned?: boolean;
+    collaborationAuthors?: string[];
     imageSlides?: Array<{ index: number; imageUrls: string[]; mediaType?: "image" | "video" | "unknown" }>;
     imageSlideCount?: number;
   }>;
@@ -50,6 +51,7 @@ export type InstagramSourceDocumentRecord = {
   postedAt?: string;
   postType?: string;
   isPinned?: boolean;
+  collaborationAuthors?: string[];
   sourceKey?: string;
   sourceRevision?: number;
 };
@@ -121,6 +123,7 @@ export function adaptInstagramScrapedPostToSourceDocument(
     providerMetadata: {
       contentType: record.postType?.trim() || null,
       ...(record.isPinned === undefined ? {} : { isPinned: record.isPinned }),
+      ...(record.collaborationAuthors ? { collaborationAuthors: record.collaborationAuthors } : {}),
       ...(record.imageSlides === undefined ? {} : { imageSlides: record.imageSlides }),
       ...(record.imageSlideCount === undefined ? {} : { imageSlideCount: record.imageSlideCount }),
     },

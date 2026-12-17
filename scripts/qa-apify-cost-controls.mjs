@@ -272,7 +272,8 @@ const profileOwnerFixtures = {
         ownerUsername: "foreign_collaborator",
         type: "Image", caption: "", displayUrl: "https://images.apifyusercontent.com/foreign-only.jpg",
         timestamp: "2026-09-09T08:45:00.000Z",
-        coauthorProducers: [{ username: "qa_foreign_only" }],
+        coauthorProducers: [{ username: "qa_foreign_only_extra" }],
+        taggedUsers: [{ username: "qa_foreign_only" }],
       },
     ],
     "https://www.instagram.com/p/direct-foreign-owner/": [
@@ -291,12 +292,14 @@ try {
     resultsLimit: 4,
     daysBack: 1,
     pinnedPostPolicy: "include_recent",
+    selectAllEligiblePosts: true,
   });
   assert.deepEqual(
     exactOwnerPosts.map((post) => [post.postId, post.username]),
-    [["exact-owner-older", "QA_TARGET"]],
-    "a newer foreign/collaboration row must not displace an exact profile-owner post",
+    [["foreign-newer", "qa_target"], ["exact-owner-older", "QA_TARGET"]],
+    "daily ingestion keeps verified collaborations alongside original posts",
   );
+  assert.deepEqual(exactOwnerPosts[0].collaborationAuthors, ["foreign_collaborator", "qa_target"]);
   assert.equal(
     getInstagramScrapeRawItemCount(exactOwnerPosts),
     2,

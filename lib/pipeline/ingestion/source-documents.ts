@@ -6,7 +6,7 @@ import { type InstagramScrapedPost } from "@/lib/scraper/instagram-scraper";
 import type { SourceDocument } from "@/lib/domain/source-documents";
 import { ConvexHttpClient } from "convex/browser";
 import type { EventImportRecord, LoadedInstagramPost, SavedScrapedPostRecord, ScrapedPostsPage } from "@/lib/pipeline/ingestion/contracts";
-import { getScrapedPostsManyByHandleAndPostRefsQuery, getScrapedPostsManyByIdsQuery, listScrapedPostsByHandlePaginatedQuery, listScrapedPostsByHandleQuery, upsertScrapedPostsByHandleMutation } from "@/lib/pipeline/ingestion/convex-bindings";
+import { getScrapedPostByHandleAndPostRefQuery, getScrapedPostsManyByHandleAndPostRefsQuery, getScrapedPostsManyByIdsQuery, listScrapedPostsByHandlePaginatedQuery, listScrapedPostsByHandleQuery, upsertScrapedPostsByHandleMutation } from "@/lib/pipeline/ingestion/convex-bindings";
 import { chunkItems, withServiceSecret } from "@/lib/pipeline/ingestion/runtime";
 import { normalizeString } from "@/lib/pipeline/ingestion/values";
 import { instagramSourceProviderAdapter } from "@/lib/pipeline/ingestion/source-provider";
@@ -20,12 +20,30 @@ export function mapSavedScrapedPostToSourceDocument(
 }
 
 
+async function savedByAnotherAuthor(client: ConvexHttpClient, handle: string, post: InstagramScrapedPost) {
+  const authors = post.collaborationAuthors;
+  if (!authors?.includes(handle)) return false;
+  const source = canonicalizeSourceUrl("instagram", post.instagramPostUrl);
+  if (!source.ok) return false;
+  for (const author of authors) {
+    if (author === handle) continue;
+    const saved = await client.query(getScrapedPostByHandleAndPostRefQuery, {
+      handle: author, postId: post.postId,
+    });
+    if (!saved || saved.postId !== post.postId) continue;
+    const existing = canonicalizeSourceUrl("instagram", saved.instagramPostUrl);
+    if (existing.ok && existing.value.canonicalUrl === source.value.canonicalUrl) return true;
+  }
+  return false;
+}
+
 export async function persistScrapedPostsForHandle(
   client: ConvexHttpClient,
   handle: string,
   posts: InstagramScrapedPost[],
   serviceSecret: string,
   fetchFence?: string | DurableFetchFence,
+  onSharedPost?: (postId: string) => void,
 ): Promise<Array<{ scrapedPostId: string; postId: string; sourceRevision: number }>> {
   if (posts.length === 0) {
     return [];
@@ -36,8 +54,7 @@ export async function persistScrapedPostsForHandle(
     postId: string;
     sourceRevision: number;
   }> = [];
-  for (const postBatch of chunkItems(posts, SCRAPED_POST_UPSERT_BATCH_SIZE)) {
-    const persistedBatch = await client.mutation(
+  const saveBatch = (postBatch: InstagramScrapedPost[]) => client.mutation(
       upsertScrapedPostsByHandleMutation,
       withServiceSecret(
         {
@@ -63,8 +80,22 @@ export async function persistScrapedPostsForHandle(
         },
         serviceSecret,
       ),
-    ) as Array<{ scrapedPostId: string; postId: string; sourceRevision: number }>;
-    persistedPosts.push(...persistedBatch);
+    ) as Promise<typeof persistedPosts>;
+  for (const postBatch of chunkItems(posts, SCRAPED_POST_UPSERT_BATCH_SIZE)) {
+    try {
+      persistedPosts.push(...await saveBatch(postBatch));
+    } catch (error) {
+      // Convex inserts atomically. Another tracked author can win the same post
+      // concurrently. Never relink their saved row or drop unrelated siblings.
+      const shared = new Set<string>();
+      for (const post of postBatch) {
+        if (await savedByAnotherAuthor(client, handle, post)) shared.add(post.postId);
+      }
+      if (!shared.size) throw error;
+      const remaining = postBatch.filter((post) => !shared.has(post.postId));
+      persistedPosts.push(...await saveBatch(remaining));
+      shared.forEach((postId) => onSharedPost?.(postId));
+    }
   }
   return persistedPosts;
 }

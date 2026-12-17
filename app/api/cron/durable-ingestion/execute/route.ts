@@ -452,13 +452,16 @@ export async function POST(request: Request) {
         if (cleanupDeferred) return cleanupDeferred;
         return NextResponse.json({ claimed: true, handle: claimed.handle, outcome: "failed", detail });
       }
+      const sharedPostIds = new Set<string>();
       const persistedPosts = await persistScrapedPostsForHandle(
         convex,
         claimed.handle,
         posts,
         serviceSecret,
         { runId, receiptId: claimed.receiptId, workerId },
+        (postId) => sharedPostIds.add(postId),
       );
+      posts = posts.filter((post) => !sharedPostIds.has(post.postId));
       const savedPostLinks = posts.map((post) => {
         const persisted = persistedPosts.find((candidate) => candidate.postId === post.postId);
         if (!persisted?.scrapedPostId || !persisted.sourceRevision) {

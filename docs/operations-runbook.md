@@ -1077,7 +1077,13 @@ request errors remains unverified, even when the actor finishes successfully.
 These outcomes do not advance coverage or trigger another paid request.
 Historical receipts keep their original labels.
 
-Details are requested only for fresh owner-verified rows missing required
+Instagram profile ingestion accepts the original author and explicit matches in
+`coauthorProducers[].username`. Tags and caption mentions do not qualify.
+The first tracked author to save a shared post retains its processing receipt.
+Other authors skip that same post ID and canonical URL and process their other
+posts. The normal event validation, duplicate checks and publication rules apply.
+
+Details are requested only for fresh author-verified rows missing required
 fields or complete carousel children. The logical scrape ceiling defaults to
 $0.01 and covers both phases. A settled basic-run receipt must establish the
 remaining allowance before a detailed run starts; at least $0.005 must remain.

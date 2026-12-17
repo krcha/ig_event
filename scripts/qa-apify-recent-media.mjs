@@ -182,6 +182,30 @@ try {
   assert.equal(ineligible.calls.length, 1, "old, undated, stale pins and foreign-owner sources must never trigger paid enrichment");
   assert.equal(getInstagramScrapeRawItemCount(ineligible.posts), 7);
 
+  const authors = [{ username: "another" }, { username: OWNER.toUpperCase() }];
+  const collab = { ...BASIC_CAROUSEL, ownerUsername: "performer", coauthorProducers: authors };
+  const observations = [];
+  const collaborationIssues = [];
+  const collaboration = await scenario([collab],
+    [{ ...DETAILED_CAROUSEL, ownerUsername: "performer", followersCount: 7200 }], {
+      onFollowerObservation: observation => observations.push(observation),
+      onAcquisitionIssue: issue => collaborationIssues.push(issue),
+    });
+  assert.deepEqual(collaborationIssues, []);
+  assert.deepEqual(observations, [], "a collaborator must not inherit the original author's followers");
+  assert.equal(collaboration.posts[0].username, OWNER);
+  assert.deepEqual(collaboration.posts[0].collaborationAuthors, ["performer", "another", OWNER]);
+  assert.equal(collaboration.posts[0].imageSlideCount, 3);
+  await assert.rejects(() => scenario([collab], [DETAILED_CAROUSEL]), /owner/i);
+  const unrelated = await scenario([
+    { ...collab, coauthorProducers: [null, { username: OWNER + "/extra" }, { username: 42 }],
+      taggedUsers: [{ username: OWNER }], caption: `At @${OWNER}` },
+    { ...collab, timestamp: "2026-10-14T11:59:59.000Z" },
+    { ...collab, ownerUsername: undefined },
+  ], []);
+  assert.deepEqual(unrelated.posts, []);
+  assert.equal(unrelated.calls.length, 1);
+
   const full = await scenario([BASIC_CAROUSEL], [DETAILED_CAROUSEL]);
   assert.equal(full.calls.length, 2, "a recent carousel missing its siblings needs one bounded detailed read");
   assert.equal(full.calls[1].input.dataDetailLevel, "detailedData");
@@ -485,7 +509,8 @@ try {
   const historicalBasic = fixture(71000051, { type: "Sidecar", timestamp: historicalTimestamp,
     caption: "Newer incomplete basic cover", carouselMediaCount: 3, childPostsCount: 3 });
   const historicalDetail = { ...historicalBasic, caption: "Older complete carousel evidence", childPosts: CHILDREN };
-  const historicalSingle = fixture(71000050, { timestamp: historicalTimestamp });
+  const historicalSingle = fixture(71000050, { timestamp: historicalTimestamp,
+    ownerUsername: "performer", coauthorProducers: authors });
   const incompleteHistoricalSingle = fixture(71000052, { timestamp: historicalTimestamp, caption: undefined });
   const historyCalls = [];
   globalThis.fetch = async (url, init) => {
@@ -515,6 +540,10 @@ try {
   assert.ok([...historicalPosts.values()].every((post) => post.postedAt === historicalTimestamp),
     "complete historical rows remain eligible regardless of publication age");
   assert.equal(historyCalls.length, 3, "history import performs only read-only run and dataset lookups");
+  assert.equal(historicalPosts.get(historicalSingle.id).username, OWNER);
+  const both = await loadRecentApifyRunPosts({ handles: [OWNER, "performer"], runsLimit: 2 });
+  assert.equal(both.importedPosts, 2);
+  assert.equal(both.importedPostsByHandle.performer[0].postId, historicalSingle.id);
   checks += 3;
   console.log(`Apify recent-media QA passed: ${checks} mocked scenarios; strict 24h, basic first, verified complete carousels, shared charge caps and history preservation.`);
 } finally {

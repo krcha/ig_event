@@ -79,6 +79,8 @@ export const getScrapedPostsManyByIdsQuery =
   "scrapedPosts:getManyByIds" as unknown as FunctionReference<"query">;
 
 
+export const getScrapedPostByHandleAndPostRefQuery =
+  "scrapedPosts:getByHandleAndPostRef" as unknown as FunctionReference<"query">;
 export const getScrapedPostsManyByHandleAndPostRefsQuery =
   "scrapedPosts:getManyByHandleAndPostRefs" as unknown as FunctionReference<"query">;
 

@@ -47,6 +47,8 @@ export type InstagramScrapedPost = {
   instagramPostUrl: string;
   postedAt: string | null;
   username: string;
+  /** Original author first, then verified collaborators. username is the tracked source. */
+  collaborationAuthors?: string[];
   isPinned?: boolean;
 };
 
@@ -210,6 +212,7 @@ type ApifyInstagramItem = {
   taken_at?: string;
   ownerUsername?: string;
   owner_username?: string;
+  coauthorProducers?: Array<{ username?: string }> | null;
   username?: string;
   owner?: { username?: string };
   locationName?: string | null;
@@ -523,6 +526,30 @@ function readUsername(item: ApifyInstagramItem, fallbackUsername: string): strin
     normalizeString(item.owner?.username) ??
     normalizeString(fallbackUsername)
   );
+}
+
+function instagramAuthors(item: ApifyInstagramItem): string[] {
+  const owner = normalizeHandle(readUsername(item, "") ?? "");
+  if (!owner) return [];
+  const authors = new Set([owner]);
+  if (Array.isArray(item.coauthorProducers)) {
+    for (const producer of item.coauthorProducers) {
+      const username = producer?.username;
+      if (typeof username === "string" && /^[a-z0-9_.]{1,30}$/i.test(username)) {
+        authors.add(username.toLowerCase());
+      }
+    }
+  }
+  return [...authors];
+}
+
+function attributeToProfile(post: InstagramScrapedPost, authors: string[], profile: string): InstagramScrapedPost {
+  if (authors.length < 2) return post;
+  return {
+    ...post,
+    username: authors[0] === profile ? post.username : profile,
+    collaborationAuthors: authors,
+  };
 }
 
 function buildProfileUrl(handle: string): string {
@@ -944,6 +971,8 @@ export function mergeApifyPostDetails(
     code: basic.code,
     url: buildPostUrl(basic) ?? undefined,
     ownerUsername: basicOwner,
+    // The profile result proves collaboration. Permalink detail responses may omit it.
+    coauthorProducers: basic.coauthorProducers,
     timestamp: new Date(basicDate as number).toISOString(),
     isPinned: isPinnedApifyItem(basic),
     is_pinned: false,
@@ -1123,19 +1152,15 @@ export async function loadRecentApifyRunPosts(
           continue;
         }
 
-        const handle = normalizeHandle(post.username);
-        if (!handle) {
-          continue;
-        }
-        if (handleFilter.size > 0 && !handleFilter.has(handle)) {
-          continue;
-        }
+        const authors = instagramAuthors(item);
+        const handle = handleFilter.size ? authors.find((author) => handleFilter.has(author)) : authors[0];
+        if (!handle) continue;
 
         const existingPosts = postsByHandle.get(handle) ?? new Map<string, InstagramScrapedPost>();
         const uniqueKey = `${post.postId}::${post.instagramPostUrl}`;
         if (!existingPosts.has(uniqueKey)) {
           existingPosts.set(uniqueKey, {
-            ...post,
+            ...attributeToProfile(post, authors, handle),
             username: handle,
           });
         }
@@ -1442,17 +1467,18 @@ export async function scrapeInstagramAccount(
       if (verified) options.onVerifiedEmptyWindow?.();
       else options.onAcquisitionIssue?.({ reason: "provider_error_row" }, noItemsOnly ? "no_items" : undefined);
     }
+    const expectedOwner = normalizeHandle(target.fallbackUsername);
     const freshItems = basic.items.filter((item) => {
       if (!item || typeof item !== "object") return false;
       const dateMs = parsePostDate(item)?.getTime();
       return item.error == null && Number.isFinite(dateMs) && (dateMs as number) >= cutoffMs &&
         (dateMs as number) <= Date.now() && hasConsistentInstagramPostCode(item) &&
-        normalizeHandle(readUsername(item, "") ?? "") === normalizeHandle(target.fallbackUsername);
+        instagramAuthors(item).includes(expectedOwner);
     });
     const apifyOptions = { ...options, noAgeCutoff: false };
     if (!freshItems.length && basic.items.length && basic.items.every(item =>
       item && item.error == null && readUsername(item, "") &&
-      normalizeHandle(readUsername(item, "") ?? "") !== normalizeHandle(target.fallbackUsername)
+      !instagramAuthors(item).includes(expectedOwner)
     )) {
       options.onProviderSignal?.("profile_identity_unconfirmed");
       options.onAcquisitionIssue?.({ reason: "provider_error_row" });
@@ -1462,7 +1488,6 @@ export async function scrapeInstagramAccount(
     const candidates = freshItems.filter((item) => selectedKeys.has(`${buildPostId(item)}::${buildPostUrl(item)}`));
     const uniqueCandidates = [...new Map(candidates.map((item) => [`${buildPostId(item)}::${buildPostUrl(item)}`, item])).values()];
     const hydrationCandidates = uniqueCandidates.filter(needsApifyPostDetails);
-    const expectedOwner = normalizeHandle(target.fallbackUsername);
     const readFollowerObservation = (items: ApifyInstagramItem[], run: ApifyActorRun) => {
       if (!options.onFollowerObservation) return;
       const observedAt = Date.parse(run.finishedAt ?? "");
@@ -1554,15 +1579,15 @@ function normalizeInstagramCollection(
     : frozenWindow ? transportBoundaryMs : Math.max(Date.now() - requestSettings.daysBack * 86_400_000, transportBoundaryMs);
   const expectedProfileOwner = normalizeHandle(target.fallbackUsername);
   const scrapedPosts = rawItems
-    .map((item) => mapApifyItemToInstagramPost(item, target.fallbackUsername || target.label))
+    .map((item) => {
+      const post = mapApifyItemToInstagramPost(item, target.fallbackUsername || target.label);
+      if (!post || !expectedProfileOwner) return post;
+      const authors = instagramAuthors(item);
+      if (authors.includes(expectedProfileOwner)) return attributeToProfile(post, authors, expectedProfileOwner);
+      return normalizeHandle(post.username) === expectedProfileOwner ? post : null;
+    })
     .filter((item): item is InstagramScrapedPost => {
       if (!item) {
-        return false;
-      }
-      if (
-        expectedProfileOwner &&
-        normalizeHandle(item.username) !== expectedProfileOwner
-      ) {
         return false;
       }
       return !item.postedAt || parsePostedAtTimestamp(item.postedAt) >= cutoff;

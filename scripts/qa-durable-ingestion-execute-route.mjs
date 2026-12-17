@@ -631,7 +631,8 @@ async function assertDeferredExecutorResponse(response, claimState, message) {
     postId: `multi-${index}`,
     instagramPostUrl: `https://www.instagram.com/p/multi-${index}/`,
   }));
-  Object.defineProperty(providerPosts, "rawItemCount", { value: 6 });
+  const fetchedPosts = [{ postId: "shared", instagramPostUrl: "https://www.instagram.com/p/shared/" }, ...providerPosts];
+  Object.defineProperty(fetchedPosts, "rawItemCount", { value: 6 });
   let providerCalls = 0;
   let markerCalls = 0;
   const followerWrites = [];
@@ -676,13 +677,14 @@ async function assertDeferredExecutorResponse(response, claimState, message) {
       assert.equal(request.resultsLimit, 6);
       assert.equal(request.maxTotalChargeUsd, 0.01);
       request.onFollowerObservation(followerObservation);
-      return providerPosts;
+      return fetchedPosts;
     },
-    persist: async (_client, _handle, posts, _secret, fence) => {
+    persist: async (_client, _handle, posts, _secret, fence, onSharedPost) => {
       assert.equal(fence.runId, "run-1");
       assert.equal(fence.receiptId, "multi-fetch-receipt");
       assert.equal(fence.workerId, "vps:run-1:0:qa-worker-id");
-      return posts.map((post, index) => ({
+      onSharedPost(posts[0].postId);
+      return posts.slice(1).map((post, index) => ({
         scrapedPostId: `saved-${index}`,
         postId: post.postId,
         sourceRevision: 1,
