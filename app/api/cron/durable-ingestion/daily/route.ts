@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized cron request." }, { status: 401 });
   }
   try {
-    const handles = await getActiveVenueHandles();
+    const handles = await getActiveVenueHandles({ followingOnly: true });
     const serviceSecret = requireServiceSecret();
     const convex = createConvexHttpClient();
     const admission = await convex.mutation(queueDaily, {

@@ -3,7 +3,7 @@ import { buildLegacyOperationalVenueRecords, loadOperationalVenueResolverSnapsho
 import { buildCanonicalVenueAliasesByHandle, buildCanonicalVenueLocationsByHandle, buildCanonicalVenueNamesByHandle, type CanonicalVenueAliasesByHandle, normalizeHandle } from "@/lib/pipeline/venue-normalization";
 import { ConvexHttpClient } from "convex/browser";
 import type { HandlePage, IngestionStep, IngestionVenueContext, InstagramIngestionSourceContext } from "@/lib/pipeline/ingestion/contracts";
-import { getInstagramIngestionContextsByHandlesQuery, listActiveInstagramSourceHandlesPageQuery, listLegacyVenueHandlesPageQuery } from "@/lib/pipeline/ingestion/convex-bindings";
+import { getInstagramIngestionContextsByHandlesQuery, listActiveInstagramSourcesPageQuery, listActiveInstagramSourceHandlesPageQuery, listLegacyVenueHandlesPageQuery } from "@/lib/pipeline/ingestion/convex-bindings";
 import { getErrorMessage, logError, withServiceSecret } from "@/lib/pipeline/ingestion/runtime";
 import { normalizeString } from "@/lib/pipeline/ingestion/values";
 
@@ -39,6 +39,44 @@ export function buildConfiguredVenueNamesByHandle(
   _sourceRolesByHandle: Record<string, "venue" | "promoter" | "unknown"> = {},
 ): Record<string, string> {
   return { ...canonicalVenueNamesByHandle };
+}
+
+// A complete following sync stamps every member in one transaction and
+// deactivates absent accounts. Catalog imports alone have no following stamp.
+export async function loadFollowedInstagramSourceHandles(
+  client: ConvexHttpClient,
+  serviceSecret: string,
+): Promise<string[]> {
+  const handles = new Set<string>();
+  let snapshotAt: number | undefined;
+  let cursor: string | null = null;
+  for (let pageIndex = 0; pageIndex < MAX_ACTIVE_SOURCE_PAGES; pageIndex += 1) {
+    const result = await client.query(
+      listActiveInstagramSourcesPageQuery,
+      withServiceSecret({ paginationOpts: { numItems: ACTIVE_SOURCE_PAGE_SIZE, cursor } }, serviceSecret),
+    ) as Omit<HandlePage, "page"> & {
+      page: { handle: string; active: boolean; lastSeenFollowingAt?: number }[];
+    };
+    for (const source of result.page) {
+      if (!source.active || source.lastSeenFollowingAt === undefined) continue;
+      const handle = normalizeHandle(source.handle);
+      snapshotAt ??= source.lastSeenFollowingAt;
+      if (!handle || !Number.isSafeInteger(snapshotAt) || snapshotAt <= 0 ||
+          snapshotAt !== source.lastSeenFollowingAt || handles.has(handle)) {
+        throw new Error("Following snapshot changed or is inconsistent. Retry before queueing.");
+      }
+      handles.add(handle);
+    }
+    if (result.isDone) {
+      if (!handles.size) throw new Error("No complete Instagram following snapshot available.");
+      return [...handles].sort((left, right) => left.localeCompare(right));
+    }
+    if (!result.continueCursor || result.continueCursor === cursor) {
+      throw new Error("Following snapshot pagination did not advance.");
+    }
+    cursor = result.continueCursor;
+  }
+  throw new Error("Following snapshot pagination exceeded the safe limit.");
 }
 
 export async function loadAllActiveInstagramSourceHandles(

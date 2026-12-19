@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { loadFollowedInstagramSourceHandles } from "../lib/pipeline/ingestion/venue-context.ts";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -197,7 +198,26 @@ assert.match(dailyRoute, /mode: "daily"/);
 assert.match(dailyRoute, /durableIngestionRuns:queueDailyRun/);
 assert.match(dailyRoute, /followUpRequired/);
 assert.match(dailyRoute, /executeRequired/);
-assert.match(dailyRoute, /getActiveVenueHandles/);
+assert.match(dailyRoute, /getActiveVenueHandles\(\{ followingOnly: true \}\)/);
+assert.match(readFileSync("app/api/cron/ingest-venues/route.ts", "utf8"), /getActiveVenueHandles\(\{ serviceSecret, followingOnly: true \}\)/);
+{
+  const observed = (handle, lastSeenFollowingAt = 123) => ({ active: true, handle, lastSeenFollowingAt });
+  const read = pages => loadFollowedInstagramSourceHandles({
+    async query(name, args) {
+      assert.equal(name, "instagramSources:listActiveSourcesPage");
+      assert.equal(args.serviceSecret, "qa-following");
+      const index = Number(args.paginationOpts.cursor ?? 0);
+      return { page: pages[index], isDone: index + 1 === pages.length, continueCursor: String(index + 1) };
+    },
+  }, "qa-following");
+  assert.deepEqual(await read([
+    [observed("new_name"), { ...observed("old_name"), active: false }, { active: true, handle: "unfollowed_venue" }],
+    [observed("added")],
+  ]), ["added", "new_name"]);
+  await assert.rejects(read([[observed("first")], [observed("second", 456)]]), /snapshot changed/);
+  await assert.rejects(read([[observed("repeated")], [observed("repeated")]]), /inconsistent/);
+  await assert.rejects(read([[{ active: true, handle: "legacy_only" }]]), /No complete/);
+}
 assert.match(ingestionPipeline, /listLegacyVenueHandlesPageQuery/, "active snapshots must include scrape-active legacy venues");
 assert.match(ingestionPipeline, /listActiveInstagramSourceHandlesPageQuery/, "active snapshots must include active instagram sources");
 assert.match(ingestionPipeline, /const handles = new Set<string>\(\)/, "active snapshots must deduplicate the source union");

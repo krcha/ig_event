@@ -7,7 +7,7 @@ import { getConfiguredEventTimezone, getIsoDateInTimeZone } from "@/lib/pipeline
 import { getConfiguredServiceSecret, getConvexClient } from "@/lib/pipeline/ingestion/runtime";
 import { buildVenueHandleByCanonicalVenueName, getSourceIdentityKey, mapImportedEventToSavedScrapedPost, persistScrapedPostsForHandle, resolveImportedEventHandle, scoreSavedScrapedPostCandidate } from "@/lib/pipeline/ingestion/source-documents";
 import { normalizeString } from "@/lib/pipeline/ingestion/values";
-import { loadAllActiveInstagramSourceHandles } from "@/lib/pipeline/ingestion/venue-context";
+import { loadAllActiveInstagramSourceHandles, loadFollowedInstagramSourceHandles } from "@/lib/pipeline/ingestion/venue-context";
 import { instagramSourceProviderAdapter } from "@/lib/pipeline/ingestion/source-provider";
 import { persistInstagramFollowerObservations } from "@/lib/pipeline/ingestion/follower-observations";
 import type { InstagramFollowerObservation } from "@/lib/venues/instagram-follower-observation";
@@ -16,10 +16,12 @@ const EXISTING_EVENT_IMPORT_LIMIT_PER_STATUS = 1000;
 
 
 export async function getActiveVenueHandles(options?: {
+  followingOnly?: boolean;
   serviceSecret?: string;
 }): Promise<string[]> {
   const client = getConvexClient();
   const serviceSecret = getConfiguredServiceSecret(options?.serviceSecret);
+  if (options?.followingOnly) return loadFollowedInstagramSourceHandles(client, serviceSecret);
   return loadAllActiveInstagramSourceHandles(client, serviceSecret);
 }
 
