@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   getBelgradeNow,
+  getLateOutingSchedule,
   getOpenNowEventState,
   getOpenNowEventWindow,
   getVenueClosingForEventStart,
@@ -166,16 +167,33 @@ for (const event of [{ date: "2026-10-17" }, { date: "2026-10-16", time: "01:00"
 assert.equal(matchesOpenNowEvent({ date: "2026-10-16", venueHours: clippedGoogleWindows }, saturday02), true,
   "A verified Google midnight opening establishes current venue availability.");
 const alwaysOpen = venue(Array.from({ length: 7 }, (_, weekday) => day(weekday, [["00:00", "00:00", true]])));
+for (const [instant, active, next] of [
+  ["2026-12-19T21:59:59Z", false, "2026-12-19T22:00:00Z"],
+  ["2026-12-19T22:00:00Z", true, "2026-12-20T06:00:00Z"],
+  ["2026-12-19T23:45:00Z", true, "2026-12-20T06:00:00Z"],
+  ["2026-12-20T05:59:59Z", true, "2026-12-20T06:00:00Z"],
+  ["2026-12-20T06:00:00Z", false, "2026-12-20T22:00:00Z"],
+  ["2026-03-28T22:30:00Z", true, "2026-03-29T05:00:00Z"],
+  ["2026-10-24T21:00:00Z", true, "2026-10-25T06:00:00Z"],
+]) {
+  assert.deepEqual(getLateOutingSchedule(Date.parse(instant)), { active, refreshAt: Date.parse(next) }, instant);
+}
 {
   const evening = "2026-10-17";
   const late = (venueHours, time, date = evening, timeStatus = time ? "confirmed" : "unknown") =>
     matchesLateOutingEvent({ date, time, timeStatus, venueHours }, evening);
-  for (const [end, expected] of [["23:59", false], ["00:00", false], ["01:00", false], ["01:01", false], ["01:02", true], ["04:00", true]]) {
+  for (const [end, expected] of [["23:59", false], ["00:00", false], ["01:00", false], ["01:01", false], ["01:02", false], ["01:03", true], ["04:00", true]]) {
     assert.equal(late(venue([day(6, [["20:00", end]])]), "23:30"), expected, end);
   }
-  for (const time of ["18:00-20:00", "21:30", "23:00", "23:55", undefined, "TBA"]) {
-    assert.equal(late(saturdayOvernight, time), true, "Include all evening listings and unannounced times.");
+  for (const time of ["18:00-20:00", "21:30–00:30", "23:00-01:00", "23:30-01:01"]) {
+    assert.equal(late(saturdayOvernight, time), false, "An early announced ending overrides later venue hours.");
   }
+  for (const time of ["21:30", "23:00", "23:55-01:02", undefined, "TBA"]) {
+    assert.equal(late(saturdayOvernight, time), true, "Retain late programmes and unannounced times.");
+  }
+  assert.equal(late(saturdayOvernight, "00:10-01:01", "2026-10-18"), false);
+  assert.equal(late(saturdayOvernight, "00:10-01:02", "2026-10-18"), true);
+  assert.equal(matchesLateOutingEvent({ date: evening, venueHours: alwaysOpen, displayTimeStart: "21:00", displayTimeEnd: "01:01" }, evening), false);
   assert.equal(late(alwaysOpen, "17:59"), false);
   assert.equal(late(alwaysOpen, "01:00"), false);
   assert.equal(late(alwaysOpen, undefined), true);
@@ -188,7 +206,7 @@ const alwaysOpen = venue(Array.from({ length: 7 }, (_, weekday) => day(weekday, 
   assert.equal(late(sundayOvernight, "20:00"), false);
   assert.equal(late(venue([day(6, [["23:00", "00:00"]]), day(0, [["00:00", "02:00"]])])), true);
   assert.equal(late(venue([day(6, [["23:00", "00:00"]]), day(0, [["00:01", "02:00"]])])), false);
-  assert.equal(late(venue([day(6, [["23:01", "04:00"]])])), false);
+  assert.equal(late(venue([day(6, [["23:30", "04:00"]])])), true);
   for (const date of ["2026-03-28", "2026-10-24"]) {
     assert.equal(matchesLateOutingEvent({ date, venueHours: saturdayOvernight }, date), true);
   }

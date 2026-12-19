@@ -13,9 +13,9 @@ import { CalendarVenueSelect } from "./calendar-overview";
 import { useUserLocation } from "@/components/travel/user-location";
 import styles from "./mobile-events-home.module.css";
 
-export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, lateOuting, lateOutingHref, now, selectedVenueLabel }: {
+export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, lateOuting, lateOutingHref, refreshAt, now, selectedVenueLabel }: {
   query?: string; selectedVenueLabel?: string; sortMode: AgendaSortMode; openNowActive: boolean; openNowHref: string; now: number;
-  lateOuting: boolean; lateOutingHref: string;
+  lateOuting: boolean; lateOutingHref?: string; refreshAt: number | null;
 }) {
   const { filtersOpen, setFiltersOpen } = useEventsUi();
   const { position, requestLocation } = useUserLocation();
@@ -47,7 +47,6 @@ export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, lat
     </div>
     <div className={styles.primaryFilters}>
       <OpenNowFilter active={openNowActive} appearance="events" href={openNowHref} initialNow={now} selectedSort={selectedSort} />
-      <LateOutingFilter active={lateOuting} href={lateOutingHref} selectedSort={selectedSort} />
       <div className={styles.sortForm}>
         <label><span className="sr-only"><PublicText text={"Sortiranje"} /></span><LocalizedElement as="select" aria-label="Sortiranje" className={styles.sort} name="sort" data-calendar-sort-select="true" value={selectedSort} onChange={event => {
           const next = event.target.value as AgendaSortMode;
@@ -58,7 +57,7 @@ export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, lat
         </LocalizedElement></label>
       </div>
     </div>
-    {lateOuting ? <p className={styles.lateNote}><PublicText text="Svi večernji događaji, uključujući i one bez najavljene satnice." /></p> : null}
+    <LateOutingFilter active={lateOuting} href={lateOutingHref} selectedSort={selectedSort} refreshAt={refreshAt} />
     <div id="events-extra-filters" hidden={!filtersOpen}>
       {filtersOpen ? <label className="mt-2 block text-xs">
         <span className="sr-only"><PublicText text="Venues" /></span>

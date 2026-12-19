@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocalizedRouter as useRouter, PublicText, LocalizedElement } from "@/components/i18n/public-text";
-import { useEffect, useTransition } from "react";
+import { useEffect, useRef, useTransition } from "react";
 import { Check, Clock3, Loader2, Moon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AgendaSortMode } from "@/lib/events/agenda-sort-options";
@@ -27,18 +27,43 @@ function calendarHoursHref(href: string, selectedSort?: AgendaSortMode) {
   return `${target.pathname}${target.search}`;
 }
 
-export function LateOutingFilter({ active, href, selectedSort }: Pick<OpenNowFilterProps, "active" | "href" | "selectedSort">) {
+export function LateOutingFilter({ active, href, selectedSort, refreshAt }: {
+  active: boolean; href?: string; selectedSort?: AgendaSortMode; refreshAt: number | null;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const Icon = pending ? Loader2 : active ? Check : Moon;
+  const refreshed = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (refreshAt === null) return;
+    // The app may have been left open or suspended across 23:00 or 07:00.
+    const update = () => {
+      if (document.hidden || Date.now() < refreshAt || refreshed.current === refreshAt) return;
+      refreshed.current = refreshAt;
+      startTransition(() => router.refresh());
+    };
+    const timer = setTimeout(update, Math.max(0, refreshAt - Date.now()) + 50);
+    document.addEventListener("visibilitychange", update);
+    window.addEventListener("pageshow", update);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", update);
+      window.removeEventListener("pageshow", update);
+    };
+  }, [refreshAt, router]);
+
+  if (!href) return null;
+  const Icon = pending ? Loader2 : Moon;
   return (
-    <button type="button" aria-pressed={active} aria-busy={pending} data-calendar-late-outing="true"
-      className="flex items-center transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
-      onClick={() => startTransition(() => router.replace(calendarHoursHref(href, selectedSort), { scroll: false }))}>
-      <Icon aria-hidden="true" size={15} className={cn("shrink-0", pending && "animate-spin motion-reduce:animate-none")} />
-      <span><PublicText text="Izlazak od 23 h" /></span>
-      <small><PublicText text="Otvoreno posle 01:01" /></small>
-    </button>
+    <div data-calendar-late-outing={active} className="mt-1 flex min-h-10 items-center gap-2 px-1 text-xs text-muted-foreground">
+      <Icon aria-hidden="true" size={15} className={cn("shrink-0 text-primary", pending && "animate-spin motion-reduce:animate-none")} />
+      {active ? <span><PublicText text="Mesta otvorena posle 01:02" /></span> : null}
+      <button type="button" aria-busy={pending}
+        className={cn("min-h-10 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-primary", active && "ml-auto shrink-0")}
+        onClick={() => startTransition(() => router.replace(calendarHoursHref(href, selectedSort), { scroll: false }))}>
+        <PublicText text={active ? "Prikaži sve" : "Mesta otvorena posle 01:02"} />
+      </button>
+    </div>
   );
 }
 

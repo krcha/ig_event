@@ -331,8 +331,20 @@ export function isVenueOpenNow(
   return getOpeningState(venueHours, now, resolveInstant)?.open ?? false;
 }
 
+export function getLateOutingSchedule(now: number) {
+  const { date, minuteOfDay } = getBelgradeNow(now);
+  const morning = NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR * 60;
+  const night = readMinutes("23:00");
+  const late = minuteOfDay >= night;
+  const nextChange = late ? DAY_MINUTES + morning : minuteOfDay < morning ? morning : night;
+  return {
+    active: late || minuteOfDay < morning,
+    refreshAt: resolveBelgradeInstant(readDateMinutes(date)! + nextChange, "start"),
+  };
+}
+
 export function matchesLateOutingEvent(
-  event: CalendarTimeBandEvent & { date: string; venueHours?: VenueHoursCacheFields | null },
+  event: CalendarTimeBandEvent & { date: string; displayTimeEnd?: string | null; venueHours?: VenueHoursCacheFields | null },
   evening: string,
 ): boolean {
   const date = readDateMinutes(evening);
@@ -344,14 +356,22 @@ export function matchesLateOutingEvent(
   if (band === "daytime" || event.date !== (afterMidnight ? addDaysToDateKey(evening, 1) : evening)) {
     return false;
   }
-  const from = resolveBelgradeInstant(date + readMinutes("23:00"), "start");
-  const cutoff = resolveBelgradeInstant(date + DAY_MINUTES + readMinutes("01:01"), "end");
-  if (from === null || cutoff === null) return false;
-  const start = afterMidnight
-    ? getProgrammeInterval({ date: event.date, time: event.displayTimeStart ?? event.time ?? undefined })?.start
-    : from;
-  return start !== undefined && Boolean(getOpeningThroughArrival(
-    event.venueHours ?? undefined, from, Math.max(cutoff, start),
+  const eventCutoff = resolveBelgradeInstant(date + DAY_MINUTES + readMinutes("01:01"), "end");
+  const venueCutoff = resolveBelgradeInstant(date + DAY_MINUTES + readMinutes("01:02"), "end");
+  if (eventCutoff === null || venueCutoff === null) return false;
+
+  // Use only the published programme range. The venue closing time shown
+  // as a fallback on the card is not evidence of the event's actual end.
+  const time = event.displayTimeStart && event.displayTimeEnd
+    ? `${event.displayTimeStart}–${event.displayTimeEnd}`
+    : event.time ?? event.displayTimeStart ?? undefined;
+  const programme = band === "time-not-announced" ? undefined : getProgrammeInterval({ date: event.date, time });
+  if (programme?.end !== undefined && programme.end <= eventCutoff) return false;
+  // 23:00 is the UI trigger, so a club opening at 23:30 also qualifies.
+  // Require the evening shift to continue through midnight, not a later reopening.
+  const start = afterMidnight ? programme?.start : resolveBelgradeInstant(date + DAY_MINUTES - 1, "start");
+  return start != null && Boolean(getOpeningThroughArrival(
+    event.venueHours ?? undefined, Math.min(venueCutoff, start), Math.max(venueCutoff, start),
   ));
 }
 
