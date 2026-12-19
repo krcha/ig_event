@@ -137,7 +137,7 @@ try {
       sent.push(JSON.parse(options.body));
       return Promise.resolve(new Response(null, { status: 204 }));
     } });
-    for (const locale of ["sr", "en", "ru"]) {
+    for (const locale of localeConfig.LOCALES) {
       const cleanupCallbacks = [];
       const prefix = locale === "sr" ? "" : `/${locale}`;
       const localizedTracker = compile("components/analytics/visitor-tracker.tsx", {

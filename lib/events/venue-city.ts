@@ -4,19 +4,19 @@ import { getVenueCoordinates } from "./venue-distance";
 
 // A place name must match a complete address field, never a promoter or a street substring.
 export const cities = {
-  belgrade: { sr: "Beograd", en: "Belgrade", ru: "Белград", country: "RS", name: /^(?:beograd|belgrade|београд|белград|novi beograd|нови београд|zemun|земун)$/iu },
-  "novi-sad": { sr: "Novi Sad", en: "Novi Sad", ru: "Нови-Сад", country: "RS", name: /^(?:novi[- ]sad|нови[- ]сад|petrovaradin|петроварадин)$/iu },
-  kragujevac: { sr: "Kragujevac", en: "Kragujevac", ru: "Крагуевац", country: "RS", name: /^(?:kragujevac|крагујевац|крагуевац)$/iu },
-  krusevac: { sr: "Kruševac", en: "Kruševac", ru: "Крушевац", country: "RS", name: /^(?:kru[šs]evac|крушевац)$/iu },
-  nis: { sr: "Niš", en: "Niš", ru: "Ниш", country: "RS", name: /^(?:ni[šs]|ниш)$/iu },
-  arandjelovac: { sr: "Aranđelovac", en: "Aranđelovac", ru: "Аранджеловац", country: "RS", name: /^(?:aran(?:đ|dj?)elovac|аранђеловац|аранджеловац)$/iu },
-  sombor: { sr: "Sombor", en: "Sombor", ru: "Сомбор", country: "RS", name: /^(?:sombor|сомбор)$/iu },
-  cacak: { sr: "Čačak", en: "Čačak", ru: "Чачак", country: "RS", name: /^(?:[čc]a[čc]ak|чачак)$/iu },
-  palic: { sr: "Palić", en: "Palić", ru: "Палич", country: "RS", name: /^(?:pali[ćc]|палић|палич)$/iu },
-  sopot: { sr: "Sopot", en: "Sopot", ru: "Сопот", country: "RS", name: /^(?:sopot|сопот)$/iu },
-  obrenovac: { sr: "Obrenovac", en: "Obrenovac", ru: "Обреновац", country: "RS", name: /^(?:obrenovac|обреновац)$/iu },
-  zagreb: { sr: "Zagreb", en: "Zagreb", ru: "Загреб", country: "HR", name: /^(?:zagreb|загреб)$/iu },
-  paris: { sr: "Pariz", en: "Paris", ru: "Париж", country: "FR", name: /^(?:pari[sz]|париз|париж)$/iu },
+  belgrade: { sr: "Beograd", en: "Belgrade", ru: "Белград", de: "Belgrad", fr: "Belgrade", es: "Belgrado", it: "Belgrado", country: "RS", name: /^(?:beograd|belgrade|београд|белград|novi beograd|нови београд|zemun|земун)$/iu },
+  "novi-sad": { sr: "Novi Sad", en: "Novi Sad", ru: "Нови-Сад", de: "Novi Sad", fr: "Novi Sad", es: "Novi Sad", it: "Novi Sad", country: "RS", name: /^(?:novi[- ]sad|нови[- ]сад|petrovaradin|петроварадин)$/iu },
+  kragujevac: { sr: "Kragujevac", en: "Kragujevac", ru: "Крагуевац", de: "Kragujevac", fr: "Kragujevac", es: "Kragujevac", it: "Kragujevac", country: "RS", name: /^(?:kragujevac|крагујевац|крагуевац)$/iu },
+  krusevac: { sr: "Kruševac", en: "Kruševac", ru: "Крушевац", de: "Kruševac", fr: "Kruševac", es: "Kruševac", it: "Kruševac", country: "RS", name: /^(?:kru[šs]evac|крушевац)$/iu },
+  nis: { sr: "Niš", en: "Niš", ru: "Ниш", de: "Niš", fr: "Niš", es: "Niš", it: "Niš", country: "RS", name: /^(?:ni[šs]|ниш)$/iu },
+  arandjelovac: { sr: "Aranđelovac", en: "Aranđelovac", ru: "Аранджеловац", de: "Aranđelovac", fr: "Aranđelovac", es: "Aranđelovac", it: "Aranđelovac", country: "RS", name: /^(?:aran(?:đ|dj?)elovac|аранђеловац|аранджеловац)$/iu },
+  sombor: { sr: "Sombor", en: "Sombor", ru: "Сомбор", de: "Sombor", fr: "Sombor", es: "Sombor", it: "Sombor", country: "RS", name: /^(?:sombor|сомбор)$/iu },
+  cacak: { sr: "Čačak", en: "Čačak", ru: "Чачак", de: "Čačak", fr: "Čačak", es: "Čačak", it: "Čačak", country: "RS", name: /^(?:[čc]a[čc]ak|чачак)$/iu },
+  palic: { sr: "Palić", en: "Palić", ru: "Палич", de: "Palić", fr: "Palić", es: "Palić", it: "Palić", country: "RS", name: /^(?:pali[ćc]|палић|палич)$/iu },
+  sopot: { sr: "Sopot", en: "Sopot", ru: "Сопот", de: "Sopot", fr: "Sopot", es: "Sopot", it: "Sopot", country: "RS", name: /^(?:sopot|сопот)$/iu },
+  obrenovac: { sr: "Obrenovac", en: "Obrenovac", ru: "Обреновац", de: "Obrenovac", fr: "Obrenovac", es: "Obrenovac", it: "Obrenovac", country: "RS", name: /^(?:obrenovac|обреновац)$/iu },
+  zagreb: { sr: "Zagreb", en: "Zagreb", ru: "Загреб", de: "Zagreb", fr: "Zagreb", es: "Zagreb", it: "Zagabria", country: "HR", name: /^(?:zagreb|загреб)$/iu },
+  paris: { sr: "Pariz", en: "Paris", ru: "Париж", de: "Paris", fr: "Paris", es: "París", it: "Parigi", country: "FR", name: /^(?:pari[sz]|париз|париж)$/iu },
 };
 
 const nearbyCities = [

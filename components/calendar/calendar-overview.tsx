@@ -140,7 +140,7 @@ export function CalendarStatValue({ statKey, fallback }: { statKey: "events" | "
 export function CalendarSelectedDayTotal() {
   const locale = useLocale();
   const count = useContext(OverviewContext)?.selectedCount ?? 0;
-  return <><span data-calendar-mobile-day-count="true">{count}</span> {eventNoun(locale, count)} {locale === "sr" ? "ukupno" : locale === "ru" ? "всего" : "in total"}</>;
+  return <><span data-calendar-mobile-day-count="true">{count}</span> {eventNoun(locale, count)} {{ sr: "ukupno", ru: "всего", en: "in total", de: "insgesamt", fr: "au total", es: "en total", it: "in totale" }[locale]}</>;
 }
 
 export function BelgradeGuide({ children }: { children: ReactNode }) {

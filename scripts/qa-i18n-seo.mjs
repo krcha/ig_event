@@ -24,9 +24,9 @@ for (const [index, locale] of LOCALES.entries()) {
   const alternatives = localizedAlternates(path, locale);
   assert.equal(alternatives.canonical, `https://eventzeka.com${prefix}${path}`);
   assert.equal(alternatives.languages["x-default"], `https://eventzeka.com${path}`);
-  assert.deepEqual(Object.keys(alternatives.languages), ["sr-Latn", "en", "ru", "x-default"]);
+  assert.deepEqual(Object.keys(alternatives.languages), ["sr-Latn", "en", "ru", "de", "fr", "es", "it", "x-default"]);
   const metadata = localizedMetadata({ locale, path, title: event.title, description: SITE_COPY[locale].description });
-  assert.equal(metadata.openGraph.locale, { sr: "sr_RS", en: "en_RS", ru: "ru_RS" }[locale]);
+  assert.equal(metadata.openGraph.locale, { sr: "sr_RS", en: "en_RS", ru: "ru_RS", de: "de_DE", fr: "fr_FR", es: "es_ES", it: "it_IT" }[locale]);
   assert.equal(metadata.robots.index, true);
   assert.equal(schemas[index]["@id"], schemas[0]["@id"], "A translation must not create another canonical event entity.");
   assert.equal(schemas[index].location["@id"], schemas[0].location["@id"]);
@@ -55,13 +55,18 @@ for (const [index, locale] of LOCALES.entries()) {
 }
 assert.equal(JSON.stringify(event), before, "Presentation must not mutate canonical facts or descriptions.");
 
+for (const locale of LOCALES) {
+  const fallback = getLocalizedEventDescription({ ...event, venueLocation: "Centar, Novi Sad", description: "" }, locale);
+  assert.ok(fallback.text.includes(locale === "ru" ? "Нови-Сад" : "Novi Sad"));
+  assert.doesNotMatch(fallback.text, /Belgrad|Beograd|Белград/u);
+}
 const caption = "Doors open at 21:00; free before 22:00, then 500 RSD.";
 const custom = { ...event, sourceCaption: caption };
 assert.deepEqual(getEventContentLocales(custom), ["sr"], "Original announcement prose must not be advertised as translated main content.");
 const original = getLocalizedEventDescription({ ...event, description: caption }, "ru");
 assert.deepEqual(original, { text: caption, original: true }, "Source conditions and unstated details cannot be guessed during translation.");
 assert.deepEqual(getEventContentLocales(event), LOCALES);
-for (const locale of ["en", "ru"]) {
+for (const locale of LOCALES.filter(value => value !== "sr")) {
   const metadata = localizedMetadata({ locale, path: `/events/${event._id}`, title: event.title, readyLocales: getEventContentLocales(custom) });
   assert.equal(metadata.robots.index, false);
   assert.equal(metadata.alternates.languages, undefined);
@@ -69,7 +74,7 @@ for (const locale of ["en", "ru"]) {
   const selected = getDiscoverPageCopy("2026-10-11", "2026-10-12", locale);
   assert.doesNotMatch(selected.title, /tonight|сегодня/iu, "A selected past date must not be presented as tonight.");
 }
-assert.equal(manifest(new Request("https://eventzeka.com/api/manifest?locale=fr")).status, 400);
+assert.equal(manifest(new Request("https://eventzeka.com/api/manifest?locale=xx")).status, 400);
 
 const one = buildEventStructuredData(withStructuredDataFacts({ ...event, title: "Stablo Masline", time: "18:30" }), "ru");
 const two = buildEventStructuredData(withStructuredDataFacts({ ...event, title: "Pukotina u ledu", time: "20:30" }), "ru");

@@ -17,6 +17,10 @@ const short: Record<CityFilter, string> = {
 const labels = {
   sr: { city: "Izaberi grad", all: "Svi gradovi", other: "Ostali gradovi", code: "SVI" },
   en: { city: "Choose city", all: "All cities", other: "Other cities", code: "ALL" },
+  de: { city: "Stadt wählen", all: "Alle Städte", other: "Weitere Städte", code: "ALLE" },
+  fr: { city: "Choisir une ville", all: "Toutes les villes", other: "Autres villes", code: "TOUT" },
+  es: { city: "Elegir ciudad", all: "Todas las ciudades", other: "Otras ciudades", code: "TODAS" },
+  it: { city: "Scegli città", all: "Tutte le città", other: "Altre città", code: "TUTTE" },
   ru: { city: "Выбрать город", all: "Все города", other: "Другие города", code: "ВСЕ" },
 };
 

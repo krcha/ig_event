@@ -28,7 +28,7 @@ import {
 } from "../lib/seo/og-image.ts";
 import { GET as GET_OG } from "../app/api/og/route.ts";
 import { GET as GET_COMPAT_OG } from "../app/opengraph-image/route.ts";
-import { LOCALE_LANGUAGE_TAGS } from "../i18n/config.ts";
+import { LOCALE_LANGUAGE_TAGS, LOCALES } from "../i18n/config.ts";
 
 const id = "k17d3v0ks6wv7jaf99m2rrrxcs8b0yhr";
 const event = {
@@ -151,7 +151,7 @@ try {
   const localizedImages = [];
   posterUnavailable = false;
   current = event;
-  for (const locale of ["sr", "en", "ru"]) {
+  for (const locale of LOCALES) {
     const localizedRequest = () => new Request(`${request().url}?locale=${locale}`, { headers: { "x-eventzeka-locale": "ru" } });
     const response = await handler(localizedRequest(), id);
     assert.equal(response.status, 200);
@@ -169,18 +169,18 @@ try {
       await writeFile(path.join(process.env.EVENT_EXPORT_QA_OUTPUT_DIR, `event-export-${locale}.jpg`), bytes);
     }
   }
-  assert.equal(new Set(localizedImages).size, 3, "All three locales produce distinct actual rendered images.");
-  assert.equal(renderCount - beforeLocalized, 3, "Each locale renders once and never reuses a different language's cache entry.");
+  assert.equal(new Set(localizedImages).size, LOCALES.length, "All locales produce distinct actual rendered images.");
+  assert.equal(renderCount - beforeLocalized, LOCALES.length, "Each locale renders once and never reuses a different language's cache entry.");
   const beforeInvalidLanguage = eventReads;
   for (const query of ["locale=xx", "locale=sr&locale=ru", "locale="]) {
     assert.equal((await handler(new Request(`${request().url}?${query}`), id)).status, 400);
   }
   assert.equal(eventReads, beforeInvalidLanguage, "Invalid languages are rejected before event/media reads.");
   current = null;
-  for (const locale of ["sr", "en", "ru"]) {
+  for (const locale of LOCALES) {
     assert.equal((await handler(new Request(`${request().url}?locale=${locale}`), id)).status, 404);
   }
-  assert.equal(renderCount - beforeLocalized, 3, "Cached localized bytes cannot bypass revoked public eligibility.");
+  assert.equal(renderCount - beforeLocalized, LOCALES.length, "Cached localized bytes cannot bypass revoked public eligibility.");
 } finally { await rm(directory, { recursive: true, force: true }); }
 
 const gate = createEventExportGate(1);
@@ -249,7 +249,7 @@ if (process.env.EVENT_EXPORT_QA_OUTPUT_DIR) {
 }
 
 const ogHashes = [];
-for (const [locale, expectedHeadline] of [["sr", "Dešavanja"], ["en", "Belgrade events,"], ["ru", "События"]]) {
+for (const [locale, expectedHeadline] of [["sr", "Dešavanja"], ["en", "Belgrade events,"], ["ru", "События"], ["de", "Events"], ["fr", "Sortir"], ["es", "Eventos"], ["it", "Eventi"]]) {
   assert.equal(getOgImageCopy(locale).headline[0], expectedHeadline);
   const response = await GET_OG(new Request(`https://eventzeka.com/api/og?locale=${locale}`, {
     headers: { "x-eventzeka-locale": "sr" },
@@ -272,7 +272,7 @@ for (const [locale, expectedHeadline] of [["sr", "Dešavanja"], ["en", "Belgrade
   assert.equal(unchanged.status, 304);
   if (process.env.EVENT_EXPORT_QA_OUTPUT_DIR) await writeFile(path.join(process.env.EVENT_EXPORT_QA_OUTPUT_DIR, `og-${locale}.png`), bytes);
 }
-assert.equal(new Set(ogHashes).size, 3);
+assert.equal(new Set(ogHashes).size, LOCALES.length);
 for (const query of ["locale=xx", "locale=sr&locale=ru", "locale="]) {
   assert.equal((await GET_OG(new Request(`https://eventzeka.com/api/og?${query}`))).status, 400);
 }
@@ -282,13 +282,13 @@ assert.equal(createHash("sha256").update(Buffer.from(await compatibleOg.arrayBuf
 
 let ogRenders = 0;
 const renderer = createLocalizedOgRenderer(async (locale) => { ogRenders += 1; return renderOgImage(locale); });
-await Promise.all(["sr", "en", "ru"].flatMap((locale) => [renderer(locale), renderer(locale)]));
-assert.equal(ogRenders, 3, "The bounded three-locale OG cache coalesces concurrent work.");
+await Promise.all(LOCALES.flatMap((locale) => [renderer(locale), renderer(locale)]));
+assert.equal(ogRenders, LOCALES.length, "The bounded localized OG cache coalesces concurrent work.");
 await assert.rejects(renderer("invalid"), /Unsupported/);
-assert.equal(ogRenders, 3);
+assert.equal(ogRenders, LOCALES.length);
 const failedRenderer = createLocalizedOgRenderer(async () => { throw new Error("render failed"); });
 const unavailableOg = await createOgImageHandler({ render: failedRenderer })(new Request("https://eventzeka.com/api/og?locale=sr"));
 assert.equal(unavailableOg.status, 503);
 assert.equal(unavailableOg.headers.get("cache-control"), "no-store");
 console.log(`Event export QA passed: publication, cache/coalescing, source checksum, dates/time, routing and 1080x1920 JPEG (${image.length} bytes).`);
-console.log("Localized media QA passed: three 1200x630 PNG languages, branded fonts, explicit locale/cache isolation, conditional/HEAD responses, legacy compatibility and no source-event writes.");
+console.log("Localized media QA passed: seven 1200x630 PNG languages, branded fonts, explicit locale/cache isolation, conditional/HEAD responses, legacy compatibility and no source-event writes.");

@@ -42,7 +42,7 @@ export function EventZekaBrand({
       </span>
       {showTagline ? (
         <span className="brand-tagline hidden text-sm font-medium text-muted-foreground lg:inline">
-          {{ sr: "Beograd, upravo sada", en: "Belgrade, happening now", ru: "Белград, прямо сейчас" }[locale]}
+          {{ sr: "Beograd, upravo sada", en: "Belgrade, happening now", ru: "Белград, прямо сейчас", de: "Belgrad, jetzt", fr: "Belgrade en ce moment", es: "Belgrado ahora", it: "Belgrado adesso" }[locale]}
         </span>
       ) : null}
     </span>

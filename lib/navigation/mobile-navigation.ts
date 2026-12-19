@@ -1,8 +1,8 @@
+import { getLocaleFromPath, localizeHref, stripLocalePrefix } from "../../i18n/config.ts";
+
 export function getMobileNavigationHref(href: string, date: string | null): string {
-  const match = href.match(/^\/(en|ru)(?=\/|$)/);
-  const prefix = match?.[0] ?? "";
-  const path = prefix ? href.slice(prefix.length) || "/" : href;
-  const localized = (next: string) => prefix ? `${prefix}${next === "/" ? "" : next}` : next;
+  const path = stripLocalePrefix(href);
+  const localized = (next: string) => localizeHref(next, getLocaleFromPath(href));
   if (path === "/map") return localized("/map");
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return href;
   if (path === "/") return `${localized("/")}?month=${date.slice(0, 7)}&day=${date}`;
@@ -11,6 +11,6 @@ export function getMobileNavigationHref(href: string, date: string | null): stri
 }
 
 export function canPrefetchMobileNavigation(href: string): boolean {
-  const path = href.split("?")[0].replace(/^\/(en|ru)(?=\/|$)/, "") || "/";
+  const path = stripLocalePrefix(href.split("?")[0]);
   return ["/", "/discover", "/map", "/next"].includes(path);
 }

@@ -1,4 +1,4 @@
-export const LOCALES = ["sr", "en", "ru"] as const;
+export const LOCALES = ["sr", "en", "ru", "de", "fr", "es", "it"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "sr";
 export const LOCALE_HEADER = "x-eventzeka-locale";
@@ -9,12 +9,20 @@ export const LOCALE_LANGUAGE_TAGS: Record<Locale, string> = {
   sr: "sr-Latn-RS",
   en: "en-RS",
   ru: "ru-RS",
+  de: "de-DE",
+  fr: "fr-FR",
+  es: "es-ES",
+  it: "it-IT",
 };
 
 export const LOCALE_NAMES: Record<Locale, string> = {
   sr: "Srpski",
   en: "English",
   ru: "Русский",
+  de: "Deutsch",
+  fr: "Français",
+  es: "Español",
+  it: "Italiano",
 };
 
 export function isLocale(value: unknown): value is Locale {
@@ -38,13 +46,15 @@ export function preferredLocale(saved: unknown, acceptLanguage: string | null): 
   return preferred;
 }
 
+const localePrefix = new RegExp(`^/(${LOCALES.join("|")})(?=/|[?#]|$)`, "u");
+
 export function getLocaleFromPath(pathname: string): Locale {
-  const match = /^\/(sr|en|ru)(?=\/|[?#]|$)/u.exec(pathname);
+  const match = localePrefix.exec(pathname);
   return match && isLocale(match[1]) ? match[1] : DEFAULT_LOCALE;
 }
 
 export function stripLocalePrefix(pathname: string): string {
-  const match = /^\/(?:sr|en|ru)(?=\/|[?#]|$)/u.exec(pathname);
+  const match = localePrefix.exec(pathname);
   if (!match) return pathname;
   const remainder = pathname.slice(match[0].length);
   return !remainder || /^[?#]/u.test(remainder) ? `/${remainder}` : remainder;
@@ -72,7 +82,7 @@ export type LocaleRequestResolution = {
 };
 
 export function resolveLocaleRequestPath(pathname: string): LocaleRequestResolution {
-  const prefix = /^\/(sr|en|ru)(?=\/|$)/u.exec(pathname);
+  const prefix = localePrefix.exec(pathname);
   if (!prefix) {
     return { kind: "next", locale: DEFAULT_LOCALE, pathname };
   }

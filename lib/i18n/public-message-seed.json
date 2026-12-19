@@ -2,1741 +2,3133 @@
   "Events": {
     "en": "Events",
     "sr": "Događaji",
-    "ru": "События"
+    "ru": "События",
+    "de": "Events",
+    "fr": "Événements",
+    "es": "Eventos",
+    "it": "Eventi"
   },
   "Događaji": {
     "en": "Events",
     "sr": "Događaji",
-    "ru": "События"
+    "ru": "События",
+    "de": "Events",
+    "fr": "Événements",
+    "es": "Eventos",
+    "it": "Eventi"
   },
   "Discover": {
     "en": "Discover",
     "sr": "Otkrij",
-    "ru": "Подборка"
+    "ru": "Подборка",
+    "de": "Entdecken",
+    "fr": "Découvrir",
+    "es": "Descubrir",
+    "it": "Scopri"
   },
   "Otkrij": {
     "en": "Discover",
     "sr": "Otkrij",
-    "ru": "Подборка"
+    "ru": "Подборка",
+    "de": "Entdecken",
+    "fr": "Découvrir",
+    "es": "Descubrir",
+    "it": "Scopri"
   },
   "Map": {
     "en": "Map",
     "sr": "Mapa",
-    "ru": "Карта"
+    "ru": "Карта",
+    "de": "Karte",
+    "fr": "Carte",
+    "es": "Mapa",
+    "it": "Mappa"
   },
   "Mapa": {
     "en": "Map",
     "sr": "Mapa",
-    "ru": "Карта"
+    "ru": "Карта",
+    "de": "Karte",
+    "fr": "Carte",
+    "es": "Mapa",
+    "it": "Mappa"
   },
   "Saved": {
     "en": "Saved",
     "sr": "Sačuvano",
-    "ru": "Сохранено"
+    "ru": "Сохранено",
+    "de": "Gemerkt",
+    "fr": "Favoris",
+    "es": "Guardados",
+    "it": "Salvati"
   },
   "Sačuvano": {
     "en": "Saved",
     "sr": "Sačuvano",
-    "ru": "Сохранено"
+    "ru": "Сохранено",
+    "de": "Gemerkt",
+    "fr": "Favoris",
+    "es": "Guardados",
+    "it": "Salvati"
   },
   "Follow @eventzeka on Instagram": {
     "en": "Follow @eventzeka on Instagram",
     "sr": "Prati @eventzeka na Instagramu",
-    "ru": "Подписаться на @eventzeka в Instagram"
+    "ru": "Подписаться на @eventzeka в Instagram",
+    "de": "@eventzeka auf Instagram folgen",
+    "fr": "Suivre @eventzeka sur Instagram",
+    "es": "Seguir a @eventzeka en Instagram",
+    "it": "Segui @eventzeka su Instagram"
   },
   "Prati @eventzeka na Instagramu": {
     "en": "Follow @eventzeka on Instagram",
     "sr": "Prati @eventzeka na Instagramu",
-    "ru": "Подписаться на @eventzeka в Instagram"
+    "ru": "Подписаться на @eventzeka в Instagram",
+    "de": "@eventzeka auf Instagram folgen",
+    "fr": "Suivre @eventzeka sur Instagram",
+    "es": "Seguir a @eventzeka en Instagram",
+    "it": "Segui @eventzeka su Instagram"
   },
   "Follow @eventzeka on Instagram (opens in a new tab)": {
     "en": "Follow @eventzeka on Instagram (opens in a new tab)",
     "sr": "Prati @eventzeka na Instagramu (otvara se u novoj kartici)",
-    "ru": "Подписаться на @eventzeka в Instagram (откроется в новой вкладке)"
+    "ru": "Подписаться на @eventzeka в Instagram (откроется в новой вкладке)",
+    "de": "@eventzeka auf Instagram folgen (neuer Tab)",
+    "fr": "Suivre @eventzeka sur Instagram (nouvel onglet)",
+    "es": "Seguir a @eventzeka en Instagram (se abre en otra pestaña)",
+    "it": "Segui @eventzeka su Instagram (si apre in una nuova scheda)"
   },
   "Prati @eventzeka na Instagramu (otvara se u novoj kartici)": {
     "en": "Follow @eventzeka on Instagram (opens in a new tab)",
     "sr": "Prati @eventzeka na Instagramu (otvara se u novoj kartici)",
-    "ru": "Подписаться на @eventzeka в Instagram (откроется в новой вкладке)"
+    "ru": "Подписаться на @eventzeka в Instagram (откроется в новой вкладке)",
+    "de": "@eventzeka auf Instagram folgen (neuer Tab)",
+    "fr": "Suivre @eventzeka sur Instagram (nouvel onglet)",
+    "es": "Seguir a @eventzeka en Instagram (se abre en otra pestaña)",
+    "it": "Segui @eventzeka su Instagram (si apre in una nuova scheda)"
   },
   "Follow": {
     "en": "Follow",
     "sr": "Prati",
-    "ru": "Подписаться"
+    "ru": "Подписаться",
+    "de": "Folgen",
+    "fr": "Suivre",
+    "es": "Seguir",
+    "it": "Segui"
   },
   "Prati": {
     "en": "Follow",
     "sr": "Prati",
-    "ru": "Подписаться"
+    "ru": "Подписаться",
+    "de": "Folgen",
+    "fr": "Suivre",
+    "es": "Seguir",
+    "it": "Segui"
   },
   "Event Zeka home": {
     "en": "Event Zeka home",
     "sr": "Event Zeka početna stranica",
-    "ru": "Главная страница Event Zeka"
+    "ru": "Главная страница Event Zeka",
+    "de": "Event Zeka Startseite",
+    "fr": "Accueil Event Zeka",
+    "es": "Inicio de Event Zeka",
+    "it": "Home di Event Zeka"
   },
   "Event Zeka početna stranica": {
     "en": "Event Zeka home",
     "sr": "Event Zeka početna stranica",
-    "ru": "Главная страница Event Zeka"
+    "ru": "Главная страница Event Zeka",
+    "de": "Event Zeka Startseite",
+    "fr": "Accueil Event Zeka",
+    "es": "Inicio de Event Zeka",
+    "it": "Home di Event Zeka"
   },
   "Your profile": {
     "en": "Your profile",
     "sr": "Tvoj profil",
-    "ru": "Ваш профиль"
+    "ru": "Ваш профиль",
+    "de": "Dein Profil",
+    "fr": "Ton profil",
+    "es": "Tu perfil",
+    "it": "Il tuo profilo"
   },
   "Tvoj profil": {
     "en": "Your profile",
     "sr": "Tvoj profil",
-    "ru": "Ваш профиль"
+    "ru": "Ваш профиль",
+    "de": "Dein Profil",
+    "fr": "Ton profil",
+    "es": "Tu perfil",
+    "it": "Il tuo profilo"
   },
   "Save": {
     "en": "Save",
     "sr": "Sačuvaj",
-    "ru": "Сохранить"
+    "ru": "Сохранить",
+    "de": "Merken",
+    "fr": "Enregistrer",
+    "es": "Guardar",
+    "it": "Salva"
   },
   "Sačuvaj": {
     "en": "Save",
     "sr": "Sačuvaj",
-    "ru": "Сохранить"
+    "ru": "Сохранить",
+    "de": "Merken",
+    "fr": "Enregistrer",
+    "es": "Guardar",
+    "it": "Salva"
   },
   "Unsave": {
     "en": "Unsave",
     "sr": "Ukloni iz sačuvanih",
-    "ru": "Удалить из сохранённого"
+    "ru": "Удалить из сохранённого",
+    "de": "Entfernen",
+    "fr": "Retirer des favoris",
+    "es": "Quitar de guardados",
+    "it": "Rimuovi dai salvati"
   },
   "Ukloni iz sačuvanih": {
     "en": "Unsave",
     "sr": "Ukloni iz sačuvanih",
-    "ru": "Удалить из сохранённого"
+    "ru": "Удалить из сохранённого",
+    "de": "Entfernen",
+    "fr": "Retirer des favoris",
+    "es": "Quitar de guardados",
+    "it": "Rimuovi dai salvati"
   },
   "Could not update this event.": {
     "en": "Could not update this event.",
     "sr": "Nije uspelo ažuriranje ovog događaja.",
-    "ru": "Не удалось обновить это событие."
+    "ru": "Не удалось обновить это событие.",
+    "de": "Das Event konnte nicht aktualisiert werden.",
+    "fr": "Impossible de mettre à jour cet événement.",
+    "es": "No se pudo actualizar el evento.",
+    "it": "Impossibile aggiornare l’evento."
   },
   "Nije uspelo ažuriranje ovog događaja.": {
     "en": "Could not update this event.",
     "sr": "Nije uspelo ažuriranje ovog događaja.",
-    "ru": "Не удалось обновить это событие."
+    "ru": "Не удалось обновить это событие.",
+    "de": "Das Event konnte nicht aktualisiert werden.",
+    "fr": "Impossible de mettre à jour cet événement.",
+    "es": "No se pudo actualizar el evento.",
+    "it": "Impossibile aggiornare l’evento."
   },
   "Following": {
     "en": "Following",
     "sr": "Pratiš",
-    "ru": "Вы подписаны"
+    "ru": "Вы подписаны",
+    "de": "Abonniert",
+    "fr": "Suivi",
+    "es": "Siguiendo",
+    "it": "Segui già"
   },
   "Pratiš": {
     "en": "Following",
     "sr": "Pratiš",
-    "ru": "Вы подписаны"
+    "ru": "Вы подписаны",
+    "de": "Abonniert",
+    "fr": "Suivi",
+    "es": "Siguiendo",
+    "it": "Segui già"
   },
   "Unfollow": {
     "en": "Unfollow",
     "sr": "Prestani da pratiš",
-    "ru": "Отписаться"
+    "ru": "Отписаться",
+    "de": "Nicht mehr folgen",
+    "fr": "Ne plus suivre",
+    "es": "Dejar de seguir",
+    "it": "Non seguire più"
   },
   "Prestani da pratiš": {
     "en": "Unfollow",
     "sr": "Prestani da pratiš",
-    "ru": "Отписаться"
+    "ru": "Отписаться",
+    "de": "Nicht mehr folgen",
+    "fr": "Ne plus suivre",
+    "es": "Dejar de seguir",
+    "it": "Non seguire più"
   },
   "This venue is not linked yet.": {
     "en": "This venue is not linked yet.",
     "sr": "Ovo mesto još nije povezano.",
-    "ru": "Это место ещё не связано с каталогом."
+    "ru": "Это место ещё не связано с каталогом.",
+    "de": "Dieser Ort ist noch nicht verknüpft.",
+    "fr": "Ce lieu n’est pas encore associé.",
+    "es": "Este lugar aún no está vinculado.",
+    "it": "Questo luogo non è ancora collegato."
   },
   "Ovo mesto još nije povezano.": {
     "en": "This venue is not linked yet.",
     "sr": "Ovo mesto još nije povezano.",
-    "ru": "Это место ещё не связано с каталогом."
+    "ru": "Это место ещё не связано с каталогом.",
+    "de": "Dieser Ort ist noch nicht verknüpft.",
+    "fr": "Ce lieu n’est pas encore associé.",
+    "es": "Este lugar aún no está vinculado.",
+    "it": "Questo luogo non è ancora collegato."
   },
   "Could not update this venue.": {
     "en": "Could not update this venue.",
     "sr": "Nije uspelo ažuriranje ovog mesta.",
-    "ru": "Не удалось обновить это место."
+    "ru": "Не удалось обновить это место.",
+    "de": "Der Ort konnte nicht aktualisiert werden.",
+    "fr": "Impossible de mettre à jour ce lieu.",
+    "es": "No se pudo actualizar el lugar.",
+    "it": "Impossibile aggiornare il luogo."
   },
   "Nije uspelo ažuriranje ovog mesta.": {
     "en": "Could not update this venue.",
     "sr": "Nije uspelo ažuriranje ovog mesta.",
-    "ru": "Не удалось обновить это место."
+    "ru": "Не удалось обновить это место.",
+    "de": "Der Ort konnte nicht aktualisiert werden.",
+    "fr": "Impossible de mettre à jour ce lieu.",
+    "es": "No se pudo actualizar el lugar.",
+    "it": "Impossibile aggiornare il luogo."
   },
   "Share": {
     "en": "Share",
     "sr": "Podeli",
-    "ru": "Поделиться"
+    "ru": "Поделиться",
+    "de": "Teilen",
+    "fr": "Partager",
+    "es": "Compartir",
+    "it": "Condividi"
   },
   "Podeli": {
     "en": "Share",
     "sr": "Podeli",
-    "ru": "Поделиться"
+    "ru": "Поделиться",
+    "de": "Teilen",
+    "fr": "Partager",
+    "es": "Compartir",
+    "it": "Condividi"
   },
   "Share this event": {
     "en": "Share this event",
     "sr": "Podeli ovaj događaj",
-    "ru": "Поделиться событием"
+    "ru": "Поделиться событием",
+    "de": "Event teilen",
+    "fr": "Partager cet événement",
+    "es": "Compartir evento",
+    "it": "Condividi evento"
   },
   "Podeli ovaj događaj": {
     "en": "Share this event",
     "sr": "Podeli ovaj događaj",
-    "ru": "Поделиться событием"
+    "ru": "Поделиться событием",
+    "de": "Event teilen",
+    "fr": "Partager cet événement",
+    "es": "Compartir evento",
+    "it": "Condividi evento"
   },
   "Story image - 1080 x 1920": {
     "en": "Story image - 1080 x 1920",
     "sr": "Slika za Story - 1080 x 1920",
-    "ru": "Изображение для Stories — 1080 × 1920"
+    "ru": "Изображение для Stories — 1080 × 1920",
+    "de": "Story-Bild · 1080 × 1920",
+    "fr": "Image de story · 1080 × 1920",
+    "es": "Imagen para historia · 1080 × 1920",
+    "it": "Immagine per storia · 1080 × 1920"
   },
   "Slika za Story - 1080 x 1920": {
     "en": "Story image - 1080 x 1920",
     "sr": "Slika za Story - 1080 x 1920",
-    "ru": "Изображение для Stories — 1080 × 1920"
+    "ru": "Изображение для Stories — 1080 × 1920",
+    "de": "Story-Bild · 1080 × 1920",
+    "fr": "Image de story · 1080 × 1920",
+    "es": "Imagen para historia · 1080 × 1920",
+    "it": "Immagine per storia · 1080 × 1920"
   },
   "Close sharing": {
     "en": "Close sharing",
     "sr": "Zatvori deljenje",
-    "ru": "Закрыть окно отправки"
+    "ru": "Закрыть окно отправки",
+    "de": "Teilen schließen",
+    "fr": "Fermer le menu de partage",
+    "es": "Cerrar menú de compartir",
+    "it": "Chiudi il menu di condivisione"
   },
   "Zatvori deljenje": {
     "en": "Close sharing",
     "sr": "Zatvori deljenje",
-    "ru": "Закрыть окно отправки"
+    "ru": "Закрыть окно отправки",
+    "de": "Teilen schließen",
+    "fr": "Fermer le menu de partage",
+    "es": "Cerrar menú de compartir",
+    "it": "Chiudi il menu di condivisione"
   },
   "Preparing image...": {
     "en": "Preparing image...",
     "sr": "Priprema slike…",
-    "ru": "Подготовка изображения…"
+    "ru": "Подготовка изображения…",
+    "de": "Bild wird vorbereitet…",
+    "fr": "Préparation de l’image…",
+    "es": "Preparando imagen…",
+    "it": "Preparazione dell’immagine…"
   },
   "Priprema slike…": {
     "en": "Preparing image...",
     "sr": "Priprema slike…",
-    "ru": "Подготовка изображения…"
+    "ru": "Подготовка изображения…",
+    "de": "Bild wird vorbereitet…",
+    "fr": "Préparation de l’image…",
+    "es": "Preparando imagen…",
+    "it": "Preparazione dell’immagine…"
   },
   "Image preview unavailable": {
     "en": "Image preview unavailable",
     "sr": "Pregled slike nije dostupan",
-    "ru": "Предпросмотр изображения недоступен"
+    "ru": "Предпросмотр изображения недоступен",
+    "de": "Keine Bildvorschau verfügbar",
+    "fr": "Aperçu indisponible",
+    "es": "Vista previa no disponible",
+    "it": "Anteprima non disponibile"
   },
   "Pregled slike nije dostupan": {
     "en": "Image preview unavailable",
     "sr": "Pregled slike nije dostupan",
-    "ru": "Предпросмотр изображения недоступен"
+    "ru": "Предпросмотр изображения недоступен",
+    "de": "Keine Bildvorschau verfügbar",
+    "fr": "Aperçu indisponible",
+    "es": "Vista previa no disponible",
+    "it": "Anteprima non disponibile"
   },
   "Try image again": {
     "en": "Try image again",
     "sr": "Pokušaj ponovo sa slikom",
-    "ru": "Попробовать загрузить изображение снова"
+    "ru": "Попробовать загрузить изображение снова",
+    "de": "Bild erneut laden",
+    "fr": "Recharger l’image",
+    "es": "Volver a cargar la imagen",
+    "it": "Ricarica l’immagine"
   },
   "Pokušaj ponovo sa slikom": {
     "en": "Retry image",
     "sr": "Pokušaj ponovo sa slikom",
-    "ru": "Загрузить изображение снова"
+    "ru": "Загрузить изображение снова",
+    "de": "Bild erneut laden",
+    "fr": "Recharger l’image",
+    "es": "Volver a cargar la imagen",
+    "it": "Ricarica l’immagine"
   },
   "Event link copied.": {
     "en": "Event link copied.",
     "sr": "Link događaja je kopiran.",
-    "ru": "Ссылка на событие скопирована."
+    "ru": "Ссылка на событие скопирована.",
+    "de": "Event-Link kopiert.",
+    "fr": "Lien de l’événement copié.",
+    "es": "Enlace del evento copiado.",
+    "it": "Link dell’evento copiato."
   },
   "Link događaja je kopiran.": {
     "en": "Event link copied.",
     "sr": "Link događaja je kopiran.",
-    "ru": "Ссылка на событие скопирована."
+    "ru": "Ссылка на событие скопирована.",
+    "de": "Event-Link kopiert.",
+    "fr": "Lien de l’événement copié.",
+    "es": "Enlace del evento copiado.",
+    "it": "Link dell’evento copiato."
   },
   "Copy the link below to share this event.": {
     "en": "Copy the link below to share this event.",
     "sr": "Kopiraj link ispod da podeliš ovaj događaj.",
-    "ru": "Скопируйте ссылку ниже, чтобы поделиться событием."
+    "ru": "Скопируйте ссылку ниже, чтобы поделиться событием.",
+    "de": "Kopiere den Link unten, um das Event zu teilen.",
+    "fr": "Copie le lien ci-dessous pour partager l’événement.",
+    "es": "Copia el enlace de abajo para compartir el evento.",
+    "it": "Copia il link qui sotto per condividere l’evento."
   },
   "Kopiraj link ispod da podeliš ovaj događaj.": {
     "en": "Copy the link below to share this event.",
     "sr": "Kopiraj link ispod da podeliš ovaj događaj.",
-    "ru": "Скопируйте ссылку ниже, чтобы поделиться событием."
+    "ru": "Скопируйте ссылку ниже, чтобы поделиться событием.",
+    "de": "Kopiere den Link unten, um das Event zu teilen.",
+    "fr": "Copie le lien ci-dessous pour partager l’événement.",
+    "es": "Copia el enlace de abajo para compartir el evento.",
+    "it": "Copia il link qui sotto per condividere l’evento."
   },
   "The image is unavailable. You can still copy the event link.": {
     "en": "The image is unavailable. You can still copy the event link.",
     "sr": "Slika nije dostupna. Link događaja i dalje možeš da kopiraš.",
-    "ru": "Изображение недоступно. Вы по-прежнему можете скопировать ссылку на событие."
+    "ru": "Изображение недоступно. Вы по-прежнему можете скопировать ссылку на событие.",
+    "de": "Bild nicht verfügbar. Du kannst den Event-Link kopieren.",
+    "fr": "Image indisponible. Tu peux copier le lien de l’événement.",
+    "es": "Imagen no disponible. Puedes copiar el enlace del evento.",
+    "it": "Immagine non disponibile. Puoi copiare il link dell’evento."
   },
   "Slika nije dostupna. Link događaja i dalje možeš da kopiraš.": {
     "en": "The image is unavailable. You can still copy the event link.",
     "sr": "Slika nije dostupna. Link događaja i dalje možeš da kopiraš.",
-    "ru": "Изображение недоступно. Вы по-прежнему можете скопировать ссылку на событие."
+    "ru": "Изображение недоступно. Вы по-прежнему можете скопировать ссылку на событие.",
+    "de": "Bild nicht verfügbar. Du kannst den Event-Link kopieren.",
+    "fr": "Image indisponible. Tu peux copier le lien de l’événement.",
+    "es": "Imagen no disponible. Puedes copiar el enlace del evento.",
+    "it": "Immagine non disponibile. Puoi copiare il link dell’evento."
   },
   "Preparing the image took too long. Please try again.": {
     "en": "Preparing the image took too long. Please try again.",
     "sr": "Priprema slike traje predugo. Pokušaj ponovo.",
-    "ru": "Подготовка изображения заняла слишком много времени. Попробуйте ещё раз."
+    "ru": "Подготовка изображения заняла слишком много времени. Попробуйте ещё раз.",
+    "de": "Die Bildvorbereitung dauert zu lange. Versuch es erneut.",
+    "fr": "La préparation de l’image prend trop de temps. Réessaie.",
+    "es": "La imagen tarda demasiado. Vuelve a intentarlo.",
+    "it": "La preparazione richiede troppo tempo. Riprova."
   },
   "Priprema slike traje predugo. Pokušaj ponovo.": {
     "en": "Preparing the image took too long. Please try again.",
     "sr": "Priprema slike traje predugo. Pokušaj ponovo.",
-    "ru": "Подготовка изображения заняла слишком много времени. Попробуйте ещё раз."
+    "ru": "Подготовка изображения заняла слишком много времени. Попробуйте ещё раз.",
+    "de": "Die Bildvorbereitung dauert zu lange. Versuch es erneut.",
+    "fr": "La préparation de l’image prend trop de temps. Réessaie.",
+    "es": "La imagen tarda demasiado. Vuelve a intentarlo.",
+    "it": "La preparazione richiede troppo tempo. Riprova."
   },
   "Sharing is unavailable here. Download the image or copy the event link.": {
     "en": "Sharing is unavailable here. Download the image or copy the event link.",
     "sr": "Deljenje ovde nije dostupno. Preuzmi sliku ili kopiraj link događaja.",
-    "ru": "Здесь отправка недоступна. Скачайте изображение или скопируйте ссылку на событие."
+    "ru": "Здесь отправка недоступна. Скачайте изображение или скопируйте ссылку на событие.",
+    "de": "Teilen ist hier nicht möglich. Lade das Bild herunter oder kopiere den Link.",
+    "fr": "Partage indisponible ici. Télécharge l’image ou copie le lien.",
+    "es": "No se puede compartir aquí. Descarga la imagen o copia el enlace.",
+    "it": "Qui non puoi condividere. Scarica l’immagine o copia il link."
   },
   "Deljenje ovde nije dostupno. Preuzmi sliku ili kopiraj link događaja.": {
     "en": "Sharing is unavailable here. Download the image or copy the event link.",
     "sr": "Deljenje ovde nije dostupno. Preuzmi sliku ili kopiraj link događaja.",
-    "ru": "Здесь отправка недоступна. Скачайте изображение или скопируйте ссылку на событие."
+    "ru": "Здесь отправка недоступна. Скачайте изображение или скопируйте ссылку на событие.",
+    "de": "Teilen ist hier nicht möglich. Lade das Bild herunter oder kopiere den Link.",
+    "fr": "Partage indisponible ici. Télécharge l’image ou copie le lien.",
+    "es": "No se puede compartir aquí. Descarga la imagen o copia el enlace.",
+    "it": "Qui non puoi condividere. Scarica l’immagine o copia il link."
   },
   "Event link": {
     "en": "Event link",
     "sr": "Link događaja",
-    "ru": "Ссылка на событие"
+    "ru": "Ссылка на событие",
+    "de": "Event-Link",
+    "fr": "Lien de l’événement",
+    "es": "Enlace del evento",
+    "it": "Link dell’evento"
   },
   "Link događaja": {
     "en": "Event link",
     "sr": "Link događaja",
-    "ru": "Ссылка на событие"
+    "ru": "Ссылка на событие",
+    "de": "Event-Link",
+    "fr": "Lien de l’événement",
+    "es": "Enlace del evento",
+    "it": "Link dell’evento"
   },
   "Pretraga i filteri": {
     "en": "Search and filters",
     "sr": "Pretraga i filteri",
-    "ru": "Поиск и фильтры"
+    "ru": "Поиск и фильтры",
+    "de": "Suche und Filter",
+    "fr": "Recherche et filtres",
+    "es": "Búsqueda y filtros",
+    "it": "Ricerca e filtri"
   },
   "Search and filters": {
     "en": "Search and filters",
     "sr": "Pretraga i filteri",
-    "ru": "Поиск и фильтры"
+    "ru": "Поиск и фильтры",
+    "de": "Suche und Filter",
+    "fr": "Recherche et filtres",
+    "es": "Búsqueda y filtros",
+    "it": "Ricerca e filtri"
   },
   "Pretraži događaje": {
     "en": "Search events",
     "sr": "Pretraži događaje",
-    "ru": "Поиск событий"
+    "ru": "Поиск событий",
+    "de": "Events suchen",
+    "fr": "Rechercher des événements",
+    "es": "Buscar eventos",
+    "it": "Cerca eventi"
   },
   "Search events": {
     "en": "Search events",
     "sr": "Pretraži događaje",
-    "ru": "Поиск событий"
+    "ru": "Поиск событий",
+    "de": "Events suchen",
+    "fr": "Rechercher des événements",
+    "es": "Buscar eventos",
+    "it": "Cerca eventi"
   },
   "Događaj, mesto ili žanr": {
     "en": "Event, artist or venue",
     "sr": "Događaj, izvođač ili mesto",
-    "ru": "Событие, участник или место"
+    "ru": "Событие, участник или место",
+    "de": "Event, Künstler oder Ort",
+    "fr": "Événement, artiste ou lieu",
+    "es": "Evento, artista o lugar",
+    "it": "Evento, artista o luogo"
   },
   "Event, artist or venue": {
     "en": "Event, artist or venue",
     "sr": "Događaj, izvođač ili mesto",
-    "ru": "Событие, участник или место"
+    "ru": "Событие, участник или место",
+    "de": "Event, Künstler oder Ort",
+    "fr": "Événement, artiste ou lieu",
+    "es": "Evento, artista o lugar",
+    "it": "Evento, artista o luogo"
   },
   "Događaj, izvođač ili mesto": {
     "en": "Event, artist or venue",
     "sr": "Događaj, izvođač ili mesto",
-    "ru": "Событие, участник или место"
+    "ru": "Событие, участник или место",
+    "de": "Event, Künstler oder Ort",
+    "fr": "Événement, artiste ou lieu",
+    "es": "Evento, artista o lugar",
+    "it": "Evento, artista o luogo"
   },
   "Filteri": {
     "en": "Filters",
     "sr": "Filteri",
-    "ru": "Фильтры"
+    "ru": "Фильтры",
+    "de": "Filter",
+    "fr": "Filtres",
+    "es": "Filtros",
+    "it": "Filtri"
   },
   "Filters": {
     "en": "Filters",
     "sr": "Filteri",
-    "ru": "Фильтры"
+    "ru": "Фильтры",
+    "de": "Filter",
+    "fr": "Filtres",
+    "es": "Filtros",
+    "it": "Filtri"
   },
   "Dodatne kontrole su aktivne.": {
     "en": "Additional filters are active.",
     "sr": "Dodatni filteri su aktivni.",
-    "ru": "Дополнительные фильтры включены."
+    "ru": "Дополнительные фильтры включены.",
+    "de": "Weitere Filter sind aktiv.",
+    "fr": "Des filtres supplémentaires sont actifs.",
+    "es": "Hay filtros adicionales activos.",
+    "it": "Altri filtri attivi."
   },
   "Additional filters are active.": {
     "en": "Additional filters are active.",
     "sr": "Dodatni filteri su aktivni.",
-    "ru": "Дополнительные фильтры включены."
+    "ru": "Дополнительные фильтры включены.",
+    "de": "Weitere Filter sind aktiv.",
+    "fr": "Des filtres supplémentaires sont actifs.",
+    "es": "Hay filtros adicionales activos.",
+    "it": "Altri filtri attivi."
   },
   "Dodatni filteri su aktivni.": {
     "en": "Additional filters are active.",
     "sr": "Dodatni filteri su aktivni.",
-    "ru": "Дополнительные фильтры включены."
+    "ru": "Дополнительные фильтры включены.",
+    "de": "Weitere Filter sind aktiv.",
+    "fr": "Des filtres supplémentaires sont actifs.",
+    "es": "Hay filtros adicionales activos.",
+    "it": "Altri filtri attivi."
   },
   "Otvori dodatne kontrole.": {
     "en": "Open additional filters.",
     "sr": "Otvori dodatne filtere.",
-    "ru": "Открыть дополнительные фильтры."
+    "ru": "Открыть дополнительные фильтры.",
+    "de": "Weitere Filter öffnen",
+    "fr": "Voir les autres filtres",
+    "es": "Abrir más filtros",
+    "it": "Apri altri filtri"
   },
   "Open additional filters.": {
     "en": "Open additional filters.",
     "sr": "Otvori dodatne filtere.",
-    "ru": "Открыть дополнительные фильтры."
+    "ru": "Открыть дополнительные фильтры.",
+    "de": "Weitere Filter öffnen",
+    "fr": "Voir les autres filtres",
+    "es": "Abrir más filtros",
+    "it": "Apri altri filtri"
   },
   "Otvori dodatne filtere.": {
     "en": "Open additional filters.",
     "sr": "Otvori dodatne filtere.",
-    "ru": "Открыть дополнительные фильтры."
+    "ru": "Открыть дополнительные фильтры.",
+    "de": "Weitere Filter öffnen",
+    "fr": "Voir les autres filtres",
+    "es": "Abrir más filtros",
+    "it": "Apri altri filtri"
   },
   "Sortiranje": {
     "en": "Sort by",
     "sr": "Sortiranje",
-    "ru": "Сортировка"
+    "ru": "Сортировка",
+    "de": "Sortieren nach",
+    "fr": "Trier par",
+    "es": "Ordenar por",
+    "it": "Ordina per"
   },
   "Sort by": {
     "en": "Sort by",
     "sr": "Sortiranje",
-    "ru": "Сортировка"
+    "ru": "Сортировка",
+    "de": "Sortieren nach",
+    "fr": "Trier par",
+    "es": "Ordenar por",
+    "it": "Ordina per"
   },
   "Po vremenu": {
     "en": "By time",
     "sr": "Po vremenu",
-    "ru": "По времени"
+    "ru": "По времени",
+    "de": "Nach Uhrzeit",
+    "fr": "Par heure",
+    "es": "Por hora",
+    "it": "Per orario"
   },
   "By time": {
     "en": "By time",
     "sr": "Po vremenu",
-    "ru": "По времени"
+    "ru": "По времени",
+    "de": "Nach Uhrzeit",
+    "fr": "Par heure",
+    "es": "Por hora",
+    "it": "Per orario"
   },
   "Kasnije prvo": {
     "en": "Latest first",
     "sr": "Kasnije prvo",
-    "ru": "Сначала поздние"
+    "ru": "Сначала поздние",
+    "de": "Neueste zuerst",
+    "fr": "Plus récents d’abord",
+    "es": "Más recientes primero",
+    "it": "Più recenti prima"
   },
   "Latest first": {
     "en": "Latest first",
     "sr": "Kasnije prvo",
-    "ru": "Сначала поздние"
+    "ru": "Сначала поздние",
+    "de": "Neueste zuerst",
+    "fr": "Plus récents d’abord",
+    "es": "Más recientes primero",
+    "it": "Più recenti prima"
   },
   "Po nazivu": {
     "en": "By title",
     "sr": "Po nazivu",
-    "ru": "По названию"
+    "ru": "По названию",
+    "de": "Nach Titel",
+    "fr": "Par titre",
+    "es": "Por título",
+    "it": "Per titolo"
   },
   "By title": {
     "en": "By title",
     "sr": "Po nazivu",
-    "ru": "По названию"
+    "ru": "По названию",
+    "de": "Nach Titel",
+    "fr": "Par titre",
+    "es": "Por título",
+    "it": "Per titolo"
   },
   "Po imenu mesta": {
     "en": "By venue name",
     "sr": "Po nazivu mesta",
-    "ru": "По названию места"
+    "ru": "По названию места",
+    "de": "Nach Ortsnamen",
+    "fr": "Par nom du lieu",
+    "es": "Por nombre del lugar",
+    "it": "Per nome del luogo"
   },
   "By venue name": {
     "en": "By venue name",
     "sr": "Po nazivu mesta",
-    "ru": "По названию места"
+    "ru": "По названию места",
+    "de": "Nach Ortsnamen",
+    "fr": "Par nom du lieu",
+    "es": "Por nombre del lugar",
+    "it": "Per nome del luogo"
   },
   "Po nazivu mesta": {
     "en": "By venue name",
     "sr": "Po nazivu mesta",
-    "ru": "По названию места"
+    "ru": "По названию места",
+    "de": "Nach Ortsnamen",
+    "fr": "Par nom du lieu",
+    "es": "Por nombre del lugar",
+    "it": "Per nome del luogo"
   },
   "Open now": {
     "en": "Open now",
     "sr": "Otvoreno sada",
-    "ru": "Открыто сейчас"
+    "ru": "Открыто сейчас",
+    "de": "Jetzt geöffnet",
+    "fr": "Ouvert maintenant",
+    "es": "Abierto ahora",
+    "it": "Aperto ora"
   },
   "Otvoreno sada": {
     "en": "Open now",
     "sr": "Otvoreno sada",
-    "ru": "Открыто сейчас"
+    "ru": "Открыто сейчас",
+    "de": "Jetzt geöffnet",
+    "fr": "Ouvert maintenant",
+    "es": "Abierto ahora",
+    "it": "Aperto ora"
   },
   "All": {
     "en": "All",
     "sr": "Sve",
-    "ru": "Все"
+    "ru": "Все",
+    "de": "Alle",
+    "fr": "Tout",
+    "es": "Todo",
+    "it": "Tutti"
   },
   "Sve": {
     "en": "All",
     "sr": "Sve",
-    "ru": "Все"
+    "ru": "Все",
+    "de": "Alle",
+    "fr": "Tout",
+    "es": "Todo",
+    "it": "Tutti"
   },
   "Selected day filters": {
     "en": "Selected day filters",
     "sr": "Filteri za izabrani dan",
-    "ru": "Фильтры для выбранного дня"
+    "ru": "Фильтры для выбранного дня",
+    "de": "Filter für den gewählten Tag",
+    "fr": "Filtres du jour choisi",
+    "es": "Filtros del día elegido",
+    "it": "Filtri del giorno scelto"
   },
   "Filteri za izabrani dan": {
     "en": "Selected day filters",
     "sr": "Filteri za izabrani dan",
-    "ru": "Фильтры для выбранного дня"
+    "ru": "Фильтры для выбранного дня",
+    "de": "Filter für den gewählten Tag",
+    "fr": "Filtres du jour choisi",
+    "es": "Filtros del día elegido",
+    "it": "Filtri del giorno scelto"
   },
   "Selected day categories": {
     "en": "Selected day categories",
     "sr": "Kategorije za izabrani dan",
-    "ru": "Категории для выбранного дня"
+    "ru": "Категории для выбранного дня",
+    "de": "Kategorien für den gewählten Tag",
+    "fr": "Catégories du jour choisi",
+    "es": "Categorías del día elegido",
+    "it": "Categorie del giorno scelto"
   },
   "Kategorije za izabrani dan": {
     "en": "Selected day categories",
     "sr": "Kategorije za izabrani dan",
-    "ru": "Категории для выбранного дня"
+    "ru": "Категории для выбранного дня",
+    "de": "Kategorien für den gewählten Tag",
+    "fr": "Catégories du jour choisi",
+    "es": "Categorías del día elegido",
+    "it": "Categorie del giorno scelto"
   },
   "Prethodni mesec": {
     "en": "Previous month",
     "sr": "Prethodni mesec",
-    "ru": "Предыдущий месяц"
+    "ru": "Предыдущий месяц",
+    "de": "Voriger Monat",
+    "fr": "Mois précédent",
+    "es": "Mes anterior",
+    "it": "Mese precedente"
   },
   "Previous month": {
     "en": "Previous month",
     "sr": "Prethodni mesec",
-    "ru": "Предыдущий месяц"
+    "ru": "Предыдущий месяц",
+    "de": "Voriger Monat",
+    "fr": "Mois précédent",
+    "es": "Mes anterior",
+    "it": "Mese precedente"
   },
   "Sledeći mesec": {
     "en": "Next month",
     "sr": "Sledeći mesec",
-    "ru": "Следующий месяц"
+    "ru": "Следующий месяц",
+    "de": "Nächster Monat",
+    "fr": "Mois suivant",
+    "es": "Mes siguiente",
+    "it": "Mese successivo"
   },
   "Next month": {
     "en": "Next month",
     "sr": "Sledeći mesec",
-    "ru": "Следующий месяц"
+    "ru": "Следующий месяц",
+    "de": "Nächster Monat",
+    "fr": "Mois suivant",
+    "es": "Mes siguiente",
+    "it": "Mese successivo"
   },
   "Zatvori kalendar": {
     "en": "Close calendar",
     "sr": "Zatvori kalendar",
-    "ru": "Закрыть календарь"
+    "ru": "Закрыть календарь",
+    "de": "Kalender schließen",
+    "fr": "Fermer le calendrier",
+    "es": "Cerrar calendario",
+    "it": "Chiudi calendario"
   },
   "Close calendar": {
     "en": "Close calendar",
     "sr": "Zatvori kalendar",
-    "ru": "Закрыть календарь"
+    "ru": "Закрыть календарь",
+    "de": "Kalender schließen",
+    "fr": "Fermer le calendrier",
+    "es": "Cerrar calendario",
+    "it": "Chiudi calendario"
   },
   "Zurke": {
     "en": "Parties",
     "sr": "Žurke",
-    "ru": "Вечеринки"
+    "ru": "Вечеринки",
+    "de": "Partys",
+    "fr": "Soirées",
+    "es": "Fiestas",
+    "it": "Feste"
   },
   "Parties": {
     "en": "Parties",
     "sr": "Žurke",
-    "ru": "Вечеринки"
+    "ru": "Вечеринки",
+    "de": "Partys",
+    "fr": "Soirées",
+    "es": "Fiestas",
+    "it": "Feste"
   },
   "Žurke": {
     "en": "Parties",
     "sr": "Žurke",
-    "ru": "Вечеринки"
+    "ru": "Вечеринки",
+    "de": "Partys",
+    "fr": "Soirées",
+    "es": "Fiestas",
+    "it": "Feste"
   },
   "Live music": {
     "en": "Live music",
     "sr": "Svirke",
-    "ru": "Живая музыка"
+    "ru": "Живая музыка",
+    "de": "Livemusik",
+    "fr": "Musique live",
+    "es": "Música en vivo",
+    "it": "Musica dal vivo"
   },
   "Svirke": {
     "en": "Live music",
     "sr": "Svirke",
-    "ru": "Живая музыка"
+    "ru": "Живая музыка",
+    "de": "Livemusik",
+    "fr": "Musique live",
+    "es": "Música en vivo",
+    "it": "Musica dal vivo"
   },
   "Kultura": {
     "en": "Culture",
     "sr": "Kultura",
-    "ru": "Культура"
+    "ru": "Культура",
+    "de": "Kultur",
+    "fr": "Culture",
+    "es": "Cultura",
+    "it": "Cultura"
   },
   "Culture": {
     "en": "Culture",
     "sr": "Kultura",
-    "ru": "Культура"
+    "ru": "Культура",
+    "de": "Kultur",
+    "fr": "Culture",
+    "es": "Cultura",
+    "it": "Cultura"
   },
   "Ostalo": {
     "en": "Other",
     "sr": "Ostalo",
-    "ru": "Другое"
+    "ru": "Другое",
+    "de": "Sonstiges",
+    "fr": "Autres",
+    "es": "Otros",
+    "it": "Altro"
   },
   "Other": {
     "en": "Other",
     "sr": "Ostalo",
-    "ru": "Другое"
+    "ru": "Другое",
+    "de": "Sonstiges",
+    "fr": "Autres",
+    "es": "Otros",
+    "it": "Altro"
   },
   "Film": {
     "en": "Film",
     "sr": "Film",
-    "ru": "Кино"
+    "ru": "Кино",
+    "de": "Film",
+    "fr": "Cinéma",
+    "es": "Cine",
+    "it": "Cinema"
   },
   "Radionica": {
     "en": "Workshop",
     "sr": "Radionica",
-    "ru": "Мастер-класс"
+    "ru": "Мастер-класс",
+    "de": "Workshop",
+    "fr": "Atelier",
+    "es": "Taller",
+    "it": "Laboratorio"
   },
   "Workshop": {
     "en": "Workshop",
     "sr": "Radionica",
-    "ru": "Мастер-класс"
+    "ru": "Мастер-класс",
+    "de": "Workshop",
+    "fr": "Atelier",
+    "es": "Taller",
+    "it": "Laboratorio"
   },
   "Kviz": {
     "en": "Quiz",
     "sr": "Kviz",
-    "ru": "Квиз"
+    "ru": "Квиз",
+    "de": "Quiz",
+    "fr": "Quiz",
+    "es": "Concurso de preguntas",
+    "it": "Quiz"
   },
   "Quiz": {
     "en": "Quiz",
     "sr": "Kviz",
-    "ru": "Квиз"
+    "ru": "Квиз",
+    "de": "Quiz",
+    "fr": "Quiz",
+    "es": "Concurso de preguntas",
+    "it": "Quiz"
   },
   "Degustacija": {
     "en": "Tasting",
     "sr": "Degustacija",
-    "ru": "Дегустация"
+    "ru": "Дегустация",
+    "de": "Verkostung",
+    "fr": "Dégustation",
+    "es": "Degustación",
+    "it": "Degustazione"
   },
   "Tasting": {
     "en": "Tasting",
     "sr": "Degustacija",
-    "ru": "Дегустация"
+    "ru": "Дегустация",
+    "de": "Verkostung",
+    "fr": "Dégustation",
+    "es": "Degustación",
+    "it": "Degustazione"
   },
   "Besplatan ulaz": {
     "en": "Free entry",
     "sr": "Besplatan ulaz",
-    "ru": "Вход свободный"
+    "ru": "Вход свободный",
+    "de": "Eintritt frei",
+    "fr": "Entrée libre",
+    "es": "Entrada gratis",
+    "it": "Ingresso gratuito"
   },
   "Free entry": {
     "en": "Free entry",
     "sr": "Besplatan ulaz",
-    "ru": "Вход свободный"
+    "ru": "Вход свободный",
+    "de": "Eintritt frei",
+    "fr": "Entrée libre",
+    "es": "Entrada gratis",
+    "it": "Ingresso gratuito"
   },
   "Day": {
     "en": "Day",
     "sr": "Dan",
-    "ru": "День"
+    "ru": "День",
+    "de": "Tag",
+    "fr": "Jour",
+    "es": "Día",
+    "it": "Giorno"
   },
   "Dan": {
     "en": "Day",
     "sr": "Dan",
-    "ru": "День"
+    "ru": "День",
+    "de": "Tag",
+    "fr": "Jour",
+    "es": "Día",
+    "it": "Giorno"
   },
   "Night": {
     "en": "Night",
     "sr": "Noć",
-    "ru": "Ночь"
+    "ru": "Ночь",
+    "de": "Nacht",
+    "fr": "Nuit",
+    "es": "Noche",
+    "it": "Notte"
   },
   "Noć": {
     "en": "Night",
     "sr": "Noć",
-    "ru": "Ночь"
+    "ru": "Ночь",
+    "de": "Nacht",
+    "fr": "Nuit",
+    "es": "Noche",
+    "it": "Notte"
   },
   "Free": {
     "en": "Free",
     "sr": "Besplatno",
-    "ru": "Бесплатно"
+    "ru": "Бесплатно",
+    "de": "Gratis",
+    "fr": "Gratuit",
+    "es": "Gratis",
+    "it": "Gratis"
   },
   "Besplatno": {
     "en": "Free",
     "sr": "Besplatno",
-    "ru": "Бесплатно"
+    "ru": "Бесплатно",
+    "de": "Gratis",
+    "fr": "Gratuit",
+    "es": "Gratis",
+    "it": "Gratis"
   },
   "Time not announced": {
     "en": "Time not announced",
     "sr": "Satnica nije najavljena",
-    "ru": "Время не объявлено"
+    "ru": "Время не объявлено",
+    "de": "Uhrzeit noch offen",
+    "fr": "Horaire à venir",
+    "es": "Hora por anunciar",
+    "it": "Orario da annunciare"
   },
   "Satnica nije najavljena": {
     "en": "Time not announced",
     "sr": "Satnica nije najavljena",
-    "ru": "Время не объявлено"
+    "ru": "Время не объявлено",
+    "de": "Uhrzeit noch offen",
+    "fr": "Horaire à venir",
+    "es": "Hora por anunciar",
+    "it": "Orario da annunciare"
   },
   "No confirmed start-time source": {
     "en": "No confirmed start-time source",
     "sr": "Nema potvrđenog izvora za vreme početka",
-    "ru": "Нет подтверждённого источника времени начала"
+    "ru": "Нет подтверждённого источника времени начала",
+    "de": "Beginn nicht durch Quelle bestätigt",
+    "fr": "Aucune source ne confirme l’heure de début",
+    "es": "Ninguna fuente confirma la hora de inicio",
+    "it": "Nessuna fonte conferma l’orario di inizio"
   },
   "Nema potvrđenog izvora za vreme početka": {
     "en": "No confirmed start-time source",
     "sr": "Nema potvrđenog izvora za vreme početka",
-    "ru": "Нет подтверждённого источника времени начала"
+    "ru": "Нет подтверждённого источника времени начала",
+    "de": "Beginn nicht durch Quelle bestätigt",
+    "fr": "Aucune source ne confirme l’heure de début",
+    "es": "Ninguna fuente confirma la hora de inicio",
+    "it": "Nessuna fonte conferma l’orario di inizio"
   },
   "AI extraction": {
     "en": "AI extraction",
     "sr": "AI izdvajanje podataka",
-    "ru": "Данные, извлечённые ИИ"
+    "ru": "Данные, извлечённые ИИ",
+    "de": "KI-Auswertung",
+    "fr": "Extraction par IA",
+    "es": "Extracción con IA",
+    "it": "Estrazione con IA"
   },
   "AI izdvajanje podataka": {
     "en": "AI extraction",
     "sr": "AI izdvajanje podataka",
-    "ru": "Данные, извлечённые ИИ"
+    "ru": "Данные, извлечённые ИИ",
+    "de": "KI-Auswertung",
+    "fr": "Extraction par IA",
+    "es": "Extracción con IA",
+    "it": "Estrazione con IA"
   },
   "Possibly still on - end unconfirmed": {
     "en": "Possibly still on - end unconfirmed",
     "sr": "Možda još traje - kraj nije potvrđen",
-    "ru": "Возможно, ещё идёт — время окончания не подтверждено"
+    "ru": "Возможно, ещё идёт — время окончания не подтверждено",
+    "de": "Läuft eventuell noch · Ende unbestätigt",
+    "fr": "Peut-être en cours · fin non confirmée",
+    "es": "Puede seguir en curso · fin sin confirmar",
+    "it": "Forse ancora in corso · fine non confermata"
   },
   "Možda još traje - kraj nije potvrđen": {
     "en": "Possibly still on - end unconfirmed",
     "sr": "Možda još traje - kraj nije potvrđen",
-    "ru": "Возможно, ещё идёт — время окончания не подтверждено"
+    "ru": "Возможно, ещё идёт — время окончания не подтверждено",
+    "de": "Läuft eventuell noch · Ende unbestätigt",
+    "fr": "Peut-être en cours · fin non confirmée",
+    "es": "Puede seguir en curso · fin sin confirmar",
+    "it": "Forse ancora in corso · fine non confermata"
   },
   "Belgrade events": {
     "en": "Belgrade events",
     "sr": "Događaji u Beogradu",
-    "ru": "События в Белграде"
+    "ru": "События в Белграде",
+    "de": "Events in Belgrad",
+    "fr": "Événements à Belgrade",
+    "es": "Eventos en Belgrado",
+    "it": "Eventi a Belgrado"
   },
   "Događaji u Beogradu": {
     "en": "Belgrade events",
     "sr": "Događaji u Beogradu",
-    "ru": "События в Белграде"
+    "ru": "События в Белграде",
+    "de": "Events in Belgrad",
+    "fr": "Événements à Belgrade",
+    "es": "Eventos en Belgrado",
+    "it": "Eventi a Belgrado"
   },
   "Event details": {
     "en": "Event details",
     "sr": "Detalji događaja",
-    "ru": "О событии"
+    "ru": "О событии",
+    "de": "Eventdetails",
+    "fr": "Détails de l’événement",
+    "es": "Detalles del evento",
+    "it": "Dettagli dell’evento"
   },
   "Detalji događaja": {
     "en": "Event details",
     "sr": "Detalji događaja",
-    "ru": "О событии"
+    "ru": "О событии",
+    "de": "Eventdetails",
+    "fr": "Détails de l’événement",
+    "es": "Detalles del evento",
+    "it": "Dettagli dell’evento"
   },
   "Date": {
     "en": "Date",
     "sr": "Datum",
-    "ru": "Дата"
+    "ru": "Дата",
+    "de": "Datum",
+    "fr": "Date",
+    "es": "Fecha",
+    "it": "Data"
   },
   "Datum": {
     "en": "Date",
     "sr": "Datum",
-    "ru": "Дата"
+    "ru": "Дата",
+    "de": "Datum",
+    "fr": "Date",
+    "es": "Fecha",
+    "it": "Data"
   },
   "Venue": {
     "en": "Venue",
     "sr": "Mesto",
-    "ru": "Место"
+    "ru": "Место",
+    "de": "Ort",
+    "fr": "Lieu",
+    "es": "Lugar",
+    "it": "Luogo"
   },
   "Mesto": {
     "en": "Venue",
     "sr": "Mesto",
-    "ru": "Место"
+    "ru": "Место",
+    "de": "Ort",
+    "fr": "Lieu",
+    "es": "Lugar",
+    "it": "Luogo"
   },
   "What to know": {
     "en": "What to know",
     "sr": "Šta treba da znaš",
-    "ru": "Полезная информация"
+    "ru": "Полезная информация",
+    "de": "Gut zu wissen",
+    "fr": "À savoir",
+    "es": "Información útil",
+    "it": "Da sapere"
   },
   "Šta treba da znaš": {
     "en": "What to know",
     "sr": "Šta treba da znaš",
-    "ru": "Полезная информация"
+    "ru": "Полезная информация",
+    "de": "Gut zu wissen",
+    "fr": "À savoir",
+    "es": "Información útil",
+    "it": "Da sapere"
   },
   "Update:": {
     "en": "Update:",
     "sr": "Izmena:",
-    "ru": "Обновление:"
+    "ru": "Обновление:",
+    "de": "Aktualisierung",
+    "fr": "Mise à jour",
+    "es": "Actualización",
+    "it": "Aggiornamento"
   },
   "Izmena:": {
     "en": "Update:",
     "sr": "Izmena:",
-    "ru": "Обновление:"
+    "ru": "Обновление:",
+    "de": "Aktualisierung",
+    "fr": "Mise à jour",
+    "es": "Actualización",
+    "it": "Aggiornamento"
   },
   "Artists": {
     "en": "Artists",
     "sr": "Izvođači",
-    "ru": "Участники"
+    "ru": "Участники",
+    "de": "Künstler",
+    "fr": "Artistes",
+    "es": "Artistas",
+    "it": "Artisti"
   },
   "Izvođači": {
     "en": "Artists",
     "sr": "Izvođači",
-    "ru": "Участники"
+    "ru": "Участники",
+    "de": "Künstler",
+    "fr": "Artistes",
+    "es": "Artistas",
+    "it": "Artisti"
   },
   "Breadcrumb": {
     "en": "Breadcrumb",
     "sr": "Putanja stranice",
-    "ru": "Навигационная цепочка"
+    "ru": "Навигационная цепочка",
+    "de": "Navigationspfad",
+    "fr": "Fil d’Ariane",
+    "es": "Ruta de navegación",
+    "it": "Percorso di navigazione"
   },
   "Putanja stranice": {
     "en": "Breadcrumb",
     "sr": "Putanja stranice",
-    "ru": "Навигационная цепочка"
+    "ru": "Навигационная цепочка",
+    "de": "Navigationspfad",
+    "fr": "Fil d’Ariane",
+    "es": "Ruta de navegación",
+    "it": "Percorso di navigazione"
   },
   "Instagram post": {
     "en": "Instagram post",
     "sr": "Instagram objava",
-    "ru": "Публикация в Instagram"
+    "ru": "Публикация в Instagram",
+    "de": "Instagram-Beitrag",
+    "fr": "Publication Instagram",
+    "es": "Publicación de Instagram",
+    "it": "Post Instagram"
   },
   "Instagram objava": {
     "en": "Instagram post",
     "sr": "Instagram objava",
-    "ru": "Публикация в Instagram"
+    "ru": "Публикация в Instagram",
+    "de": "Instagram-Beitrag",
+    "fr": "Publication Instagram",
+    "es": "Publicación de Instagram",
+    "it": "Post Instagram"
   },
   "Close Instagram post": {
     "en": "Close Instagram post",
     "sr": "Zatvori Instagram objavu",
-    "ru": "Закрыть публикацию Instagram"
+    "ru": "Закрыть публикацию Instagram",
+    "de": "Beitrag schließen",
+    "fr": "Fermer la publication",
+    "es": "Cerrar publicación",
+    "it": "Chiudi post"
   },
   "Zatvori Instagram objavu": {
     "en": "Close Instagram post",
     "sr": "Zatvori Instagram objavu",
-    "ru": "Закрыть публикацию Instagram"
+    "ru": "Закрыть публикацию Instagram",
+    "de": "Beitrag schließen",
+    "fr": "Fermer la publication",
+    "es": "Cerrar publicación",
+    "it": "Chiudi post"
   },
   "Loading post image": {
     "en": "Loading post image",
     "sr": "Učitavanje slike iz objave",
-    "ru": "Загрузка изображения из публикации"
+    "ru": "Загрузка изображения из публикации",
+    "de": "Bild wird geladen…",
+    "fr": "Chargement de l’image…",
+    "es": "Cargando imagen…",
+    "it": "Caricamento immagine…"
   },
   "Učitavanje slike iz objave": {
     "en": "Loading post image",
     "sr": "Učitavanje slike iz objave",
-    "ru": "Загрузка изображения из публикации"
+    "ru": "Загрузка изображения из публикации",
+    "de": "Bild wird geladen…",
+    "fr": "Chargement de l’image…",
+    "es": "Cargando imagen…",
+    "it": "Caricamento immagine…"
   },
   "The original image is unavailable.": {
     "en": "The original image is unavailable.",
     "sr": "Originalna slika nije dostupna.",
-    "ru": "Оригинальное изображение недоступно."
+    "ru": "Оригинальное изображение недоступно.",
+    "de": "Originalbild nicht verfügbar.",
+    "fr": "Image originale indisponible.",
+    "es": "Imagen original no disponible.",
+    "it": "Immagine originale non disponibile."
   },
   "Originalna slika nije dostupna.": {
     "en": "The original image is unavailable.",
     "sr": "Originalna slika nije dostupna.",
-    "ru": "Оригинальное изображение недоступно."
+    "ru": "Оригинальное изображение недоступно.",
+    "de": "Originalbild nicht verfügbar.",
+    "fr": "Image originale indisponible.",
+    "es": "Imagen original no disponible.",
+    "it": "Immagine originale non disponibile."
   },
   "Retry image": {
     "en": "Retry image",
     "sr": "Pokušaj ponovo sa slikom",
-    "ru": "Загрузить изображение снова"
+    "ru": "Загрузить изображение снова",
+    "de": "Bild erneut laden",
+    "fr": "Recharger l’image",
+    "es": "Volver a cargar la imagen",
+    "it": "Ricarica l’immagine"
   },
   "Original caption": {
     "en": "Original caption",
     "sr": "Originalni tekst objave",
-    "ru": "Оригинальный текст публикации"
+    "ru": "Оригинальный текст публикации",
+    "de": "Originaltext",
+    "fr": "Légende originale",
+    "es": "Texto original",
+    "it": "Didascalia originale"
   },
   "Originalni tekst objave": {
     "en": "Original caption",
     "sr": "Originalni tekst objave",
-    "ru": "Оригинальный текст публикации"
+    "ru": "Оригинальный текст публикации",
+    "de": "Originaltext",
+    "fr": "Légende originale",
+    "es": "Texto original",
+    "it": "Didascalia originale"
   },
   "Event description": {
     "en": "Event description",
     "sr": "Opis događaja",
-    "ru": "Описание события"
+    "ru": "Описание события",
+    "de": "Eventbeschreibung",
+    "fr": "Description de l’événement",
+    "es": "Descripción del evento",
+    "it": "Descrizione dell’evento"
   },
   "Opis događaja": {
     "en": "Event description",
     "sr": "Opis događaja",
-    "ru": "Описание события"
+    "ru": "Описание события",
+    "de": "Eventbeschreibung",
+    "fr": "Description de l’événement",
+    "es": "Descripción del evento",
+    "it": "Descrizione dell’evento"
   },
   "The original caption is unavailable. You can view the source on Instagram.": {
     "en": "The original caption is unavailable. You can view the source on Instagram.",
     "sr": "Originalni tekst objave nije dostupan. Izvor možeš da pogledaš na Instagramu.",
-    "ru": "Оригинальный текст публикации недоступен. Источник можно посмотреть в Instagram."
+    "ru": "Оригинальный текст публикации недоступен. Источник можно посмотреть в Instagram.",
+    "de": "Originaltext nicht verfügbar. Sieh dir den Beitrag auf Instagram an.",
+    "fr": "Légende indisponible. Consulte la publication sur Instagram.",
+    "es": "Texto original no disponible. Consulta la publicación en Instagram.",
+    "it": "Didascalia non disponibile. Vedi il post su Instagram."
   },
   "Originalni tekst objave nije dostupan. Izvor možeš da pogledaš na Instagramu.": {
     "en": "The original caption is unavailable. You can view the source on Instagram.",
     "sr": "Originalni tekst objave nije dostupan. Izvor možeš da pogledaš na Instagramu.",
-    "ru": "Оригинальный текст публикации недоступен. Источник можно посмотреть в Instagram."
+    "ru": "Оригинальный текст публикации недоступен. Источник можно посмотреть в Instagram.",
+    "de": "Originaltext nicht verfügbar. Sieh dir den Beitrag auf Instagram an.",
+    "fr": "Légende indisponible. Consulte la publication sur Instagram.",
+    "es": "Texto original no disponible. Consulta la publicación en Instagram.",
+    "it": "Didascalia non disponibile. Vedi il post su Instagram."
   },
   "Loading original caption...": {
     "en": "Loading original caption...",
     "sr": "Učitavanje originalnog teksta objave…",
-    "ru": "Загрузка оригинального текста публикации…"
+    "ru": "Загрузка оригинального текста публикации…",
+    "de": "Originaltext wird geladen…",
+    "fr": "Chargement de la légende…",
+    "es": "Cargando texto original…",
+    "it": "Caricamento didascalia…"
   },
   "Učitavanje originalnog teksta objave…": {
     "en": "Loading original caption...",
     "sr": "Učitavanje originalnog teksta objave…",
-    "ru": "Загрузка оригинального текста публикации…"
+    "ru": "Загрузка оригинального текста публикации…",
+    "de": "Originaltext wird geladen…",
+    "fr": "Chargement de la légende…",
+    "es": "Cargando texto original…",
+    "it": "Caricamento didascalia…"
   },
   "This post is no longer available.": {
     "en": "This post is no longer available.",
     "sr": "Ova objava više nije dostupna.",
-    "ru": "Эта публикация больше недоступна."
+    "ru": "Эта публикация больше недоступна.",
+    "de": "Dieser Beitrag ist nicht mehr verfügbar.",
+    "fr": "Cette publication n’est plus disponible.",
+    "es": "Esta publicación ya no está disponible.",
+    "it": "Questo post non è più disponibile."
   },
   "Ova objava više nije dostupna.": {
     "en": "This post is no longer available.",
     "sr": "Ova objava više nije dostupna.",
-    "ru": "Эта публикация больше недоступна."
+    "ru": "Эта публикация больше недоступна.",
+    "de": "Dieser Beitrag ist nicht mehr verfügbar.",
+    "fr": "Cette publication n’est plus disponible.",
+    "es": "Esta publicación ya no está disponible.",
+    "it": "Questo post non è più disponibile."
   },
   "The post could not be loaded. Please try again.": {
     "en": "The post could not be loaded. Please try again.",
     "sr": "Objava nije učitana. Pokušaj ponovo.",
-    "ru": "Не удалось загрузить публикацию. Попробуйте ещё раз."
+    "ru": "Не удалось загрузить публикацию. Попробуйте ещё раз.",
+    "de": "Beitrag konnte nicht geladen werden. Versuch es erneut.",
+    "fr": "Impossible de charger la publication. Réessaie.",
+    "es": "No se pudo cargar la publicación. Inténtalo de nuevo.",
+    "it": "Impossibile caricare il post. Riprova."
   },
   "Objava nije učitana. Pokušaj ponovo.": {
     "en": "The post could not be loaded. Please try again.",
     "sr": "Objava nije učitana. Pokušaj ponovo.",
-    "ru": "Не удалось загрузить публикацию. Попробуйте ещё раз."
+    "ru": "Не удалось загрузить публикацию. Попробуйте ещё раз.",
+    "de": "Beitrag konnte nicht geladen werden. Versuch es erneut.",
+    "fr": "Impossible de charger la publication. Réessaie.",
+    "es": "No se pudo cargar la publicación. Inténtalo de nuevo.",
+    "it": "Impossibile caricare il post. Riprova."
   },
   "Loading Instagram post...": {
     "en": "Loading Instagram post...",
     "sr": "Učitavanje Instagram objave…",
-    "ru": "Загрузка публикации Instagram…"
+    "ru": "Загрузка публикации Instagram…",
+    "de": "Instagram-Beitrag wird geladen…",
+    "fr": "Chargement de la publication Instagram…",
+    "es": "Cargando publicación de Instagram…",
+    "it": "Caricamento post Instagram…"
   },
   "Učitavanje Instagram objave…": {
     "en": "Loading Instagram post...",
     "sr": "Učitavanje Instagram objave…",
-    "ru": "Загрузка публикации Instagram…"
+    "ru": "Загрузка публикации Instagram…",
+    "de": "Instagram-Beitrag wird geladen…",
+    "fr": "Chargement de la publication Instagram…",
+    "es": "Cargando publicación de Instagram…",
+    "it": "Caricamento post Instagram…"
   },
   "Tonight": {
     "en": "Tonight",
     "sr": "Večeras",
-    "ru": "Сегодня вечером"
+    "ru": "Сегодня вечером",
+    "de": "Heute Abend",
+    "fr": "Ce soir",
+    "es": "Esta noche",
+    "it": "Stasera"
   },
   "Večeras": {
     "en": "Tonight",
     "sr": "Večeras",
-    "ru": "Сегодня вечером"
+    "ru": "Сегодня вечером",
+    "de": "Heute Abend",
+    "fr": "Ce soir",
+    "es": "Esta noche",
+    "it": "Stasera"
   },
   "Tomorrow": {
     "en": "Tomorrow",
     "sr": "Sutra",
-    "ru": "Завтра"
+    "ru": "Завтра",
+    "de": "Morgen",
+    "fr": "Demain",
+    "es": "Mañana",
+    "it": "Domani"
   },
   "Sutra": {
     "en": "Tomorrow",
     "sr": "Sutra",
-    "ru": "Завтра"
+    "ru": "Завтра",
+    "de": "Morgen",
+    "fr": "Demain",
+    "es": "Mañana",
+    "it": "Domani"
   },
   "No upcoming events yet": {
     "en": "No upcoming events yet",
     "sr": "Još nema predstojećih događaja",
-    "ru": "Предстоящих событий пока нет"
+    "ru": "Предстоящих событий пока нет",
+    "de": "Noch keine anstehenden Events",
+    "fr": "Aucun événement à venir",
+    "es": "Aún no hay próximos eventos",
+    "it": "Nessun evento in programma"
   },
   "Još nema predstojećih događaja": {
     "en": "No upcoming events yet",
     "sr": "Još nema predstojećih događaja",
-    "ru": "Предстоящих событий пока нет"
+    "ru": "Предстоящих событий пока нет",
+    "de": "Noch keine anstehenden Events",
+    "fr": "Aucun événement à venir",
+    "es": "Aún no hay próximos eventos",
+    "it": "Nessun evento in programma"
   },
   "Save your plans": {
     "en": "Save your plans",
     "sr": "Sačuvaj svoje planove",
-    "ru": "Сохраните свои планы"
+    "ru": "Сохраните свои планы",
+    "de": "Pläne speichern",
+    "fr": "Enregistre tes sorties",
+    "es": "Guarda tus planes",
+    "it": "Salva i tuoi programmi"
   },
   "Sačuvaj svoje planove": {
     "en": "Save your plans",
     "sr": "Sačuvaj svoje planove",
-    "ru": "Сохраните свои планы"
+    "ru": "Сохраните свои планы",
+    "de": "Pläne speichern",
+    "fr": "Enregistre tes sorties",
+    "es": "Guarda tus planes",
+    "it": "Salva i tuoi programmi"
   },
   "Sign in to keep your plans.": {
     "en": "Sign in to keep your plans.",
     "sr": "Prijavi se da sačuvaš svoje planove.",
-    "ru": "Войдите, чтобы сохранить свои планы."
+    "ru": "Войдите, чтобы сохранить свои планы.",
+    "de": "Melde dich an, um deine Pläne zu speichern.",
+    "fr": "Connecte-toi pour garder tes sorties.",
+    "es": "Inicia sesión para guardar tus planes.",
+    "it": "Accedi per salvare i tuoi programmi."
   },
   "Prijavi se da sačuvaš svoje planove.": {
     "en": "Sign in to keep your plans.",
     "sr": "Prijavi se da sačuvaš svoje planove.",
-    "ru": "Войдите, чтобы сохранить свои планы."
+    "ru": "Войдите, чтобы сохранить свои планы.",
+    "de": "Melde dich an, um deine Pläne zu speichern.",
+    "fr": "Connecte-toi pour garder tes sorties.",
+    "es": "Inicia sesión para guardar tus planes.",
+    "it": "Accedi per salvare i tuoi programmi."
   },
   "Sign in is currently unavailable. You can keep browsing events.": {
     "en": "Sign in is currently unavailable. You can keep browsing events.",
     "sr": "Prijava trenutno nije dostupna. Možeš da nastaviš da pregledaš događaje.",
-    "ru": "Вход сейчас недоступен. Вы можете продолжить просмотр событий."
+    "ru": "Вход сейчас недоступен. Вы можете продолжить просмотр событий.",
+    "de": "Anmeldung derzeit nicht möglich. Du kannst weiterstöbern.",
+    "fr": "Connexion indisponible. Tu peux continuer à consulter les événements.",
+    "es": "No puedes iniciar sesión ahora. Puedes seguir explorando eventos.",
+    "it": "Accesso non disponibile. Puoi continuare a esplorare gli eventi."
   },
   "Prijava trenutno nije dostupna. Možeš da nastaviš da pregledaš događaje.": {
     "en": "Sign in is currently unavailable. You can keep browsing events.",
     "sr": "Prijava trenutno nije dostupna. Možeš da nastaviš da pregledaš događaje.",
-    "ru": "Вход сейчас недоступен. Вы можете продолжить просмотр событий."
+    "ru": "Вход сейчас недоступен. Вы можете продолжить просмотр событий.",
+    "de": "Anmeldung derzeit nicht möglich. Du kannst weiterstöbern.",
+    "fr": "Connexion indisponible. Tu peux continuer à consulter les événements.",
+    "es": "No puedes iniciar sesión ahora. Puedes seguir explorando eventos.",
+    "it": "Accesso non disponibile. Puoi continuare a esplorare gli eventi."
   },
   "Loading saved items...": {
     "en": "Loading saved items...",
     "sr": "Učitavanje sačuvanih stavki…",
-    "ru": "Загрузка сохранённого…"
+    "ru": "Загрузка сохранённого…",
+    "de": "Gespeichertes wird geladen…",
+    "fr": "Chargement des favoris…",
+    "es": "Cargando guardados…",
+    "it": "Caricamento dei preferiti…"
   },
   "Učitavanje sačuvanih stavki…": {
     "en": "Loading saved items...",
     "sr": "Učitavanje sačuvanih stavki…",
-    "ru": "Загрузка сохранённого…"
+    "ru": "Загрузка сохранённого…",
+    "de": "Gespeichertes wird geladen…",
+    "fr": "Chargement des favoris…",
+    "es": "Cargando guardados…",
+    "it": "Caricamento dei preferiti…"
   },
   "Your kept events and places": {
     "en": "Your kept events and places",
     "sr": "Tvoji sačuvani događaji i mesta",
-    "ru": "Ваши сохранённые события и места"
+    "ru": "Ваши сохранённые события и места",
+    "de": "Deine gemerkten Events und Orte",
+    "fr": "Tes événements et lieux favoris",
+    "es": "Tus eventos y lugares guardados",
+    "it": "Eventi e luoghi salvati"
   },
   "Tvoji sačuvani događaji i mesta": {
     "en": "Your kept events and places",
     "sr": "Tvoji sačuvani događaji i mesta",
-    "ru": "Ваши сохранённые события и места"
+    "ru": "Ваши сохранённые события и места",
+    "de": "Deine gemerkten Events und Orte",
+    "fr": "Tes événements et lieux favoris",
+    "es": "Tus eventos y lugares guardados",
+    "it": "Eventi e luoghi salvati"
   },
   "Places": {
     "en": "Places",
     "sr": "Mesta",
-    "ru": "Места"
+    "ru": "Места",
+    "de": "Orte",
+    "fr": "Lieux",
+    "es": "Lugares",
+    "it": "Luoghi"
   },
   "Mesta": {
     "en": "Places",
     "sr": "Mesta",
-    "ru": "Места"
+    "ru": "Места",
+    "de": "Orte",
+    "fr": "Lieux",
+    "es": "Lugares",
+    "it": "Luoghi"
   },
   "Sign in to sync your saved events.": {
     "en": "Sign in to sync your saved events.",
     "sr": "Prijavi se da sinhronizuješ sačuvane događaje.",
-    "ru": "Войдите, чтобы синхронизировать сохранённые события."
+    "ru": "Войдите, чтобы синхронизировать сохранённые события.",
+    "de": "Melde dich an, um deine Events zu synchronisieren.",
+    "fr": "Connecte-toi pour synchroniser tes événements.",
+    "es": "Inicia sesión para sincronizar tus eventos.",
+    "it": "Accedi per sincronizzare gli eventi salvati."
   },
   "Prijavi se da sinhronizuješ sačuvane događaje.": {
     "en": "Sign in to sync your saved events.",
     "sr": "Prijavi se da sinhronizuješ sačuvane događaje.",
-    "ru": "Войдите, чтобы синхронизировать сохранённые события."
+    "ru": "Войдите, чтобы синхронизировать сохранённые события.",
+    "de": "Melde dich an, um deine Events zu synchronisieren.",
+    "fr": "Connecte-toi pour synchroniser tes événements.",
+    "es": "Inicia sesión para sincronizar tus eventos.",
+    "it": "Accedi per sincronizzare gli eventi salvati."
   },
   "Syncing device saves...": {
     "en": "Syncing device saves...",
     "sr": "Sinhronizovanje sačuvanog sa uređaja…",
-    "ru": "Синхронизация сохранённого на устройстве…"
+    "ru": "Синхронизация сохранённого на устройстве…",
+    "de": "Lokale Daten werden synchronisiert…",
+    "fr": "Synchronisation des favoris de cet appareil…",
+    "es": "Sincronizando guardados del dispositivo…",
+    "it": "Sincronizzazione dei preferiti sul dispositivo…"
   },
   "Sinhronizovanje sačuvanog sa uređaja…": {
     "en": "Syncing device saves...",
     "sr": "Sinhronizovanje sačuvanog sa uređaja…",
-    "ru": "Синхронизация сохранённого на устройстве…"
+    "ru": "Синхронизация сохранённого на устройстве…",
+    "de": "Lokale Daten werden synchronisiert…",
+    "fr": "Synchronisation des favoris de cet appareil…",
+    "es": "Sincronizando guardados del dispositivo…",
+    "it": "Sincronizzazione dei preferiti sul dispositivo…"
   },
   "No saved events yet.": {
     "en": "No saved events yet.",
     "sr": "Još nema sačuvanih događaja.",
-    "ru": "Сохранённых событий пока нет."
+    "ru": "Сохранённых событий пока нет.",
+    "de": "Noch keine Events gemerkt.",
+    "fr": "Aucun événement enregistré.",
+    "es": "Aún no has guardado eventos.",
+    "it": "Nessun evento salvato."
   },
   "Još nema sačuvanih događaja.": {
     "en": "No saved events yet.",
     "sr": "Još nema sačuvanih događaja.",
-    "ru": "Сохранённых событий пока нет."
+    "ru": "Сохранённых событий пока нет.",
+    "de": "Noch keine Events gemerkt.",
+    "fr": "Aucun événement enregistré.",
+    "es": "Aún no has guardado eventos.",
+    "it": "Nessun evento salvato."
   },
   "Tap the bookmark on any event to keep it here. Past events automatically fall away from this list.": {
     "en": "Tap the bookmark on any event to keep it here. Past events automatically fall away from this list.",
     "sr": "Dodirni obeleživač na bilo kom događaju da ga sačuvaš ovde. Prošli događaji se automatski uklanjaju sa ove liste.",
-    "ru": "Нажмите на закладку у события, чтобы сохранить его здесь. Прошедшие события автоматически исчезают из этого списка."
+    "ru": "Нажмите на закладку у события, чтобы сохранить его здесь. Прошедшие события автоматически исчезают из этого списка.",
+    "de": "Tippe auf das Lesezeichen beim Event. Vergangene Events verschwinden automatisch.",
+    "fr": "Touche le marque-page d’un événement pour le garder ici. Les événements passés disparaissent automatiquement.",
+    "es": "Toca el marcador de un evento para guardarlo aquí. Los eventos pasados se quitan automáticamente.",
+    "it": "Tocca il segnalibro di un evento per salvarlo qui. Gli eventi passati scompaiono automaticamente."
   },
   "Dodirni obeleživač na bilo kom događaju da ga sačuvaš ovde. Prošli događaji se automatski uklanjaju sa ove liste.": {
     "en": "Tap the bookmark on any event to keep it here. Past events automatically fall away from this list.",
     "sr": "Dodirni obeleživač na bilo kom događaju da ga sačuvaš ovde. Prošli događaji se automatski uklanjaju sa ove liste.",
-    "ru": "Нажмите на закладку у события, чтобы сохранить его здесь. Прошедшие события автоматически исчезают из этого списка."
+    "ru": "Нажмите на закладку у события, чтобы сохранить его здесь. Прошедшие события автоматически исчезают из этого списка.",
+    "de": "Tippe auf das Lesezeichen beim Event. Vergangene Events verschwinden automatisch.",
+    "fr": "Touche le marque-page d’un événement pour le garder ici. Les événements passés disparaissent automatiquement.",
+    "es": "Toca el marcador de un evento para guardarlo aquí. Los eventos pasados se quitan automáticamente.",
+    "it": "Tocca il segnalibro di un evento per salvarlo qui. Gli eventi passati scompaiono automaticamente."
   },
   "Browse events": {
     "en": "Browse events",
     "sr": "Pregledaj događaje",
-    "ru": "Смотреть события"
+    "ru": "Смотреть события",
+    "de": "Events ansehen",
+    "fr": "Voir les événements",
+    "es": "Ver eventos",
+    "it": "Vedi eventi"
   },
   "Pregledaj događaje": {
     "en": "Browse events",
     "sr": "Pregledaj događaje",
-    "ru": "Смотреть события"
+    "ru": "Смотреть события",
+    "de": "Events ansehen",
+    "fr": "Voir les événements",
+    "es": "Ver eventos",
+    "it": "Vedi eventi"
   },
   "No favourite places yet.": {
     "en": "No favourite places yet.",
     "sr": "Još nema omiljenih mesta.",
-    "ru": "Избранных мест пока нет."
+    "ru": "Избранных мест пока нет.",
+    "de": "Noch keine Lieblingsorte.",
+    "fr": "Aucun lieu favori.",
+    "es": "Aún no hay lugares favoritos.",
+    "it": "Nessun luogo preferito."
   },
   "Još nema omiljenih mesta.": {
     "en": "No favourite places yet.",
     "sr": "Još nema omiljenih mesta.",
-    "ru": "Избранных мест пока нет."
+    "ru": "Избранных мест пока нет.",
+    "de": "Noch keine Lieblingsorte.",
+    "fr": "Aucun lieu favori.",
+    "es": "Aún no hay lugares favoritos.",
+    "it": "Nessun luogo preferito."
   },
   "Tap the heart beside any venue to keep it here and see its next upcoming event.": {
     "en": "Tap the heart beside any venue to keep it here and see its next upcoming event.",
     "sr": "Dodirni srce pored mesta da ga sačuvaš ovde i vidiš njegov sledeći događaj.",
-    "ru": "Нажмите на сердце рядом с местом, чтобы сохранить его здесь и увидеть ближайшее событие."
+    "ru": "Нажмите на сердце рядом с местом, чтобы сохранить его здесь и увидеть ближайшее событие.",
+    "de": "Tippe auf das Herz neben einem Ort, um ihn und sein nächstes Event hier zu sehen.",
+    "fr": "Touche le cœur à côté d’un lieu pour le retrouver ici avec son prochain événement.",
+    "es": "Toca el corazón junto a un lugar para guardarlo aquí y ver su próximo evento.",
+    "it": "Tocca il cuore accanto a un luogo per salvarlo qui e vedere il prossimo evento."
   },
   "Dodirni srce pored mesta da ga sačuvaš ovde i vidiš njegov sledeći događaj.": {
     "en": "Tap the heart beside any venue to keep it here and see its next upcoming event.",
     "sr": "Dodirni srce pored mesta da ga sačuvaš ovde i vidiš njegov sledeći događaj.",
-    "ru": "Нажмите на сердце рядом с местом, чтобы сохранить его здесь и увидеть ближайшее событие."
+    "ru": "Нажмите на сердце рядом с местом, чтобы сохранить его здесь и увидеть ближайшее событие.",
+    "de": "Tippe auf das Herz neben einem Ort, um ihn und sein nächstes Event hier zu sehen.",
+    "fr": "Touche le cœur à côté d’un lieu pour le retrouver ici avec son prochain événement.",
+    "es": "Toca el corazón junto a un lugar para guardarlo aquí y ver su próximo evento.",
+    "it": "Tocca il cuore accanto a un luogo per salvarlo qui e vedere il prossimo evento."
   },
   "Find places": {
     "en": "Find places",
     "sr": "Pronađi mesta",
-    "ru": "Найти места"
+    "ru": "Найти места",
+    "de": "Orte finden",
+    "fr": "Trouver des lieux",
+    "es": "Buscar lugares",
+    "it": "Trova luoghi"
   },
   "Pronađi mesta": {
     "en": "Find places",
     "sr": "Pronađi mesta",
-    "ru": "Найти места"
+    "ru": "Найти места",
+    "de": "Orte finden",
+    "fr": "Trouver des lieux",
+    "es": "Buscar lugares",
+    "it": "Trova luoghi"
   },
   "Tvoj Event Zeka nalog": {
     "en": "Your Event Zeka account",
     "sr": "Tvoj Event Zeka nalog",
-    "ru": "Ваш аккаунт Event Zeka"
+    "ru": "Ваш аккаунт Event Zeka",
+    "de": "Dein Event Zeka-Konto",
+    "fr": "Ton compte Event Zeka",
+    "es": "Tu cuenta de Event Zeka",
+    "it": "Il tuo account Event Zeka"
   },
   "Your Event Zeka account": {
     "en": "Your Event Zeka account",
     "sr": "Tvoj Event Zeka nalog",
-    "ru": "Ваш аккаунт Event Zeka"
+    "ru": "Ваш аккаунт Event Zeka",
+    "de": "Dein Event Zeka-Konto",
+    "fr": "Ton compte Event Zeka",
+    "es": "Tu cuenta de Event Zeka",
+    "it": "Il tuo account Event Zeka"
   },
   "No email on file": {
     "en": "No email on file",
     "sr": "Email nije dodat",
-    "ru": "Адрес электронной почты не указан"
+    "ru": "Адрес электронной почты не указан",
+    "de": "Keine E-Mail-Adresse hinterlegt",
+    "fr": "Aucune adresse e-mail",
+    "es": "No hay correo registrado",
+    "it": "Nessuna email registrata"
   },
   "Email nije dodat": {
     "en": "No email on file",
     "sr": "Email nije dodat",
-    "ru": "Адрес электронной почты не указан"
+    "ru": "Адрес электронной почты не указан",
+    "de": "Keine E-Mail-Adresse hinterlegt",
+    "fr": "Aucune adresse e-mail",
+    "es": "No hay correo registrado",
+    "it": "Nessuna email registrata"
   },
   "Saved events": {
     "en": "Saved events",
     "sr": "Sačuvani događaji",
-    "ru": "Сохранённые события"
+    "ru": "Сохранённые события",
+    "de": "Gemerkte Events",
+    "fr": "Événements enregistrés",
+    "es": "Eventos guardados",
+    "it": "Eventi salvati"
   },
   "Sačuvani događaji": {
     "en": "Saved events",
     "sr": "Sačuvani događaji",
-    "ru": "Сохранённые события"
+    "ru": "Сохранённые события",
+    "de": "Gemerkte Events",
+    "fr": "Événements enregistrés",
+    "es": "Eventos guardados",
+    "it": "Eventi salvati"
   },
   "Favourite places": {
     "en": "Favourite places",
     "sr": "Omiljena mesta",
-    "ru": "Избранные места"
+    "ru": "Избранные места",
+    "de": "Lieblingsorte",
+    "fr": "Lieux favoris",
+    "es": "Lugares favoritos",
+    "it": "Luoghi preferiti"
   },
   "Omiljena mesta": {
     "en": "Favourite places",
     "sr": "Omiljena mesta",
-    "ru": "Избранные места"
+    "ru": "Избранные места",
+    "de": "Lieblingsorte",
+    "fr": "Lieux favoris",
+    "es": "Lugares favoritos",
+    "it": "Luoghi preferiti"
   },
   "Your scenes": {
     "en": "Your scenes",
     "sr": "Tvoja interesovanja",
-    "ru": "Ваши интересы"
+    "ru": "Ваши интересы",
+    "de": "Deine Interessen",
+    "fr": "Tes centres d’intérêt",
+    "es": "Tus intereses",
+    "it": "I tuoi interessi"
   },
   "Tvoja interesovanja": {
     "en": "Your scenes",
     "sr": "Tvoja interesovanja",
-    "ru": "Ваши интересы"
+    "ru": "Ваши интересы",
+    "de": "Deine Interessen",
+    "fr": "Tes centres d’intérêt",
+    "es": "Tus intereses",
+    "it": "I tuoi interessi"
   },
   "Add a scene": {
     "en": "Add a scene",
     "sr": "Dodaj interesovanje",
-    "ru": "Добавить интерес"
+    "ru": "Добавить интерес",
+    "de": "Interesse hinzufügen",
+    "fr": "Ajouter un intérêt",
+    "es": "Añadir interés",
+    "it": "Aggiungi interesse"
   },
   "Dodaj interesovanje": {
     "en": "Add a scene",
     "sr": "Dodaj interesovanje",
-    "ru": "Добавить интерес"
+    "ru": "Добавить интерес",
+    "de": "Interesse hinzufügen",
+    "fr": "Ajouter un intérêt",
+    "es": "Añadir interés",
+    "it": "Aggiungi interesse"
   },
   "Signing out...": {
     "en": "Signing out...",
     "sr": "Odjavljivanje…",
-    "ru": "Выход…"
+    "ru": "Выход…",
+    "de": "Abmeldung…",
+    "fr": "Déconnexion…",
+    "es": "Cerrando sesión…",
+    "it": "Disconnessione…"
   },
   "Odjavljivanje…": {
     "en": "Signing out...",
     "sr": "Odjavljivanje…",
-    "ru": "Выход…"
+    "ru": "Выход…",
+    "de": "Abmeldung…",
+    "fr": "Déconnexion…",
+    "es": "Cerrando sesión…",
+    "it": "Disconnessione…"
   },
   "Sign out": {
     "en": "Sign out",
     "sr": "Odjavi se",
-    "ru": "Выйти"
+    "ru": "Выйти",
+    "de": "Abmelden",
+    "fr": "Se déconnecter",
+    "es": "Cerrar sesión",
+    "it": "Esci"
   },
   "Odjavi se": {
     "en": "Sign out",
     "sr": "Odjavi se",
-    "ru": "Выйти"
+    "ru": "Выйти",
+    "de": "Abmelden",
+    "fr": "Se déconnecter",
+    "es": "Cerrar sesión",
+    "it": "Esci"
   },
   "Prijavi se": {
     "en": "Sign in",
     "sr": "Prijavi se",
-    "ru": "Войти"
+    "ru": "Войти",
+    "de": "Anmelden",
+    "fr": "Se connecter",
+    "es": "Iniciar sesión",
+    "it": "Accedi"
   },
   "Sign in": {
     "en": "Sign in",
     "sr": "Prijavi se",
-    "ru": "Войти"
+    "ru": "Войти",
+    "de": "Anmelden",
+    "fr": "Se connecter",
+    "es": "Iniciar sesión",
+    "it": "Accedi"
   },
   "Napravi nalog": {
     "en": "Create an account",
     "sr": "Napravi nalog",
-    "ru": "Создать аккаунт"
+    "ru": "Создать аккаунт",
+    "de": "Konto erstellen",
+    "fr": "Créer un compte",
+    "es": "Crear cuenta",
+    "it": "Crea account"
   },
   "Create an account": {
     "en": "Create an account",
     "sr": "Napravi nalog",
-    "ru": "Создать аккаунт"
+    "ru": "Создать аккаунт",
+    "de": "Konto erstellen",
+    "fr": "Créer un compte",
+    "es": "Crear cuenta",
+    "it": "Crea account"
   },
   "Sinhronizuj sačuvane događaje i omiljena mesta na svojim uređajima.": {
     "en": "Sync saved events and favourite places across your devices.",
     "sr": "Sinhronizuj sačuvane događaje i omiljena mesta na svojim uređajima.",
-    "ru": "Синхронизируйте сохранённые события и избранные места на своих устройствах."
+    "ru": "Синхронизируйте сохранённые события и избранные места на своих устройствах.",
+    "de": "Synchronisiere Events und Lieblingsorte auf allen Geräten.",
+    "fr": "Synchronise tes événements et lieux favoris sur tous tes appareils.",
+    "es": "Sincroniza tus eventos y lugares favoritos en todos tus dispositivos.",
+    "it": "Sincronizza eventi salvati e luoghi preferiti su tutti i dispositivi."
   },
   "Sync saved events and favourite places across your devices.": {
     "en": "Sync saved events and favourite places across your devices.",
     "sr": "Sinhronizuj sačuvane događaje i omiljena mesta na svojim uređajima.",
-    "ru": "Синхронизируйте сохранённые события и избранные места на своих устройствах."
+    "ru": "Синхронизируйте сохранённые события и избранные места на своих устройствах.",
+    "de": "Synchronisiere Events und Lieblingsorte auf allen Geräten.",
+    "fr": "Synchronise tes événements et lieux favoris sur tous tes appareils.",
+    "es": "Sincroniza tus eventos y lugares favoritos en todos tus dispositivos.",
+    "it": "Sincronizza eventi salvati e luoghi preferiti su tutti i dispositivi."
   },
   "Nemaš nalog?": {
     "en": "Don't have an account?",
     "sr": "Nemaš nalog?",
-    "ru": "Нет аккаунта?"
+    "ru": "Нет аккаунта?",
+    "de": "Noch kein Konto?",
+    "fr": "Pas encore de compte ?",
+    "es": "¿No tienes cuenta?",
+    "it": "Non hai un account?"
   },
   "Don't have an account?": {
     "en": "Don't have an account?",
     "sr": "Nemaš nalog?",
-    "ru": "Нет аккаунта?"
+    "ru": "Нет аккаунта?",
+    "de": "Noch kein Konto?",
+    "fr": "Pas encore de compte ?",
+    "es": "¿No tienes cuenta?",
+    "it": "Non hai un account?"
   },
   "Već imaš nalog?": {
     "en": "Already have an account?",
     "sr": "Već imaš nalog?",
-    "ru": "Уже есть аккаунт?"
+    "ru": "Уже есть аккаунт?",
+    "de": "Schon ein Konto?",
+    "fr": "Déjà un compte ?",
+    "es": "¿Ya tienes cuenta?",
+    "it": "Hai già un account?"
   },
   "Already have an account?": {
     "en": "Already have an account?",
     "sr": "Već imaš nalog?",
-    "ru": "Уже есть аккаунт?"
+    "ru": "Уже есть аккаунт?",
+    "de": "Schon ein Konto?",
+    "fr": "Déjà un compte ?",
+    "es": "¿Ya tienes cuenta?",
+    "it": "Hai già un account?"
   },
   "Potvrdi email": {
     "en": "Verify email",
     "sr": "Potvrdi email",
-    "ru": "Подтвердить электронную почту"
+    "ru": "Подтвердить электронную почту",
+    "de": "E-Mail bestätigen",
+    "fr": "Vérifier l’adresse e-mail",
+    "es": "Verificar correo",
+    "it": "Verifica email"
   },
   "Verify email": {
     "en": "Verify email",
     "sr": "Potvrdi email",
-    "ru": "Подтвердить электронную почту"
+    "ru": "Подтвердить электронную почту",
+    "de": "E-Mail bestätigen",
+    "fr": "Vérifier l’adresse e-mail",
+    "es": "Verificar correo",
+    "it": "Verifica email"
   },
   "Potvrdi prijavu": {
     "en": "Verify sign-in",
     "sr": "Potvrdi prijavu",
-    "ru": "Подтвердить вход"
+    "ru": "Подтвердить вход",
+    "de": "Anmeldung bestätigen",
+    "fr": "Confirmer la connexion",
+    "es": "Verificar inicio de sesión",
+    "it": "Conferma accesso"
   },
   "Verify sign-in": {
     "en": "Verify sign-in",
     "sr": "Potvrdi prijavu",
-    "ru": "Подтвердить вход"
+    "ru": "Подтвердить вход",
+    "de": "Anmeldung bestätigen",
+    "fr": "Confirmer la connexion",
+    "es": "Verificar inicio de sesión",
+    "it": "Conferma accesso"
   },
   "Još jedan korak da potvrdimo da si to ti.": {
     "en": "One more step to verify it's you.",
     "sr": "Još jedan korak da potvrdimo da si to ti.",
-    "ru": "Ещё один шаг, чтобы подтвердить, что это вы."
+    "ru": "Ещё один шаг, чтобы подтвердить, что это вы.",
+    "de": "Noch ein Schritt zur Bestätigung deiner Identität.",
+    "fr": "Encore une étape pour confirmer ton identité.",
+    "es": "Un paso más para confirmar tu identidad.",
+    "it": "Un ultimo passo per confermare la tua identità."
   },
   "One more step to verify it's you.": {
     "en": "One more step to verify it's you.",
     "sr": "Još jedan korak da potvrdimo da si to ti.",
-    "ru": "Ещё один шаг, чтобы подтвердить, что это вы."
+    "ru": "Ещё один шаг, чтобы подтвердить, что это вы.",
+    "de": "Noch ein Schritt zur Bestätigung deiner Identität.",
+    "fr": "Encore une étape pour confirmer ton identité.",
+    "es": "Un paso más para confirmar tu identidad.",
+    "it": "Un ultimo passo per confermare la tua identità."
   },
   "Zaboravljena lozinka?": {
     "en": "Forgot password?",
     "sr": "Zaboravljena lozinka?",
-    "ru": "Забыли пароль?"
+    "ru": "Забыли пароль?",
+    "de": "Passwort vergessen?",
+    "fr": "Mot de passe oublié ?",
+    "es": "¿Olvidaste tu contraseña?",
+    "it": "Password dimenticata?"
   },
   "Forgot password?": {
     "en": "Forgot password?",
     "sr": "Zaboravljena lozinka?",
-    "ru": "Забыли пароль?"
+    "ru": "Забыли пароль?",
+    "de": "Passwort vergessen?",
+    "fr": "Mot de passe oublié ?",
+    "es": "¿Olvidaste tu contraseña?",
+    "it": "Password dimenticata?"
   },
   "Unesi kod": {
     "en": "Enter the code",
     "sr": "Unesi kod",
-    "ru": "Введите код"
+    "ru": "Введите код",
+    "de": "Code eingeben",
+    "fr": "Saisis le code",
+    "es": "Introduce el código",
+    "it": "Inserisci il codice"
   },
   "Enter the code": {
     "en": "Enter the code",
     "sr": "Unesi kod",
-    "ru": "Введите код"
+    "ru": "Введите код",
+    "de": "Code eingeben",
+    "fr": "Saisis le code",
+    "es": "Introduce el código",
+    "it": "Inserisci il codice"
   },
   "Kod iz emaila": {
     "en": "Email code",
     "sr": "Kod iz emaila",
-    "ru": "Код из письма"
+    "ru": "Код из письма",
+    "de": "Code per E-Mail",
+    "fr": "Code par e-mail",
+    "es": "Código por correo",
+    "it": "Codice via email"
   },
   "Email code": {
     "en": "Email code",
     "sr": "Kod iz emaila",
-    "ru": "Код из письма"
+    "ru": "Код из письма",
+    "de": "Code per E-Mail",
+    "fr": "Code par e-mail",
+    "es": "Código por correo",
+    "it": "Codice via email"
   },
   "Nova lozinka": {
     "en": "New password",
     "sr": "Nova lozinka",
-    "ru": "Новый пароль"
+    "ru": "Новый пароль",
+    "de": "Neues Passwort",
+    "fr": "Nouveau mot de passe",
+    "es": "Nueva contraseña",
+    "it": "Nuova password"
   },
   "New password": {
     "en": "New password",
     "sr": "Nova lozinka",
-    "ru": "Новый пароль"
+    "ru": "Новый пароль",
+    "de": "Neues Passwort",
+    "fr": "Nouveau mot de passe",
+    "es": "Nueva contraseña",
+    "it": "Nuova password"
   },
   "Nove lozinke se ne podudaraju. Unesi istu lozinku u oba polja.": {
     "en": "The new passwords do not match. Enter the same password in both fields.",
     "sr": "Nove lozinke se ne podudaraju. Unesi istu lozinku u oba polja.",
-    "ru": "Новые пароли не совпадают. Введите одинаковый пароль в обоих полях."
+    "ru": "Новые пароли не совпадают. Введите одинаковый пароль в обоих полях.",
+    "de": "Passwörter stimmen nicht überein. Gib in beiden Feldern dasselbe Passwort ein.",
+    "fr": "Les mots de passe diffèrent. Saisis le même dans les deux champs.",
+    "es": "Las contraseñas no coinciden. Escribe la misma en ambos campos.",
+    "it": "Le password non coincidono. Usa la stessa in entrambi i campi."
   },
   "The new passwords do not match. Enter the same password in both fields.": {
     "en": "The new passwords do not match. Enter the same password in both fields.",
     "sr": "Nove lozinke se ne podudaraju. Unesi istu lozinku u oba polja.",
-    "ru": "Новые пароли не совпадают. Введите одинаковый пароль в обоих полях."
+    "ru": "Новые пароли не совпадают. Введите одинаковый пароль в обоих полях.",
+    "de": "Passwörter stimmen nicht überein. Gib in beiden Feldern dasselbe Passwort ein.",
+    "fr": "Les mots de passe diffèrent. Saisis le même dans les deux champs.",
+    "es": "Las contraseñas no coinciden. Escribe la misma en ambos campos.",
+    "it": "Le password non coincidono. Usa la stessa in entrambi i campi."
   },
   "Prijavljivanje…": {
     "en": "Signing in…",
     "sr": "Prijavljivanje…",
-    "ru": "Вход…"
+    "ru": "Вход…",
+    "de": "Anmeldung…",
+    "fr": "Connexion…",
+    "es": "Iniciando sesión…",
+    "it": "Accesso…"
   },
   "Signing in…": {
     "en": "Signing in…",
     "sr": "Prijavljivanje…",
-    "ru": "Вход…"
+    "ru": "Вход…",
+    "de": "Anmeldung…",
+    "fr": "Connexion…",
+    "es": "Iniciando sesión…",
+    "it": "Accesso…"
   },
   "Proveravanje…": {
     "en": "Verifying…",
     "sr": "Proveravanje…",
-    "ru": "Проверка…"
+    "ru": "Проверка…",
+    "de": "Überprüfung…",
+    "fr": "Vérification…",
+    "es": "Verificando…",
+    "it": "Verifica…"
   },
   "Verifying…": {
     "en": "Verifying…",
     "sr": "Proveravanje…",
-    "ru": "Проверка…"
+    "ru": "Проверка…",
+    "de": "Überprüfung…",
+    "fr": "Vérification…",
+    "es": "Verificando…",
+    "it": "Verifica…"
   },
   "Potvrdi i prijavi se": {
     "en": "Verify and sign in",
     "sr": "Potvrdi i prijavi se",
-    "ru": "Подтвердить и войти"
+    "ru": "Подтвердить и войти",
+    "de": "Bestätigen und anmelden",
+    "fr": "Vérifier et se connecter",
+    "es": "Verificar e iniciar sesión",
+    "it": "Verifica e accedi"
   },
   "Verify and sign in": {
     "en": "Verify and sign in",
     "sr": "Potvrdi i prijavi se",
-    "ru": "Подтвердить и войти"
+    "ru": "Подтвердить и войти",
+    "de": "Bestätigen und anmelden",
+    "fr": "Vérifier et se connecter",
+    "es": "Verificar e iniciar sesión",
+    "it": "Verifica e accedi"
   },
   "Potvrdi kod": {
     "en": "Verify code",
     "sr": "Potvrdi kod",
-    "ru": "Подтвердить код"
+    "ru": "Подтвердить код",
+    "de": "Code prüfen",
+    "fr": "Vérifier le code",
+    "es": "Verificar código",
+    "it": "Verifica codice"
   },
   "Verify code": {
     "en": "Verify code",
     "sr": "Potvrdi kod",
-    "ru": "Подтвердить код"
+    "ru": "Подтвердить код",
+    "de": "Code prüfen",
+    "fr": "Vérifier le code",
+    "es": "Verificar código",
+    "it": "Verifica codice"
   },
   "Pravljenje naloga…": {
     "en": "Creating account…",
     "sr": "Pravljenje naloga…",
-    "ru": "Создание аккаунта…"
+    "ru": "Создание аккаунта…",
+    "de": "Konto wird erstellt…",
+    "fr": "Création du compte…",
+    "es": "Creando cuenta…",
+    "it": "Creazione account…"
   },
   "Creating account…": {
     "en": "Creating account…",
     "sr": "Pravljenje naloga…",
-    "ru": "Создание аккаунта…"
+    "ru": "Создание аккаунта…",
+    "de": "Konto wird erstellt…",
+    "fr": "Création du compte…",
+    "es": "Creando cuenta…",
+    "it": "Creazione account…"
   },
   "Nazad na prijavu": {
     "en": "Back to sign-in",
     "sr": "Nazad na prijavu",
-    "ru": "Вернуться ко входу"
+    "ru": "Вернуться ко входу",
+    "de": "Zurück zur Anmeldung",
+    "fr": "Retour à la connexion",
+    "es": "Volver al inicio de sesión",
+    "it": "Torna all’accesso"
   },
   "Back to sign-in": {
     "en": "Back to sign-in",
     "sr": "Nazad na prijavu",
-    "ru": "Вернуться ко входу"
+    "ru": "Вернуться ко входу",
+    "de": "Zurück zur Anmeldung",
+    "fr": "Retour à la connexion",
+    "es": "Volver al inicio de sesión",
+    "it": "Torna all’accesso"
   },
   "Slanje…": {
     "en": "Sending…",
     "sr": "Slanje…",
-    "ru": "Отправка…"
+    "ru": "Отправка…",
+    "de": "Wird gesendet…",
+    "fr": "Envoi…",
+    "es": "Enviando…",
+    "it": "Invio…"
   },
   "Sending…": {
     "en": "Sending…",
     "sr": "Slanje…",
-    "ru": "Отправка…"
+    "ru": "Отправка…",
+    "de": "Wird gesendet…",
+    "fr": "Envoi…",
+    "es": "Enviando…",
+    "it": "Invio…"
   },
   "Pošalji kod": {
     "en": "Send code",
     "sr": "Pošalji kod",
-    "ru": "Отправить код"
+    "ru": "Отправить код",
+    "de": "Code senden",
+    "fr": "Envoyer le code",
+    "es": "Enviar código",
+    "it": "Invia codice"
   },
   "Send code": {
     "en": "Send code",
     "sr": "Pošalji kod",
-    "ru": "Отправить код"
+    "ru": "Отправить код",
+    "de": "Code senden",
+    "fr": "Envoyer le code",
+    "es": "Enviar código",
+    "it": "Invia codice"
   },
   "Belgrade venues": {
     "en": "Belgrade venues",
     "sr": "Mesta u Beogradu",
-    "ru": "Места в Белграде"
+    "ru": "Места в Белграде",
+    "de": "Orte in Belgrad",
+    "fr": "Lieux à Belgrade",
+    "es": "Lugares de Belgrado",
+    "it": "Luoghi di Belgrado"
   },
   "Mesta u Beogradu": {
     "en": "Belgrade venues",
     "sr": "Mesta u Beogradu",
-    "ru": "Места в Белграде"
+    "ru": "Места в Белграде",
+    "de": "Orte in Belgrad",
+    "fr": "Lieux à Belgrade",
+    "es": "Lugares de Belgrado",
+    "it": "Luoghi di Belgrado"
   },
   "Belgrade venue guide": {
     "en": "Belgrade venue guide",
     "sr": "Vodič kroz mesta u Beogradu",
-    "ru": "Путеводитель по местам Белграда"
+    "ru": "Путеводитель по местам Белграда",
+    "de": "Belgrader Ausgehtipps",
+    "fr": "Guide des lieux de Belgrade",
+    "es": "Guía de lugares de Belgrado",
+    "it": "Guida ai luoghi di Belgrado"
   },
   "Vodič kroz mesta u Beogradu": {
     "en": "Belgrade venue guide",
     "sr": "Vodič kroz mesta u Beogradu",
-    "ru": "Путеводитель по местам Белграда"
+    "ru": "Путеводитель по местам Белграда",
+    "de": "Belgrader Ausgehtipps",
+    "fr": "Guide des lieux de Belgrade",
+    "es": "Guía de lugares de Belgrado",
+    "it": "Guida ai luoghi di Belgrado"
   },
   "Followers": {
     "en": "Followers",
     "sr": "Pratioci",
-    "ru": "Подписчики"
+    "ru": "Подписчики",
+    "de": "Follower",
+    "fr": "Abonnés",
+    "es": "Seguidores",
+    "it": "Follower"
   },
   "Pratioci": {
     "en": "Followers",
     "sr": "Pratioci",
-    "ru": "Подписчики"
+    "ru": "Подписчики",
+    "de": "Follower",
+    "fr": "Abonnés",
+    "es": "Seguidores",
+    "it": "Follower"
   },
   "Search venues": {
     "en": "Search venues",
     "sr": "Pretraži mesta",
-    "ru": "Поиск мест"
+    "ru": "Поиск мест",
+    "de": "Orte suchen",
+    "fr": "Rechercher des lieux",
+    "es": "Buscar lugares",
+    "it": "Cerca luoghi"
   },
   "Pretraži mesta": {
     "en": "Search venues",
     "sr": "Pretraži mesta",
-    "ru": "Поиск мест"
+    "ru": "Поиск мест",
+    "de": "Orte suchen",
+    "fr": "Rechercher des lieux",
+    "es": "Buscar lugares",
+    "it": "Cerca luoghi"
   },
   "All categories": {
     "en": "All categories",
     "sr": "Sve kategorije",
-    "ru": "Все категории"
+    "ru": "Все категории",
+    "de": "Alle Kategorien",
+    "fr": "Toutes les catégories",
+    "es": "Todas las categorías",
+    "it": "Tutte le categorie"
   },
   "Sve kategorije": {
     "en": "All categories",
     "sr": "Sve kategorije",
-    "ru": "Все категории"
+    "ru": "Все категории",
+    "de": "Alle Kategorien",
+    "fr": "Toutes les catégories",
+    "es": "Todas las categorías",
+    "it": "Tutte le categorie"
   },
   "Venue directory pages": {
     "en": "Venue directory pages",
     "sr": "Stranice imenika mesta",
-    "ru": "Страницы каталога мест"
+    "ru": "Страницы каталога мест",
+    "de": "Seiten des Ortsverzeichnisses",
+    "fr": "Pages du guide des lieux",
+    "es": "Páginas del directorio de lugares",
+    "it": "Pagine dell’elenco dei luoghi"
   },
   "Stranice imenika mesta": {
     "en": "Venue directory pages",
     "sr": "Stranice imenika mesta",
-    "ru": "Страницы каталога мест"
+    "ru": "Страницы каталога мест",
+    "de": "Seiten des Ortsverzeichnisses",
+    "fr": "Pages du guide des lieux",
+    "es": "Páginas del directorio de lugares",
+    "it": "Pagine dell’elenco dei luoghi"
   },
   "No venues found": {
     "en": "No venues found",
     "sr": "Nema pronađenih mesta",
-    "ru": "Места не найдены"
+    "ru": "Места не найдены",
+    "de": "Keine Orte gefunden",
+    "fr": "Aucun lieu trouvé",
+    "es": "No se encontraron lugares",
+    "it": "Nessun luogo trovato"
   },
   "Nema pronađenih mesta": {
     "en": "No venues found",
     "sr": "Nema pronađenih mesta",
-    "ru": "Места не найдены"
+    "ru": "Места не найдены",
+    "de": "Keine Orte gefunden",
+    "fr": "Aucun lieu trouvé",
+    "es": "No se encontraron lugares",
+    "it": "Nessun luogo trovato"
   },
   "Hours": {
     "en": "Hours",
     "sr": "Radno vreme",
-    "ru": "Часы работы"
+    "ru": "Часы работы",
+    "de": "Öffnungszeiten",
+    "fr": "Horaires",
+    "es": "Horario",
+    "it": "Orari"
   },
   "Radno vreme": {
     "en": "Hours",
     "sr": "Radno vreme",
-    "ru": "Часы работы"
+    "ru": "Часы работы",
+    "de": "Öffnungszeiten",
+    "fr": "Horaires",
+    "es": "Horario",
+    "it": "Orari"
   },
   "Hours need confirmation": {
     "en": "Hours need confirmation",
     "sr": "Radno vreme treba potvrditi",
-    "ru": "Часы работы требуют подтверждения"
+    "ru": "Часы работы требуют подтверждения",
+    "de": "Öffnungszeiten unbestätigt",
+    "fr": "Horaires à confirmer",
+    "es": "Horario por confirmar",
+    "it": "Orari da confermare"
   },
   "Radno vreme treba potvrditi": {
     "en": "Hours need confirmation",
     "sr": "Radno vreme treba potvrditi",
-    "ru": "Часы работы требуют подтверждения"
+    "ru": "Часы работы требуют подтверждения",
+    "de": "Öffnungszeiten unbestätigt",
+    "fr": "Horaires à confirmer",
+    "es": "Horario por confirmar",
+    "it": "Orari da confermare"
   },
   "Temporarily closed": {
     "en": "Temporarily closed",
     "sr": "Privremeno zatvoreno",
-    "ru": "Временно закрыто"
+    "ru": "Временно закрыто",
+    "de": "Vorübergehend geschlossen",
+    "fr": "Fermé temporairement",
+    "es": "Cerrado temporalmente",
+    "it": "Chiuso temporaneamente"
   },
   "Privremeno zatvoreno": {
     "en": "Temporarily closed",
     "sr": "Privremeno zatvoreno",
-    "ru": "Временно закрыто"
+    "ru": "Временно закрыто",
+    "de": "Vorübergehend geschlossen",
+    "fr": "Fermé temporairement",
+    "es": "Cerrado temporalmente",
+    "it": "Chiuso temporaneamente"
   },
   "Permanently closed": {
     "en": "Permanently closed",
     "sr": "Trajno zatvoreno",
-    "ru": "Закрыто навсегда"
+    "ru": "Закрыто навсегда",
+    "de": "Dauerhaft geschlossen",
+    "fr": "Fermé définitivement",
+    "es": "Cerrado definitivamente",
+    "it": "Chiuso definitivamente"
   },
   "Trajno zatvoreno": {
     "en": "Permanently closed",
     "sr": "Trajno zatvoreno",
-    "ru": "Закрыто навсегда"
+    "ru": "Закрыто навсегда",
+    "de": "Dauerhaft geschlossen",
+    "fr": "Fermé définitivement",
+    "es": "Cerrado definitivamente",
+    "it": "Chiuso definitivamente"
   },
   "Regular weekly schedule": {
     "en": "Regular weekly schedule",
     "sr": "Redovno nedeljno radno vreme",
-    "ru": "Обычное расписание на неделю"
+    "ru": "Обычное расписание на неделю",
+    "de": "Reguläre Wochenzeiten",
+    "fr": "Horaires habituels de la semaine",
+    "es": "Horario semanal habitual",
+    "it": "Orari settimanali abituali"
   },
   "Redovno nedeljno radno vreme": {
     "en": "Regular weekly schedule",
     "sr": "Redovno nedeljno radno vreme",
-    "ru": "Обычное расписание на неделю"
+    "ru": "Обычное расписание на неделю",
+    "de": "Reguläre Wochenzeiten",
+    "fr": "Horaires habituels de la semaine",
+    "es": "Horario semanal habitual",
+    "it": "Orari settimanali abituali"
   },
   "Closed": {
     "en": "Closed",
     "sr": "Zatvoreno",
-    "ru": "Закрыто"
+    "ru": "Закрыто",
+    "de": "Geschlossen",
+    "fr": "Fermé",
+    "es": "Cerrado",
+    "it": "Chiuso"
   },
   "Zatvoreno": {
     "en": "Closed",
     "sr": "Zatvoreno",
-    "ru": "Закрыто"
+    "ru": "Закрыто",
+    "de": "Geschlossen",
+    "fr": "Fermé",
+    "es": "Cerrado",
+    "it": "Chiuso"
   },
   "Not available": {
     "en": "Not available",
     "sr": "Nije dostupno",
-    "ru": "Нет данных"
+    "ru": "Нет данных",
+    "de": "Nicht verfügbar",
+    "fr": "Indisponible",
+    "es": "No disponible",
+    "it": "Non disponibile"
   },
   "Nije dostupno": {
     "en": "Not available",
     "sr": "Nije dostupno",
-    "ru": "Нет данных"
+    "ru": "Нет данных",
+    "de": "Nicht verfügbar",
+    "fr": "Indisponible",
+    "es": "No disponible",
+    "it": "Non disponibile"
   },
   "Hours source": {
     "en": "Hours source",
     "sr": "Izvor radnog vremena",
-    "ru": "Источник часов работы"
+    "ru": "Источник часов работы",
+    "de": "Quelle der Öffnungszeiten",
+    "fr": "Source des horaires",
+    "es": "Fuente del horario",
+    "it": "Fonte degli orari"
   },
   "Izvor radnog vremena": {
     "en": "Hours source",
     "sr": "Izvor radnog vremena",
-    "ru": "Источник часов работы"
+    "ru": "Источник часов работы",
+    "de": "Quelle der Öffnungszeiten",
+    "fr": "Source des horaires",
+    "es": "Fuente del horario",
+    "it": "Fonte degli orari"
   },
   "The event map could not load": {
     "en": "The event map could not load",
     "sr": "Mapa događaja nije učitana",
-    "ru": "Не удалось загрузить карту событий"
+    "ru": "Не удалось загрузить карту событий",
+    "de": "Karte konnte nicht geladen werden",
+    "fr": "Impossible de charger la carte",
+    "es": "No se pudo cargar el mapa",
+    "it": "Impossibile caricare la mappa"
   },
   "Mapa događaja nije učitana": {
     "en": "The event map could not load",
     "sr": "Mapa događaja nije učitana",
-    "ru": "Не удалось загрузить карту событий"
+    "ru": "Не удалось загрузить карту событий",
+    "de": "Karte konnte nicht geladen werden",
+    "fr": "Impossible de charger la carte",
+    "es": "No se pudo cargar el mapa",
+    "it": "Impossibile caricare la mappa"
   },
   "Refresh to load the latest events and their locations.": {
     "en": "Refresh to load the latest events and their locations.",
     "sr": "Osveži da učitaš najnovije događaje i njihove lokacije.",
-    "ru": "Обновите страницу, чтобы загрузить последние события и их местоположение."
+    "ru": "Обновите страницу, чтобы загрузить последние события и их местоположение.",
+    "de": "Aktualisiere die Seite, um aktuelle Events und Orte zu sehen.",
+    "fr": "Actualise la page pour voir les derniers événements et leurs lieux.",
+    "es": "Actualiza para ver los últimos eventos y sus ubicaciones.",
+    "it": "Aggiorna per vedere gli ultimi eventi e dove si svolgono."
   },
   "Osveži da učitaš najnovije događaje i njihove lokacije.": {
     "en": "Refresh to load the latest events and their locations.",
     "sr": "Osveži da učitaš najnovije događaje i njihove lokacije.",
-    "ru": "Обновите страницу, чтобы загрузить последние события и их местоположение."
+    "ru": "Обновите страницу, чтобы загрузить последние события и их местоположение.",
+    "de": "Aktualisiere die Seite, um aktuelle Events und Orte zu sehen.",
+    "fr": "Actualise la page pour voir les derniers événements et leurs lieux.",
+    "es": "Actualiza para ver los últimos eventos y sus ubicaciones.",
+    "it": "Aggiorna per vedere gli ultimi eventi e dove si svolgono."
   },
   "Try again": {
     "en": "Try again",
     "sr": "Pokušaj ponovo",
-    "ru": "Попробовать ещё раз"
+    "ru": "Попробовать ещё раз",
+    "de": "Erneut versuchen",
+    "fr": "Réessayer",
+    "es": "Reintentar",
+    "it": "Riprova"
   },
   "Pokušaj ponovo": {
     "en": "Try again",
     "sr": "Pokušaj ponovo",
-    "ru": "Попробовать ещё раз"
+    "ru": "Попробовать ещё раз",
+    "de": "Erneut versuchen",
+    "fr": "Réessayer",
+    "es": "Reintentar",
+    "it": "Riprova"
   },
   "Browse calendar": {
     "en": "Browse calendar",
     "sr": "Pregledaj kalendar",
-    "ru": "Открыть календарь"
+    "ru": "Открыть календарь",
+    "de": "Kalender ansehen",
+    "fr": "Voir le calendrier",
+    "es": "Ver calendario",
+    "it": "Vedi calendario"
   },
   "Pregledaj kalendar": {
     "en": "Browse calendar",
     "sr": "Pregledaj kalendar",
-    "ru": "Открыть календарь"
+    "ru": "Открыть календарь",
+    "de": "Kalender ansehen",
+    "fr": "Voir le calendrier",
+    "es": "Ver calendario",
+    "it": "Vedi calendario"
   },
   "The feed needs a quick refresh": {
     "en": "The feed needs a quick refresh",
     "sr": "Pregled treba osvežiti",
-    "ru": "Подборку нужно обновить"
+    "ru": "Подборку нужно обновить",
+    "de": "Bitte aktualisiere die Auswahl",
+    "fr": "Actualise la sélection",
+    "es": "Actualiza la selección",
+    "it": "Aggiorna la selezione"
   },
   "Pregled treba osvežiti": {
     "en": "The feed needs a quick refresh",
     "sr": "Pregled treba osvežiti",
-    "ru": "Подборку нужно обновить"
+    "ru": "Подборку нужно обновить",
+    "de": "Bitte aktualisiere die Auswahl",
+    "fr": "Actualise la sélection",
+    "es": "Actualiza la selección",
+    "it": "Aggiorna la selezione"
   },
   "Reload Discover": {
     "en": "Reload Discover",
     "sr": "Ponovo učitaj Otkrij",
-    "ru": "Перезагрузить подборку"
+    "ru": "Перезагрузить подборку",
+    "de": "Entdecken neu laden",
+    "fr": "Actualiser Découvrir",
+    "es": "Recargar Descubrir",
+    "it": "Ricarica Scopri"
   },
   "Ponovo učitaj Otkrij": {
     "en": "Reload Discover",
     "sr": "Ponovo učitaj Otkrij",
-    "ru": "Перезагрузить подборку"
+    "ru": "Перезагрузить подборку",
+    "de": "Entdecken neu laden",
+    "fr": "Actualiser Découvrir",
+    "es": "Recargar Descubrir",
+    "it": "Ricarica Scopri"
   },
   "Venues could not load": {
     "en": "Venues could not load",
     "sr": "Mesta nisu učitana",
-    "ru": "Не удалось загрузить места"
+    "ru": "Не удалось загрузить места",
+    "de": "Orte konnten nicht geladen werden",
+    "fr": "Impossible de charger les lieux",
+    "es": "No se pudieron cargar los lugares",
+    "it": "Impossibile caricare i luoghi"
   },
   "Mesta nisu učitana": {
     "en": "Venues could not load",
     "sr": "Mesta nisu učitana",
-    "ru": "Не удалось загрузить места"
+    "ru": "Не удалось загрузить места",
+    "de": "Orte konnten nicht geladen werden",
+    "fr": "Impossible de charger les lieux",
+    "es": "No se pudieron cargar los lugares",
+    "it": "Impossibile caricare i luoghi"
   },
   "Refresh to load the latest venue information.": {
     "en": "Refresh to load the latest venue information.",
     "sr": "Osveži da učitaš najnovije podatke o mestima.",
-    "ru": "Обновите страницу, чтобы загрузить последние сведения о местах."
+    "ru": "Обновите страницу, чтобы загрузить последние сведения о местах.",
+    "de": "Aktualisiere die Seite für neue Ortsinfos.",
+    "fr": "Actualise la page pour voir les dernières infos sur les lieux.",
+    "es": "Actualiza para ver la información más reciente de los lugares.",
+    "it": "Aggiorna per vedere le ultime informazioni sui luoghi."
   },
   "Osveži da učitaš najnovije podatke o mestima.": {
     "en": "Refresh to load the latest venue information.",
     "sr": "Osveži da učitaš najnovije podatke o mestima.",
-    "ru": "Обновите страницу, чтобы загрузить последние сведения о местах."
+    "ru": "Обновите страницу, чтобы загрузить последние сведения о местах.",
+    "de": "Aktualisiere die Seite für neue Ortsinfos.",
+    "fr": "Actualise la page pour voir les dernières infos sur les lieux.",
+    "es": "Actualiza para ver la información más reciente de los lugares.",
+    "it": "Aggiorna per vedere le ultime informazioni sui luoghi."
   },
   "Zatvori predlog za instalaciju": {
     "en": "Close installation suggestion",
     "sr": "Zatvori predlog za instalaciju",
-    "ru": "Закрыть предложение об установке"
+    "ru": "Закрыть предложение об установке",
+    "de": "Installationshinweis schließen",
+    "fr": "Fermer la suggestion d’installation",
+    "es": "Cerrar sugerencia de instalación",
+    "it": "Chiudi suggerimento di installazione"
   },
   "Close installation suggestion": {
     "en": "Close installation suggestion",
     "sr": "Zatvori predlog za instalaciju",
-    "ru": "Закрыть предложение об установке"
+    "ru": "Закрыть предложение об установке",
+    "de": "Installationshinweis schließen",
+    "fr": "Fermer la suggestion d’installation",
+    "es": "Cerrar sugerencia de instalación",
+    "it": "Chiudi suggerimento di installazione"
   },
   "App za događaje u Beogradu": {
     "en": "Your app for Belgrade events",
     "sr": "Aplikacija za događaje u Beogradu",
-    "ru": "Приложение для событий в Белграде"
+    "ru": "Приложение для событий в Белграде",
+    "de": "Deine App für Events in Belgrad",
+    "fr": "Ton appli pour sortir à Belgrade",
+    "es": "Tu app de eventos en Belgrado",
+    "it": "La tua app per gli eventi a Belgrado"
   },
   "Your app for Belgrade events": {
     "en": "Your app for Belgrade events",
     "sr": "Aplikacija za događaje u Beogradu",
-    "ru": "Приложение для событий в Белграде"
+    "ru": "Приложение для событий в Белграде",
+    "de": "Deine App für Events in Belgrad",
+    "fr": "Ton appli pour sortir à Belgrade",
+    "es": "Tu app de eventos en Belgrado",
+    "it": "La tua app per gli eventi a Belgrado"
   },
   "Aplikacija za događaje u Beogradu": {
     "en": "Your app for Belgrade events",
     "sr": "Aplikacija za događaje u Beogradu",
-    "ru": "Приложение для событий в Белграде"
+    "ru": "Приложение для событий в Белграде",
+    "de": "Deine App für Events in Belgrad",
+    "fr": "Ton appli pour sortir à Belgrade",
+    "es": "Tu app de eventos en Belgrado",
+    "it": "La tua app per gli eventi a Belgrado"
   },
   "Ne sada": {
     "en": "Not now",
     "sr": "Ne sada",
-    "ru": "Не сейчас"
+    "ru": "Не сейчас",
+    "de": "Jetzt nicht",
+    "fr": "Plus tard",
+    "es": "Ahora no",
+    "it": "Non ora"
   },
   "Not now": {
     "en": "Not now",
     "sr": "Ne sada",
-    "ru": "Не сейчас"
+    "ru": "Не сейчас",
+    "de": "Jetzt nicht",
+    "fr": "Plus tard",
+    "es": "Ahora no",
+    "it": "Non ora"
   },
   "Nazad na događaje": {
     "en": "Back to events",
     "sr": "Nazad na događaje",
-    "ru": "Назад к событиям"
+    "ru": "Назад к событиям",
+    "de": "Zurück zu den Events",
+    "fr": "Retour aux événements",
+    "es": "Volver a eventos",
+    "it": "Torna agli eventi"
   },
   "Back to events": {
     "en": "Back to events",
     "sr": "Nazad na događaje",
-    "ru": "Назад к событиям"
+    "ru": "Назад к событиям",
+    "de": "Zurück zu den Events",
+    "fr": "Retour aux événements",
+    "es": "Volver a eventos",
+    "it": "Torna agli eventi"
   },
   "Izaberi uređaj": {
     "en": "Choose your device",
     "sr": "Izaberi uređaj",
-    "ru": "Выберите устройство"
+    "ru": "Выберите устройство",
+    "de": "Gerät wählen",
+    "fr": "Choisis ton appareil",
+    "es": "Elige tu dispositivo",
+    "it": "Scegli il dispositivo"
   },
   "Choose your device": {
     "en": "Choose your device",
     "sr": "Izaberi uređaj",
-    "ru": "Выберите устройство"
+    "ru": "Выберите устройство",
+    "de": "Gerät wählen",
+    "fr": "Choisis ton appareil",
+    "es": "Elige tu dispositivo",
+    "it": "Scegli il dispositivo"
   },
   "Uputstvo za instalaciju": {
     "en": "Installation guide",
     "sr": "Uputstvo za instalaciju",
-    "ru": "Инструкция по установке"
+    "ru": "Инструкция по установке",
+    "de": "Installationsanleitung",
+    "fr": "Guide d’installation",
+    "es": "Guía de instalación",
+    "it": "Guida all’installazione"
   },
   "Installation guide": {
     "en": "Installation guide",
     "sr": "Uputstvo za instalaciju",
-    "ru": "Инструкция по установке"
+    "ru": "Инструкция по установке",
+    "de": "Installationsanleitung",
+    "fr": "Guide d’installation",
+    "es": "Guía de instalación",
+    "it": "Guida all’installazione"
   },
   "Instalaciju potvrđuješ u pregledaču.": {
     "en": "Confirm installation in your browser.",
     "sr": "Instalaciju potvrđuješ u pregledaču.",
-    "ru": "Подтвердите установку в браузере."
+    "ru": "Подтвердите установку в браузере.",
+    "de": "Bestätige die Installation im Browser.",
+    "fr": "Confirme l’installation dans ton navigateur.",
+    "es": "Confirma la instalación en el navegador.",
+    "it": "Conferma l’installazione nel browser."
   },
   "Confirm installation in your browser.": {
     "en": "Confirm installation in your browser.",
     "sr": "Instalaciju potvrđuješ u pregledaču.",
-    "ru": "Подтвердите установку в браузере."
+    "ru": "Подтвердите установку в браузере.",
+    "de": "Bestätige die Installation im Browser.",
+    "fr": "Confirme l’installation dans ton navigateur.",
+    "es": "Confirma la instalación en el navegador.",
+    "it": "Conferma l’installazione nel browser."
   },
   "Kategorije događaja": {
     "en": "Event categories",
     "sr": "Kategorije događaja",
-    "ru": "Категории событий"
+    "ru": "Категории событий",
+    "de": "Eventkategorien",
+    "fr": "Catégories d’événements",
+    "es": "Categorías de eventos",
+    "it": "Categorie di eventi"
   },
   "Event categories": {
     "en": "Event categories",
     "sr": "Kategorije događaja",
-    "ru": "Категории событий"
+    "ru": "Категории событий",
+    "de": "Eventkategorien",
+    "fr": "Catégories d’événements",
+    "es": "Categorías de eventos",
+    "it": "Categorie di eventi"
   },
   "Nastavi pregledanje": {
     "en": "Continue browsing",
     "sr": "Nastavi pregledanje",
-    "ru": "Продолжить просмотр"
+    "ru": "Продолжить просмотр",
+    "de": "Weiterstöbern",
+    "fr": "Continuer à explorer",
+    "es": "Seguir explorando",
+    "it": "Continua a esplorare"
   },
   "Continue browsing": {
     "en": "Continue browsing",
     "sr": "Nastavi pregledanje",
-    "ru": "Продолжить просмотр"
+    "ru": "Продолжить просмотр",
+    "de": "Weiterstöbern",
+    "fr": "Continuer à explorer",
+    "es": "Seguir explorando",
+    "it": "Continua a esplorare"
   },
   "Čuvanje…": {
     "en": "Saving…",
     "sr": "Čuvanje…",
-    "ru": "Сохранение…"
+    "ru": "Сохранение…",
+    "de": "Speichern…",
+    "fr": "Enregistrement…",
+    "es": "Guardando…",
+    "it": "Salvataggio…"
   },
   "Saving…": {
     "en": "Saving…",
     "sr": "Čuvanje…",
-    "ru": "Сохранение…"
+    "ru": "Сохранение…",
+    "de": "Speichern…",
+    "fr": "Enregistrement…",
+    "es": "Guardando…",
+    "it": "Salvataggio…"
   },
   "Neki događaji nisu sačuvani.": {
     "en": "Some events were not saved.",
     "sr": "Neki događaji nisu sačuvani.",
-    "ru": "Некоторые события не сохранены."
+    "ru": "Некоторые события не сохранены.",
+    "de": "Einige Events konnten nicht gespeichert werden.",
+    "fr": "Certains événements n’ont pas pu être enregistrés.",
+    "es": "No se pudieron guardar algunos eventos.",
+    "it": "Impossibile salvare alcuni eventi."
   },
   "Some events were not saved.": {
     "en": "Some events were not saved.",
     "sr": "Neki događaji nisu sačuvani.",
-    "ru": "Некоторые события не сохранены."
+    "ru": "Некоторые события не сохранены.",
+    "de": "Einige Events konnten nicht gespeichert werden.",
+    "fr": "Certains événements n’ont pas pu être enregistrés.",
+    "es": "No se pudieron guardar algunos eventos.",
+    "it": "Impossibile salvare alcuni eventi."
   },
   "Izbor je sačuvan.": {
     "en": "Your selection is saved.",
     "sr": "Izbor je sačuvan.",
-    "ru": "Ваш выбор сохранён."
+    "ru": "Ваш выбор сохранён.",
+    "de": "Auswahl gespeichert.",
+    "fr": "Sélection enregistrée.",
+    "es": "Selección guardada.",
+    "it": "Selezione salvata."
   },
   "Your selection is saved.": {
     "en": "Your selection is saved.",
     "sr": "Izbor je sačuvan.",
-    "ru": "Ваш выбор сохранён."
+    "ru": "Ваш выбор сохранён.",
+    "de": "Auswahl gespeichert.",
+    "fr": "Sélection enregistrée.",
+    "es": "Selección guardada.",
+    "it": "Selezione salvata."
   },
   "Nijedan događaj nije izabran.": {
     "en": "No events selected.",
     "sr": "Nijedan događaj nije izabran.",
-    "ru": "Вы не выбрали ни одного события."
+    "ru": "Вы не выбрали ни одного события.",
+    "de": "Keine Events ausgewählt.",
+    "fr": "Aucun événement sélectionné.",
+    "es": "No hay eventos seleccionados.",
+    "it": "Nessun evento selezionato."
   },
   "No events selected.": {
     "en": "No events selected.",
     "sr": "Nijedan događaj nije izabran.",
-    "ru": "Вы не выбрали ни одного события."
+    "ru": "Вы не выбрали ни одного события.",
+    "de": "Keine Events ausgewählt.",
+    "fr": "Aucun événement sélectionné.",
+    "es": "No hay eventos seleccionados.",
+    "it": "Nessun evento selezionato."
   },
   "Prevuci karticu levo ili desno": {
     "en": "Swipe the card left or right",
     "sr": "Prevuci karticu levo ili desno",
-    "ru": "Смахните карточку влево или вправо"
+    "ru": "Смахните карточку влево или вправо",
+    "de": "Wische nach links oder rechts",
+    "fr": "Fais glisser la carte à gauche ou à droite",
+    "es": "Desliza la tarjeta a izquierda o derecha",
+    "it": "Scorri la scheda a sinistra o a destra"
   },
   "Swipe the card left or right": {
     "en": "Swipe the card left or right",
     "sr": "Prevuci karticu levo ili desno",
-    "ru": "Смахните карточку влево или вправо"
+    "ru": "Смахните карточку влево или вправо",
+    "de": "Wische nach links oder rechts",
+    "fr": "Fais glisser la carte à gauche ou à droite",
+    "es": "Desliza la tarjeta a izquierda o derecha",
+    "it": "Scorri la scheda a sinistra o a destra"
   },
   "Preskoči događaj": {
     "en": "Skip event",
     "sr": "Preskoči događaj",
-    "ru": "Пропустить событие"
+    "ru": "Пропустить событие",
+    "de": "Event überspringen",
+    "fr": "Passer l’événement",
+    "es": "Saltar evento",
+    "it": "Salta evento"
   },
   "Skip event": {
     "en": "Skip event",
     "sr": "Preskoči događaj",
-    "ru": "Пропустить событие"
+    "ru": "Пропустить событие",
+    "de": "Event überspringen",
+    "fr": "Passer l’événement",
+    "es": "Saltar evento",
+    "it": "Salta evento"
   },
   "Sviđa mi se događaj": {
     "en": "Like event",
     "sr": "Sviđa mi se događaj",
-    "ru": "Нравится событие"
+    "ru": "Нравится событие",
+    "de": "Event gefällt mir",
+    "fr": "J’aime cet événement",
+    "es": "Me gusta el evento",
+    "it": "Mi piace l’evento"
   },
   "Like event": {
     "en": "Like event",
     "sr": "Sviđa mi se događaj",
-    "ru": "Нравится событие"
+    "ru": "Нравится событие",
+    "de": "Event gefällt mir",
+    "fr": "J’aime cet événement",
+    "es": "Me gusta el evento",
+    "it": "Mi piace l’evento"
   },
   "Nema događaja u ovoj kategoriji.": {
     "en": "No events in this category.",
     "sr": "Nema događaja u ovoj kategoriji.",
-    "ru": "В этой категории нет событий."
+    "ru": "В этой категории нет событий.",
+    "de": "Keine Events in dieser Kategorie.",
+    "fr": "Aucun événement dans cette catégorie.",
+    "es": "No hay eventos en esta categoría.",
+    "it": "Nessun evento in questa categoria."
   },
   "No events in this category.": {
     "en": "No events in this category.",
     "sr": "Nema događaja u ovoj kategoriji.",
-    "ru": "В этой категории нет событий."
+    "ru": "В этой категории нет событий.",
+    "de": "Keine Events in dieser Kategorie.",
+    "fr": "Aucun événement dans cette catégorie.",
+    "es": "No hay eventos en esta categoría.",
+    "it": "Nessun evento in questa categoria."
   },
   "Izaberi drugu kategoriju ili datum.": {
     "en": "Choose another category or date.",
     "sr": "Izaberi drugu kategoriju ili datum.",
-    "ru": "Выберите другую категорию или дату."
+    "ru": "Выберите другую категорию или дату.",
+    "de": "Wähle eine andere Kategorie oder ein anderes Datum.",
+    "fr": "Choisis une autre catégorie ou date.",
+    "es": "Elige otra categoría o fecha.",
+    "it": "Scegli un’altra categoria o data."
   },
   "Choose another category or date.": {
     "en": "Choose another category or date.",
     "sr": "Izaberi drugu kategoriju ili datum.",
-    "ru": "Выберите другую категорию или дату."
+    "ru": "Выберите другую категорию или дату.",
+    "de": "Wähle eine andere Kategorie oder ein anderes Datum.",
+    "fr": "Choisis une autre catégorie ou date.",
+    "es": "Elige otra categoría o fecha.",
+    "it": "Scegli un’altra categoria o data."
   },
   "Ponovo biraj": {
     "en": "Start choosing again",
     "sr": "Ponovo biraj",
-    "ru": "Выбрать заново"
+    "ru": "Выбрать заново",
+    "de": "Neu auswählen",
+    "fr": "Refaire la sélection",
+    "es": "Volver a elegir",
+    "it": "Ricomincia la selezione"
   },
   "Start choosing again": {
     "en": "Start choosing again",
     "sr": "Ponovo biraj",
-    "ru": "Выбрать заново"
+    "ru": "Выбрать заново",
+    "de": "Neu auswählen",
+    "fr": "Refaire la sélection",
+    "es": "Volver a elegir",
+    "it": "Ricomincia la selezione"
   },
   "Odustani": {
     "en": "Cancel",
     "sr": "Odustani",
-    "ru": "Отмена"
+    "ru": "Отмена",
+    "de": "Abbrechen",
+    "fr": "Annuler",
+    "es": "Cancelar",
+    "it": "Annulla"
   },
   "Cancel": {
     "en": "Cancel",
     "sr": "Odustani",
-    "ru": "Отмена"
+    "ru": "Отмена",
+    "de": "Abbrechen",
+    "fr": "Annuler",
+    "es": "Cancelar",
+    "it": "Annulla"
   }
 }

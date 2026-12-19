@@ -293,6 +293,10 @@ export async function generateMetadata({ params }: EventDetailPageProps): Promis
   const description = {
     sr: `${event.title} — ${venue}, ${date}. Najavljeno vreme, izvođači i originalna objava događaja.`,
     en: `${event.title} at ${venue} on ${date}. Announced time, artists and the original event announcement.`,
+    de: `${event.title} — ${venue}, ${date}. Angekündigte Uhrzeit, Künstler und Originalbeitrag.`,
+    fr: `${event.title} — ${venue}, ${date}. Horaires annoncés, artistes et publication d’origine.`,
+    es: `${event.title} — ${venue}, ${date}. Horario anunciado, artistas y publicación original.`,
+    it: `${event.title} — ${venue}, ${date}. Orari annunciati, artisti e post originale.`,
     ru: `${event.title} — ${venue}, ${date}. Объявленное время, участники и исходный анонс события.`,
   }[locale];
   return localizedMetadata({ locale, path: `/events/${event._id}`, title: eventPageTitle(event, locale), description: clipText(description, 180), type: "article", image: buildStableEventImageUrl(event), readyLocales: getEventContentLocales(event) });

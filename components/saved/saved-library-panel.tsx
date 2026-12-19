@@ -187,6 +187,10 @@ function EmptyCity({ returnPath = "/saved" }: { returnPath?: string }) {
   const copy = {
     sr: { title: "Nema rezultata za izabrani grad.", all: "Prikaži sve gradove" },
     en: { title: "No results for the selected city.", all: "Show all cities" },
+    de: { title: "Keine Treffer in dieser Stadt.", all: "Alle Städte anzeigen" },
+    fr: { title: "Aucun résultat dans cette ville.", all: "Voir toutes les villes" },
+    es: { title: "Sin resultados en esta ciudad.", all: "Ver todas las ciudades" },
+    it: { title: "Nessun risultato in questa città.", all: "Mostra tutte le città" },
     ru: { title: "В выбранном городе ничего не найдено.", all: "Показать все города" },
   }[locale];
   return <section className="rounded-2xl border border-dashed border-border px-4 py-8 text-center">

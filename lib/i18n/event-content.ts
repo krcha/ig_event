@@ -1,8 +1,12 @@
-import type { Locale } from "../../i18n/config.ts";
+import { resolveEventCity, venueWithCity } from "../events/venue-city";
+import { LOCALES, type Locale } from "../../i18n/config.ts";
 
 type EventContent = {
   title: string;
   venue: string;
+  venueLocation?: string | null;
+  venueLatitude?: number | null;
+  venueLongitude?: number | null;
   artists: string[];
   eventType?: string;
   description?: string;
@@ -39,17 +43,18 @@ export function getLocalizedEventDescription(event: EventContent, locale: Locale
     return { text: {
       sr: `Događaj sa izvođačima ${list}, mesto: ${event.venue}.`,
       en: `Event with ${list} at ${event.venue}.`,
+      de: `Mit ${list} · ${event.venue}.`,
+      fr: `Avec ${list} · ${event.venue}.`,
+      es: `Con ${list} · ${event.venue}.`,
+      it: `Con ${list} · ${event.venue}.`,
       ru: `Событие с участием ${list}. Место: ${event.venue}.`,
     }[locale], original: false };
   }
-  return { text: {
-    sr: `${event.title} — ${event.venue}, Beograd.`,
-    en: `${event.title} at ${event.venue}, Belgrade.`,
-    ru: `${event.title} — ${event.venue}, Белград.`,
-  }[locale], original: false };
+  const venue = venueWithCity(event.venue, resolveEventCity(event), locale);
+  return { text: locale === "en" ? `${event.title} at ${venue}.` : `${event.title} — ${venue}.`, original: false };
 }
 
 export function getEventContentLocales(event: EventContent): Locale[] {
   const preferred = event.sourceCaption?.trim() || event.description;
-  return getLocalizedEventDescription({ ...event, description: preferred }, "sr").original ? ["sr"] : ["sr", "en", "ru"];
+  return getLocalizedEventDescription({ ...event, description: preferred }, "sr").original ? ["sr"] : [...LOCALES];
 }

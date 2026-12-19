@@ -4,9 +4,22 @@ import type { Locale } from "../../i18n/config";
 export function reviewedUpdateText(locale: Locale, text: string) {
   if (locale === "en") return text;
   const time = /^Start confirmed by the venue at (\d{2}:\d{2})\.$/u.exec(text)?.[1];
-  if (time) return locale === "sr" ? "Lokal je potvrdio početak u " + time + "." : "Начало в " + time + " подтверждено площадкой.";
+  if (time) return {
+    sr: `Lokal je potvrdio početak u ${time}.`,
+    ru: `Начало в ${time} подтверждено площадкой.`,
+    de: `Beginn um ${time} Uhr vom Veranstaltungsort bestätigt.`,
+    fr: `Le lieu confirme le début à ${time}.`,
+    es: `El local confirma el inicio a las ${time}.`,
+    it: `Il locale conferma l’inizio alle ${time}.`,
+  }[locale];
   if (text === "The venue also lists this performance in its programme.") {
-    return locale === "sr" ? "Isti nastup je i na programu lokala." : "Это выступление также есть в программе площадки.";
+    return {
+      sr: "Isti nastup je i na programu lokala.", ru: "Это выступление также есть в программе площадки.",
+      de: "Dieser Auftritt steht auch im Programm des Veranstaltungsortes.",
+      fr: "Ce spectacle figure aussi au programme du lieu.",
+      es: "Esta actuación también figura en el programa del local.",
+      it: "Lo spettacolo è anche nel programma del locale.",
+    }[locale];
   }
   return text;
 }

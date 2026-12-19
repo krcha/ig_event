@@ -82,7 +82,7 @@ assert.equal(accountText("en", "nav.homeA11y"), "Event Zeka home");
 assert.equal(SITE_INSTAGRAM_URL, "https://www.instagram.com/eventzeka/");
 assert.ok(toolbar.includes("href={SITE_INSTAGRAM_URL}"), "The official Instagram destination must survive localization.");
 assert.ok(toolbar.includes("<Instagram aria-hidden="));
-assert.ok(toolbar.includes("<span>Follow</span>"), "The public Follow label stays beside the language picker.");
+assert.ok(toolbar.includes('<span>{accountText(locale, "nav.follow")}</span>'), "The public Follow label stays beside the language picker.");
 assert.ok(brand.includes("Event Zeka"));
 assert.ok(brand.includes("EventZekaMark"));
 assert.ok(brand.includes("Belgrade, happening now"));
@@ -117,4 +117,4 @@ for (const [path, expectedSize] of [
   assert.equal(metadata.height, expectedSize, `${path} should have the expected height.`);
 }
 
-console.log("Event Zeka brand QA passed: localized metadata/social copy in all three languages, lockup, official Instagram Follow, stable app identity, original icons, image routes and docs.");
+console.log("Event Zeka brand QA passed: localized metadata/social copy in all supported languages, lockup, official Instagram Follow, stable app identity, original icons, image routes and docs.");

@@ -10,13 +10,13 @@ const require = createRequire(import.meta.url);
 const { NextRequest, NextResponse } = require("next/server");
 const { localizeHref, stripLocalePrefix, resolveLocaleRequestPath, LOCALE_PREFERENCE_COOKIE, LOCALE_SELECTION_PARAM } = localeConfig;
 
-for (const locale of ["sr", "en", "ru"]) {
+for (const locale of localeConfig.LOCALES) {
   const prefix = locale === "sr" ? "" : `/${locale}`;
   for (const route of ["/", "/discover", "/map", "/saved", "/you", "/install", "/events/event_123", "/venues/venue_123", "/venues/directory", "/sign-in/verify", "/sign-up"]) {
     const localized = localizeHref(`${route}?date=2026-11-07&q=a%26b#details`, locale);
     assert.equal(localized, `${prefix}${route === "/" ? "" : route}${route === "/" && !prefix ? "/" : ""}?date=2026-11-07&q=a%26b#details`);
     assert.equal(stripLocalePrefix(localized), `${route}?date=2026-11-07&q=a%26b#details`);
-    for (const previous of ["sr", "en", "ru"]) {
+    for (const previous of localeConfig.LOCALES) {
       assert.equal(localizeHref(localizeHref(route, previous), locale), localizeHref(route, locale));
     }
   }
@@ -28,7 +28,7 @@ assert.equal(stripLocalePrefix("/english"), "/english");
 assert.equal(stripLocalePrefix("/envelope/map"), "/envelope/map");
 assert.deepEqual(resolveLocaleRequestPath("/ru/events/event_123"), { kind: "rewrite", locale: "ru", pathname: "/events/event_123" });
 assert.deepEqual(resolveLocaleRequestPath("/sr/discover"), { kind: "redirect", locale: "sr", pathname: "/discover" });
-for (const prefix of ["en", "ru", "sr"]) {
+for (const prefix of localeConfig.LOCALES) {
   for (const path of ["/admin", "/admin/scraper", "/api/user/library", "/api/admin/events", "/api/cron/ingest-venues", "/sso-callback", "/fonts/a.woff2", "/_next/static/test.js", "/not-a-public-route"]) {
     assert.equal(resolveLocaleRequestPath(`/${prefix}${path}`).kind, "not_found");
   }
@@ -84,7 +84,7 @@ for (const configured of [false, true]) {
   for (const page of ["sign-in", "sign-up", "events", "venues"]) {
     assert.ok(config.matcher.includes(`/${page}/:path*`), "Catch-all and dynamic public routes validate locale even for dotted segments.");
   }
-  for (const prefix of ["en", "ru", "sr"]) {
+  for (const prefix of localeConfig.LOCALES) {
     assert.ok(config.matcher.includes(`/${prefix}/:path*`), "Locale guards include dotted paths and cannot be skipped before a public rewrite.");
   }
   assert.ok(config.matcher.includes("/api/admin/:path*"));
@@ -108,11 +108,15 @@ for (const configured of [false, true]) {
   const search = "?day=2026-11-07&q=a%26b";
   for (const [language, saved, expected] of [
     ["en-GB,en;q=0.9", null, "en"],
-    ["de-DE,ru-RU;q=0.8,en;q=0.7", null, "ru"],
+    ["nl-NL,ru-RU;q=0.8,en;q=0.7", null, "ru"],
+    ["de-AT,ru-RU;q=0.8", null, "de"],
+    ["fr-CA,fr;q=0.9", null, "fr"],
+    ["es-MX,en;q=0.8", null, "es"],
+    ["fr-FR", "it", "it"],
     ["ru;q=0,en-US;q=0.5", null, "en"],
     ["RU-ru;q=0.4,en;q=0.8", null, "en"],
     ["sr-Latn-RS,en;q=0.9", null, "sr"],
-    ["de-DE,fr;q=0.9,*;q=0.1", null, "sr"],
+    ["nl-NL,pl;q=0.9,*;q=0.1", null, "sr"],
     ["ru;q=2,en;q=broken", null, "sr"],
     ["", null, "sr"],
     ["ru-RU", "sr", "sr"],
@@ -150,7 +154,7 @@ for (const configured of [false, true]) {
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-language"), "sr-Latn-RS");
   }
-  for (const [path, language] of [["/", "sr"], ["/en/discover", "en"], ["/ru/events/event_123", "ru"]]) {
+  for (const [path, language] of [["/", "sr"], ["/en/discover", "en"], ["/ru/events/event_123", "ru"], ...localeConfig.LOCALES.map(l => [localizeHref("/map", l), l])]) {
     const response = await handle(documentRequest(`${path}${search}&${LOCALE_SELECTION_PARAM}=${language}`, { "accept-language": "ru-RU" }), {});
     assert.equal(response.status, 307);
     assert.equal(response.headers.get("location"), `https://eventzeka.com${path}${search}`);
@@ -205,7 +209,7 @@ const redirects = await nextConfig.redirects();
 const rewrites = await nextConfig.rewrites();
 assert.deepEqual(rewrites.afterFiles, []);
 assert.deepEqual(rewrites.fallback, []);
-for (const locale of ["en", "ru"]) {
+for (const locale of localeConfig.LOCALES.filter(value => value !== "sr")) {
   assert.ok(rewrites.beforeFiles.some((route) => route.source === `/${locale}` && route.destination === "/"));
   for (const route of ["discover", "map", "saved", "you", "install", "venues/directory"]) {
     assert.ok(rewrites.beforeFiles.some((entry) => entry.source === `/${locale}/${route}` && entry.destination === `/${route}`));
@@ -215,7 +219,7 @@ for (const locale of ["en", "ru"]) {
   assert.equal(rewrites.beforeFiles.some((route) => route.source === `/${locale}/:path*`), false,
     "A broad rewrite could expose alternate operational or API paths.");
 }
-for (const locale of ["en", "ru"]) {
+for (const locale of localeConfig.LOCALES.filter(value => value !== "sr")) {
   for (const alias of ["calendar", "events"]) {
     assert.ok(redirects.some((route) => route.source === `/${locale}/${alias}` && route.destination === `/${locale}` && route.permanent));
   }

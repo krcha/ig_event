@@ -5,27 +5,26 @@ import * as eventCity from "../lib/events/event-city.ts";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import { isPublicPagePath, localizeHref, stripLocalePrefix, LOCALE_LANGUAGE_TAGS, LOCALE_SELECTION_PARAM } from "../i18n/config.ts";
+import { LOCALES, LOCALE_NAMES, isPublicPagePath, localizeHref, stripLocalePrefix, LOCALE_LANGUAGE_TAGS, LOCALE_SELECTION_PARAM } from "../i18n/config.ts";
 import { accountMessages, accountText } from "../lib/i18n/account-messages.ts";
 import { getSafeRedirectPath } from "../lib/auth/safe-redirect.ts";
 import { getEmailSignInError, getEmailSignInStep } from "../lib/auth/email-sign-in.ts";
 import { getMobileNavigationHref, canPrefetchMobileNavigation } from "../lib/navigation/mobile-navigation.ts";
 
 for (const [key, translations] of Object.entries(accountMessages)) {
-  assert.deepEqual(Object.keys(translations).sort(), ["en", "ru", "sr"], key);
+  assert.deepEqual(Object.keys(translations).sort(), [...LOCALES].sort(), key);
   const placeholders = Object.values(translations).map(text => {
     assert.ok(text.trim(), `Empty account translation: ${key}`);
     return [...text.matchAll(/\{([a-zA-Z][a-zA-Z0-9_]*)\}/gu)].map(match => match[1]).sort();
   });
-  assert.deepEqual(placeholders[0], placeholders[1], key);
-  assert.deepEqual(placeholders[1], placeholders[2], key);
+  for (const values of placeholders) assert.deepEqual(values, placeholders[0], key);
 }
 assert.equal(accountText("ru", "auth.codeSent", { email: "example@example.com" }), "Введите код, отправленный на example@example.com.");
 
 for (const value of [null, "https://outside.invalid", "//outside.invalid", "/\\outside.invalid", "/sign-in", "/sign-up/code", "/sso-callback", "/en/sign-in", "/ru/sign-up?redirect_url=%2F", "/en/sso-callback/code", "/%65n/sign-in", "/en/%2e%2e/sign-in", "/bad\npath"]) {
   assert.equal(getSafeRedirectPath(value, "en"), null, String(value));
 }
-for (const locale of ["sr", "en", "ru"]) {
+for (const locale of LOCALES) {
   const prefix = locale === "sr" ? "" : `/${locale}`;
   assert.equal(getSafeRedirectPath("/saved?date=2026-11-07#saved", locale), `${prefix}/saved?date=2026-11-07#saved`);
   assert.equal(getSafeRedirectPath("/events/event-id?day=2026-11-07", locale), `${prefix}/events/event-id?day=2026-11-07`);
@@ -69,7 +68,7 @@ function resolve(node) {
 function flatten(nodes) { return nodes.flatMap(node => node && typeof node === "object" ? [node, ...flatten(node.children ?? [])] : []); }
 function text(node) { return (node?.children ?? []).map(child => typeof child === "object" ? text(child) : child ?? "").join(""); }
 
-for (const locale of ["sr", "en", "ru"]) {
+for (const locale of LOCALES) {
   const prefix = locale === "sr" ? "" : `/${locale}`;
   const icon = props => jsx("svg", props);
   const icons = Object.fromEntries(["Bookmark", "CalendarDays", "Instagram", "Loader2", "MapPin", "ShieldCheck", "Sparkles", "Telescope", "Warehouse"].map(name => [name, icon]));
@@ -97,7 +96,7 @@ for (const locale of ["sr", "en", "ru"]) {
   const follows = tree.filter(node => node.type === "a" && node.props.href === "https://www.instagram.com/eventzeka/");
   assert.equal(follows.length, 2, "Both responsive headers retain their Instagram link.");
   for (const follow of follows) {
-    assert.equal(text(follow), "Follow", "The Instagram Follow label stays visible beside the language picker.");
+    assert.equal(text(follow), accountText(locale, "nav.follow"), "The Instagram Follow label stays visible beside the language picker.");
     assert.equal(follow.props.target, "_blank");
     assert.equal(follow.props.rel, "noopener noreferrer");
     assert.equal(follow.props["data-instagram-follow"], true);
@@ -139,14 +138,14 @@ for (const locale of ["sr", "en", "ru"]) {
     "lucide-react": { Check: icon },
     "next/image": { default: "img" },
     "@/i18n/client": { useLocale: () => locale },
-    "@/i18n/config": { localizeHref, LOCALE_SELECTION_PARAM },
+    "@/i18n/config": { localizeHref, LOCALE_SELECTION_PARAM, LOCALES, LOCALE_NAMES },
     "@/lib/i18n/account-messages": { accountText },
   });
   const switchTree = flatten(resolve(switcher.LanguageSwitcher()));
   const languageLinks = switchTree.filter(node => node.type === "a");
-  assert.equal(languageLinks.length, 3);
-  assert.deepEqual(languageLinks.map(node => text(node)), ["Srpski", "English", "Русский"]);
-  assert.deepEqual(languageLinks.map(node => node.props.href), ["sr", "en", "ru"].map(language =>
+  assert.equal(languageLinks.length, LOCALES.length);
+  assert.deepEqual(languageLinks.map(node => text(node)), ["Srpski", "English", "Русский", "Deutsch", "Français", "Español", "Italiano"]);
+  assert.deepEqual(languageLinks.map(node => node.props.href), LOCALES.map(language =>
     localizeHref(`/events/exact-event?day=2026-11-07&venue=id%3Aexact-venue&${LOCALE_SELECTION_PARAM}=${language}#details`, language),
   ));
 
@@ -187,4 +186,4 @@ for (const locale of ["sr", "en", "ru"]) {
   assert.ok(guideNodes.some(node => node.type === "strong" && node.props.lang === "en" && text(node) === "Add to Home Screen"), "Illustrated browser menu labels remain exact, even in translated instructions.");
 }
 
-console.log(`Locale account/navigation QA passed: ${Object.keys(accountMessages).length} complete messages, safe auth returns, private prefetch isolation, all three language links and preserved Instagram Follow in both headers.`);
+console.log(`Locale account/navigation QA passed: ${Object.keys(accountMessages).length} complete messages, safe auth returns, private prefetch isolation, all seven language links and preserved Instagram Follow in both headers.`);

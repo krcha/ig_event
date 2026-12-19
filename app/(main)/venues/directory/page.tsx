@@ -73,6 +73,10 @@ function directoryCopy(city: CityFilter, locale: Locale) {
     description: {
       sr: "Istraži klubove, barove, galerije i pozorišta. Pronađi adrese i zvanične Instagram profile.",
       en: "Explore clubs, bars, galleries and theatres. Find addresses and official Instagram profiles.",
+      de: "Clubs, Bars, Galerien und Theater mit Adressen und offiziellen Instagram-Profilen.",
+      fr: "Clubs, bars, galeries et théâtres avec adresses et comptes Instagram officiels.",
+      es: "Discotecas, bares, galerías y teatros con direcciones y perfiles oficiales de Instagram.",
+      it: "Club, bar, gallerie e teatri con indirizzi e profili Instagram ufficiali.",
       ru: "Клубы, бары, галереи и театры. Найдите адреса и официальные профили Instagram.",
     }[locale],
   };

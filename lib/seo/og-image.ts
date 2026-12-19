@@ -23,6 +23,10 @@ const COPY = {
     headline: ["События", "в Белграде."],
     description: ["Вечеринки, концерты и культура.", "Найдите событие по душе."],
   },
+  de: { headline: ["Events", "in Belgrad."], description: ["Partys, Konzerte und Kultur.", "Plane deinen nächsten Abend."] },
+  fr: { headline: ["Sortir", "à Belgrade."], description: ["Soirées, concerts et culture.", "Prépare ta prochaine sortie."] },
+  es: { headline: ["Eventos", "en Belgrado."], description: ["Fiestas, conciertos y cultura.", "Elige tu próximo plan."] },
+  it: { headline: ["Eventi", "a Belgrado."], description: ["Feste, concerti e cultura.", "Organizza la tua serata."] },
 } satisfies Record<Locale, { headline: string[]; description: string[] }>;
 
 export function getOgImageCopy(locale: Locale) {

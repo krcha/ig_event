@@ -7,6 +7,10 @@ import { replaceCalendarDiscoveryFilters } from "./calendar-discovery-query";
 const labels = {
   sr: { session: "Program 31.12.", day: "Ceo dan", matinee: "Matine · 06–18 h", evening: "Veče · 18–24 h", note: "Prikazani su i događaji bez potvrđenog početka." },
   en: { session: "31 Dec programme", day: "All day", matinee: "Matinee · 06–18", evening: "Evening · 18–24", note: "Also showing events without a confirmed start." },
+  de: { session: "Programm am 31.12.", day: "Ganztägig", matinee: "Tagsüber · 06–18", evening: "Abends · 18–24", note: "Auch Events ohne bestätigten Beginn werden angezeigt." },
+  fr: { session: "Programme du 31/12", day: "Toute la journée", matinee: "Journée · 06–18 h", evening: "Soirée · 18–24 h", note: "Les événements sans heure de début confirmée sont aussi affichés." },
+  es: { session: "Programa del 31/12", day: "Todo el día", matinee: "Día · 06–18 h", evening: "Noche · 18–24 h", note: "También se muestran eventos sin hora de inicio confirmada." },
+  it: { session: "Programma del 31/12", day: "Tutto il giorno", matinee: "Giorno · 06–18", evening: "Sera · 18–24", note: "Sono inclusi anche eventi senza orario di inizio confermato." },
   ru: { session: "Программа 31.12", day: "Весь день", matinee: "День · 06–18", evening: "Вечер · 18–24", note: "Также показаны события без подтверждённого времени начала." },
 };
 

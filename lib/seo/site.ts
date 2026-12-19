@@ -489,7 +489,7 @@ export function buildHomePageStructuredData(events: HomeStructuredEvent[] = [], 
         name: SITE_NAME,
         url: SITE_ORIGIN,
         description: copy.description,
-        inLanguage: ["sr-Latn-RS", "en-RS", "ru-RS"],
+        inLanguage: Object.values(LOCALE_LANGUAGE_TAGS),
         sameAs: [SITE_INSTAGRAM_URL],
         potentialAction: {
           "@type": "SearchAction",

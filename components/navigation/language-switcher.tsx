@@ -5,14 +5,14 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useLocale } from "@/i18n/client";
-import { localizeHref, LOCALE_SELECTION_PARAM, type Locale } from "@/i18n/config";
+import { localizeHref, LOCALES, LOCALE_NAMES, LOCALE_SELECTION_PARAM, type Locale } from "@/i18n/config";
 import { accountText } from "@/lib/i18n/account-messages";
 
-const LANGUAGE_OPTIONS: ReadonlyArray<{ locale: Locale; label: string; flag: string }> = [
-  { locale: "sr", label: "Srpski", flag: "rs" },
-  { locale: "en", label: "English", flag: "gb" },
-  { locale: "ru", label: "Русский", flag: "ru" },
-];
+const LANGUAGE_OPTIONS = LOCALES.map(locale => ({
+  locale,
+  label: LOCALE_NAMES[locale],
+  flag: locale === "sr" ? "rs" : locale === "en" ? "gb" : locale,
+}));
 
 export function LanguageSwitcher() {
   const locale = useLocale();
@@ -74,7 +74,7 @@ export function LanguageSwitcher() {
         <Image alt="" aria-hidden="true" className="h-[18px] w-6 rounded-[2px] object-cover" data-language-flag={current.flag} height={18} src={`/flags/${current.flag}.svg`} unoptimized width={24} />
       </button>
       {isOpen ? (
-        <div className="absolute right-0 top-full z-[90] mt-1 min-w-48 rounded-xl border border-border bg-card p-2 shadow-[0_12px_30px_-10px_rgba(0,0,0,0.6)]">
+        <div className="absolute right-0 top-full z-[90] mt-1 max-h-[calc(100dvh-5rem)] min-w-48 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card p-2 shadow-[0_12px_30px_-10px_rgba(0,0,0,0.6)]">
           <p className="px-2 pb-2 pt-1 text-xs text-muted-foreground">{accountText(locale, "nav.chooseLanguage")}</p>
           {LANGUAGE_OPTIONS.map((option, index) => (
             <a

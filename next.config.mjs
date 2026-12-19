@@ -1,5 +1,6 @@
 import { buildApplicationSecurityHeaders } from "./lib/security/headers.mjs";
 
+const prefixedLocales = ["en", "ru", "de", "fr", "es", "it"];
 const CANONICAL_APP_ORIGIN = "https://eventzeka.com";
 const WWW_APP_HOST = "www.eventzeka.com";
 const LEGACY_APP_HOST = "events.ineedtofeedmyrabbit.com";
@@ -79,7 +80,7 @@ const nextConfig = {
         destination: "/",
         permanent: true,
       },
-      ...["en", "ru"].flatMap((locale) => [
+      ...prefixedLocales.flatMap((locale) => [
         { source: `/${locale}/calendar`, destination: `/${locale}`, permanent: true },
         { source: `/${locale}/events`, destination: `/${locale}`, permanent: true },
         {
@@ -92,7 +93,7 @@ const nextConfig = {
   },
   async rewrites() {
     return {
-      beforeFiles: ["en", "ru"].flatMap((locale) => [
+      beforeFiles: prefixedLocales.flatMap((locale) => [
         { source: `/${locale}`, destination: "/" },
         ...["discover", "next", "map", "saved", "you", "install", "venues/directory"].map((page) => ({
           source: `/${locale}/${page}`, destination: `/${page}`,

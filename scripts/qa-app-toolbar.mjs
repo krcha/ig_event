@@ -196,16 +196,16 @@ assert.ok(
   "Desktop and mobile primary navigation should retain accessible names.",
 );
 assert.match(source, /const pathname = stripLocalePrefix\(visiblePathname\)/u,
-  "Active tabs must compare canonical route kinds in all three locale URLs.");
+  "Active tabs must compare canonical route kinds in all supported locale URLs.");
 assert.equal([...source.matchAll(/<LanguageSwitcher \/>/gu)].length, 2,
   "Both headers must offer language selection.");
 assert.ok(mobileTopbarSource.includes("<InstagramFollowLink compact />") &&
   desktopHeaderSource.includes("<InstagramFollowLink />"),
   "Language selection must retain the existing Instagram Follow link in both headers.");
 assert.ok(source.includes("href={SITE_INSTAGRAM_URL}") && source.includes('target="_blank"') &&
-  source.includes('rel="noopener noreferrer"') && source.includes("<span>Follow</span>"),
+  source.includes('rel="noopener noreferrer"') && source.includes('<span>{accountText(locale, "nav.follow")}</span>'),
   "Instagram remains an explicit Follow action to the unchanged official profile.");
-for (const locale of ["sr", "en", "ru"]) {
+for (const locale of ["sr", "en", "ru", "de", "fr", "es", "it"]) {
   for (const key of ["nav.events", "nav.discover", "nav.next", "nav.map", "nav.saved", "nav.profile", "nav.homeA11y", "nav.global", "nav.mobile", "nav.instagramA11y"]) {
     assert.ok(accountText(locale, key).trim(), `${locale} navigation must translate ${key}.`);
   }

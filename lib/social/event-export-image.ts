@@ -32,6 +32,46 @@ const EXPORT_COPY = {
   en: { timeZone: "Belgrade time", unknownTime: "Time not announced", tagline: "GO OUT. FIND YOUR PEOPLE.", nextNight: "Your next night", startsHere: "starts here.", at: "AT", unknownVenue: "Venue to be announced", source: "FULL EVENT + ORIGINAL SOURCE" },
   sr: { timeZone: "vreme u Beogradu", unknownTime: "Satnica nije najavljena", tagline: "IZAĐI. NAĐI SVOJE LJUDE.", nextNight: "Sledeći izlazak", startsHere: "počinje ovde.", at: "MESTO", unknownVenue: "Mesto će biti najavljeno", source: "DETALJI DOGAĐAJA + ORIGINALNA OBJAVA" },
   ru: { timeZone: "время в Белграде", unknownTime: "Время не объявлено", tagline: "ВАШ ГОРОД. ВАШИ СОБЫТИЯ.", nextNight: "Ваш следующий", startsHere: "вечер — здесь.", at: "МЕСТО", unknownVenue: "Место будет объявлено", source: "СОБЫТИЕ + ОРИГИНАЛЬНАЯ ПУБЛИКАЦИЯ" },
+  de: {
+    timeZone: "Belgrader Zeit",
+    unknownTime: "Uhrzeit noch offen",
+    tagline: "DEINE STADT. DEINE EVENTS.",
+    nextNight: "Dein Abend",
+    startsHere: "beginnt hier.",
+    at: "ORT",
+    unknownVenue: "Ort noch offen",
+    source: "DETAILS + ORIGINALBEITRAG",
+  },
+  fr: {
+    timeZone: "heure de Belgrade",
+    unknownTime: "Horaire à venir",
+    tagline: "TA VILLE. TES SORTIES.",
+    nextNight: "Ta soirée",
+    startsHere: "commence ici.",
+    at: "LIEU",
+    unknownVenue: "Lieu à confirmer",
+    source: "DÉTAILS + PUBLICATION D’ORIGINE",
+  },
+  es: {
+    timeZone: "hora de Belgrado",
+    unknownTime: "Hora por anunciar",
+    tagline: "TU CIUDAD. TUS PLANES.",
+    nextNight: "Tu noche",
+    startsHere: "empieza aquí.",
+    at: "LUGAR",
+    unknownVenue: "Lugar por anunciar",
+    source: "DETALLES + PUBLICACIÓN ORIGINAL",
+  },
+  it: {
+    timeZone: "ora di Belgrado",
+    unknownTime: "Orario da annunciare",
+    tagline: "LA TUA CITTÀ. I TUOI EVENTI.",
+    nextNight: "La tua serata",
+    startsHere: "inizia qui.",
+    at: "LUOGO",
+    unknownVenue: "Luogo da annunciare",
+    source: "DETTAGLI + POST ORIGINALE",
+  },
 } satisfies Record<Locale, Record<string, string>>;
 
 export function getEventExportCopy(locale: Locale) {
@@ -49,7 +89,7 @@ export function getEventExportFacts(event: ExportablePublicEvent, locale: Locale
   return {
     title: cleanAgendaText(event.title, 700),
     venue: cleanAgendaText(event.venue, 300),
-    date: new Intl.DateTimeFormat({ en: "en-GB", sr: "sr-Latn-RS", ru: "ru-RU" }[locale], {
+    date: new Intl.DateTimeFormat({ en: "en-GB", sr: "sr-Latn-RS", ru: "ru-RU", de: "de-DE", fr: "fr-FR", es: "es-ES", it: "it-IT" }[locale], {
       weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
     }).format(date),
     time: announcedTime ? `${announcedTime} / ${EXPORT_COPY[locale].timeZone}` : EXPORT_COPY[locale].unknownTime,

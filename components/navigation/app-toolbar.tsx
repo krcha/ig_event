@@ -140,10 +140,10 @@ function InstagramFollowLink({ compact = false }: { compact?: boolean }) {
       data-instagram-follow
       rel="noopener noreferrer"
       target="_blank"
-      title="Follow @eventzeka on Instagram"
+      title={accountText(locale, "nav.followInstagram")}
     >
       <Instagram aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
-      <span>Follow</span>
+      <span>{accountText(locale, "nav.follow")}</span>
     </a>
   );
 }
@@ -342,7 +342,7 @@ export function AppToolbar({ showAdminNavigation = false, programme }: AppToolba
                   aria-current={active ? "page" : undefined}
                   aria-busy={pending || undefined}
                   className={cn(
-                    "inline-flex flex-col items-center gap-1 rounded-[1rem] px-0.5 py-2 text-[11px] font-semibold",
+                    "inline-flex flex-col items-center gap-1 rounded-[1rem] px-0.5 py-2 text-[11px] font-semibold max-[400px]:text-[10px]",
                     item.href === "/next" ? "mobile-compass-tab" : "min-w-0 flex-1",
                     selected
                       ? "bg-primary text-primary-foreground shadow-[0_16px_34px_-22px_rgba(14,116,144,0.52)]"

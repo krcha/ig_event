@@ -91,7 +91,7 @@ export function MobileWeekCalendar({ days: initialDays, selectedDayCount, select
           <Link
             aria-current={day.dayKey === selectedDayKey ? "date" : undefined}
             aria-label={`${day.label}, ${Number(day.dayKey.slice(8))}, ${day.countsPending
-              ? { sr: "Broj događaja se učitava", en: "Loading event count", ru: "Загружается число событий" }[locale]
+              ? { sr: "Broj događaja se učitava", en: "Loading event count", ru: "Загружается число событий", de: "Eventanzahl wird geladen", fr: "Calcul du nombre d’événements", es: "Contando eventos", it: "Conteggio eventi" }[locale]
               : formatEventCount(locale, day.eventCount)}`}
             className={styles.day}
             data-calendar-date={day.dayKey}

@@ -9,7 +9,8 @@ function load(path, imports) {
   runInNewContext(code, {exports:vmModule.exports,require(name) {if(name in imports)return imports[name];throw Error(`Unexpected dependency: ${name}`);}, URL, Set, Date, Promise});
   return vmModule.exports;
 }
-const nav=load("lib/navigation/mobile-navigation.ts",{});
+const localeConfig = load("i18n/config.ts", {});
+const nav=load("lib/navigation/mobile-navigation.ts",{"../../i18n/config.ts":localeConfig});
 for(const [href,expected] of [["/","/?month=2026-10&day=2026-10-31"],["/discover","/discover?date=2026-10-31"],["/map","/map"],["/saved","/saved?date=2026-10-31"]]) {
   assert.equal(nav.getMobileNavigationHref(href,"2026-10-31"),expected);
   assert.equal(nav.getMobileNavigationHref(href,null),href);
@@ -18,7 +19,7 @@ assert.equal(nav.getMobileNavigationHref("/saved","not-a-date"),"/saved");
 assert.equal(nav.getMobileNavigationHref("/admin","2026-10-31"),"/admin");
 for(const href of ["/","/discover?date=2026-10-31","/map?date=2026-10-31"]) assert.equal(nav.canPrefetchMobileNavigation(href),true);
 for(const href of ["/saved","/saved?date=2026-10-31","/admin","/you"]) assert.equal(nav.canPrefetchMobileNavigation(href),false,"Private routes must not be prefetched across account changes.");
-for (const prefix of ["/en", "/ru"]) {
+for (const prefix of localeConfig.LOCALES.filter(value => value !== "sr").map(value => `/${value}`)) {
   assert.equal(nav.getMobileNavigationHref(prefix, "2026-10-31"), `${prefix}?month=2026-10&day=2026-10-31`);
   assert.equal(nav.getMobileNavigationHref(`${prefix}/discover`, "2026-10-31"), `${prefix}/discover?date=2026-10-31`);
   assert.equal(nav.getMobileNavigationHref(`${prefix}/saved`, "2026-10-31"), `${prefix}/saved?date=2026-10-31`);
