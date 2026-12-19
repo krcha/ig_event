@@ -43,6 +43,7 @@ async function scenario(basicRows, detailedRows, options = {}, onCall, log) {
   const calls = [];
   const receipts = new Map();
   const datasets = new Map();
+  let extra = 0;
   let markerCount = 0;
   let transportCount = 0;
   globalThis.fetch = async (url, init) => {
@@ -83,13 +84,18 @@ async function scenario(basicRows, detailedRows, options = {}, onCall, log) {
       onRequestStarted: async () => { markerCount += 1; },
       onTransportInvoked: () => { transportCount += 1; },
       ...options,
+      reserveDetailSupplement: async micros => {
+        if (!await options.reserveDetailSupplement?.(micros)) return false;
+        extra += micros / 1_000_000;
+        return true;
+      },
     });
     return { posts, calls, markerCount };
   } finally {
     let settledUsage = 0;
     for (const call of calls) {
       assert.ok(call.cap > 0);
-      assert.ok(settledUsage + call.cap <= (options.maxTotalChargeUsd ?? 0.01) + 1e-9,
+      assert.ok(settledUsage + call.cap <= (options.maxTotalChargeUsd ?? 0.01) + extra + 1e-9,
         "each phase plus settled prior charges must fit the original per-handle reservation");
       settledUsage += call.usage;
       assert.equal(call.input.skipPinnedPosts, true);
@@ -270,6 +276,20 @@ try {
     "INFO  [Status message]: Scraper finished",
   ].map(line => "2026-10-17T12:00:00.000Z " + line).join("\n");
   assert.equal(confirmedEmptyProfileLog(proof, OWNER), true);
+  const retried = "WARN  CheerioCrawler: Reclaiming failed request back to the list or queue. BLOCKED\n" +
+    proof.replace("INFO  CheerioCrawler: Finished!",
+      'INFO  CheerioCrawler: Final request statistics: {"requestsFinished":3,"requestsFailed":0,"requestsTotal":3,"retryHistogram":[2,1]}\nINFO  CheerioCrawler: Finished!');
+  assert.equal(confirmedEmptyProfileLog(retried, OWNER, ["Error: BLOCKED"]), true);
+  assert.equal(confirmedEmptyProfileLog(retried, OWNER, ["Error: network"]), false);
+  for (const invalid of [retried.replace("[2,1]", "[3]"), retried.replace("BLOCKED", "login required"),
+    retried.replace(OWNER, "other"), "WARN  dropped rows\n" + retried, retried + "\nERROR  private"]) {
+    assert.equal(confirmedEmptyProfileLog(invalid, OWNER), false);
+  }
+  const recovered = await scenario([BASIC_CAROUSEL], [DETAILED_CAROUSEL], {
+    reserveDetailSupplement: async micros => { assert.equal(micros, 4000); return true; },
+  }, (call, index) => { if (index === 1) call.usage = 0.009; });
+  assert.equal(recovered.calls[1].cap, 0.005);
+  assert.equal(recovered.posts.length, 1);
   assert.equal(buildApifyInstagramScrapeRequest({ actorUsernameInput: OWNER, maxTotalChargeUsd: 8 }).runOptions.maxTotalChargeUsd, 0.04);
   const candidate = { ...noItems, url: profileUrl, inputUrl: profileUrl, requestErrorMessages: [] };
   const missing = { error: "not_found", errorDescription: "Profile does not exist", username: OWNER, url: profileUrl };

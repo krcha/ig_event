@@ -1,3 +1,5 @@
+import { confirmedEmptyProfileLog, restrictedProfileLog } from "./apify-profile-window.ts";
+export { confirmedEmptyProfileLog };
 import { getRequiredEnv } from "../utils/env.ts";
 import { fetchInstaloaderItems, getInstagramScraperProvider } from "./instaloader-client.ts";
 import { readApifyInstagramFollowerObservation, type InstagramFollowerObservation } from "../venues/instagram-follower-observation.ts";
@@ -113,6 +115,7 @@ type ScrapeInstagramAccountOptions = {
   onApifyRunAccepted?: (phase: "basic" | "details", receipt: ApifyPhaseReceipt, cutoff: string) => Promise<void>;
   onAcquisitionIssue?: (issue: InstagramAcquisitionIssue, datasetError?: "no_items") => void;
   onVerifiedEmptyWindow?: () => void;
+  reserveDetailSupplement?: (micros: number) => Promise<boolean>;
   onProviderSignal?: (signal: InstagramProviderSignal) => void;
   onFollowerObservation?: (observation: InstagramFollowerObservation) => void;
 };
@@ -1238,22 +1241,6 @@ function profileSignal(item: ApifyInstagramItem, handle: string): InstagramProvi
   }
 }
 
-export function confirmedEmptyProfileLog(log: string, handle: string): boolean {
-  if (!/^[a-z0-9_.]{1,30}$/.test(handle) || log.length > 65_536 ||
-    /\b(?:WARN|ERROR|FATAL)\s|\b(?:private|restricted|blocked|forbidden|unavailable)\b|not found|access denied|login required|rate limit|NO_DATA/i.test(log)) return false;
-  const lines = log.split(/\r?\n/).map(line => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z\s+/, "").trim());
-  const owners = lines.filter(line => line.includes("Resolved profile ID"));
-  const results = lines.filter(line => line.includes("NO RESULTS:"));
-  const finished = lines.filter(line => line.includes("Finished! Total"));
-  const owner = owners[0]?.match(/^INFO\s+Resolved profile ID from route definition \{"username":"([\w.]+)","profileId":"\d+"\}$/);
-  const stats = finished[0]?.match(/^INFO\s+[\w:.-]+\s+Finished! Total ([1-9]\d*) requests: (\d+) succeeded, 0 failed\. \{"terminal":true\}$/);
-  return owners.length === 1 && owner?.[1]?.toLowerCase() === handle &&
-    results.length === 1 && results[0]!.replace(/^INFO\s+/, "") ===
-      `NO RESULTS: zero public posts for https://www.instagram.com/${handle}/ within the given requirements` &&
-    finished.length === 1 && Boolean(stats && stats[1] === stats[2]) &&
-    lines.some(line => /^INFO\s+\[Status message\]: Scraper finished$/.test(line));
-}
-
 export async function scrapeInstagramAccount(
   options: ScrapeInstagramAccountOptions,
 ): Promise<InstagramScrapedPost[]> {
@@ -1441,29 +1428,34 @@ export async function scrapeInstagramAccount(
       const entry = basic.items[0];
       const handle = normalizeHandle(target.fallbackUsername);
       const url = `https://www.instagram.com/${handle}/`;
-      const signal = basic.items.length === 1 && entry ? profileSignal(entry, handle) : undefined;
-      if (signal) options.onProviderSignal?.(signal);
+      let signal = basic.items.length === 1 && entry ? profileSignal(entry, handle) : undefined;
       let verified = false;
-      if (!signal && options.onVerifiedEmptyWindow && actorIdForPath === normalizeApifyActorIdForPath(DEFAULT_APIFY_ACTOR_ID) &&
-          noItemsOnly && basic.items.length === 1 && entry?.inputUrl === url && entry.url === url &&
-          Array.isArray(entry.requestErrorMessages) && entry.requestErrorMessages.length === 0 && basic.run.id &&
-          !options.resumeApify?.details && deadlineMs - Date.now() > 5_000) {
+      const exact = entry?.inputUrl === url && entry.url === url && Array.isArray(entry.requestErrorMessages);
+      // Restricted profiles sometimes produce a bare no_items row. Only a
+      // profile-specific restriction notice can classify a row without URLs.
+      if ((!signal || signal === "provider_retry_unverified") && options.onVerifiedEmptyWindow &&
+          actorIdForPath === normalizeApifyActorIdForPath(DEFAULT_APIFY_ACTOR_ID) &&
+          noItemsOnly && basic.items.length === 1 && (exact || (!entry?.inputUrl && !entry?.url)) &&
+          basic.run.id && !options.resumeApify?.details && deadlineMs - Date.now() > 5_000) {
         try {
           const response = await fetch(`${APIFY_API_BASE_URL}/logs/${encodeURIComponent(basic.run.id)}`, {
             headers: getApifyHeaders(apiToken), cache: "no-store", redirect: "error",
             signal: AbortSignal.any([abortController.signal, AbortSignal.timeout(4_000)]),
           });
           if (response.ok && Number(response.headers.get("content-length") ?? 0) <= 65_536) {
-            verified = confirmedEmptyProfileLog(await readProfileLog(response), handle);
+            const log = await readProfileLog(response);
+            if (restrictedProfileLog(log, handle)) signal = "profile_restricted";
+            else if (exact && Array.isArray(entry.requestErrorMessages)) verified = confirmedEmptyProfileLog(log, handle, entry.requestErrorMessages);
           } else {
-            if (response.status === 429 || response.status >= 500) options.onProviderSignal?.("provider_log_unavailable");
+            if (response.status === 429 || response.status >= 500) signal = "provider_log_unavailable";
             await response.body?.cancel();
           }
         } catch {
-          options.onProviderSignal?.("provider_log_unavailable");
+          signal = "provider_log_unavailable";
           verified = false;
         }
       }
+      if (!verified && signal) options.onProviderSignal?.(signal);
       if (verified) options.onVerifiedEmptyWindow?.();
       else options.onAcquisitionIssue?.({ reason: "provider_error_row" }, noItemsOnly ? "no_items" : undefined);
     }
@@ -1519,15 +1511,23 @@ export async function scrapeInstagramAccount(
         if (settledRun.status !== "SUCCEEDED" || typeof actualCharge !== "number" || !Number.isFinite(actualCharge) || actualCharge < 0) {
           throw new Error("Apify billing receipt has no verified total charge; details were not fetched.");
         }
-        const remainingChargeUsd = Math.max(0, Math.floor((runOptions.maxTotalChargeUsd - actualCharge) * 1_000_000 + 0.000001) / 1_000_000);
-        if (remainingChargeUsd < MIN_APIFY_PAID_RUN_CHARGE_USD) {
-          throw new Error("Apify logical scrape budget cannot fund complete post details; refusing an incomplete source.");
-        }
+        let remainingChargeUsd = Math.max(0, Math.floor((runOptions.maxTotalChargeUsd - actualCharge) * 1_000_000 + 0.000001) / 1_000_000);
         const detailUrls = hydrationCandidates.map((item) => {
           const code = canonicalInstagramPostCode(buildPostUrl(item));
           if (!code) throw new Error("Apify fresh source has no verified Instagram permalink for details.");
           return `https://www.instagram.com/p/${code}/`;
         });
+        // Detailed data is billed for both the post and its details. Reserve
+        // only the shortfall from the unallocated daily budget, before sending.
+        const neededMicros = Math.max(5_000, detailUrls.length * 2_300);
+        const extraMicros = neededMicros - Math.round(remainingChargeUsd * 1_000_000);
+        if (extraMicros > 0 && actualCharge <= runOptions.maxTotalChargeUsd + 1e-9 &&
+            await options.reserveDetailSupplement?.(extraMicros)) {
+          remainingChargeUsd = neededMicros / 1_000_000;
+        }
+        if (remainingChargeUsd < MIN_APIFY_PAID_RUN_CHARGE_USD) {
+          throw new Error("Apify logical scrape budget cannot fund complete post details; refusing an incomplete source.");
+        }
         return runPhase({ ...input, username: detailUrls, resultsLimit: 1, dataDetailLevel: "detailedData" }, remainingChargeUsd);
       };
       let details: Awaited<ReturnType<typeof fetchDetails>> | undefined;

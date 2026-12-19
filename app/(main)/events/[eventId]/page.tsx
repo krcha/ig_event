@@ -43,6 +43,7 @@ import {
   type EventTimeDisplaySource,
   type EventTimeStatus,
 } from "@/lib/events/event-time";
+import { estimatedVisitLabel, estimatedVisitWindow } from "@/lib/events/event-time-guidance";
 import { resolveEventTimePresentation } from "@/lib/events/event-time-presentation";
 import { SaveEventButton } from "@/components/events/save-event-button";
 import { EventShareButton } from "@/components/events/event-share-button";
@@ -372,6 +373,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
   const eventTime = resolveEventTimePresentation(event.confirmedSchedule
     ? { ...event, time: event.confirmedSchedule } : event);
   const doorsAt = event.visitorDetails?.doorsAt ?? readDoorsOnly(event);
+  const estimate = !doorsAt && eventTime.kind === "unknown" ? estimatedVisitWindow(event) : undefined;
   const visit = describeVisit(locale, event.ticketPrice, event.visitorDetails);
   const warning = visitWarning(locale, event.venueHours?.hoursJson);
   const timeLabel = eventTime.inferredEnd
@@ -471,9 +473,10 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                     label={doorsAt || eventTime.inferredEnd ? visitText(locale, "start") : publicText(locale, eventTime.heading)}
                     value={publicText(locale, timeLabel)}
                     valueClassName={eventTime.kind === "unknown" ? "font-normal" : undefined}
-                    detail={doorsAt || eventTime.venueHoursLabel || eventTime.inferredEnd ? (
+                    detail={doorsAt || estimate || eventTime.venueHoursLabel || eventTime.inferredEnd ? (
                       <div className="mt-1 space-y-1 text-xs text-muted-foreground">
                         {doorsAt ? <p data-doors-at={doorsAt}>{visitText(locale, "doors")} · {doorsAt}</p> : null}
+                        {estimate ? <p data-time-source="estimate">{estimatedVisitLabel(locale, estimate)}</p> : null}
                         {eventTime.venueHoursLabel ? (
                           <p>{publicText(locale, "Venue opening hours")} · {publicText(locale, eventTime.venueHoursLabel)}</p>
                         ) : null}

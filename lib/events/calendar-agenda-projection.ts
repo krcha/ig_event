@@ -1,4 +1,5 @@
 import "server-only";
+import { estimatedVisitWindow } from "./event-time-guidance";
 import { getEventTags } from "../taxonomy/event-categories";
 import { DISCOVERY_CATEGORY_TONES, getEventDiscoveryTaxonomy } from "../taxonomy/event-discovery";
 import { resolveEventTimePresentation } from "./event-time-presentation";
@@ -29,6 +30,7 @@ export function projectCalendarAgendaEvents(
       tags: getEventTags(event),
       mobileOrder: mobileOrder.get(event._id) ?? 0,
       sessionLabel: getEventSessionLabel(event),
+      estimatedWindow: estimatedVisitWindow({ ...event, eventTaxonomy }),
       venueHoursLabel: hours.venueHoursLabel ?? null,
       band: getCalendarTimeBandKey(event),
       presentation,

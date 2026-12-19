@@ -1,3 +1,4 @@
+import * as guidance from "../lib/events/event-time-guidance.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -79,6 +80,7 @@ function compile(file, mocks) {
     if (name === "@/lib/http/compressed-json") return compressedJson;
     if (name === "@/lib/events/agenda-sort") return agendaSort;
     if (name === "@/lib/events/venue-distance") return venueDistance;
+    if (name === "./event-time-guidance" || name === "@/lib/events/event-time-guidance") return guidance;
     if (name === "@/lib/events/event-city") return eventCity;
     if (name === "next/link") return { __esModule: true, default: "link" };
     if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_target, name) => String(name) }) };

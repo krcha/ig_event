@@ -25,6 +25,7 @@ const complete = "durableIngestionRuns:completeReceipt" as unknown as FunctionRe
 const retry = "durableIngestionRuns:releaseReceiptForRetry" as unknown as FunctionReference<"mutation">;
 const probe = "durableIngestionRuns:probeRun" as unknown as FunctionReference<"query">;
 const markProviderAttempt = "durableIngestionRuns:markReceiptProviderAttemptStarted" as unknown as FunctionReference<"mutation">;
+const reserveDetailSupplement = "durableIngestionRuns:reserveDetailSupplement" as unknown as FunctionReference<"mutation">;
 const checkpointApify = "durableIngestionRuns:recordApifyAcquisitionPhase" as unknown as FunctionReference<"mutation">;
 const markPostsPersisted = "durableIngestionRuns:markReceiptPostsPersisted" as unknown as FunctionReference<"mutation">;
 const claimProcessing = "durableIngestionRuns:claimNextProcessingReceipt" as unknown as FunctionReference<"mutation">;
@@ -412,6 +413,10 @@ export async function POST(request: Request) {
         ...(claimed.apifyAcquisition ? { resumeApify: claimed.apifyAcquisition, finalApifyReadAttempt: claimed.finalApifyReadAttempt } : {}),
         ...(claimed.supportsApifyRecovery ? {
           onVerifiedEmptyWindow: () => { verifiedEmptyWindow = true; },
+          ...(claimed.mode === "daily" && !claimed.apifyAcquisition ? {
+            reserveDetailSupplement: async (micros: number) =>
+              await convex.mutation(reserveDetailSupplement, { runId, receiptId, workerId, micros, serviceSecret }) === true,
+          } : {}),
           onProviderSignal: (signal) => { providerSignal = signal; },
           onApifyRunAccepted: async (phase, accepted, onlyPostsNewerThan) => {
             await convex.mutation(checkpointApify, { runId, receiptId, workerId, phase, accepted, onlyPostsNewerThan, serviceSecret });

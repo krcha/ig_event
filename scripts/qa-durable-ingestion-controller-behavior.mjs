@@ -14,6 +14,8 @@ const {
   releaseReceiptForRetry,
   markReceiptProviderAttemptStarted,
   recordApifyAcquisitionPhase,
+  reserveDetailSupplement,
+  reconcileDailyEvidence,
   markReceiptPostsPersisted,
   claimNextProcessingReceipt,
   releaseProcessingReceiptForRetry,
@@ -1129,6 +1131,29 @@ for (const boundary of ["no_post", "unconfirmed"]) {
   assert.equal(health.outcome, "failed");
 }
 
+{
+  const db = new MemoryDb();
+  const runId = await queue(db, "daily", ["one_profile"]);
+  const workerId = "daily-detail";
+  const { receiptId } = await claim(db, runId, workerId);
+  await startProviderAttempt(db, runId, receiptId, workerId);
+  const args = { runId, receiptId, workerId, serviceSecret: process.env.CRON_SECRET };
+  const supplement = overrides => reserveDetailSupplement._handler(ctx(db), { ...args, micros: 4000, ...overrides });
+  assert.equal(await supplement(), false);
+  await recordApifyAcquisitionPhase._handler(ctx(db), { ...args, phase: "basic",
+    onlyPostsNewerThan: new Date(Date.now() - 86_400_000).toISOString(),
+    accepted: { runId: "qa-basic", datasetId: "qa-set" } });
+  assert.equal(await supplement({ workerId: "stale" }), false);
+  const { controls } = await db.get(runId);
+  await db.patch(runId, { controls: { ...controls, budgetMicros: 13_999 } });
+  assert.equal(await supplement(), false);
+  await db.patch(runId, { controls: { ...controls, budgetMicros: 14_000 } });
+  assert.equal(await supplement(), true);
+  assert.equal(await supplement(), false);
+  assert.equal((await db.get(receiptId)).chargedMicros, 14_000);
+  assert.equal((await db.get(runId)).reservedMicros, 4000);
+}
+
 for (const detail of ["provider_error_row", "provider_no_items_unverified", "profile_private", "provider_log_unavailable",
   "profile_not_found", "profile_restricted", "provider_retry_unverified"]) {
   const db = new MemoryDb();
@@ -1178,6 +1203,25 @@ for (const detail of ["provider_error_row", "provider_no_items_unverified", "pro
   assert.equal(health.noPost, 0);
   assert.equal(health.failed, 1);
   assert.equal(health.unverified, Number(detail === "provider_no_items_unverified"));
+  if (detail === "provider_no_items_unverified") {
+    const url = "https://www.instagram.com/replay_venue/";
+    const proof = { receiptId: fetched.receiptId, handle: "replay_venue", basic: args.accepted,
+      row: { url, inputUrl: url, requestErrorMessages: [], error: "no_items", errorDescription: "Empty or private data for provided input" },
+      log: ['INFO  Resolved profile ID from route definition {"username":"replay_venue","profileId":"123"}',
+        "INFO  NO RESULTS: zero public posts for " + url + " within the given requirements",
+        'INFO  CheerioCrawler: Finished! Total 3 requests: 3 succeeded, 0 failed. {"terminal":true}',
+        "INFO  [Status message]: Scraper finished"].join("\n") };
+    const reconcile = (apply, changes) => reconcileDailyEvidence._handler(ctx(db), { runId, apply, evidence: [{ ...proof, ...changes }] });
+    assert.deepEqual(await reconcile(true, { handle: "wrong" }), ["unchanged"]);
+    assert.deepEqual(await reconcile(true, { log: proof.log + "\nERROR  access denied" }), ["unverified"]);
+    assert.deepEqual(await reconcile(false), ["no_post"]);
+    assert.equal((await probe(db, runId)).failedReceiptCount, 1);
+    assert.deepEqual(await reconcile(true), ["no_post"]);
+    assert.deepEqual(await reconcile(true), ["unchanged"]);
+    assert.equal((await probe(db, runId)).failedReceiptCount, 0);
+    assert.equal((await probe(db, runId)).terminalReceiptCount, 1);
+    assert.equal((await db.get(fetched.receiptId)).chargedMicros, 10_000);
+  }
 }
 
 {

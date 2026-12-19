@@ -8,6 +8,7 @@ import { VirtualAgendaList } from "./virtual-agenda-list";
 import { CalendarEventPreviews, CalendarEventPreviewRow } from "./calendar-event-preview";
 import { CalendarDiscoveryFilters } from "./calendar-discovery-filters";
 import { CalendarSessionFilter } from "./calendar-session-filter";
+import { estimatedVisitLabel } from "@/lib/events/event-time-guidance";
 import { useLocale } from "@/i18n/client";
 import { venueWithCity, matchesCity, matchesSession, resolveEventCity, sessionSelection } from "@/lib/events/event-city";
 import { calendarBandLabels, musicIntents, useCalendarDiscoveryFilters, type DiscoveryCategory, type DiscoveryGenre } from "./calendar-discovery-state";
@@ -90,6 +91,7 @@ function renderEventRow({ event, taxonomy }: AgendaItem, openNowActive: boolean,
           </span>)}
           <EventMetaRow event={event} presentation={{ category: event.category, tags: secondaryTags }} />
         </div>
+        {!known && event.estimatedWindow ? <p className={styles.venueHours} data-time-source="estimate">{estimatedVisitLabel(locale, event.estimatedWindow)}</p> : null}
         {venueHours ? <p className={styles.venueHours} data-time-source="venue_hours"><PublicText text={`Radno vreme mesta: ${venueHours}`} /></p> : null}
         <OpenNowStatus eventId={event._id} state={event.openNowState} />
       </div>

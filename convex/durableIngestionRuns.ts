@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { canonicalizeSourceUrlOrEmpty } from "../lib/domain/source-url";
 import { acquisitionIssue, apifyPhaseReceipt } from "./internal/durableAcquisitionValues";
 import { getBelgradeDayKey } from "../lib/pipeline/belgrade-day-key";
+import { confirmedEmptyProfileLog, restrictedProfileLog } from "../lib/scraper/apify-profile-window";
 import { ownsActiveFetchReceipt } from "../lib/pipeline/durable-ingestion-controller";
 import {
   DEFINITIVE_OUTPUT_RECOVERY_PROTOCOL,
@@ -401,6 +402,103 @@ async function applyTerminalDelta(ctx: WriteDb, run: IngestionRun, status: Termi
   await ctx.db.patch(progress._id, counts);
   return counts;
 }
+
+// Reconcile only the original, immutable acquisition. A failed receipt already
+// counts as terminal, so this never increments coverage or charges another run.
+export const reconcileDailyEvidence = internalMutation({
+  args: {
+    runId: v.id("ingestionRuns"), apply: v.boolean(),
+    evidence: v.array(v.object({
+      receiptId: v.id("ingestionRunHandleReceipts"), handle: v.string(), basic: apifyPhaseReceipt,
+      log: v.optional(v.string()),
+      row: v.optional(v.object({
+        error: v.literal("no_items"), errorDescription: v.string(), url: v.optional(v.string()),
+        inputUrl: v.optional(v.string()), requestErrorMessages: v.array(v.string()),
+      })),
+      recovered: v.optional(v.array(savedPostLinkValidator)),
+    })),
+  },
+  returns: v.array(v.string()),
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    const progress = await progressForRun(ctx, args.runId);
+    if (!run || run.mode !== "daily" || !progress || args.evidence.length > 8 ||
+        new Set(args.evidence.map(p => p.receiptId)).size !== args.evidence.length) {
+      throw new Error("Invalid daily evidence batch.");
+    }
+    const results: string[] = [];
+    const updatedAt = Date.now();
+    let resolved = 0;
+    for (const proof of args.evidence) {
+      const receipt = await ctx.db.get(proof.receiptId);
+      const acquisition = receipt?.apifyAcquisition;
+      if (!receipt || receipt.runId !== run._id || receipt.status !== "failed" || receipt.leaseOwner ||
+          receipt.handle !== proof.handle || !acquisition?.basic || acquisition.details ||
+          acquisition.basic.runId !== proof.basic.runId || acquisition.basic.datasetId !== proof.basic.datasetId) {
+        results.push("unchanged");
+        continue;
+      }
+      if (proof.recovered) {
+        const issues = receipt.acquisitionIssues ?? [];
+        const existing = receipt.savedPostLinks ?? [];
+        const links = [...existing, ...proof.recovered];
+        if (receipt.outcomeDetail !== "details_unavailable" || receipt.providerResultStatus !== "persisted" ||
+            receipt.processingFailedPostCount || receipt.failedSavedPosts?.length || !issues.length ||
+            existing.length !== receipt.persistedPostCount || links.length > SOURCE_RESULTS_LIMIT ||
+            new Set(links.map(link => link.postId)).size !== links.length ||
+            issues.length !== proof.recovered.length || !issues.every(issue =>
+              issue.reason === "details_unavailable" && proof.recovered!.some(link => link.postId === issue.postId))) {
+          results.push("unverified");
+          continue;
+        }
+        const posts = await Promise.all(links.map(link => ctx.db.get(link.scrapedPostId)));
+        if (!posts.every((post, i) => isTerminalScrapedPost(post) && post.processingOutcome !== "terminal_permanent_failure" &&
+            post.handle === receipt.handle && post.postId === links[i].postId &&
+            getScrapedPostSourceRevision(post) === links[i].sourceRevision &&
+            matchesSavedPostUrl(links[i].instagramPostUrl, post.instagramPostUrl))) {
+          results.push("incomplete");
+          continue;
+        }
+        const last = links[links.length - 1];
+        if (args.apply) await ctx.db.patch(receipt._id, {
+          status: "fetched", savedPostLinks: links, persistedPostCount: links.length, processingPostIndex: links.length - 1,
+          scrapedPostId: last.scrapedPostId, scrapedPostSourceRevision: last.sourceRevision,
+          acquisitionIssues: undefined, outcomeDetail: "verified_recovered_details", updatedAt,
+        });
+        resolved++;
+        results.push("fetched");
+        continue;
+      }
+      const row = proof.row;
+      const url = "https://www.instagram.com/" + proof.handle + "/";
+      const exact = row?.url === url && row.inputUrl === url;
+      if (!row || !proof.log || receipt.providerResultStatus || receipt.savedPostLinks?.length || receipt.scrapedPostId ||
+          receipt.persistedPostCount || receipt.acquisitionIssues?.length !== 1 ||
+          receipt.acquisitionIssues[0].reason !== "provider_error_row" ||
+          !["provider_no_items_unverified", "provider_retry_unverified"].includes(receipt.outcomeDetail ?? "") ||
+          row.errorDescription !== "Empty or private data for provided input") {
+        results.push("unchanged");
+      } else if ((exact || (!row.inputUrl && !row.url)) && restrictedProfileLog(proof.log, proof.handle)) {
+        if (args.apply) await ctx.db.patch(receipt._id, { outcomeDetail: "profile_restricted", updatedAt });
+        results.push("restricted");
+      } else if (exact && confirmedEmptyProfileLog(proof.log, proof.handle, row.requestErrorMessages)) {
+        if (args.apply) await ctx.db.patch(receipt._id, {
+          status: "no_post", providerResultStatus: "no_post", persistedPostCount: 0,
+          acquisitionIssues: undefined, outcomeDetail: "verified_no_public_posts_in_window", updatedAt,
+        });
+        resolved++;
+        results.push("no_post");
+      } else results.push("unverified");
+    }
+    const failedReceiptCount = progress.failedReceiptCount - resolved;
+    if (failedReceiptCount < 0) throw new Error("Inconsistent daily failure count.");
+    if (args.apply && resolved) {
+      await ctx.db.patch(progress._id, { failedReceiptCount });
+      if (run.status === "completed") await ctx.db.patch(run._id, { failedReceiptCount, updatedAt });
+    }
+    return results;
+  },
+});
 
 export const initializeRunProgress = internalMutation({
   args: { runId: v.id("ingestionRuns") },
@@ -1381,6 +1479,30 @@ export const markReceiptProviderAttemptStarted = mutation({
       updatedAt: now,
     });
     return { started: true };
+  },
+});
+
+// Base allowances are ring-fenced for every selected profile, including ones
+// still queued. Only a leased, checkpointed daily fetch can spend the remainder.
+export const reserveDetailSupplement = mutation({
+  args: { runId: v.id("ingestionRuns"), receiptId: v.id("ingestionRunHandleReceipts"),
+    workerId: v.string(), micros: v.number(), serviceSecret: v.optional(v.string()) },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    await requireAdminOrServiceSecret(ctx, args.serviceSecret);
+    const [run, receipt] = await Promise.all([ctx.db.get(args.runId), ctx.db.get(args.receiptId)]);
+    const now = Date.now();
+    if (!run || !receipt || run.mode !== "daily" || !ownsActiveFetchReceipt(run, receipt, args, now) ||
+        receipt.providerAttemptCount !== 1 || receipt.providerResultStatus || !receipt.apifyAcquisition?.basic ||
+        receipt.apifyAcquisition.details || receipt.chargedMicros !== run.controls.costPerProfileMicros ||
+        !Number.isSafeInteger(args.micros) || args.micros <= 0 || args.micros > 14_000 ||
+        (run.apifyBlockedUntil ?? 0) > now || (run.apifyPauseCount ?? 0) >= MAX_APIFY_PAUSES) return false;
+    const reservedMicros = run.reservedMicros + args.micros;
+    if (reservedMicros + run.selectedHandleCount * run.controls.costPerProfileMicros > run.controls.budgetMicros) return false;
+    await ctx.db.patch(run._id, { reservedMicros, updatedAt: now });
+    const chargedMicros = receipt.chargedMicros + args.micros;
+    await ctx.db.patch(receipt._id, { reservedMicros: chargedMicros, chargedMicros, updatedAt: now });
+    return true;
   },
 });
 

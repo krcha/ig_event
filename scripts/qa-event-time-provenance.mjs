@@ -1,4 +1,18 @@
 import assert from "node:assert/strict";
+import { estimatedVisitWindow, estimatedVisitLabel } from "../lib/events/event-time-guidance.ts";
+
+{
+  const base = { date: "2026-12-19", eventTaxonomy: { primaryCategory: "party", formats: [] } };
+  for (const [title, expected] of [
+    ["Žurka", "21:00–22:00"], ["Coffee matinee", "09:00–12:00"], ["Matine", "14:00–18:00"],
+    ["Brunch", "10:00–13:00"], ["Dečija žurka", "11:00–13:00"], ["Noćni market", "18:00–22:00"],
+    ["Sajam fotografije", "10:00–18:00"], ["Dečija predstava", undefined],
+    ["Radionica", undefined], ["Изложба", undefined], ["Afterparty", undefined],
+  ]) assert.equal(estimatedVisitWindow({ ...base, title }), expected);
+  assert.equal(estimatedVisitWindow({ ...base, title: "Žurka", time: "23:15" }), undefined);
+  assert.equal(estimatedVisitWindow({ ...base, venueCategory: "bar", eventTaxonomy: { primaryCategory: "food" } }), "18:00–19:00");
+  assert.match(estimatedVisitLabel("sr", "21:00–22:00"), /nije potvrđena/);
+}
 import { readFileSync } from "node:fs";
 
 import {
