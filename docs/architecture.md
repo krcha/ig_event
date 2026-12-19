@@ -224,3 +224,17 @@ paths. See `docs/vps-self-hosting.md`, `docs/self-hosted-convex.md`, and
   large data-layer rewrite. Plan it separately from self-hosting Convex.
 - Build/deploy hardening: keep `next build` in the release gate and verify
   Docker image builds with production public env values.
+
+### Events outside Belgrade
+
+Extraction accepts verified tour stops in other cities. Each occurrence must
+have its own source evidence for the stop. A promoter's home city and the
+locations of nearby schedule rows are insufficient. Public filters, directions
+and search metadata use the linked physical venue. Leave an unsupported
+location unresolved until the venue has been verified.
+
+The header city selector applies to public browsing on mobile and desktop.
+Explicit city links take precedence over the saved eventzeka_city preference.
+The first visit defaults to Belgrade. Selecting all cities also includes
+unresolved places. Exact links to an event or a venue remain accessible.
+The city must be part of any cache key for a city-specific response.

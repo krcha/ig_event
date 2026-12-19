@@ -1,7 +1,8 @@
 import { addDaysToDateKey, parseDateKeyToUtcNoon } from "../events/nightlife-date.ts";
+import { cityLabel, type CityFilter } from "../events/event-city.ts";
 import { LOCALE_LANGUAGE_TAGS, type Locale } from "../../i18n/config.ts";
 
-export function getDiscoverPageCopy(selectedDate: string, today: string, locale: Locale = "en") {
+export function getDiscoverPageCopy(selectedDate: string, today: string, locale: Locale = "en", city: CityFilter = "belgrade") {
   const date = parseDateKeyToUtcNoon(selectedDate);
   const dateLabel = date
     ? new Intl.DateTimeFormat(locale === "en" ? "en-US" : LOCALE_LANGUAGE_TAGS[locale], {
@@ -11,6 +12,19 @@ export function getDiscoverPageCopy(selectedDate: string, today: string, locale:
         timeZone: "Europe/Belgrade",
       }).format(date)
     : selectedDate;
+  if (city !== "belgrade") {
+    const location = cityLabel(city, locale) || (city === "all"
+      ? { sr: "Svi gradovi", ru: "Все города", en: "All cities" }
+      : { sr: "Ostali gradovi", ru: "Другие города", en: "Other cities" })[locale];
+    const label = { sr: "Događaji", ru: "События", en: "Events" }[locale];
+    const introduction = {
+      sr: "Koncerti, žurke, DJ nastupi i kulturni program.",
+      ru: "Концерты, вечеринки, DJ-сеты и культурные события.",
+      en: "Concerts, club nights, DJ sets and cultural events.",
+    }[locale];
+    const title = [label, location, dateLabel].join(" · ");
+    return { title, introduction, description: title + ". " + introduction };
+  }
   if (locale !== "en") {
     const when = selectedDate === today
       ? { sr: "večeras", ru: "сегодня вечером" }[locale]

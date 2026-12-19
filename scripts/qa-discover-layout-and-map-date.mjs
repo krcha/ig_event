@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as dates from "../lib/events/nightlife-date.ts";
+import * as eventCity from "../lib/events/event-city.ts";
 import * as maps from "../lib/events/event-map.ts";
 import { discoverPhotoSnapTarget } from "../lib/discover/photo-scroll-snap.ts";
 import { sortDiscoverByDistance } from "../lib/discover/distance-sort.ts";
@@ -205,7 +206,7 @@ for (const [instant, expected] of [
     react: { Suspense: "suspense" }, "react/jsx-runtime": { jsx, jsxs: jsx },
     "@/components/maps/event-calendar-map": { EventCalendarMap: "map" },
     "@/components/maps/event-map-loading": { EventMapLoading: "loading" },
-    "@/lib/events/event-map": maps, "@/lib/events/nightlife-date": dates,
+    "@/lib/events/event-city": eventCity, "@/lib/events/event-map": maps, "@/lib/events/nightlife-date": dates,
     "@/lib/events/public-events": { loadPublicCalendarEventsWindow: async value => { readWindow=value; return { events }; } },
     "@/lib/events/public-calendar-overview": { loadPublicCalendarOverviewWindow: async value => { readOverviewWindow=value; return heldOverview; } },
     "@/lib/seo/site": { SITE_ORIGIN: "https://eventzeka.com" },
@@ -230,8 +231,13 @@ for (const [instant, expected] of [
   assert.equal(readOverviewWindow.beforeDate,dates.addDaysToDateKey(expectedWeekStart,7));
   assert.equal(result.props.days.find(day => day.date === expected).eventCount, 1, "The selected chip uses the actual detail snapshot immediately.");
   assert.ok(result.props.days.filter(day => day.date !== expected).every(day => day.eventCount === undefined), "Pending weekly counts must never pretend to be zero.");
-  releaseOverview({ groups: [{ date: expectedWeekStart, count: 3 }] });
+  releaseOverview({ groups: [
+    { date: expectedWeekStart, venueValue: "id:1", count: 2 },
+    { date: expectedWeekStart, venueValue: "id:2", count: 1 },
+  ], venues: [{ value: "id:1", location: "Beograd" }, { value: "id:2", location: "Novi Sad" }] });
   const resolvedDays = await result.props.daysPromise;
+  assert.equal(resolvedDays[0].countsByCity["novi-sad"], 1);
+  assert.equal(resolvedDays[0].countsByCity.belgrade, 2);
   assert.equal(resolvedDays.find(day => day.date === expectedWeekStart).eventCount, 3, "Actual weekly counts stream independently after pins are available.");
   const metadata=await pageModule.generateMetadata({searchParams:Promise.resolve({})});
   assert.equal(metadata.title,localizedSeo.SITE_COPY[locale].mapTitle);

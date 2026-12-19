@@ -34,7 +34,7 @@ const youProfilePath = "components/auth/you-profile-panel.tsx";
 const layoutPath = "app/layout.tsx";
 const layout = requireFile(layoutPath);
 requireIncludes(layoutPath, layout, 'clerkJSVariant="headless"', "headless Clerk core for the custom auth UI");
-requireIncludes(layoutPath, layout, "<AppDocument authEnabled locale={locale}>", "global authenticated provider context with its request locale");
+requireIncludes(layoutPath, layout, "<AppDocument authEnabled locale={locale} initialCity={initialCity}>", "global authenticated provider context with its request locale");
 requireIncludes(layoutPath, layout, "<LocaleProvider locale={locale}>", "the same server-rendered locale for public client components");
 
 const authCard = requireFile(authCardPath);

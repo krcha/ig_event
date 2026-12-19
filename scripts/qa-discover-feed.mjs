@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import ts from "typescript";
+import * as cities from "../lib/events/event-city.ts";
+import { getDiscoverPageCopy } from "../lib/discover/page-copy.ts";
 import * as dates from "../lib/events/nightlife-date.ts";
 import * as discoverImages from "../lib/discover/discover-image-source.ts";
 import * as distinct from "../lib/discover/distinct-listings.ts";
@@ -46,7 +48,7 @@ const discoverPageLoaderSource = read("lib/discover/feed-page.ts");
   const date = "2026-11-17";
   const rows = Array.from({ length: 25 }, (_, i) => ({
     _id: String(i).padStart(32, "0"), artists: [], date, eventType: "live", title: "Show " + i,
-    time: "20:00", venue: "Hall", updatedAt: 1, instagramPostId: "post-" + i,
+    time: "20:00", venue: "Hall", venueLocation: "Beograd", updatedAt: 1, instagramPostId: "post-" + i,
   }));
   const show = { ...rows[4], venueId:"abc", artists:["DJ Example"], timeStatus:"confirmed" };
   const repost = { ...show, _id:"repost", instagramPostId:"another-post", title:"  SHOW   4" };
@@ -56,6 +58,7 @@ const discoverPageLoaderSource = read("lib/discover/feed-page.ts");
   rows[4]=show;
   rows.splice(14,0,repost);
   const imports = {
+    "@/lib/events/event-city": cities,
     "server-only": {}, "node:crypto": { createHash },
     "@/lib/discover/apify-posts": { enrichDiscoverEventsWithApifyPosts: async events => events },
     "@/lib/discover/discover-image-source": discoverImages, "@/lib/events/nightlife-date": dates,
@@ -83,6 +86,26 @@ const discoverPageLoaderSource = read("lib/discover/feed-page.ts");
   assert.equal(discoverImages.getDiscoverImageVersion(freshDesktop.events[0]), 2);
   assert.equal(discoverImages.getDiscoverImageVersion(freshDesktop.distanceEvents[0]), 2);
   assert.equal(fresh.mobileEvents[0].imageVersion, 2);
+  const allBefore = await api.loadDiscoverEventsPage(date, 1, "all");
+  assert.notEqual(allBefore.revision, fresh.revision, "Identical listings in two city scopes still have separate cursors.");
+  const visitors = rows.slice(0, 14).map((row, i) => ({
+    ...row, _id: "ns-" + i, venueLocation: "Jevrejska 11, Novi Sad", venue: "Synagogue", title: "NS " + i,
+  }));
+  rows.unshift(...visitors);
+  const ns = await api.loadDiscoverEventsPage(date, 1, "novi-sad");
+  assert.equal(ns.totalEvents, 14);
+  assert.equal(ns.totalPages, 2);
+  const nsDesktop = await ns.desktop;
+  assert.deepEqual(ns.mobileEvents.map(row => row._id), visitors.map(row => row._id));
+  assert.deepEqual(nsDesktop.distanceEvents.map(row => row._id), visitors.map(row => row._id));
+  const after = nsDesktop.events.at(-1)._id;
+  const nsNext = await api.loadDiscoverEventsAfter(date, after, ns.revision, "novi-sad");
+  assert.deepEqual(nsNext.events.map(row => row._id), ["ns-12", "ns-13"]);
+  assert.equal((await api.loadDiscoverEventsAfter(date, after, ns.revision, "belgrade")).feedChanged, true);
+  assert.equal((await api.loadDiscoverEventsPage(date, 1, "belgrade")).revision, fresh.revision);
+  assert.equal((await api.loadDiscoverEventsPage(date, 1, "nis")).totalEvents, 0);
+  assert.match(getDiscoverPageCopy(date, date, "sr", "novi-sad").title, /Novi Sad/);
+  assert.doesNotMatch(JSON.stringify(getDiscoverPageCopy(date, date, "en", "all")), /Belgrade/);
 }
 const discoverPostsRouteSource = read("app/api/discover/posts/route.ts");
 const discoverErrorSource = read("app/(main)/discover/error.tsx");
@@ -198,7 +221,7 @@ assertIncludes(
 );
 assertIncludes(
   discoverPageLoaderSource,
-  "getDayRevision(result.events) !== revision",
+  "getDayRevision(result.events, city) !== revision",
   "Discover should reject a changed day ordering rather than skip newly approved posts.",
 );
 assertIncludes(

@@ -15,7 +15,9 @@ import { readTravelPart } from "@/lib/travel/public-read-client";
 import { getDisplayEventTime } from "@/lib/events/event-time";
 import { addDaysToDateKey } from "@/lib/events/nightlife-date";
 import type { PublicEvent } from "@/lib/events/public-events";
-import { loadRecommendationWindow } from "@/lib/travel/recommendation-window";
+import { loadCityRecommendations } from "@/lib/travel/outing-places";
+import { getSelectedCity } from "@/lib/events/selected-city-server";
+import type { CityFilter } from "@/lib/events/event-city";
 import { formatPublicDate } from "@/lib/i18n/display";
 import { localizedMetadata } from "@/lib/i18n/seo";
 import { travelText } from "@/lib/travel/copy";
@@ -23,7 +25,7 @@ import { getEventRecommendationWindow, rankEventRecommendations } from "@/lib/tr
 
 export const revalidate = 60;
 
-type PageProps = { params: Promise<{ eventId: string }> };
+type PageProps = { params: Promise<{ eventId: string }>; searchParams?: Promise<{ city?: string | string[] }> };
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const [{ eventId }, locale] = await Promise.all([params, getLocale()]);
@@ -31,7 +33,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return localizedMetadata({ locale, path: `/next/event/${eventId}`, title, description: title, index: false });
 }
 
-export default async function CompareEventPage({ params }: PageProps) {
+export default async function CompareEventPage({ params, searchParams }: PageProps) {
+  const city = await getSelectedCity((await searchParams)?.city);
   const [{ eventId }, locale] = await Promise.all([params, getLocale()]);
   if (!isPlausibleConvexPublicId(eventId)) notFound();
 
@@ -57,7 +60,7 @@ export default async function CompareEventPage({ params }: PageProps) {
         <Link className="button-secondary min-h-10 gap-2 px-3" href={localizeHref(`/events/${reference._id}`, locale)}>
           <ArrowLeft aria-hidden="true" size={16} />{t("details")}
         </Link>
-        <Link className="button-secondary min-h-10 gap-2 px-3" href={localizeHref("/next", locale)}>
+        <Link className="button-secondary min-h-10 gap-2 px-3" href={localizeHref(`/next?city=${city}`, locale)}>
           <MapPin aria-hidden="true" size={16} />{t("useLocationInstead")}
         </Link>
       </nav>
@@ -74,16 +77,17 @@ export default async function CompareEventPage({ params }: PageProps) {
 
       <CompareTiming stage="reference" />
       <Suspense fallback={<p role="status">{t("loadingProgrammes")}</p>}>
-        <RecommendationResults reference={reference} window={window} now={now} locale={locale} />
+        <RecommendationResults city={city} reference={reference} window={window} now={now} locale={locale} />
       </Suspense>
     </main>
   );
 }
 
-async function RecommendationResults({ reference, window, now, locale }: {
+async function RecommendationResults({ city, reference, window, now, locale }: {
+  city: CityFilter;
   reference: PublicEvent; window: ReturnType<typeof getEventRecommendationWindow>; now: number; locale: Locale;
 }) {
-  const calendar = await readTravelPart(22_000, client => loadRecommendationWindow(client, window)).catch(() => null);
+  const calendar = await loadCityRecommendations(window, city, 22_000).catch(() => null);
   const t = (key: Parameters<typeof travelText>[1]) => travelText(locale, key);
   if (!calendar || calendar.error) return <CompareTiming key={now} stage="recommendations" failed />;
   const results = rankEventRecommendations(reference, calendar.events, now);

@@ -1,3 +1,4 @@
+import { matchesCity, resolveEventCity, type CityFilter } from "../events/event-city";
 import type { PublicEvent } from "../events/public-events";
 import type { RecommendationCandidate } from "./event-recommendations";
 import { getEventDiscoveryTaxonomy, type MusicGenre } from "../taxonomy/event-discovery";
@@ -112,9 +113,15 @@ function groupByVenue<T extends ProgrammeInput>(events: readonly T[]) {
   return byVenue;
 }
 
-export function projectOutingDirectory(venues: readonly PublicVenue[]): CompassPlace[] {
+export function venueInCity(venue: Pick<PublicVenue, "latitude" | "longitude" | "location">, city: CityFilter) {
+  return matchesCity(resolveEventCity({
+    venueLocation: venue.location, venueLatitude: venue.latitude, venueLongitude: venue.longitude,
+  }), city);
+}
+
+export function projectOutingDirectory(venues: readonly PublicVenue[], city: CityFilter = "all"): CompassPlace[] {
   const places = venues.filter((venue): venue is PublicVenue & Coordinates =>
-    isCoordinates(venue) && venueRequiresPhysicalDetails(venue.category));
+    isCoordinates(venue) && venueRequiresPhysicalDetails(venue.category) && venueInCity(venue, city));
   return groupPublicVenueProfiles(places).map(venue => {
     const card = venueCard(venue._id, venue.instagramHandle);
     const venueType = getCompassVenueType(venue) ?? card?.type;

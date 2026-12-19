@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import * as eventCity from "../lib/events/event-city.ts";
+
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
@@ -37,6 +39,13 @@ for (const locale of ["sr", "en", "ru"]) {
 assert.match(getEmailSignInError({ errors: [{ code: "form_code_incorrect", message: "Wrong" }] }, "fallback", "ru"), /Неверный код/u);
 assert.match(getEmailSignInError({ errors: [{ code: "form_password_incorrect" }] }, "fallback", "sr"), /nisu ispravni/u);
 
+assert.equal(eventCity.preferredCity(undefined, undefined), "belgrade");
+assert.equal(eventCity.preferredCity("nis", "belgrade"), "nis");
+assert.equal(eventCity.preferredCity(null, "novi-sad"), "novi-sad");
+assert.equal(eventCity.preferredCity("__proto__", "constructor"), "belgrade");
+assert.equal(eventCity.matchesCity("unknown", "belgrade"), false);
+assert.equal(eventCity.matchesCity("unknown", "all"), true);
+
 function loadComponent(path, imports) {
   const compiledModule = { exports: {} };
   const source = ts.transpileModule(readFileSync(path, "utf8"), {
@@ -72,6 +81,8 @@ for (const locale of ["sr", "en", "ru"]) {
     "@/components/brand/event-zeka-brand": { EventZekaBrand: "brand" },
     "@/components/navigation/profile-avatar-link": { ProfileAvatarLink: "profile" },
     "@/components/navigation/language-switcher": { LanguageSwitcher: "language-switcher" },
+    "@/components/navigation/city-switcher": { CitySwitcher: "city-switcher" },
+    "@/components/providers/city-provider": { useSelectedCity: () => "belgrade" },
     "@/components/providers/user-library-provider": { useUserLibrary: () => ({ upcomingSavedEventCount: 0 }) },
     "@/lib/seo/site": { SITE_INSTAGRAM_URL: "https://www.instagram.com/eventzeka/" },
     "@/lib/navigation/mobile-navigation": { getMobileNavigationHref, canPrefetchMobileNavigation },
@@ -91,7 +102,27 @@ for (const locale of ["sr", "en", "ru"]) {
     assert.ok(flatten(follow.children).some(node => node.type === "svg"), "Instagram icon stays present.");
   }
   assert.equal(tree.filter(node => node.type === "language-switcher").length, 2);
+  assert.equal(tree.filter(node => node.type === "city-switcher").length, 2);
   assert.ok(tree.some(node => node.type === "a" && node.props.href === `${prefix}/saved?date=2026-11-07`));
+
+  const cityWrites = [];
+  const picker = loadComponent("components/navigation/city-switcher.tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx }, react: hooks,
+    "next/navigation": { usePathname: () => prefix + "/discover", useSearchParams: () => new URLSearchParams("date=2026-12-26&page=2&venue=old"), useRouter: () => ({ replace: href => cityWrites.push(href) }) },
+    "lucide-react": { ChevronDown: icon },
+    "@/lib/events/event-city": eventCity,
+    "@/components/providers/city-provider": { useSelectedCity: () => "belgrade", useCityPreference: () => ({ city: "belgrade", save: value => cityWrites.push(value) }) },
+    "@/i18n/client": { useLocale: () => locale },
+    "@/i18n/config": { localizeHref, stripLocalePrefix },
+  });
+  const cityTree = flatten(resolve(picker.CitySwitcher()));
+  const citySelect = cityTree.find(node => node.type === "select");
+  assert.equal(citySelect.props.value, "belgrade");
+  assert.ok(cityTree.some(node => node.type === "span" && text(node) === "BG"));
+  assert.equal(cityTree.filter(node => node.type === "option").length, eventCity.cityKeys.length + 1);
+  assert.ok(cityTree.some(node => node.props?.value === "nis" && text(node) === eventCity.cities.nis[locale]));
+  citySelect.props.onChange({ currentTarget: { value: "nis" } });
+  assert.deepEqual(cityWrites, ["nis", prefix + "/discover?date=2026-12-26&city=nis"]);
 
   const switcher = loadComponent("components/navigation/language-switcher.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx },

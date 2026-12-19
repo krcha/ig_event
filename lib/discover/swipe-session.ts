@@ -47,8 +47,8 @@ export function readDiscoverSessions(raw: string | null, claimOwner?: string): D
   } catch { return {}; }
 }
 
-export function choicesForScope(day: DiscoverDayChoices | undefined, scope: DiscoverScope): DiscoverChoice[] {
-  return (day?.choices ?? []).filter(choice => scope === "all" || choice.category === scope);
+export function choicesForScope(day: DiscoverDayChoices | undefined, scope: DiscoverScope, visible?: ReadonlySet<string>): DiscoverChoice[] {
+  return (day?.choices ?? []).filter(choice => (!visible || visible.has(choice.eventId)) && (scope === "all" || choice.category === scope));
 }
 
 export function recordDiscoverChoice(day: DiscoverDayChoices | undefined, choice: DiscoverChoice): DiscoverDayChoices {
@@ -62,9 +62,9 @@ export function markDiscoverCompletion(day: DiscoverDayChoices, scope: DiscoverS
   return {...day,completedScopes:[...new Set([...day.completedScopes,scope])]};
 }
 
-export function undoDiscoverChoice(day: DiscoverDayChoices | undefined, scope: DiscoverScope): DiscoverDayChoices {
+export function undoDiscoverChoice(day: DiscoverDayChoices | undefined, scope: DiscoverScope, visible?: ReadonlySet<string>): DiscoverDayChoices {
   const current = day ?? emptyDay();
-  const last = choicesForScope(current, scope).at(-1);
+  const last = choicesForScope(current, scope, visible).at(-1);
   if (!last) return current;
   return {
     ...current,
@@ -73,11 +73,11 @@ export function undoDiscoverChoice(day: DiscoverDayChoices | undefined, scope: D
   };
 }
 
-export function restartDiscoverScope(day: DiscoverDayChoices | undefined, scope: DiscoverScope): DiscoverDayChoices {
+export function restartDiscoverScope(day: DiscoverDayChoices | undefined, scope: DiscoverScope, visible?: ReadonlySet<string>): DiscoverDayChoices {
   const current = day ?? emptyDay();
   return {
     ...current,
-    choices:current.choices.filter(choice => scope !== "all" && choice.category !== scope),
+    choices:current.choices.filter(choice => (visible && !visible.has(choice.eventId)) || (scope !== "all" && choice.category !== scope)),
     completedScopes:current.completedScopes.filter(value => scope !== "all" && value !== "all" && value !== scope),
   };
 }

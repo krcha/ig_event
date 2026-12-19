@@ -5,14 +5,15 @@ import { useState } from "react";
 import { useLocale } from "@/i18n/client";
 import { publicText } from "@/lib/i18n/public-messages";
 import { MUSIC_GENRES, type MusicGenre } from "@/lib/taxonomy/event-discovery";
-import { compassAreas, type CompassPlan, type PlanChoice } from "@/lib/travel/compass-plan";
+import type { compassAreas, CompassPlan, PlanChoice } from "@/lib/travel/compass-plan";
 import { travelText } from "@/lib/travel/copy";
 import { formatTravelDuration } from "@/lib/travel/duration";
 import { getBelgradeNow } from "@/lib/venues/venue-open-now";
 import { useUserLocation } from "./user-location";
 import styles from "./compass-flow.module.css";
 
-export function CompassPlanForm({ plan, onSubmit, onBack }: {
+export function CompassPlanForm({ areas, plan, onSubmit, onBack }: {
+  areas: typeof compassAreas;
   plan?: CompassPlan;
   onSubmit: (plan: CompassPlan) => void;
   onBack: () => void;
@@ -20,7 +21,7 @@ export function CompassPlanForm({ plan, onSubmit, onBack }: {
   const locale = useLocale();
   const t = (key: Parameters<typeof travelText>[1]) => travelText(locale, key);
   const { position, error, status, requestLocation } = useUserLocation();
-  const [start, setStart] = useState(plan?.area?.label ?? (position || plan ? "" : compassAreas[0].label));
+  const [start, setStart] = useState(plan?.area?.label ?? (position || plan ? "" : areas[0]?.label ?? ""));
   const needsGps = !start && !position;
   return <main className={styles.page} data-compass-phase="plan">
     <div className={styles.headingRow}><h1 className={styles.heading}>{t("next")}</h1>
@@ -33,7 +34,7 @@ export function CompassPlanForm({ plan, onSubmit, onBack }: {
       const mode = values.get("mode");
       const budget = String(values.get("budget")).replace(/[., ]/g, "");
       onSubmit({
-        area: compassAreas.find(area => area.label === start),
+        area: areas.find(area => area.label === start),
         budget: budget ? Number(budget) : undefined,
         maxMinutes: Number(values.get("minutes")) || undefined,
         genre: MUSIC_GENRES.find(genre => genre.key === values.get("genre"))?.key,
@@ -43,7 +44,7 @@ export function CompassPlanForm({ plan, onSubmit, onBack }: {
       <label>{t("origin")}
         <select name="origin" value={start} onChange={event => setStart(event.target.value)}>
           <option value="">{t("gps")}</option>
-          {compassAreas.map(area => <option key={area.label}>{area.label}</option>)}
+          {areas.map(area => <option key={area.label}>{area.label}</option>)}
         </select>
       </label>
       {needsGps && error ? <p role="status" className={styles.error}>{error}</p> : null}

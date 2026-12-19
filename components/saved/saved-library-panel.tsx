@@ -10,6 +10,9 @@ import type { SavedChange } from "@/lib/user-library/saved-changes";
 import { EventMetaRow } from "@/components/events/event-meta";
 import { EventSessionLabel } from "@/components/events/event-session-label";
 import { SaveEventButton } from "@/components/events/save-event-button";
+import { useSelectedCity } from "@/components/providers/city-provider";
+import { useLocale } from "@/i18n/client";
+import { matchesCity, resolveEventCity, type CityFilter } from "@/lib/events/event-city";
 import { getPublicTodayKey } from "@/lib/events/public-date";
 import { useUserLibrary } from "@/components/providers/user-library-provider";
 import { FavoriteVenueButton } from "@/components/venues/favorite-venue-button";
@@ -26,6 +29,8 @@ export type SavedLibraryEvent = {
   changes?: SavedChange[];
   reviewedNotice?: string;
   venueLocation?: string;
+  venueLatitude?: number | null;
+  venueLongitude?: number | null;
   timeStatus?: string;
   _id: string;
   title: string;
@@ -55,6 +60,9 @@ export type SavedLibraryVenue = {
   _id: string;
   name: string;
   category?: string;
+  location?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 };
 
 type SavedLibraryPanelProps = {
@@ -166,6 +174,27 @@ function normalizeVenues(venues: readonly unknown[]): SavedLibraryVenue[] {
     const candidate = venue as Partial<SavedLibraryVenue>;
     return typeof candidate._id === "string" && typeof candidate.name === "string";
   });
+}
+
+// Older device snapshots may have only a venue name. Keep them available until refreshed.
+function matchesSavedCity(location: Parameters<typeof resolveEventCity>[0], city: CityFilter) {
+  const resolved = resolveEventCity(location);
+  return resolved === "unknown" || matchesCity(resolved, city);
+}
+
+function EmptyCity({ returnPath = "/saved" }: { returnPath?: string }) {
+  const locale = useLocale();
+  const copy = {
+    sr: { title: "Nema rezultata za izabrani grad.", all: "Prikaži sve gradove" },
+    en: { title: "No results for the selected city.", all: "Show all cities" },
+    ru: { title: "В выбранном городе ничего не найдено.", all: "Показать все города" },
+  }[locale];
+  return <section className="rounded-2xl border border-dashed border-border px-4 py-8 text-center">
+    <h2 className="text-base font-semibold">{copy.title}</h2>
+    <Link className="button-secondary mt-4 min-h-11" href={`${returnPath}${returnPath.includes("?") ? "&" : "?"}city=all`}>
+      {copy.all}
+    </Link>
+  </section>;
 }
 
 function getUpcomingSavedEvents(
@@ -453,6 +482,7 @@ export function SavedLibraryPanel({
   upcomingEvents,
   returnPath,
 }: SavedLibraryPanelProps) {
+  const city = useSelectedCity();
   const {
     error: libraryError,
     favoriteVenueIds,
@@ -496,19 +526,33 @@ export function SavedLibraryPanel({
       ),
     [guest.events, upcomingEventsById],
   );
-  const hydratedFavoriteVenues = isLibraryLoaded
-    ? normalizeVenues(favoriteVenues)
-    : normalizeVenues(initialFavoriteVenues);
+  const hydratedFavoriteVenues = useMemo(
+    () => normalizeVenues(isLibraryLoaded ? favoriteVenues : initialFavoriteVenues),
+    [isLibraryLoaded, favoriteVenues, initialFavoriteVenues],
+  );
 
-  const upcomingSavedEvents = useMemo(
+  const allUpcomingSavedEvents = useMemo(
     () => getUpcomingSavedEvents(hydratedSavedEvents, activeSavedIds, outingDate),
     [activeSavedIds, hydratedSavedEvents, outingDate],
   );
+  const upcomingSavedEvents = useMemo(
+    () => allUpcomingSavedEvents.filter(event => matchesSavedCity(event, city)),
+    [allUpcomingSavedEvents, city],
+  );
   const savedEventGroups = useMemo(() => groupSavedEvents(upcomingSavedEvents), [upcomingSavedEvents]);
   const favoriteVenueItems = useMemo<FavoriteVenueWithNextEvent[]>(() => {
-    const next = nextEventsByVenue(hydratedFavoriteVenues, upcomingEvents, compareChronological);
+    const next = nextEventsByVenue(
+      hydratedFavoriteVenues,
+      upcomingEvents.filter(event => matchesSavedCity(event, city)),
+      compareChronological,
+    );
     return hydratedFavoriteVenues
       .filter((venue) => activeFavoriteIds.has(venue._id))
+      .filter(venue => matchesSavedCity({
+        venueLocation: venue.location,
+        venueLatitude: venue.latitude,
+        venueLongitude: venue.longitude,
+      }, city))
       .map((venue) => ({
         nextEvent: next.get(venue._id) ?? null,
         venue,
@@ -525,7 +569,7 @@ export function SavedLibraryPanel({
         }
         return left.venue.name.localeCompare(right.venue.name, undefined, { sensitivity: "base" });
       });
-  }, [activeFavoriteIds, hydratedFavoriteVenues, upcomingEvents]);
+  }, [activeFavoriteIds, city, hydratedFavoriteVenues, upcomingEvents]);
   const error = libraryError ?? initialError;
 
   if (!isLibraryLoaded) {
@@ -534,7 +578,7 @@ export function SavedLibraryPanel({
 
   return (
     <section className="space-y-3 sm:space-y-4">
-      <SavedUpdates guest={guest} notices={savedNotices} />
+      <SavedUpdates guest={{ ...guest, events: guest.events.filter(event => matchesSavedCity(event, city)) }} notices={savedNotices} />
       <header className="hero-panel px-4 py-4 sm:px-6 sm:py-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -633,6 +677,8 @@ export function SavedLibraryPanel({
                 </div>
               </section>
             ))
+          ) : allUpcomingSavedEvents.length > 0 ? (
+            <EmptyCity returnPath={returnPath} />
           ) : (
             <EmptyState
               body="Tap the bookmark on any event to keep it here. Past events automatically fall away from this list."
@@ -646,6 +692,8 @@ export function SavedLibraryPanel({
         <div className="space-y-2">
           {favoriteVenueItems.length > 0 ? (
             favoriteVenueItems.map((item) => <PlaceRow item={item} key={item.venue._id} />)
+          ) : hydratedFavoriteVenues.some(venue => activeFavoriteIds.has(venue._id)) ? (
+            <EmptyCity returnPath={returnPath} />
           ) : (
             <EmptyState
               body="Tap the heart beside any venue to keep it here and see its next upcoming event."

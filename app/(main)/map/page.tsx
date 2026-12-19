@@ -17,6 +17,7 @@ import {
   getCalendarDateKeyInTimeZone,
 } from "@/lib/events/nightlife-date";
 import { loadPublicCalendarEventsWindow } from "@/lib/events/public-events";
+import { resolveEventCity } from "@/lib/events/event-city";
 import { loadPublicCalendarOverviewWindow } from "@/lib/events/public-calendar-overview";
 import reviewedLocations from "@/data/venue-coordinates-2026-10-15.json";
 
@@ -74,11 +75,18 @@ async function EventMapResults({ initialNow, openNowActive, selectedDate, todayD
   const eventRequest = loadPublicCalendarEventsWindow(eventWindow);
   const daysPromise = loadPublicCalendarOverviewWindow({ beforeDate, fromDate }).then(result => {
     if (result.error) return null;
-    const counts = new Map<string, number>();
-    for (const group of result.groups) counts.set(group.date, (counts.get(group.date) ?? 0) + group.count);
+    const byVenue = new Map(result.venues.map(venue => [venue.value, resolveEventCity({ venueLocation: venue.location })]));
+    const counts = new Map<string, Record<string, number>>();
+    for (const group of result.groups) {
+      const city = byVenue.get(group.venueValue) ?? "unknown";
+      const daily = counts.get(group.date) ?? {};
+      daily[city] = (daily[city] ?? 0) + group.count;
+      counts.set(group.date, daily);
+    }
     return Array.from({ length: 7 }, (_, index) => {
       const date = addDaysToDateKey(fromDate, index);
-      return { date, eventCount: counts.get(date) ?? 0 };
+      const countsByCity = counts.get(date) ?? {};
+      return { date, countsByCity, eventCount: Object.values(countsByCity).reduce((sum, count) => sum + count, 0) };
     });
   }).catch(() => null);
   const eventResult = await eventRequest;

@@ -9,6 +9,7 @@ import { addDaysToDateKey } from "@/lib/events/nightlife-date";
 import { distinctListings } from "@/lib/discover/distinct-listings";
 import { projectMobileDiscoverEvent, type MobileDiscoverEvent } from "@/lib/discover/mobile-event";
 import { getEventPrimaryCategory } from "@/lib/taxonomy/event-categories";
+import { matchesCity, resolveEventCity, type CityFilter } from "@/lib/events/event-city";
 import { getEventSessionLabel } from "@/lib/events/event-session";
 import { resolveEventTimePresentation } from "@/lib/events/event-time-presentation";
 
@@ -63,7 +64,7 @@ function mapDistanceEvent(event: PublicEvent): DiscoverFeedEvent {
   };
 }
 
-async function loadDiscoverDayEvents(date: string): Promise<{
+async function loadDiscoverDayEvents(date: string, city: CityFilter): Promise<{
   error?: string;
   events: PublicEvent[];
 }> {
@@ -73,7 +74,7 @@ async function loadDiscoverDayEvents(date: string): Promise<{
   });
   return {
     ...(result.error ? { error: result.error } : {}),
-    events: distinctListings(result.events.filter((event) => event.date === date)),
+    events: distinctListings(result.events.filter((event) => event.date === date && matchesCity(resolveEventCity(event), city))),
   };
 }
 
@@ -81,8 +82,8 @@ async function enrichBatch(events: PublicEvent[]): Promise<DiscoverFeedEvent[]> 
   return enrichDiscoverEventsWithApifyPosts(events.map(mapPublicEvent));
 }
 
-function getDayRevision(events: PublicEvent[]): string {
-  const hash = createHash("sha256");
+function getDayRevision(events: PublicEvent[], city: CityFilter): string {
+  const hash = createHash("sha256").update(city);
   for (const event of events) {
     hash.update(JSON.stringify([event._id, event.updatedAt]));
     hash.update("\n");
@@ -90,7 +91,7 @@ function getDayRevision(events: PublicEvent[]): string {
   return hash.digest("hex");
 }
 
-export async function loadDiscoverEventsPage(date: string, requestedPage: number): Promise<{
+export async function loadDiscoverEventsPage(date: string, requestedPage: number, city: CityFilter = "belgrade"): Promise<{
   currentPage: number;
   error?: string;
   desktop: Promise<{ events: DiscoverFeedEvent[]; distanceEvents: DiscoverFeedEvent[] }>;
@@ -101,7 +102,7 @@ export async function loadDiscoverEventsPage(date: string, requestedPage: number
   totalEvents: number;
   totalPages: number;
 }> {
-  const result = await loadDiscoverDayEvents(date);
+  const result = await loadDiscoverDayEvents(date, city);
   const totalEvents = result.events.length;
   const totalPages = Math.max(1, Math.ceil(totalEvents / DISCOVER_PAGE_SIZE));
   const currentPage = Math.min(requestedPage, totalPages);
@@ -118,13 +119,13 @@ export async function loadDiscoverEventsPage(date: string, requestedPage: number
     mobileEvents: result.events.map(mapMobileEvent),
     firstEventNumber: pageEvents.length > 0 ? startIndex + 1 : 0,
     lastEventNumber: startIndex + pageEvents.length,
-    revision: getDayRevision(result.events),
+    revision: getDayRevision(result.events, city),
     totalEvents,
     totalPages,
   };
 }
 
-export async function loadDiscoverEventsAfter(date: string, afterEventId: string, revision: string): Promise<{
+export async function loadDiscoverEventsAfter(date: string, afterEventId: string, revision: string, city: CityFilter = "belgrade"): Promise<{
   cursorMissing: boolean;
   feedChanged: boolean;
   error?: string;
@@ -133,7 +134,7 @@ export async function loadDiscoverEventsAfter(date: string, afterEventId: string
   nextCursor: string | null;
   totalEvents: number;
 }> {
-  const result = await loadDiscoverDayEvents(date);
+  const result = await loadDiscoverDayEvents(date, city);
   if (result.error) {
     return {
       cursorMissing: false,
@@ -146,7 +147,7 @@ export async function loadDiscoverEventsAfter(date: string, afterEventId: string
     };
   }
 
-  if (getDayRevision(result.events) !== revision) {
+  if (getDayRevision(result.events, city) !== revision) {
     return {
       cursorMissing: false,
       feedChanged: true,

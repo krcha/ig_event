@@ -2,8 +2,9 @@
 import { PublicText, LocalizedElement } from "@/components/i18n/public-text";
 import { useLocale } from "@/i18n/client";
 import { useSearchParams } from "next/navigation";
-import { CalendarCityFilter } from "@/components/calendar/calendar-city-filter";
-import { citySelection, matchesCity, matchesSession, resolveEventCity, sessionSelection, type EventCity } from "@/lib/events/event-city";
+import { CalendarSessionFilter } from "@/components/calendar/calendar-session-filter";
+import { useSelectedCity } from "@/components/providers/city-provider";
+import { cityLabel, matchesCity, matchesSession, resolveEventCity, sessionSelection, type CityFilter } from "@/lib/events/event-city";
 import { formatPublicDate, formatEventCount } from "@/lib/i18n/display";
 import { publicText } from "@/lib/i18n/public-messages";
 
@@ -25,7 +26,7 @@ import type { PublicEvent } from "@/lib/events/public-events";
 import { cn } from "@/lib/utils";
 import "./event-calendar-map.css";
 
-type MapDay = { date: string; eventCount?: number };
+type MapDay = { date: string; eventCount?: number; countsByCity?: Record<string, number> };
 type EventCalendarMapProps = {
   selectedDate: string;
   todayDate: string;
@@ -38,10 +39,11 @@ type EventCalendarMapProps = {
 
 const MAP_KEYBOARD_DATE_KEY = "eventzeka-map-keyboard-date";
 
-function DayCount({ date, daysPromise, initialCount }: { date: string; daysPromise?: EventCalendarMapProps["daysPromise"]; initialCount?: number }) {
+function DayCount({ date, daysPromise, initialCount, city }: { date: string; city: CityFilter; daysPromise?: EventCalendarMapProps["daysPromise"]; initialCount?: number }) {
   const locale = useLocale();
   const loaded = daysPromise ? use(daysPromise) : undefined;
-  const count = loaded?.find(day => day.date === date)?.eventCount ?? initialCount;
+  const row = loaded?.find(day => day.date === date);
+  const count = row && city !== "all" ? row.countsByCity?.[city] ?? 0 : row?.eventCount ?? initialCount;
   return typeof count === "number" ? (
     <><span className="sm:hidden">{count}</span><span className="hidden sm:inline">{formatEventCount(locale, count)}</span></>
   ) : <span aria-label={publicText(locale, "Event count unavailable")}>—</span>;
@@ -103,30 +105,23 @@ export function EventCalendarMap({ initialNow, openNowActive, selectedDate, toda
   }, [initialNow]);
   const filterNow = openNowActive ? now : initialNow;
   const params = useSearchParams();
-  const city = citySelection(params.get("city"));
+  const city = useSelectedCity();
   const session = sessionSelection(params.get("session"), selectedDate);
   const mapHref = (date: string) => buildEventMapHref(date, { city });
   const eligibleEventIds = useMemo(() => JSON.stringify(
     filterEventMapEvents(events, { selectedDate, openNow: openNowActive, now: filterNow }).map((event) => event._id),
   ), [events, filterNow, openNowActive, selectedDate]);
-  const { visibleEvents, cityCounts } = useMemo(() => {
+  const visibleEvents = useMemo(() => {
     const ids = new Set<string>(JSON.parse(eligibleEventIds));
-    const cityCounts = new Map<EventCity, number>();
-    const visibleEvents = events.filter(event => {
-      if (!ids.has(event._id) || !matchesSession(event, session)) return false;
-      const eventCity = resolveEventCity(event);
-      cityCounts.set(eventCity, (cityCounts.get(eventCity) ?? 0) + 1);
-      return matchesCity(eventCity, city);
-    });
-    return { visibleEvents, cityCounts };
+    return events.filter(event => ids.has(event._id) && matchesSession(event, session) && matchesCity(resolveEventCity(event), city));
   }, [eligibleEventIds, events, city, session]);
   const { locations, unmappedEvents } = useMemo(() => buildEventMapData(visibleEvents), [visibleEvents]);
   const openNowStates = useMemo(() => openNowActive
     ? new Map(visibleEvents.map((event) => [event._id, getOpenNowEventState(event, filterNow)]))
     : new Map<string, OpenNowEventState>(), [filterNow, openNowActive, visibleEvents]);
   const openNowHref = buildEventMapHref(getEventMapOpenNowDateKey(now), { openNow: !openNowActive, city });
-  const [selection, setSelection] = useState<{ date: string; id: string } | null>(null);
-  const selectedLocationId = selection?.date === selectedDate ? selection.id : null;
+  const [selection, setSelection] = useState<{ date: string; city: CityFilter; id: string } | null>(null);
+  const selectedLocationId = selection?.date === selectedDate && selection.city === city ? selection.id : null;
   const locationCards = useRef(new Map<string, HTMLElement>());
   const selectedDayRef = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
@@ -139,22 +134,22 @@ export function EventCalendarMap({ initialNow, openNowActive, selectedDate, toda
     }
   }, [selectedDate]);
   const selectFromMap = useCallback((id: string) => {
-    setSelection({ date: selectedDate, id });
+    setSelection({ date: selectedDate, city, id });
     locationCards.current.get(id)?.scrollIntoView({
       block: "nearest",
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
     });
-  }, [selectedDate]);
+  }, [selectedDate, city]);
   const fullDateLabel = formatDate(selectedDate, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const mappedEventCount = visibleEvents.length - unmappedEvents.length;
 
   return (
     <main className="app-page event-calendar-page gap-4" data-event-map-open-now-active={openNowActive ? "true" : "false"}>
-      <h1 className="sr-only lg:hidden"><PublicText text={"Belgrade event map"} /></h1>
+      <h1 className="sr-only lg:hidden"><PublicText text={"Event map"} /></h1>
       <section className="hero-panel hidden px-4 py-5 sm:px-6 sm:py-6 lg:block">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
-            <p className="section-kicker flex items-center gap-2"><MapPin aria-hidden="true" className="h-3.5 w-3.5 text-primary" /><PublicText text={" Belgrade, day by day"} /></p>
+            <p className="section-kicker flex items-center gap-2"><MapPin aria-hidden="true" className="h-3.5 w-3.5 text-primary" />{cityLabel(city, locale) || <PublicText text={"Event map"} />}</p>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl"><PublicText text={"Find your next stop."} /></h1>
             <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground"><PublicText text={"Pick a day. See what's happening and where to go."} /></p>
           </div>
@@ -194,7 +189,7 @@ export function EventCalendarMap({ initialNow, openNowActive, selectedDate, toda
                 <span className={cn("text-[10px] font-semibold uppercase tracking-wider sm:text-xs", !selected && "text-muted-foreground")}>{formatDate(day.date, { weekday: "short" })}</span>
                 <span className="mt-1 text-xl font-semibold leading-7 sm:text-2xl">{formatDate(day.date, { day: "numeric" })}</span>
                 <span id={`event-map-count-${day.date}`} className={cn("mt-1 text-[10px] sm:text-xs", !selected && "text-muted-foreground")}>
-                  <Suspense fallback={<LoadingDayCount />}><DayCount date={day.date} initialCount={eventCount} daysPromise={selected ? undefined : daysPromise} /></Suspense>
+                  <Suspense fallback={<LoadingDayCount />}><DayCount city={city} date={day.date} initialCount={eventCount} daysPromise={selected ? undefined : daysPromise} /></Suspense>
                 </span>
               </Link>
             );
@@ -211,8 +206,8 @@ export function EventCalendarMap({ initialNow, openNowActive, selectedDate, toda
         <div className="relative h-full min-h-0 lg:h-auto">
           <EventLocationMap
             controls={<OpenNowFilter active={openNowActive} appearance="map" href={openNowHref} initialNow={initialNow} />}
-            filters={<CalendarCityFilter compact counts={cityCounts} city={city} session={session} newYear={selectedDate.endsWith("-12-31")} />}
-            fitSelection={city !== "belgrade" && [...cityCounts.keys()].some(key => key !== "belgrade" && key !== "unknown")}
+            filters={selectedDate.endsWith("-12-31") ? <CalendarSessionFilter compact session={session} /> : null}
+            fitSelection={city !== "belgrade"}
             locations={locations}
             onSelectLocation={selectFromMap}
             possibleEventIds={[...openNowStates].flatMap(([id, state]) => state === "possible" ? [id] : [])}
@@ -240,7 +235,7 @@ export function EventCalendarMap({ initialNow, openNowActive, selectedDate, toda
           <div className="min-h-0 space-y-3 p-3 lg:overflow-y-auto">
             {locations.map((location, index) => (
               <article className={cn("rounded-xl border transition-colors", selectedLocationId === location.id ? "border-primary/70 bg-primary/[0.07]" : "border-border bg-white/[0.015]")} key={location.id} ref={(element) => { if (element) locationCards.current.set(location.id, element); else locationCards.current.delete(location.id); }}>
-                <LocalizedElement as="button" aria-label={`Show ${location.name} on the map`} aria-pressed={selectedLocationId === location.id} className="flex min-h-14 w-full items-start gap-3 rounded-xl px-3 pt-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" onClick={() => setSelection({ date: selectedDate, id: location.id })} type="button">
+                <LocalizedElement as="button" aria-label={`Show ${location.name} on the map`} aria-pressed={selectedLocationId === location.id} className="flex min-h-14 w-full items-start gap-3 rounded-xl px-3 pt-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" onClick={() => setSelection({ date: selectedDate, city, id: location.id })} type="button">
                   <span aria-hidden="true" className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">{index + 1}</span>
                   <div className="min-w-0 flex-1">
                     <h3 className="text-sm font-semibold leading-5">{location.name}</h3>
@@ -265,7 +260,7 @@ export function EventCalendarMap({ initialNow, openNowActive, selectedDate, toda
               <div className="px-4 py-10 text-center">
                 <CalendarDays aria-hidden="true" className="mx-auto h-8 w-8 text-primary" />
                 <h3 className="mt-4 text-lg font-semibold"><PublicText text={openNowActive ? "No events open now" : "No events listed for this day"} /></h3>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground"><PublicText text={openNowActive ? "Check back later or choose another day to explore events." : "Try another day to see what's coming up in Belgrade."} /></p>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground"><PublicText text={"Check back later or choose another day to explore events."} /></p>
                 <Link className="button-secondary mt-5 min-h-10 gap-2 px-4 py-0 text-sm" href={mapHref(addDaysToDateKey(selectedDate, 1))} prefetch={false} scroll={false}><PublicText text={"Next day "} /><ChevronRight aria-hidden="true" className="h-4 w-4" /></Link>
               </div>
             ) : null}

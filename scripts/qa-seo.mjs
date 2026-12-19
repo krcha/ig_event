@@ -14,6 +14,7 @@ import {
   SITE_INSTAGRAM_URL,
   buildEventStartDate,
   buildEventStructuredData,
+  eventPageTitle,
   buildHomePageStructuredData,
   buildVenueOpeningHoursSpecification,
   buildVenueStructuredData,
@@ -436,7 +437,7 @@ for (const cityOnlyLocation of [
     name: "Test Club",
     location: cityOnlyLocation,
   });
-  assert.equal(cityOnlyVenue.address.addressLocality, "Belgrade");
+  assert.equal(cityOnlyVenue.address.addressLocality, cityOnlyLocation ? "Belgrade" : undefined);
   assert.equal("streetAddress" in cityOnlyVenue.address, false,
     "A city-only location must not be presented as a street address.");
 }
@@ -448,7 +449,28 @@ const nonBelgradeEvent = buildEventStructuredData(confirmedSchemaEvent({ venueLo
 assert.deepEqual(nonBelgradeEvent.location.address, {
   "@type": "PostalAddress",
   streetAddress: "Zmaj Jovina 2, Novi Sad 21000",
+  addressLocality: "Novi Sad",
+  addressCountry: "RS",
 }, "Event markup must not add Belgrade to an address in another locality.");
+
+for (const [location, locality, country, ru] of [
+  ["Ulica grada Vukovara 68, Zagreb, Hrvatska", "Zagreb", "HR", "Загреб"],
+  ["Vuka Karadžića 2, Kragujevac", "Kragujevac", "RS", "Крагуевац"],
+  ["Cara Dušana 2V, Aranđelovac", "Aranđelovac", "RS", "Аранджеловац"],
+  ["Venac vojvode Petra Bojovića 13, Sombor", "Sombor", "RS", "Сомбор"],
+  ["Jevrejska 11, Novi Sad", "Novi Sad", "RS", "Нови-Сад"],
+  ["Davidova 8, Niš", "Niš", "RS", "Ниш"],
+]) {
+  const event = confirmedSchemaEvent({ venueLocation: location, title: "Testing city labels ".repeat(8) });
+  const venue = buildVenueStructuredData({ ...updatedVenue, location });
+  assert.equal(venue.address.addressLocality, locality);
+  assert.equal(venue.address.addressCountry, country);
+  for (const locale of ["sr", "en", "ru"]) {
+    assert.deepEqual(buildEventStructuredData(event, locale).location.address, venue.address);
+    assert.ok(eventPageTitle(event, locale).endsWith(locale === "ru" ? ru : locality));
+  }
+}
+assert.equal(eventPageTitle(confirmedSchemaEvent({ venue: "Boogaloo Zagreb", venueLocation: "Vukovara 68, Zagreb" }), "sr").split("Zagreb").length, 2);
 
 const successfulEventResult = { events: [{ _id: "event-1" }] };
 const successfulVenueResult = { venues: [{ _id: "venue-1" }] };

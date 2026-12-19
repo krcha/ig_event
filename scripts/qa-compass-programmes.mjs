@@ -18,6 +18,16 @@ const event = (id, genres, { date = "2026-11-17", time = "20:00", venueId = "sou
   timeStatus: "confirmed", timeSource: "caption", status: "approved", createdAt: now - 1, updatedAt: now - 1,
   eventTaxonomy: { primaryCategory: category, categories: [category], genres, formats: [] }, ...rest,
 });
+const regionalVenues = [
+  { ...venue("hall"), location: "9. brigade 10, Niš", latitude: 43.31673, longitude: 21.90773 },
+  { ...venue("books"), location: "Bulevar Mihajla Pupina 6, Novi Sad", latitude: 45.25312, longitude: 19.84506 },
+  venue("bg"),
+];
+for (const [city, id] of [["nis", "hall"], ["novi-sad", "books"], ["belgrade", "bg"]]) {
+  assert.deepEqual(projectOutingDirectory(regionalVenues, city).map(place => place.id), [id]);
+}
+assert.equal(projectOutingDirectory(regionalVenues, "all").length, 3);
+assert.equal(projectOutingDirectory(regionalVenues, "sombor").length, 0);
 const sourceEvent = event("House now", ["house"], { time: "20:00–22:00" });
 const lateEvent = event("Rock later", ["rock"], { time: "23:00–04:00" });
 const endedEvent = event("Jazz ended", ["jazz-blues"], { time: "17:00–19:00" });
@@ -407,4 +417,12 @@ const retried = await new Promise((resolve, reject) => {
   requests.at(-1).resolve(Response.json({ places: [{ id: "restored" }] }));
 });
 assert.deepEqual(retried, [{ id: "restored" }]);
+for (const part of ["places", "programmes"]) {
+  await new Promise((resolve, reject) => {
+    requestOutingPart(part, resolve, reject, { city: "novi-sad", fetcher: pendingFetch });
+    const { url, resolve: respond } = requests.at(-1);
+    assert.equal(new URL(url, "https://eventzeka.com").searchParams.get("city"), "novi-sad");
+    respond(Response.json({ [part]: [] }));
+  });
+}
 console.log("Compass programme QA passed: time-specific programme selection, venue profiles, genre and outing contrast, evidence and arrival eligibility.");

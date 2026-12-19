@@ -33,6 +33,11 @@ import { buildIngestionVenueResolver } from "../lib/domain/venues/index.ts";
 import { extractSplitEventCandidates } from "../lib/pipeline/ingestion/parsing-schedule.ts";
 import { getEventDateFilterContext } from "../lib/pipeline/ingestion/parsing-date.ts";
 import { buildStructuredFactVariants } from "../lib/pipeline/ingestion/structured-fact-variants.ts";
+import { EVENT_EXTRACTION_SYSTEM_PROMPT } from "../lib/ai/event-extraction-prompt.ts";
+
+assert.match(EVENT_EXTRACTION_SYSTEM_PROMPT, /Include confirmed events outside Belgrade/);
+assert.match(EVENT_EXTRACTION_SYSTEM_PROMPT, /bind each date to its own physical venue and city/);
+assert.doesNotMatch(EVENT_EXTRACTION_SYSTEM_PROMPT, /outside-calendar-area|omit explicitly out-of-town/);
 
 function confirmation(evidence, source = "caption") {
   const exactEvidence = String(evidence ?? "").trim();

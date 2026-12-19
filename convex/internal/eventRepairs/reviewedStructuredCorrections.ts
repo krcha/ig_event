@@ -1,4 +1,5 @@
 import type { Doc, Id } from "../../_generated/dataModel";
+import { DomainError } from "../../../lib/domain/errors";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { isCrossPostCampaignLineageEvent } from "../../../lib/events/cross-post-campaign-aggregate-attestation";
 import { isSensibleEventTitleForApproval } from "../../../lib/events/event-title-approval";
@@ -19,6 +20,7 @@ import {
   type SourceOccurrencePlan,
 } from "../sourceOccurrenceReceipts";
 import { markSourceOccurrenceTopologyMutation } from "../sourceOccurrenceTopologyEpoch";
+import { isEventPubliclyVisible } from "../../publicationPolicy";
 import { isCanonicallyGroundedApprovedEvent } from "../../publicEventGrounding";
 import { sourceOccurrenceProvenanceRepository } from "../../repositories/sourceOccurrenceProvenance";
 import type { VenueDenormalizedFields } from "../../venueResolver";
@@ -386,10 +388,7 @@ export async function repairReviewedStructuredEventEvidenceHandler(
       "Reviewed structured correction requires service authentication.",
     );
   }
-  const moderationNote = args.moderationNote
-    .normalize("NFKC")
-    .replace(/\s+/gu, " ")
-    .trim();
+  const moderationNote = args.moderationNote.normalize("NFKC").replace(/\s+/gu, " ").trim();
   if (moderationNote.length < 20) {
     throw new Error(
       "Reviewed structured correction requires a substantive audit note.",
@@ -439,10 +438,7 @@ export async function repairReviewedStructuredEventEvidenceHandler(
     .normalize("NFKC")
     .replace(/\s+/gu, " ")
     .trim();
-  const nextVenue = args.nextVenue
-    .normalize("NFKC")
-    .replace(/\s+/gu, " ")
-    .trim();
+  const nextVenue = args.nextVenue.normalize("NFKC").replace(/\s+/gu, " ").trim();
   const nextTime = args.nextTime.normalize("NFKC").replace(/\s+/gu, " ").trim();
   const nextArtists = args.nextArtists.map((artist) =>
     artist.normalize("NFKC").replace(/\s+/gu, " ").trim(),
@@ -780,14 +776,8 @@ export async function repairReviewedStructuredEventVenueHandler(
       "Reviewed structured venue correction requires service authentication.",
     );
   }
-  const moderationNote = args.moderationNote
-    .normalize("NFKC")
-    .replace(/\s+/gu, " ")
-    .trim();
-  const nextVenue = args.nextVenue
-    .normalize("NFKC")
-    .replace(/\s+/gu, " ")
-    .trim();
+  const moderationNote = args.moderationNote.normalize("NFKC").replace(/\s+/gu, " ").trim();
+  const nextVenue = args.nextVenue.normalize("NFKC").replace(/\s+/gu, " ").trim();
   const venueEvidence = args.venueEvidence
     .normalize("NFKC")
     .replace(/\s+/gu, " ")
@@ -943,10 +933,22 @@ export async function repairReviewedStructuredEventVenueHandler(
       allowHumanReviewedStructured: true,
     });
   }
-  await assertApprovalCandidatePolicy(ctx, effectiveEvent, [event._id], {
-    expectedAmbiguousApprovedEventVersions:
-      args.expectedAmbiguousApprovedEventVersions,
+  // A secondary announcement already reviewed as a hidden copy of this
+  // public event must never become a second listing during a branch repair.
+  const duplicate = await assertApprovalCandidatePolicy(ctx, effectiveEvent, [event._id], {
+    expectedAmbiguousApprovedEventVersions: args.expectedAmbiguousApprovedEventVersions,
+    returnUniqueApprovedDuplicate: Boolean(event.venueId && event.publicationState === "publishable" &&
+      venueFields.venueId && event.venueId !== venueFields.venueId && !args.expectedAmbiguousApprovedEventVersions?.length),
   });
+  if (duplicate) {
+    const copy = await ctx.db.get(duplicate.eventId);
+    if (!copy || copy.reviewedDuplicateOf !== event._id || copy.publicationState !== "hidden" ||
+        copy.publicationReason !== "reviewed_duplicate_represented" || !venueFields.venueId ||
+        copy.venue !== nextVenue || !event.venueId || !(await isEventPubliclyVisible(ctx, event)) ||
+        await isEventPubliclyVisible(ctx, copy)) {
+      throw new DomainError("EVENT_DUPLICATE", "An approved event already exists for this canonical occurrence.");
+    }
+  }
   if (!(await isCanonicallyGroundedApprovedEvent(ctx, effectiveEvent))) {
     throw new Error(
       "Reviewed structured venue correction would not remain publicly grounded.",
@@ -1009,6 +1011,14 @@ export async function repairReviewedStructuredEventVenueHandler(
   );
   await markSourceOccurrenceTopologyMutation(ctx, { verified: true });
   await refreshCanonicalEventDerivedStates(ctx, [event._id]);
+  if (duplicate) {
+    const primary = await ctx.db.get(event._id);
+    const copy = await ctx.db.get(duplicate.eventId);
+    if (!primary || !copy || !(await isEventPubliclyVisible(ctx, primary)) ||
+        copy.reviewedDuplicateOf !== primary._id || await isEventPubliclyVisible(ctx, copy)) {
+      throw new Error("Venue correction changed the reviewed pair's publication status.");
+    }
+  }
   await writeEventAuditLog(
     ctx,
     event._id,

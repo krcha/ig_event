@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTaste } from "@/components/providers/taste-provider";
 import { sendTravelMeasurement } from "@/lib/analytics/travel-client";
 import { useUserLibrary } from "@/components/providers/user-library-provider";
@@ -12,6 +12,7 @@ import {
 
 export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:boolean;isSignedIn:boolean;userId:string|null}, events: readonly { _id: string;keys?:string[];outingDate?:string }[], active: boolean) {
   const {record}=useTaste();
+  const visibleIds = useMemo(() => new Set(events.map(event => event._id)), [events]);
   const cancelled=useRef(new Set<string>());
   const [sessions,setSessions] = useState<DiscoverSessions>({});
   const [hydrated,setHydrated] = useState(false);
@@ -106,20 +107,20 @@ export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:bo
 
   const retrySave=useCallback(()=>{attempted.current.clear();setFailedIds([]);setRetry(value=>value+1);},[]);
   const undo=useCallback((date:string,scope:DiscoverScope)=>{
-    const last=choicesForScope(memory.current[date],scope).at(-1);
+    const last=choicesForScope(memory.current[date],scope,visibleIds).at(-1);
     if(!last)return;
     record({id:"swipe:"+last.eventId,action:"undo",keys:[]});
     if(last.decision==="like" && last.autoSave) {
       if(isEventPending(last.eventId) || (savingRef.current && !savedEventIds.has(last.eventId)))cancelled.current.add(storageKey+last.eventId);
       else if(savedEventIds.has(last.eventId))void setSavedEvent(last.eventId,false);
     }
-    commit(date,day=>undoDiscoverChoice(day,scope));
-  },[commit,record,isEventPending,savedEventIds,setSavedEvent,storageKey]);
+    commit(date,day=>undoDiscoverChoice(day,scope,visibleIds));
+  },[commit,record,isEventPending,savedEventIds,setSavedEvent,storageKey,visibleIds]);
   const restart=useCallback((date:string,scope:DiscoverScope)=>{
-    const previous=choicesForScope(memory.current[date],scope);
+    const previous=choicesForScope(memory.current[date],scope,visibleIds);
     record(...previous.map(choice=>({id:"swipe:"+choice.eventId,action:"undo" as const,keys:[]})));
-    commit(date,day=>restartDiscoverScope(day,scope));
-  },[commit,record]);
+    commit(date,day=>restartDiscoverScope(day,scope,visibleIds));
+  },[commit,record,visibleIds]);
   const removeLike=useCallback(async(date:string,eventId:string)=>{
     const key=activeKey.current;
     const ownSave=memory.current[date]?.choices.find(item=>item.eventId===eventId)?.autoSave;
@@ -136,7 +137,7 @@ export function useDiscoverSelections({isLoaded,isSignedIn,userId}: {isLoaded:bo
   const acknowledged=new Set(Object.values(sessions).flatMap(day=>day.acknowledgedIds ?? []));
   const likedIds=new Set(discoverLikedIds(sessions));
   const ready=active && isLoaded && hydrated && loadedKey===storageKey && activeKey.current===storageKey;
-  return {sessions:ready?sessions:{},hydrated:ready,saving,failedIds:ready?failedIds.filter(id=>likedIds.has(id)):[],retrySave,decide,complete,undo,restart,removeLike,isEventPending,
+  return {visibleIds,sessions:ready?sessions:{},hydrated:ready,saving,failedIds:ready?failedIds.filter(id=>likedIds.has(id)):[],retrySave,decide,complete,undo,restart,removeLike,isEventPending,
     areConfirmed:(ids:readonly string[])=>ids.every(id=>acknowledged.has(id)),
     areSaved:(ids:readonly string[])=>isLibraryLoaded && ids.every(id=>savedEventIds.has(id))};
 }

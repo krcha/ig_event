@@ -157,7 +157,9 @@ import type * as repositories_reconciliationSourceContext from "../repositories/
 import type * as repositories_savedEvents from "../repositories/savedEvents.js";
 import type * as repositories_sourceOccurrenceProvenance from "../repositories/sourceOccurrenceProvenance.js";
 import type * as revertFalseCinemaAutomaticApproval from "../revertFalseCinemaAutomaticApproval.js";
+import type * as reviewedCinemaRevision from "../reviewedCinemaRevision.js";
 import type * as reviewedDrugstoreNovember2026Repairs from "../reviewedDrugstoreNovember2026Repairs.js";
+import type * as reviewedHeldProgrammes from "../reviewedHeldProgrammes.js";
 import type * as reviewedLikaCachedReceiptRecovery from "../reviewedLikaCachedReceiptRecovery.js";
 import type * as reviewedNovember2026Repairs from "../reviewedNovember2026Repairs.js";
 import type * as reviewedNovemberProgrammes from "../reviewedNovemberProgrammes.js";
@@ -340,7 +342,9 @@ declare const fullApi: ApiFromModules<{
   "repositories/savedEvents": typeof repositories_savedEvents;
   "repositories/sourceOccurrenceProvenance": typeof repositories_sourceOccurrenceProvenance;
   revertFalseCinemaAutomaticApproval: typeof revertFalseCinemaAutomaticApproval;
+  reviewedCinemaRevision: typeof reviewedCinemaRevision;
   reviewedDrugstoreNovember2026Repairs: typeof reviewedDrugstoreNovember2026Repairs;
+  reviewedHeldProgrammes: typeof reviewedHeldProgrammes;
   reviewedLikaCachedReceiptRecovery: typeof reviewedLikaCachedReceiptRecovery;
   reviewedNovember2026Repairs: typeof reviewedNovember2026Repairs;
   reviewedNovemberProgrammes: typeof reviewedNovemberProgrammes;

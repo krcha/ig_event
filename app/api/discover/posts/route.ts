@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isPlausibleConvexPublicId } from "@/lib/convex/public-id";
+import { getSelectedCity } from "@/lib/events/selected-city-server";
 import { loadDiscoverEventsAfter } from "@/lib/discover/feed-page";
 import { publicJsonResponse } from "@/lib/http/compressed-json";
 import {
@@ -34,7 +35,8 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  const batch = await loadDiscoverEventsAfter(date, after, revision);
+  const city = await getSelectedCity(request.nextUrl.searchParams.get("city") ?? undefined);
+  const batch = await loadDiscoverEventsAfter(date, after, revision, city);
   if (batch.error) {
     return NextResponse.json({ error: "Discover posts are temporarily unavailable." }, {
       headers: RESPONSE_HEADERS,

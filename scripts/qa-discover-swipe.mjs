@@ -69,6 +69,9 @@ assert.deepEqual(completedDiscoverLikes(sessions),[id(1),id(2),id(4)],"Changing 
 const undone = undoDiscoverChoice(day,"club");
 assert.equal(undone.choices.some(item=>item.eventId===id(3)),false,"Filtered undo removes the last club decision, not the later/other category.");
 assert.equal(undone.choices.some(item=>item.eventId===id(2)),true);
+const currentCityIds = new Set([id(1)]);
+assert.deepEqual(undoDiscoverChoice(day,"all",currentCityIds).choices,day.choices.slice(1),"Undo leaves other cities intact.");
+assert.deepEqual(restartDiscoverScope(day,"all",currentCityIds).choices,day.choices.slice(1),"Restart leaves other cities intact.");
 const restarted = restartDiscoverScope(day,"club");
 assert.deepEqual(restarted.choices,[choice(2,"live")],"Filtered restart keeps other-category likes.");
 assert.deepEqual(sessions["2026-10-30"],otherDay,"Restarting one day cannot erase another day.");

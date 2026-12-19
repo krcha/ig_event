@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { EventZekaBrand } from "@/components/brand/event-zeka-brand";
 import { ProfileAvatarLink } from "@/components/navigation/profile-avatar-link";
+import { CitySwitcher } from "@/components/navigation/city-switcher";
+import { useSelectedCity } from "@/components/providers/city-provider";
 import { LanguageSwitcher } from "@/components/navigation/language-switcher";
 import { useLocale } from "@/i18n/client";
 import { isPublicPagePath, localizeHref, stripLocalePrefix } from "@/i18n/config";
@@ -169,8 +171,14 @@ export function AppToolbar({ showAdminNavigation = false }: AppToolbarProps) {
   const mobileHeaderScrolls = pathname === "/" || pathname === "/calendar" ||
     pathname === "/events" || pathname === "/discover";
   const selectedDate = searchParams.get("day") || searchParams.get("date");
+  const city = useSelectedCity();
+  function cityHref(href: string): string {
+    const local = localizeHref(href, locale);
+    if (!showLocaleSwitcher || href.startsWith("/admin") || (city === "belgrade" && !searchParams.has("city"))) return local;
+    return local + (local.includes("?") ? "&" : "?") + "city=" + city;
+  }
   function mobileHref(item: ToolbarItem): string {
-    return localizeHref(getMobileNavigationHref(item.href, selectedDate), locale);
+    return cityHref(getMobileNavigationHref(item.href, selectedDate));
   }
   function itemLabel(item: ToolbarItem): string {
     const key = ({ Events: "nav.events", Discover: "nav.discover", Next: "nav.next", Map: "nav.map", Saved: "nav.saved" } as const)[item.label as "Events" | "Discover" | "Next" | "Map" | "Saved"];
@@ -236,9 +244,12 @@ export function AppToolbar({ showAdminNavigation = false }: AppToolbarProps) {
       <div className={cn("mobile-topbar", mobileHeaderScrolls && "mobile-topbar-scrolling")}>
         <div className="app-mobile-header">
           <div className="flex items-center justify-between gap-3">
-            <Link aria-label={accountText(locale, "nav.homeA11y")} className="inline-flex min-w-0" href={localizeHref("/", locale)}>
-              <EventZekaBrand compact />
-            </Link>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Link aria-label={accountText(locale, "nav.homeA11y")} className="inline-flex min-w-0" href={cityHref("/")}>
+                <EventZekaBrand compact />
+              </Link>
+              {showLocaleSwitcher ? <CitySwitcher /> : null}
+            </div>
             <div className="flex shrink-0 items-center gap-1">
               <InstagramFollowLink compact />
               {showLocaleSwitcher ? <LanguageSwitcher /> : null}
@@ -257,9 +268,12 @@ export function AppToolbar({ showAdminNavigation = false }: AppToolbarProps) {
         <div className="app-header-width">
           <div className="app-desktop-panel">
             <div className="app-header-row">
-              <Link aria-label={accountText(locale, "nav.homeA11y")} className="inline-flex w-fit" href={localizeHref("/", locale)}>
-                <EventZekaBrand showTagline />
-              </Link>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <Link aria-label={accountText(locale, "nav.homeA11y")} className="inline-flex w-fit" href={cityHref("/")}>
+                  <EventZekaBrand showTagline />
+                </Link>
+                {showLocaleSwitcher ? <CitySwitcher /> : null}
+              </div>
               <div className="app-header-controls">
                 <nav
                   aria-label={accountText(locale, "nav.global")}
@@ -279,7 +293,7 @@ export function AppToolbar({ showAdminNavigation = false }: AppToolbarProps) {
                             ? "border-primary/30 bg-primary text-primary-foreground shadow-[0_16px_34px_-22px_rgba(14,116,144,0.52)]"
                             : "border-border/75 bg-background/86 text-foreground hover:border-primary/35 hover:bg-card",
                         )}
-                        href={localizeHref(item.href, locale)}
+                        href={cityHref(item.href)}
                         key={item.href}
                         data-global-navigation="document"
                       >

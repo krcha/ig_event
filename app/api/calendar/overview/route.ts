@@ -21,7 +21,10 @@ export async function GET(request: NextRequest) {
     const [window] = getMobileWeekOverviewWindows(weekStart);
     const overview = await loadPublicCalendarOverviewWindow({ ...window, q, venue });
     if (overview.error) return unavailable();
-    return publicJsonResponse({ groups: overview.groups, venues: [], generatedAt: Date.now() }, request.headers, { headers: { "Cache-Control": "no-store" } });
+    // Venue IDs join the compact day counters to city-filtered venue options.
+    // Alias lists are only used for server-side matching, not for the weekly picker.
+    const venues = overview.venues.map(({ value, label, location }) => ({ value, label, location }));
+    return publicJsonResponse({ groups: overview.groups, venues, generatedAt: Date.now() }, request.headers, { headers: { "Cache-Control": "no-store" } });
   }
   const fromDate = `${month}-01`;
   const next = new Date(`${fromDate}T12:00:00Z`);

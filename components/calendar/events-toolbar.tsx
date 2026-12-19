@@ -9,12 +9,12 @@ import { AutoApplyFilterForm } from "./auto-apply-filter-form";
 import { OpenNowFilter } from "./open-now-filter";
 import { useEventsUi } from "./events-ui-provider";
 import { AGENDA_SORT_OPTIONS, type AgendaSortMode } from "@/lib/events/agenda-sort-options";
-import { citySelection } from "@/lib/events/event-city";
+import { CalendarVenueSelect } from "./calendar-overview";
 import { useUserLocation } from "@/components/travel/user-location";
 import styles from "./mobile-events-home.module.css";
 
-export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, now }: {
-  query?: string; sortMode: AgendaSortMode; openNowActive: boolean; openNowHref: string; now: number;
+export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, now, selectedVenueLabel }: {
+  query?: string; selectedVenueLabel?: string; sortMode: AgendaSortMode; openNowActive: boolean; openNowHref: string; now: number;
 }) {
   const { filtersOpen, setFiltersOpen } = useEventsUi();
   const { position, requestLocation } = useUserLocation();
@@ -25,8 +25,8 @@ export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, now
     if (input.current && document.activeElement !== input.current) input.current.value = query ?? "";
   }, [query]);
   const params = useSearchParams();
-  const searching = Boolean(params.get("q") || params.get("venue"));
-  const active = citySelection(params.get("city"), searching) !== citySelection(null, searching);
+  const venue = params.get("venue") || undefined;
+  const active = Boolean(venue);
 
   return <LocalizedElement as="section" className={styles.toolbar} aria-label="Pretraga i filteri">
     <AutoApplyFilterForm searchDebounceMs={300}>
@@ -38,7 +38,7 @@ export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, now
           <LocalizedElement as="input" ref={input} className={styles.search} data-calendar-mobile-search-input="true" name="q" type="search" defaultValue={query ?? ""} placeholder="Događaj, mesto ili žanr" autoComplete="off" />
         </label>
       </div>
-      <LocalizedElement as="button" className={styles.filterButton} type="button" aria-label="Filteri" title="Izbor grada" aria-expanded={filtersOpen} aria-controls="events-extra-filters" data-filters-active={active || undefined} onClick={() => setFiltersOpen(!filtersOpen)}>
+      <LocalizedElement as="button" className={styles.filterButton} type="button" aria-label="Filteri" title="Filteri" aria-expanded={filtersOpen} aria-controls="events-extra-filters" data-filters-active={active || undefined} onClick={() => setFiltersOpen(!filtersOpen)}>
         <SlidersHorizontal aria-hidden="true" size={20} />
         {active ? <span className={styles.indicator} aria-hidden="true" /> : null}
         <span className="sr-only"><PublicText text={active ? "Dodatne kontrole su aktivne." : "Otvori dodatne kontrole."} /></span>
@@ -55,6 +55,12 @@ export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, now
           {AGENDA_SORT_OPTIONS.map(option => <option key={option.value} value={option.value}><PublicText text={option.label} /></option>)}
         </LocalizedElement></label>
       </div>
+    </div>
+    <div id="events-extra-filters" hidden={!filtersOpen}>
+      {filtersOpen ? <label className="mt-2 block text-xs">
+        <span className="sr-only"><PublicText text="Venues" /></span>
+        <CalendarVenueSelect className={styles.sort} selected={venue} selectedLabel={selectedVenueLabel} />
+      </label> : null}
     </div>
     </AutoApplyFilterForm>
   </LocalizedElement>;

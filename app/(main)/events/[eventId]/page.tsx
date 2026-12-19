@@ -5,6 +5,7 @@ import { getEventContentLocales, getLocalizedEventDescription } from "@/lib/i18n
 import { localizeHref, LOCALE_LANGUAGE_TAGS } from "@/i18n/config";
 import { publicText } from "@/lib/i18n/public-messages";
 import { formatPublicDate } from "@/lib/i18n/display";
+import { resolveEventCity, venueWithCity } from "@/lib/events/event-city";
 import { eventOutingDate } from "@/lib/venues/venue-open-now";
 import { programmeKeys, programmeCredits } from "@/lib/taste/profiles";
 import { travelText } from "@/lib/travel/copy";
@@ -76,6 +77,7 @@ import {
   absoluteUrl,
   buildBreadcrumbStructuredData,
   buildEventStructuredData,
+  eventPageTitle,
   clipText,
 } from "@/lib/seo/site";
 
@@ -268,6 +270,8 @@ const loadEvent = cache(async function loadEvent(eventId: string): Promise<Event
 function buildCalendarHref(event: EventRecord): string {
   const month = event.date.slice(0, 7);
   const query = new URLSearchParams({ month, day: event.date });
+  const city = resolveEventCity(event);
+  if (city !== "belgrade" && city !== "unknown") query.set("city", city);
   return `/?${query.toString()}`;
 }
 
@@ -285,13 +289,13 @@ export async function generateMetadata({ params }: EventDetailPageProps): Promis
   const event = await loadEvent(eventId);
   if (!event) notFound();
   const date = formatSeoDate(event.date, locale);
-  const title = `${event.title} — ${event.venue}, ${SITE_COPY[locale].belgrade}`;
+  const venue = venueWithCity(event.venue, resolveEventCity(event), locale);
   const description = {
-    sr: `${event.title} — ${event.venue}, ${date}. Najavljeno vreme, izvođači i originalna objava događaja.`,
-    en: `${event.title} at ${event.venue} on ${date}. Announced time, artists and the original event announcement.`,
-    ru: `${event.title} — ${event.venue}, ${date}. Объявленное время, участники и исходный анонс события.`,
+    sr: `${event.title} — ${venue}, ${date}. Najavljeno vreme, izvođači i originalna objava događaja.`,
+    en: `${event.title} at ${venue} on ${date}. Announced time, artists and the original event announcement.`,
+    ru: `${event.title} — ${venue}, ${date}. Объявленное время, участники и исходный анонс события.`,
   }[locale];
-  return localizedMetadata({ locale, path: `/events/${event._id}`, title: clipText(title, 90), description: clipText(description, 180), type: "article", image: buildStableEventImageUrl(event), readyLocales: getEventContentLocales(event) });
+  return localizedMetadata({ locale, path: `/events/${event._id}`, title: eventPageTitle(event, locale), description: clipText(description, 180), type: "article", image: buildStableEventImageUrl(event), readyLocales: getEventContentLocales(event) });
 }
 
 function InfoTile({
@@ -383,7 +387,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
     ? buildDiscoverImageUrl(event)
     : null;
   const breadcrumbItems = [
-    { name: "Belgrade events", path: "/" },
+    { name: SITE_COPY[locale].events, path: "/" },
     ...(venueHref ? [{ name: event.venue, path: venueHref }] : []),
     { name: event.title, path: `/events/${event._id}` },
   ];
@@ -405,7 +409,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
       {eventSchema ? <JsonLd data={eventSchema} /> : null}
       <JsonLd data={buildBreadcrumbStructuredData(breadcrumbItems, locale)} />
       <LocalizedElement as="nav" aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <Link className="hover:text-primary" href="/"><PublicText text={"Belgrade events"} /></Link>
+        <Link className="hover:text-primary" href="/"><PublicText text={"Events"} /></Link>
         <span aria-hidden="true">/</span>
         {venueHref ? (
           <>

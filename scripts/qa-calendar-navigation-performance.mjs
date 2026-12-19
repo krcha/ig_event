@@ -61,6 +61,9 @@ function compile(file, mocks) {
   new Function("require", "exports", "module", output)(name => {
     if (name in mocks) return mocks[name];
     if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
+    if (name === "@/components/providers/city-provider") return { useSelectedCity: () => eventCity.preferredCity(discoveryParams.get("city")) };
+    if (name === "@/lib/events/selected-city-server") return { getSelectedCity: async city => eventCity.preferredCity(city) };
+    if (name === "@/i18n/client") return { useLocale: () => pageLocale };
     if (name === "@/i18n/server") return { getLocale: async () => pageLocale };
     if (name === "@/i18n/config") return localeConfig;
     if (name === "@/lib/i18n/display") return publicDisplay;
@@ -111,35 +114,26 @@ function nodes(tree, predicate) {
     "next/navigation": { useSearchParams: () => params },
     react: { useEffect() {}, useState: value => [value, () => {}], useRef: current => ({ current }) },
   });
-  const { CalendarCityFilter } = compile("components/calendar/calendar-city-filter.tsx", {
-    "./events-ui-provider": provider,
-    "@/i18n/client": { useLocale: () => "sr" },
-  });
-  const counts = new Map([["belgrade", 3], ["novi-sad", 1]]);
-  const filters = (options = {}) => CalendarCityFilter({ counts, city: params.get("city") ?? "belgrade", newYear: false, ...options });
-  const select = tree => nodes(tree, node => node.props?.["data-city-filter"])[0];
+  const { CalendarSessionFilter } = compile("components/calendar/calendar-session-filter.tsx", {});
+  for (const compact of [false, true]) {
+    const filter = CalendarSessionFilter({ compact, session: "matinee" });
+    assert.equal(nodes(filter, node => node.props?.["data-session-filter"])[0].props.value, "matinee");
+    assert.equal(nodes(filter, node => node.props?.["data-city-filter"]).length, 0);
+  }
   for (const expanded of [false, true, false]) {
     const toolbar = EventsToolbar({ sortMode: "popularity", openNowActive: true, openNowHref: "/", now: 0 });
     const toggle = nodes(toolbar, node => node.props?.["aria-controls"])[0];
     assert.equal(toggle.props["aria-expanded"], expanded);
-    assert.equal(Boolean(toggle.props["data-filters-active"]), params.has("city"));
-    assert.equal(nodes(toolbar, node => node.props?.hidden).length, 0);
+    assert.equal(Boolean(toggle.props["data-filters-active"]), params.has("venue"));
+    assert.equal(nodes(toolbar, node => node.props?.id === toggle.props["aria-controls"])[0].props.hidden, !expanded);
     const openNow = nodes(toolbar, node => node.type === "OpenNowFilter");
     assert.equal(openNow.length, 1);
     assert.equal(openNow[0].props.selectedSort, "popularity");
     const sort = nodes(toolbar, node => node.props?.["data-calendar-sort-select"])[0];
     assert.deepEqual(nodes(sort, node => node.type === "option").map(node => node.props.value), ["time", "popularity", "venue", "distance"]);
-    const city = select(filters());
-    assert.equal(city.props.id, toggle.props["aria-controls"]);
-    assert.equal(city.props.hidden, !expanded);
-    assert.equal(city.props.value, params.get("city") ?? "belgrade");
-    assert.equal(filters().props.hidden, !expanded);
-    assert.equal(filters({ newYear: true }).props.hidden, false);
-    assert.equal(select(filters({ compact: true })).props.hidden, false);
-    if (expanded) {
-      assert.ok(select(filters({ counts: new Map([["belgrade", 3]]) })));
-      params.set("city", "novi-sad");
-    }
+    assert.equal(nodes(toolbar, node => node.type === "CalendarVenueSelect").length, Number(expanded));
+    assert.equal(nodes(toolbar, node => node.props?.["data-city-filter"]).length, 0);
+    if (expanded) params.set("venue", "id:club");
     toggle.props.onClick();
   }
 }
@@ -172,7 +166,7 @@ const events = Array.from({ length: 8 }, (_, index) => ({
   description: index === 0 ? "For ages 5-8. Art workshop." : "Jazz live concert.",
   time: index === 0 ? "11:00" : `${19 + index % 4}:00`, timeStatus: index === 7 ? "unknown" : "confirmed",
   venue: index < 4 ? "Busy venue" : `Venue ${index}`, venueId: index < 4 ? "venue-busy" : `venue-${index}`,
-  venueHours: { hoursJson: "private-sized-hours-data" }, artists: ["Artist"], eventType: "event",
+  venueLocation: "Beograd", venueHours: { hoursJson: "private-sized-hours-data" }, artists: ["Artist"], eventType: "event",
   status: "approved", createdAt: 1, updatedAt: 1,
 }));
 const projected = projection.projectCalendarAgendaEvents(events, new Map(events.map((event, index) => [event._id, 7 - index])), new Map());
@@ -203,7 +197,7 @@ assert.equal(events[0].description, "For ages 5-8. Art workshop.", "Compact proj
     { _id: "start-only", time: "21:00", timeStatus: "confirmed", venueHours: hours([{ day: 6, start: "20:00", end: "02:00", spansNextDay: true }]) },
     { _id: "outside-opening", time: "19:00", timeStatus: "confirmed", venueHours: hours([{ day: 6, start: "20:00", end: "02:00", spansNextDay: true }]) },
     { _id: "first-session", time: "17:00", timeStatus: "confirmed", venueHours: hours([{ day: 6, start: "10:00", end: "18:00" }, { day: 6, start: "20:00", end: "02:00", spansNextDay: true }]) },
-  ].map(event => ({ title: event._id, venue: "Place", date: "2026-10-31", timeStatus: "unknown", ...event }));
+  ].map(event => ({ title: event._id, venue: "Place", venueLocation: "Beograd", date: "2026-10-31", timeStatus: "unknown", ...event }));
   const compact = projection.projectCalendarAgendaEvents(fallbackEvents, new Map(), new Map());
   const VirtualAgendaList = Object.assign(({ items, children }) => items.map(children), { qaRender: true });
   const { CalendarAgenda } = compile("components/calendar/calendar-agenda.tsx", {
@@ -343,7 +337,11 @@ for (const mobile of [false, true]) for (const sortMode of ["time", "popularity"
   assert.deepEqual(holidayIds({ session: "matinee" }), ["afternoon", "doors", "tbd"]);
   assert.deepEqual(holidayIds({ session: "evening" }), ["evening", "doors", "tbd"]);
   assert.deepEqual(holidayIds({ city: "novi-sad" }), ["away"]);
-  for (const query of [{ city: "all" }, { venue: "id:away" }, { q: "Petrovaradin" }]) assert.ok(holidayIds(query).includes("away"));
+  assert.ok(holidayIds({ city: "all" }).includes("away"));
+  for (const query of [{ venue: "id:away" }, { q: "Petrovaradin" }]) {
+    assert.ok(!holidayIds(query).includes("away"));
+    assert.deepEqual(holidayIds({ ...query, city: "novi-sad" }), ["away"]);
+  }
   const target = new URLSearchParams({ day: "2027-01-01" });
   copyCalendarDiscoveryFilters(target, new URLSearchParams({ city: "novi-sad", session: "matinee" }));
   assert.equal(target.get("city"), "novi-sad");
@@ -597,12 +595,35 @@ try {
   assert.equal(calls, 5, "The month picker must request its own range.");
 } finally { globalThis.fetch = originalFetch; Date.now = originalNow; }
 
+{
+  const overview = compile("components/calendar/calendar-overview.tsx", {
+    react: { createContext: () => ({}) }, "next/navigation": {},
+    "@/lib/events/calendar-overview-data": { buildCalendarOverviewPresentation },
+    "@/lib/events/calendar-overview-client": {},
+    "@/lib/taxonomy/event-categories": categories,
+  });
+  const venueData = { ...data, venues: [
+    { value: "id:a", location: "Dunavska 21, Novi Sad" },
+    { value: "id:b", location: " Beograd" },
+    { value: "id:c", location: "Trg Republike 2" },
+  ] };
+  const home = overview.calendarOverviewForCity(venueData, "belgrade", { "id:c": "belgrade" });
+  assert.deepEqual(home.venues.map(v => v.value), ["id:b", "id:c"]);
+  assert.ok(home.groups.every(group => group.venueValue === "id:b" || group.venueValue === "id:c"));
+  const away = overview.calendarOverviewForCity(venueData, "novi-sad", {});
+  assert.deepEqual(away.venues.map(v => v.value), ["id:a"]);
+  assert.ok(away.groups.some(group => group.venueValue === "id:a"));
+  assert.equal(overview.calendarOverviewForCity(venueData, "all", {}), venueData, "City changes must reuse the same cached overview.");
+}
+
 const apiCalls = [];
 const api = compile("app/api/calendar/overview/route.ts", {
   "next/server": require("next/server.js"),
   "@/lib/events/nightlife-date": nightlife,
   "@/lib/events/mobile-week": week,
-  "@/lib/events/public-calendar-overview": { loadPublicCalendarOverviewWindow: async args => { apiCalls.push(args); return { groups: [], venues: [] }; } },
+  "@/lib/events/public-calendar-overview": { loadPublicCalendarOverviewWindow: async args => { apiCalls.push(args); return { groups: [], venues: [
+    { value: "id:a", label: "Club", location: "Novi Sad", names: ["Club", "Alias"] },
+  ] }; } },
 });
 const response = await api.GET(new NextRequest("https://eventzeka.com/api/calendar/overview?month=2026-10&weekStart=2026-10-30"));
 assert.equal(response.status, 200);
@@ -615,6 +636,8 @@ assert.equal(apiCalls.length, 2, "Invalid counter ranges must not dispatch backe
 apiCalls.length = 0;
 const weekOverview = await api.GET(new NextRequest("https://eventzeka.com/api/calendar/overview?scope=week&month=2026-10&weekStart=2026-10-30&q=jazz&venue=id%3Aa"));
 assert.equal(weekOverview.status, 200);
+assert.deepEqual((await weekOverview.json()).venues, [{ value: "id:a", label: "Club", location: "Novi Sad" }],
+  "Weekly venue options must provide the city lookup without repeating the server-side aliases.");
 assert.deepEqual(apiCalls, [{ fromDate: "2026-10-30", beforeDate: "2026-11-06", q: "jazz", venue: "id:a" }], "The initial strip reads exactly seven days with the current search and venue filters.");
 apiCalls.length = 0;
 const monthOverview = await api.GET(new NextRequest("https://eventzeka.com/api/calendar/overview?scope=month&month=2026-11&weekStart=2026-10-30"));

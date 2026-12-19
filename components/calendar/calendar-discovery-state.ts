@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import type { CalendarTimeBandKey } from "@/lib/events/calendar-time-band-definitions";
 import { DISCOVERY_CATEGORIES, MUSIC_GENRES } from "@/lib/taxonomy/event-discovery";
 import { normalizeHiddenEventCategories } from "@/lib/taxonomy/event-categories";
-import { citySelection } from "@/lib/events/event-city";
+import { useSelectedCity } from "@/components/providers/city-provider";
 
 export type DiscoveryCategory = (typeof DISCOVERY_CATEGORIES)[number]["key"];
 export type DiscoveryGenre = (typeof MUSIC_GENRES)[number]["key"];
@@ -26,7 +26,7 @@ export function useCalendarDiscoveryFilters() {
   const genre = params.get("genre");
   const format = params.get("format");
   const hide = params.get("hide");
-  const city = citySelection(params.get("city"), Boolean(params.get("venue") || params.get("q")));
+  const city = useSelectedCity();
   const requestedSession = params.get("session");
   return useMemo(() => {
     const hiddenCategories = normalizeHiddenEventCategories(hide?.split(",") ?? []);

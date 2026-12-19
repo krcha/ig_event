@@ -1,3 +1,4 @@
+import type { CityFilter } from "../events/event-city";
 import type { CompassPlace, CompassProgramme } from "./compass";
 
 export type OutingParts = {
@@ -32,7 +33,7 @@ export function requestOutingPart<K extends OutingPart>(
   part: K,
   ready: (rows: OutingParts[K]) => void,
   failed: () => void,
-  options: { fetcher?: typeof fetch; timeoutMs?: number } = {},
+  options: { city?: CityFilter; fetcher?: typeof fetch; timeoutMs?: number } = {},
 ) {
   const controller = new AbortController();
   let finished = false;
@@ -42,7 +43,10 @@ export function requestOutingPart<K extends OutingPart>(
     failed();
   };
   const timeout = setTimeout(() => { controller.abort(); fail(); }, options.timeoutMs ?? 18_000);
-  const url = part === "places" ? "/api/travel/places" : "/api/travel/places?view=programmes";
+  const query = new URLSearchParams();
+  if (part === "programmes") query.set("view", part);
+  if (options.city) query.set("city", options.city);
+  const url = query.size ? `/api/travel/places?${query}` : "/api/travel/places";
   void (options.fetcher ?? fetch)(url, { cache: "no-store", signal: controller.signal })
     .then(async response => {
       if (!response.ok) throw new Error("Listings unavailable.");

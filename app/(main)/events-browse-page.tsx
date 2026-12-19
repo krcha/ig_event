@@ -12,7 +12,9 @@ import { EventsToolbar } from "@/components/calendar/events-toolbar";
 import { normalizeAgendaSortMode, sortAgendaEvents } from "@/lib/events/agenda-sort";
 import { CalendarScrollRestoration } from "@/components/calendar/calendar-scroll-restoration";
 import { CalendarAgenda } from "@/components/calendar/calendar-agenda";
-import { CalendarOverviewProvider } from "@/components/calendar/calendar-overview";
+import { getSelectedCity } from "@/lib/events/selected-city-server";
+import { matchesCity, resolveEventCity, type EventCity } from "@/lib/events/event-city";
+import { BelgradeGuide, CalendarOverviewProvider, CalendarSelectedDayTotal } from "@/components/calendar/calendar-overview";
 import type { CalendarDaySnapshot } from "@/lib/events/calendar-overview-data";
 import { projectCalendarAgendaEvents } from "@/lib/events/calendar-agenda-projection";
 import type { CalendarEventSummary } from "@/lib/events/calendar-agenda-types";
@@ -22,7 +24,7 @@ import { MobileWeekCalendar } from "@/components/calendar/mobile-week-calendar";
 import { getMobileWeekDateKeys } from "@/lib/events/mobile-week";
 import { getLocale } from "@/i18n/server";
 import { LOCALE_LANGUAGE_TAGS } from "@/i18n/config";
-import { eventNoun, formatPublicDate, publicDayHeading, publicDayLabel } from "@/lib/i18n/display";
+import { formatPublicDate, publicDayHeading, publicDayLabel } from "@/lib/i18n/display";
 import { getHomeFaqItems } from "@/lib/i18n/seo";
 import mobileStyles from "@/components/calendar/mobile-events-home.module.css";
 import type { EventCategoryKind } from "@/components/events/event-meta";
@@ -42,6 +44,7 @@ export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
 
 type CalendarSearchParams = {
+  city?: string | string[];
   month?: string | string[];
   day?: string | string[];
   venue?: string | string[];
@@ -234,9 +237,10 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
     fromDate: selectedDayKey,
     beforeDate: addDaysToDateKey(selectedDayKey, 1),
   };
-  const [loaded, venueSelection] = await Promise.all([
+  const [loaded, venueSelection, city] = await Promise.all([
     loadPublicCalendarEventsWindow({ ...eventWindow, includeEventTaxonomy: true }),
     resolveCalendarVenueSelection(requestedVenue, { fromDate: monthStartKey, beforeDate: formatDateKey(nextMonthStart), q: selectedSearchQuery }),
+    getSelectedCity(resolvedSearchParams?.city),
   ]);
   const error = loaded.error ?? venueSelection.error;
   const selectedVenueLabel = venueSelection.value ? (venueSelection.value.startsWith("id:") ? venueSelection.label : undefined)
@@ -256,6 +260,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const selectedDayAgendaEvents: CalendarEventSummary[] = [];
   const selectedDayCategoryCounts = createEmptyDayCategoryCounts();
   const selectedDayGroups = new Map<string, CalendarDaySnapshot["groups"][number]>();
+  const selectedVenueCities: Record<string, EventCity> = {};
   let selectedDayEventCount = 0;
 
   for (const event of events) {
@@ -268,18 +273,20 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
 
     const summary = toCalendarEventSummary(event);
     const category = getDayCategory(summary);
-    selectedDayCategoryCounts[category] += 1;
-    if (!hiddenDayCategorySet.has(category)) selectedDayEventCount += 1;
-    if (!openNowActive) {
-      const venueValue = getPublicEventVenueFilterValue(summary);
-      const groupKey = `${category}:${venueValue}`;
-      const group = selectedDayGroups.get(groupKey);
-      if (group) {
-        group.count += 1;
-        group.legacyVenueMatchCount += 1;
-      } else {
-        selectedDayGroups.set(groupKey, { date: selectedDayKey, category, venueValue, count: 1, legacyVenueMatchCount: 1 });
-      }
+    const venueValue = getPublicEventVenueFilterValue(summary);
+    const eventCity = resolveEventCity(summary);
+    selectedVenueCities[venueValue] = eventCity;
+    if (matchesCity(eventCity, city)) {
+      selectedDayCategoryCounts[category] += 1;
+      if (!hiddenDayCategorySet.has(category)) selectedDayEventCount += 1;
+    }
+    const groupKey = `${category}:${venueValue}`;
+    const group = selectedDayGroups.get(groupKey);
+    if (group) {
+      group.count += 1;
+      group.legacyVenueMatchCount += 1;
+    } else {
+      selectedDayGroups.set(groupKey, { date: selectedDayKey, category, venueValue, count: 1, legacyVenueMatchCount: 1 });
     }
     selectedDayAgendaEvents.push(summary);
   }
@@ -323,10 +330,11 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
     <CalendarOverviewProvider
       options={{ month: monthParam, weekStart: todayKey, q: selectedSearchQuery, venue: venueSelection.value }}
       openNow={openNowActive}
+      selectedVenueCities={selectedVenueCities}
       selectedDay={{ date: selectedDayKey, groups: [...selectedDayGroups.values()] }}
     >
     <main className={cn("app-page", mobileStyles.home)} data-mobile-week-home="true">
-      <JsonLd data={buildHomePageStructuredData(selectedDayAgendaEvents, locale)} />
+      <JsonLd data={buildHomePageStructuredData(selectedDayAgendaEvents.filter(event => matchesCity(selectedVenueCities[getPublicEventVenueFilterValue(event)], city)), locale)} />
       <CalendarScrollRestoration />
       <section className={mobileStyles.intro} aria-labelledby="events-heading">
         <picture>
@@ -335,12 +343,12 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
             height={skylineWide.height} src={skylineWide.src} width={skylineWide.width} />
         </picture>
         <div><h1 className={mobileStyles.heading} id="events-heading" lang={LOCALE_LANGUAGE_TAGS[locale]}>{publicDayHeading(locale, selectedDayKey, todayKey)}</h1>
-          <p className={mobileStyles.total}><span data-calendar-mobile-day-count="true">{selectedDayEventCount}</span> {eventNoun(locale, selectedDayEventCount)} {locale === "sr" ? "ukupno" : locale === "ru" ? "всего" : "in total"}</p>
+          <p className={mobileStyles.total}><CalendarSelectedDayTotal /></p>
         </div>
         <p className={mobileStyles.selectedDate}>{dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1)}</p>
       </section>
-      <MobileWeekCalendar days={mobileWeekDays} selectedDayCount={openNowActive ? undefined : selectedDayEventCount} selectedDayKey={selectedDayKey} todayKey={todayKey} />
-      <EventsToolbar query={selectedSearchQuery} sortMode={selectedSortMode} openNowActive={openNowActive} openNowHref={openNowHref} now={now} />
+      <MobileWeekCalendar days={mobileWeekDays} selectedDayKey={selectedDayKey} todayKey={todayKey} />
+      <EventsToolbar selectedVenueLabel={selectedVenueLabel} query={selectedSearchQuery} sortMode={selectedSortMode} openNowActive={openNowActive} openNowHref={openNowHref} now={now} />
       {venueSelection.value ? <p className="mb-2 text-xs text-muted-foreground"><PublicText text={"Izabrano mesto: "} />{selectedVenueLabel} · <Link href={`/${buildQueryString({ ...baseFilters, month: monthParam, day: selectedDayKey, venue: undefined })}`} prefetch={false} scroll={false} data-calendar-client-navigation="true" className="text-primary underline underline-offset-4"><PublicText text={"Poništi"} /></Link></p> : null}
       {error ? <p className="py-4 text-sm text-destructive" role="alert"><PublicText text={error} /></p> : <CalendarAgenda
         key={JSON.stringify([selectedDayKey, venueSelection.value, selectedSearchQuery, hiddenCategoriesParam, selectedSortMode, openNowActive])}
@@ -348,7 +356,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
         openNowActive={openNowActive} selectedDay={selectedDayKey} sortMode={selectedSortMode} hasActiveFilters={hasActiveFilters}
         clearFiltersHref={`/${buildQueryString({ month: monthParam, day: selectedDayKey })}`} />}
 
-      <section
+      <BelgradeGuide><section
         aria-labelledby="belgrade-events-guide"
         className={mobileStyles.guide}
       >
@@ -376,7 +384,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
             ))}
           </div>
         </div>
-      </section>
+      </section></BelgradeGuide>
     </main>
     </CalendarOverviewProvider>
   );

@@ -355,7 +355,7 @@ export function EventLocationMap({ className, controls, filters, fitSelection, l
       function resetMap() {
         map.setView(BELGRADE_CENTER, BELGRADE_ZOOM, { animate: false });
       }
-      resetMapRef.current = resetMap;
+      resetMapRef.current = showSelection;
       function showSelection() {
         if (fitSelection && mapLocations.length) {
           map.fitBounds(mapLocations.map(point => [point.latitude, point.longitude] as [number, number]),
@@ -417,12 +417,12 @@ export function EventLocationMap({ className, controls, filters, fitSelection, l
 
   return (
     <div className={cn("event-map-shell relative isolate h-full min-w-0 overflow-hidden rounded-[1.25rem] border border-border lg:h-auto", className)}>
-      <LocalizedElement as="div" aria-label="Event locations in Belgrade. Use arrow keys to pan and plus or minus to zoom." className="event-location-map h-full w-full lg:h-[620px]" ref={containerRef} />
+      <LocalizedElement as="div" aria-label="Event locations. Use arrow keys to pan and plus or minus to zoom." className="event-location-map h-full w-full lg:h-[620px]" ref={containerRef} />
       {status === "loading" || status === "failed" ? (
         <div className="pointer-events-none absolute inset-0 z-[500] flex items-center justify-center bg-card/90 px-6 text-center">
           <div>
             {status === "loading" ? <LoaderCircle aria-hidden="true" className="mx-auto mb-3 h-6 w-6 animate-spin text-primary" /> : <MapPin aria-hidden="true" className="mx-auto mb-3 h-6 w-6 text-primary" />}
-            <p role="status" className="text-sm text-muted-foreground"><PublicText text={status === "loading" ? "Loading Belgrade map..." : "Map unavailable. Please reload to try again."} /></p>
+            <p role="status" className="text-sm text-muted-foreground"><PublicText text={status === "loading" ? "Loading map..." : "Map unavailable. Please reload to try again."} /></p>
           </div>
         </div>
       ) : null}
@@ -435,8 +435,8 @@ export function EventLocationMap({ className, controls, filters, fitSelection, l
                 {locationStatus === "locating" ? <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" /> : <LocateFixed aria-hidden="true" className={cn("size-3.5", locationStatus === "ready" && "text-blue-400")} />}
                 <PublicText text={locationStatus === "locating" ? "Locating..." : "My location"} />
               </LocalizedElement>
-              <LocalizedElement as="button" aria-label="Reset map to Belgrade" className="button-secondary h-8 min-h-8 shrink-0 gap-1.5 whitespace-nowrap bg-card/95 px-2 py-0 text-[11px] leading-none shadow-lg sm:px-2.5" onClick={() => { mapRef.current?.closePopup(); resetMapRef.current?.(); }} type="button">
-                <Expand aria-hidden="true" className="size-3.5" /><PublicText text={"Belgrade"} /></LocalizedElement>
+              <LocalizedElement as="button" aria-label={fitSelection ? "Show all pins" : "Reset map to Belgrade"} className="button-secondary h-8 min-h-8 shrink-0 gap-1.5 whitespace-nowrap bg-card/95 px-2 py-0 text-[11px] leading-none shadow-lg sm:px-2.5" onClick={() => { mapRef.current?.closePopup(); resetMapRef.current?.(); }} type="button">
+                <Expand aria-hidden="true" className="size-3.5" /><PublicText text={fitSelection ? "Show all pins" : "Belgrade"} /></LocalizedElement>
             </>
           ) : null}
         </div>

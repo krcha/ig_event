@@ -1,4 +1,6 @@
 "use client";
+
+import type { CityFilter } from "@/lib/events/event-city";
 import { useTaste } from "@/components/providers/taste-provider";
 import { discoverDeck } from "@/lib/taste/deck";
 import { PublicText, LocalizedElement, PublicDate } from "@/components/i18n/public-text";
@@ -77,6 +79,7 @@ type DiscoverPagination = {
 };
 
 type DiscoverFeedProps = {
+  city: CityFilter;
   dateTabs: DiscoverDateTab[];
   error?: string;
   events: DiscoverFeedEvent[];
@@ -197,6 +200,7 @@ function EmptyDiscoverState({ error }: { error?: string }) {
 }
 
 export function DesktopDiscoverFeed({
+  city,
   dateTabs,
   error,
   events,
@@ -238,8 +242,8 @@ export function DesktopDiscoverFeed({
     else if(sort==="recommended")order.current=displayedEvents.map(e=>e._id);
   },[displayedEvents,ready,sort]);
   const hasEvents = displayedEvents.length > 0;
-  const fallbackHref = `/discover?date=${encodeURIComponent(selectedDate)}&page=${nextPage}`;
-  const reloadHref = `/discover?date=${encodeURIComponent(selectedDate)}`;
+  const fallbackHref = `/discover?city=${city}&date=${encodeURIComponent(selectedDate)}&page=${nextPage}`;
+  const reloadHref = `/discover?city=${city}&date=${encodeURIComponent(selectedDate)}`;
 
   const loadMore = useCallback(async () => {
     if (!hasMore || !nextCursor || inFlight.current) {
@@ -250,7 +254,7 @@ export function DesktopDiscoverFeed({
     setLoading(true);
     setLoadError(null);
     try {
-      const query = new URLSearchParams({ date: selectedDate, after: nextCursor, revision });
+      const query = new URLSearchParams({ city, date: selectedDate, after: nextCursor, revision });
       const response = await fetch(`/api/discover/posts?${query}`, { cache: "no-store" });
       const batch = (await response.json()) as DiscoverBatchResponse;
       if (!response.ok) {
@@ -287,7 +291,7 @@ export function DesktopDiscoverFeed({
       inFlight.current = false;
       setLoading(false);
     }
-  }, [hasMore, nextCursor, revision, selectedDate]);
+  }, [city, hasMore, nextCursor, revision, selectedDate]);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -313,7 +317,7 @@ export function DesktopDiscoverFeed({
           <div className={styles.profile}>
             <div className={styles.avatar}><EventZekaMark /></div>
             <div className={styles.profileCopy}>
-              <div className={styles.profileTitle}><h1><PublicText text={"Discover Belgrade"} /></h1><span className={styles.count}><strong>{pagination.totalEvents}</strong>{" "}{eventNoun(locale, pagination.totalEvents)}</span></div>
+              <div className={styles.profileTitle}><h1><PublicText text={city === "belgrade" ? "Discover Belgrade" : "Discover"} /></h1><span className={styles.count}><strong>{pagination.totalEvents}</strong>{" "}{eventNoun(locale, pagination.totalEvents)}</span></div>
               <p className={styles.subline}>{subline}</p>
               <p className={styles.intro}>{introduction}</p>
             </div>

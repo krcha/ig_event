@@ -1,5 +1,6 @@
 "use client";
 
+import type { CityFilter } from "@/lib/events/event-city";
 import { useTaste } from "@/components/providers/taste-provider";
 import { discoverDeck } from "@/lib/taste/deck";
 import { PublicText, LocalizedElement } from "@/components/i18n/public-text";
@@ -30,6 +31,7 @@ import { useDiscoverViewportFit } from "./use-discover-viewport-fit";
 import styles from "./mobile-discover.module.css";
 
 type MobileDiscoverProps = {
+  city: CityFilter;
   authEnabled: boolean;
   error?: string;
   events: MobileDiscoverEvent[];
@@ -77,7 +79,7 @@ function AuthenticatedDiscover(props:SwipeDiscoverProps) {
   return <SwipeDiscover {...props} identity={{isLoaded,isSignedIn,userId}} />;
 }
 
-function SwipeDiscover({active,authEnabled,error,events,initialScope,selectedDate,today,identity}:SwipeDiscoverProps & {identity:DiscoverIdentity}) {
+function SwipeDiscover({active,authEnabled,city,error,events,initialScope,selectedDate,today,identity}:SwipeDiscoverProps & {identity:DiscoverIdentity}) {
   const locale = useLocale();
   const router = useRouter();
   const [navigating,startNavigation] = useTransition();
@@ -101,7 +103,11 @@ function SwipeDiscover({active,authEnabled,error,events,initialScope,selectedDat
   const generation = useRef(0);
   const gesture = useRef<{id:number;x:number;y:number;startX:number;startY:number;lastX:number;lastAt:number;velocity:number;card:HTMLElement;dragging:boolean;maxDistance:number;photo:boolean}|null>(null);
   const dates = useMemo(()=>Array.from({length:7},(_,index)=>addDaysToDateKey(today,index)),[today]);
-  const dayChoices = selection.sessions[selectedDate];
+  const day = selection.sessions[selectedDate];
+  const { visibleIds } = selection;
+  const dayChoices = useMemo(() => day && {
+    ...day, choices: choicesForScope(day, "all", visibleIds),
+  }, [day, visibleIds]);
   const history = dayChoices?.choices ?? [];
   const seen = new Set(history.map(choice=>choice.eventId));
   useEffect(()=>{
@@ -133,7 +139,7 @@ function SwipeDiscover({active,authEnabled,error,events,initialScope,selectedDat
   const activeCount = queue.filter(event=>seen.has(event._id)).length;
   const locked = busy || navigating || !selection.hydrated;
   const scopeLabel = publicText(locale, scope === "all" ? "sve kategorije" : labels[scope]);
-  const returnUrl = localizeHref(`/discover?date=${selectedDate}&category=${scope}`, locale);
+  const returnUrl = localizeHref(`/discover?date=${selectedDate}&category=${scope}&city=${city}`, locale);
   const waitingForSave = selection.saving || (!selection.failedIds.length && !selection.areConfirmed(liked.map(event=>event._id)));
 
   const markPosterSettled = useCallback((eventId: string) => {
@@ -247,7 +253,7 @@ function SwipeDiscover({active,authEnabled,error,events,initialScope,selectedDat
   }}>
     <h1 className="sr-only"><PublicText text={"Discover događaji"} /></h1>
     <div className={styles.session}>
-      <label className={styles.dayLabel}><CalendarDays aria-hidden="true" size={16}/><span className="sr-only"><PublicText text={"Dan za Discover"} /></span><LocalizedElement as="select" aria-label="Dan za Discover" disabled={locked} onChange={event=>startNavigation(()=>router.push(`/discover?date=${event.target.value}&category=${scope}`))} value={selectedDate}>
+      <label className={styles.dayLabel}><CalendarDays aria-hidden="true" size={16}/><span className="sr-only"><PublicText text={"Dan za Discover"} /></span><LocalizedElement as="select" aria-label="Dan za Discover" disabled={locked} onChange={event=>startNavigation(()=>router.push(`/discover?date=${event.target.value}&category=${scope}&city=${city}`))} value={selectedDate}>
         {!dates.includes(selectedDate)?<option value={selectedDate}>{dateLabel(selectedDate,locale)}</option>:null}
         {dates.map(date=><option key={date} value={date}>{date===today?`${publicText(locale,"Today")} · ${dateLabel(date,locale)}`:date===addDaysToDateKey(today,1)?`${publicText(locale,"Tomorrow")} · ${dateLabel(date,locale)}`:dateLabel(date,locale)}</option>)}
       </LocalizedElement></label>

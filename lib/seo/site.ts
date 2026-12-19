@@ -1,3 +1,4 @@
+import { addressCity, cities, resolveEventCity, venueWithCity } from "../events/event-city.ts";
 import { getVenueCoordinates } from "../venues/coordinates.ts";
 import { getVenueBranches } from "../venues/branch-addresses.ts";
 import type { ConfirmedEventSchemaFacts } from "../events/confirmed-event-schema-facts.ts";
@@ -77,8 +78,8 @@ type EventStructuredData = {
     hasMap?: string;
     address: {
       "@type": "PostalAddress";
-      addressCountry?: "RS";
-      addressLocality?: "Belgrade";
+      addressCountry?: string;
+      addressLocality?: string;
       streetAddress: string;
     };
     geo?: {
@@ -96,8 +97,8 @@ type EventStructuredData = {
 
 type VenueAddress = {
   "@type": "PostalAddress";
-  addressCountry: string;
-  addressLocality: string;
+  addressCountry?: string;
+  addressLocality?: string;
   addressRegion?: string;
   streetAddress?: string;
 };
@@ -107,7 +108,7 @@ type VenueStructuredData = {
   "@id": string;
   "@type": "LocalBusiness";
   address: VenueAddress | VenueAddress[];
-  areaServed: {
+  areaServed?: {
     "@type": "City";
     name: string;
   };
@@ -323,14 +324,21 @@ export function buildVenueOpeningHoursSpecification(
     candidate.closes === entry.closes) === index);
 }
 
+export function eventPageTitle(event: EventStructuredDataInput, locale: Locale) {
+  const venue = venueWithCity(event.venue, resolveEventCity(event), locale);
+  const suffix = ` — ${venue}`;
+  return clipText(event.title, Math.max(24, 90 - suffix.length)) + suffix;
+}
+
 function getStreetAddress(location: string | null | undefined): string | null {
   const trimmed = location?.trim();
-  if (
-    !trimmed ||
-    /^(?:belgrade|beograd|београд)(?:,\s*(?:serbia|srbija|србија|rs))?$/iu.test(trimmed)
-  ) {
-    return null;
-  }
+  if (!trimmed) return null;
+  const city = addressCity(trimmed);
+  if (city && trimmed.split(",").every(part => {
+    const value = part.replace(/\b\d{5}\b/gu, "").trim();
+    return cities[city].name.test(value) ||
+      /^(?:serbia|srbija|србија|rs|hrvatska|croatia|hr|france|fr)$/iu.test(value);
+  })) return null;
 
   return trimmed;
 }
@@ -354,7 +362,7 @@ export function buildEventStructuredData(
   const coordinates = getVenueCoordinates(event.venueLatitude, event.venueLongitude);
   const venueUrl = absoluteUrl(`/venues/${facts.venueId}`, locale);
   const venueIdentityUrl = absoluteUrl(`/venues/${facts.venueId}`);
-  const hasBelgradeLocality = /(?:^|[^\p{L}])(?:belgrade|beograd|београд)(?=[^\p{L}]|$)/iu.test(streetAddress);
+  const city = addressCity(streetAddress);
   const location: EventStructuredData["location"] = {
     "@type": "Place",
     "@id": `${venueIdentityUrl}#place`,
@@ -362,7 +370,7 @@ export function buildEventStructuredData(
     address: {
       "@type": "PostalAddress",
       streetAddress,
-      ...(hasBelgradeLocality ? { addressCountry: "RS", addressLocality: "Belgrade" } : {}),
+      ...(city ? { addressCountry: cities[city].country, addressLocality: cities[city].en } : {}),
     },
     ...(coordinates
       ? {
@@ -395,17 +403,16 @@ export function buildVenueStructuredData(
   venue: VenueStructuredDataInput,
   locale: Locale = "en",
 ): VenueStructuredData {
-  const locationLabel = venue.location?.trim() || "Belgrade";
   const streetAddress = getStreetAddress(venue.location);
   const branches = getVenueBranches(streetAddress);
-  const explicitCity = locationLabel.match(
-    /,\s*(?:\d{5}\s+)?(Niš|Novi Sad|Kruševac|Čačak|Palić|Sopot)(?:\s+\d{5})?(?:,\s*(?:Srbija|Serbia))?$/iu,
-  )?.[1];
-  const city = explicitCity ?? "Belgrade";
+  const city = resolveEventCity({
+    venueLocation: venue.location, venueLatitude: venue.latitude, venueLongitude: venue.longitude,
+  });
+  const place = city === "other" || city === "unknown" ? null : cities[city];
+  const locationLabel = venue.location?.trim() || place?.[locale];
   const address = (street: string | null): VenueAddress => ({
     "@type": "PostalAddress",
-    addressCountry: "RS",
-    addressLocality: city,
+    ...(place ? { addressCountry: place.country, addressLocality: place.en } : {}),
     ...(venue.neighborhood ? { addressRegion: venue.neighborhood } : {}),
     ...(street ? { streetAddress: street } : {}),
   });
@@ -425,15 +432,8 @@ export function buildVenueStructuredData(
     "@id": `${identityUrl}#place`,
     "@type": "LocalBusiness",
     address: branches.length ? branches.map(branch => address(branch.address)) : address(streetAddress),
-    areaServed: {
-      "@type": "City",
-      name: city,
-    },
-    description: explicitCity ? `${venue.name} — ${locationLabel}` : {
-      sr: `${venue.name} u Beogradu. Događaji, lokacija i zvanični Instagram profil na Event Zeka.`,
-      en: `${venue.name} is ${venue.category ? `a ${venue.category.toLowerCase()} venue` : "an event venue"} in Belgrade. Find upcoming events, location details, and the official Instagram profile on Event Zeka.`,
-      ru: `${venue.name}, Белград. События, адрес и официальный профиль Instagram на Event Zeka.`,
-    }[locale],
+    ...(place ? { areaServed: { "@type": "City" as const, name: place.en } } : {}),
+    description: [venue.name, locationLabel].filter(Boolean).join(" — "),
     ...(coordinates
       ? {
           geo: {

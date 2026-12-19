@@ -1,3 +1,4 @@
+import { resolveEventCity, venueWithCity } from "@/lib/events/event-city";
 import { getLocale as getMetadataLocale } from "@/i18n/server";
 import { LOCALE_LANGUAGE_TAGS, type Locale } from "@/i18n/config";
 import { formatPublicDate } from "@/lib/i18n/display";
@@ -94,7 +95,7 @@ function formatVenueCategory(value: string | null | undefined): string {
 }
 
 function getLocationLabel(venue: PublicVenue): string {
-  return [venue.location, venue.neighborhood].filter(Boolean).join(", ") || "Belgrade";
+  return [venue.location?.trim(), venue.neighborhood?.trim()].filter(Boolean).join(", ");
 }
 
 function getDirectionsHref(venue: PublicVenue): string {
@@ -102,6 +103,7 @@ function getDirectionsHref(venue: PublicVenue): string {
   if (coordinates) {
     return `https://www.google.com/maps/search/?api=1&query=${coordinates.latitude},${coordinates.longitude}`;
   }
+  if (!venue.location?.trim()) return "";
 
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
     `${venue.name} ${getLocationLabel(venue)}`,
@@ -109,10 +111,8 @@ function getDirectionsHref(venue: PublicVenue): string {
 }
 
 function getInstagramHref(venue: PublicVenue): string {
-  return (
-    venue.instagramProfileUrl ||
-    `https://www.instagram.com/${venue.instagramHandle.replace(/^@+/, "")}/`
-  );
+  const handle = venue.instagramHandle.trim().replace(/^@+/, "");
+  return venue.instagramProfileUrl?.trim() || (handle ? `https://www.instagram.com/${handle}/` : "");
 }
 
 function getVenueInitials(name: string): string {
@@ -221,6 +221,8 @@ function VenueAvatar({
 
 function VenueBio({ venue }: { venue: PublicVenue }) {
   const branches = getVenueBranches(venue.location);
+  const location = getLocationLabel(venue);
+  const directions = getDirectionsHref(venue);
   return (
     <div className="space-y-1.5 text-sm leading-6 text-muted-foreground">
       <p className="font-medium text-foreground"><PublicText text={formatVenueCategory(venue.category)} /></p>
@@ -238,17 +240,17 @@ function VenueBio({ venue }: { venue: PublicVenue }) {
         </ul>
       ) : (
         <>
-          <p className="flex items-center gap-1.5">
+          {location ? <p className="flex items-center gap-1.5">
             <MapPin className="h-3.5 w-3.5 flex-none text-primary" />
-            <span>{getLocationLabel(venue)}</span>
-          </p>
-          <LocalizedElement as="a"
+            <span>{location}</span>
+          </p> : null}
+          {directions ? <LocalizedElement as="a"
             className="inline-flex items-center gap-1.5 font-semibold text-primary hover:text-primary/80"
-            href={getDirectionsHref(venue)}
+            href={directions}
             rel="noreferrer"
             target="_blank"
           >
-            <MapPin className="h-3.5 w-3.5" /><PublicText text={"Open directions"} /></LocalizedElement>
+            <MapPin className="h-3.5 w-3.5" /><PublicText text={"Open directions"} /></LocalizedElement> : null}
         </>
       )}
     </div>
@@ -298,13 +300,13 @@ function ProfileActions({
           variant="full"
         />
       ) : null}
-      <LocalizedElement as="a"
+      {instagramHref ? <LocalizedElement as="a"
         className="button-secondary min-h-9 gap-2 px-4 py-0"
         href={instagramHref}
         rel="noreferrer"
         target="_blank"
       >
-        <Instagram className="h-4 w-4" /><PublicText text={"Instagram"} /></LocalizedElement>
+        <Instagram className="h-4 w-4" /><PublicText text={"Instagram"} /></LocalizedElement> : null}
     </div>
   );
 }
@@ -368,13 +370,11 @@ export async function generateMetadata({ params }: VenuePageProps): Promise<Meta
   if (error) throw new Error(`Failed to load public venue metadata: ${error}`);
   if (!venue) notFound();
   const location = getLocationLabel(venue);
-  const description = {
-    sr: `${venue.name} — ${location}. Događaji, informacije o mestu i zvanični Instagram profil.`,
-    en: `${venue.name} in ${location}: events, venue information and the official Instagram profile.`,
-    ru: `${venue.name} — ${location}. События, информация о месте и официальный профиль Instagram.`,
-  }[locale];
+  const city = resolveEventCity({ venueLocation: venue.location, venueLatitude: venue.latitude, venueLongitude: venue.longitude });
+  const title = city === "belgrade" ? venue.name : venueWithCity(venue.name, city, locale);
+  const description = [venue.name, location, SITE_COPY[locale].venueTitle].filter(Boolean).join(" — ");
   const imageEvent = [...upcomingEvents, ...historyEvents].find(event => hasDiscoverImageSource(event));
-  return localizedMetadata({ locale, path: `/venues/${venue._id}`, title: `${venue.name} — ${SITE_COPY[locale].venueTitle}`, description: clipText(description, 180), image: imageEvent ? buildDiscoverImageUrl(imageEvent) : null });
+  return localizedMetadata({ locale, path: `/venues/${venue._id}`, title: `${title} — ${SITE_COPY[locale].venueTitle}`, description: clipText(description, 180), image: imageEvent ? buildDiscoverImageUrl(imageEvent) : null });
 }
 
 export default async function VenuePage({ params }: VenuePageProps) {
@@ -418,8 +418,8 @@ export default async function VenuePage({ params }: VenuePageProps) {
           <JsonLd data={buildVenueStructuredData(venue, locale)} />
           <JsonLd
             data={buildBreadcrumbStructuredData([
-              { name: "Belgrade events", path: "/" },
-              { name: "Belgrade venues", path: "/venues/directory" },
+              { name: SITE_COPY[locale].events, path: "/" },
+              { name: SITE_COPY[locale].venues, path: "/venues/directory" },
               { name: venue.name, path: `/venues/${venue._id}` },
             ], locale)}
           />
@@ -428,7 +428,7 @@ export default async function VenuePage({ params }: VenuePageProps) {
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
         {venue ? (
           <LocalizedElement as="nav" aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <Link className="hover:text-primary" href="/"><PublicText text={"Belgrade events"} /></Link>
+            <Link className="hover:text-primary" href="/"><PublicText text={"Events"} /></Link>
             <span aria-hidden="true">/</span>
             <Link className="hover:text-primary" href="/venues/directory"><PublicText text={"Venues"} /></Link>
             <span aria-hidden="true">/</span>
@@ -452,7 +452,7 @@ export default async function VenuePage({ params }: VenuePageProps) {
                       <h1 className="truncate text-2xl font-semibold leading-tight text-foreground sm:text-4xl">
                         {venue.name}
                       </h1>
-                      <LocalizedElement as="a"
+                      {instagramHref && venue.instagramHandle.trim() ? <LocalizedElement as="a"
                         className="mt-1 inline-flex max-w-full items-center gap-1.5 truncate text-sm font-semibold text-muted-foreground hover:text-primary"
                         href={instagramHref}
                         rel="noreferrer"
@@ -460,7 +460,7 @@ export default async function VenuePage({ params }: VenuePageProps) {
                       >
                         <Instagram className="h-4 w-4 flex-none" />
                         <span className="truncate">@{venue.instagramHandle}</span>
-                      </LocalizedElement>
+                      </LocalizedElement> : null}
                     </div>
 
                     <ProfileActions

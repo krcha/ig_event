@@ -3,6 +3,7 @@ export const MAX_PUBLIC_VENUE_DIRECTORY_PAGE_SIZE = 50;
 
 export function buildPublicVenueDirectoryPageHref(params: {
   category?: string;
+  city?: string;
   page?: string;
   q?: string;
   upcoming?: string;

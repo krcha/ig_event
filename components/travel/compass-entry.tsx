@@ -3,10 +3,12 @@
 import dynamic from "next/dynamic";
 import { LoaderCircle } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSelectedCity } from "@/components/providers/city-provider";
+import type { CityFilter } from "@/lib/events/event-city";
 import { sendTravelMeasurement } from "@/lib/analytics/travel-client";
 import { useLocale } from "@/i18n/client";
 import { attachOutingProgrammes, requestOutingPart, type OutingPart, type OutingParts } from "@/lib/travel/outing-request";
-import type { CompassPlan } from "@/lib/travel/compass-plan";
+import { compassAreas, type CompassPlan } from "@/lib/travel/compass-plan";
 import { travelText } from "@/lib/travel/copy";
 import { CompassLocationStep } from "./compass-location-step";
 import { useUserLocation } from "./user-location";
@@ -29,7 +31,7 @@ function LoadingPlaces() {
   return <section className={styles.step} role="status"><LoaderCircle size={22} className="motion-safe:animate-spin" aria-hidden="true" />{travelText(locale, "loadingPlaces")}</section>;
 }
 
-function useOutingPart<K extends OutingPart>(part: K, enabled: boolean, denied: boolean) {
+function useOutingPart<K extends OutingPart>(part: K, city: CityFilter, enabled: boolean, denied: boolean) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{ value?: OutingParts[K]; status: "loading" | "ready" | "error" }>({ status: "loading" });
   useEffect(() => {
@@ -41,8 +43,8 @@ function useOutingPart<K extends OutingPart>(part: K, enabled: boolean, denied: 
     return requestOutingPart(part, value => setState({ value, status: "ready" }), () => {
       sendTravelMeasurement({ kind: "travel", stage: part, outcome: "error" });
       setState({ status: "error" });
-    });
-  }, [enabled, denied, attempt, part]);
+    }, { city });
+  }, [enabled, denied, attempt, part, city]);
   const refresh = useCallback(() => {
     if (state.status === "error") sendTravelMeasurement({ kind: "travel", stage: part, outcome: "retry" });
     setAttempt(previous => previous + 1);
@@ -51,6 +53,11 @@ function useOutingPart<K extends OutingPart>(part: K, enabled: boolean, denied: 
 }
 
 export function CompassEntry() {
+  const city = useSelectedCity();
+  return <CityCompass key={city} city={city} />;
+}
+
+function CityCompass({ city }: { city: CityFilter }) {
   const locale = useLocale();
   const { position, status } = useUserLocation();
   const [editing, setEditing] = useState(false);
@@ -68,8 +75,14 @@ export function CompassEntry() {
     visit.reported.add(part);
     sendTravelMeasurement({ kind: "travel", stage: part, outcome: "ready", ms: Math.round(performance.now() - visit.start) });
   }, []);
-  const directory = useOutingPart("places", hasLocation, status === "error");
-  const lineup = useOutingPart("programmes", hasLocation, status === "error");
+  const localOrigins = city !== "belgrade" && city !== "all";
+  const directory = useOutingPart("places", city, hasLocation || localOrigins, status === "error");
+  const lineup = useOutingPart("programmes", city, hasLocation, status === "error");
+  const areas = useMemo(() => localOrigins
+    ? (directory.value ?? []).map(({ name, latitude, longitude, address }) => ({
+      label: [name, address].filter(Boolean).join(" · "), latitude, longitude,
+    }))
+    : compassAreas, [localOrigins, directory.value]);
   useEffect(() => { if (hasLocation) void importFlow().catch(() => {}); }, [hasLocation]);
   useEffect(() => { if (hasLocation && lineup.status === "ready") markReady("programmes"); }, [hasLocation, lineup.status, markReady]);
   const places = useMemo(() => {
@@ -77,7 +90,7 @@ export function CompassEntry() {
     return attachOutingProgrammes(directory.value, lineup.value);
   }, [directory.value, lineup.value]);
 
-  if (editing || (plan && !hasLocation)) return <CompassPlanForm plan={plan}
+  if (editing || (plan && !hasLocation)) return <CompassPlanForm areas={areas} plan={plan}
     onSubmit={next => { setPlan(next); setEditing(false); }}
     onBack={() => { setPlan(undefined); setEditing(false); }} />;
   const edit = () => setEditing(true);
@@ -85,7 +98,7 @@ export function CompassEntry() {
     onRetryProgrammes={lineup.refresh} onFirstPlace={markReady} plan={plan} onEditPlan={edit} />;
   return <main className={styles.page} data-compass-phase={hasLocation ? "confirm" : "locate"}>
     <div className={styles.headingRow}><div><h1 className={styles.heading}>{travelText(locale, "next")}</h1></div></div>
-    {!hasLocation ? <CompassLocationStep onArea={setArea} onEditPlan={edit} /> : directory.status === "error" ? <section className={styles.step}>
+    {!hasLocation ? <CompassLocationStep areas={areas} onArea={setArea} onEditPlan={edit} /> : directory.status === "error" ? <section className={styles.step}>
       <p role="status" className={styles.error}>{travelText(locale, "placesLoadError")}</p>
       <button className={styles.secondary} type="button" onClick={directory.refresh}>{travelText(locale, "refresh")}</button>
       {plan ? <button className={styles.textButton} type="button" onClick={edit}>{travelText(locale, "editPlan")}</button> : null}

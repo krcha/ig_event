@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { ClerkProvider } from "@clerk/nextjs";
+import { CityProvider } from "@/components/providers/city-provider";
+import { getSelectedCity } from "@/lib/events/selected-city-server";
+import type { CityFilter } from "@/lib/events/event-city";
 import { AppToolbar } from "@/components/navigation/app-toolbar";
 import { NavigationFeedback } from "@/components/navigation/navigation-feedback";
 import { VisitorTracker } from "@/components/analytics/visitor-tracker";
@@ -94,30 +97,34 @@ const clerkAppearance = {
 };
 
 function AppDocument({
+  initialCity,
   authEnabled = false,
   locale,
   children,
 }: {
+  initialCity: CityFilter;
   authEnabled?: boolean;
   locale: Locale;
   children: React.ReactNode;
 }) {
   const appContent = (
-    <div className="min-h-screen">
-      <Suspense fallback={null}>
-        <NavigationFeedback />
-        <VisitorTracker />
-      </Suspense>
-      <Suspense fallback={null}>
-        <AppToolbar />
-      </Suspense>
-      <EventsUiProvider>
-        {children}
+    <CityProvider initialCity={initialCity}>
+      <div className="min-h-screen">
         <Suspense fallback={null}>
-          <InstallPrompt />
+          <NavigationFeedback />
+          <VisitorTracker />
         </Suspense>
-      </EventsUiProvider>
-    </div>
+        <Suspense fallback={null}>
+          <AppToolbar />
+        </Suspense>
+        <EventsUiProvider>
+          {children}
+          <Suspense fallback={null}>
+            <InstallPrompt />
+          </Suspense>
+        </EventsUiProvider>
+      </div>
+    </CityProvider>
   );
 
   return (
@@ -145,14 +152,14 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const locale = await getLocale();
+  const [locale, initialCity] = await Promise.all([getLocale(), getSelectedCity()]);
   if (!clerkPublishableKey) {
-    return <AppDocument locale={locale}>{children}</AppDocument>;
+    return <AppDocument locale={locale} initialCity={initialCity}>{children}</AppDocument>;
   }
 
   return (
     <ClerkProvider appearance={clerkAppearance} clerkJSVariant="headless" publishableKey={clerkPublishableKey}>
-      <AppDocument authEnabled locale={locale}>{children}</AppDocument>
+      <AppDocument authEnabled locale={locale} initialCity={initialCity}>{children}</AppDocument>
     </ClerkProvider>
   );
 }

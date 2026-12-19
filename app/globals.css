@@ -347,3 +347,35 @@ input,textarea { caret-color: var(--primary); }
 @media(max-width:900px) { .app-desktop-panel nav { gap:14px; }.app-desktop-panel nav a { font-size:12px; } }
 @media(max-width:350px) { .app-mobile-header [data-instagram-follow] { padding-inline:4px; } }
 @media(prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
+
+.city-switcher {
+  position:relative; display:inline-flex; align-items:center; justify-content:center;
+  height:32px; min-width:53px; gap:4px; padding:0 9px; border-radius:999px;
+  background:var(--card); border:1px solid var(--input); color:var(--primary);
+  font-size:13px; font-weight:650; letter-spacing:.025em; line-height:1;
+}
+.city-switcher:hover { border-color:var(--primary); }
+.city-switcher:focus-within { outline:2px solid var(--primary); outline-offset:2px; }
+.city-switcher select {
+  position:absolute; inset:-5px 0; width:100%; height:42px;
+  color-scheme:dark; opacity:0; cursor:pointer; font-size:16px;
+}
+.city-switcher[aria-busy=true] { opacity:.7; }
+@media (max-width:980px) and (min-width:768px) {
+  .app-desktop-panel nav { gap:10px; }
+  .app-header-controls { gap:3px; }
+  .app-desktop-panel [data-instagram-follow] span { display:none; }
+}
+@media (max-width:860px) and (min-width:768px) {
+  .app-desktop-panel nav { left:52%; gap:6px; }
+  .app-desktop-panel nav a { font-size:12px; }
+  .app-desktop-header { padding-inline:10px; }
+}
+@media (max-width:767px) {
+  .city-switcher { height:30px; min-width:48px; padding:0 7px; font-size:12px; }
+}
+@media (max-width:389px) {
+  .app-mobile-header [data-instagram-follow] span { display:none; }
+  .app-mobile-header [data-instagram-follow] { min-width:28px; justify-content:center; }
+  .app-mobile-header [data-language-switcher] button { width:34px; }
+}
