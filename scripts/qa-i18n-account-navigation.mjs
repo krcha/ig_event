@@ -82,6 +82,7 @@ for (const locale of ["sr", "en", "ru"]) {
     "@/components/brand/event-zeka-brand": { EventZekaBrand: "brand" },
     "@/components/navigation/profile-avatar-link": { ProfileAvatarLink: "profile" },
     "@/components/navigation/language-switcher": { LanguageSwitcher: "language-switcher" },
+    "@/components/navigation/use-programme-cities": { useProgrammeCities: () => ["belgrade", "novi-sad"] },
     "@/components/navigation/city-switcher": { CitySwitcher: "city-switcher" },
     "@/components/providers/city-provider": { useSelectedCity: () => "belgrade" },
     "@/components/providers/user-library-provider": { useUserLibrary: () => ({ upcomingSavedEventCount: 0 }) },

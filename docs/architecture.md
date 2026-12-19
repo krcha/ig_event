@@ -234,8 +234,9 @@ and search metadata use the linked physical venue. Leave an unsupported
 location unresolved until the venue has been verified.
 
 The brand and city code form a single dropdown on both public headers.
-A city appears once it has more than ten visible events at public physical venues
-from today (Europe/Belgrade) onward, independent of the active filters.
+A city appears once it has at least ten visible events at public physical venues
+in the selected calendar month, including earlier days in that month. Changing
+the month refreshes the options. Day and search filters do not narrow the count.
 The server shares the list for up to two minutes. Smaller cities remain
 accessible through all cities and direct links.
 Explicit city links take precedence over the saved eventzeka_city preference.

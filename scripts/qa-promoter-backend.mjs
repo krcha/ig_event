@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { getBelgradeDayKey } from "../lib/pipeline/belgrade-day-key.ts";
+import { programmeMonth } from "../lib/events/programme-month.ts";
 
 import {
   getIngestionContextsByHandles,
@@ -411,27 +411,36 @@ try {
   });
   const originalMaterializedFacts = structuredClone(materialized.tables);
   {
-    const today = getBelgradeDayKey();
+    const day = "2026-12-01";
     const a = venue("one", { location: "Ulica 1, Novi Sad", isActive: true });
     const b = venue("two", { location: "Ulica 2, Novi Sad" });
     const city = fixture({
       ...originalMaterializedFacts, venues: [a, b, physical],
       events: [
-        ...Array.from({ length: 10 }, (_, i) => event(`item-${i}`, i < 6 ? a : b, { date: today })),
-        event("past", a, { date: "2001-01-01" }),
-        event("pending", b, { date: today, status: "pending" }),
-        event("duplicate", b, { date: today, reviewedDuplicateOf: "item-3" }),
-        event("hidden", b, { date: today, publicationState: "hidden" }),
-        event("different-city", physical, { date: today }),
+        ...Array.from({ length: 9 }, (_, i) => event(`item-${i}`, i < 6 ? a : b, { date: day })),
+        event("previous-month", a, { date: "2026-11-30" }),
+        event("following-month", b, { date: "2027-01-01" }),
+        event("pending", b, { date: day, status: "pending" }),
+        event("duplicate", b, { date: day, reviewedDuplicateOf: "item-3" }),
+        event("hidden", b, { date: day, publicationState: "hidden" }),
+        event("different-city", physical, { date: day }),
       ],
     });
-    const choices = () => listPublicProgrammeCities._handler(city.ctx, { today });
-    assert.deepEqual(await choices(), [], "Exactly ten public events must keep a city off the menu");
-    city.tables.events.push(event("eleven", b, { date: "2099-01-01" }));
-    assert.deepEqual(await choices(), ["novi-sad"], "The eleventh public event across venues qualifies");
-    city.tables.events.push(event("twelve", b, { date: "2099-01-02" }));
+    const choices = (month = "2026-12") => listPublicProgrammeCities._handler(city.ctx, { month });
+    assert.deepEqual(await choices(), [], "Nine December events cannot combine with November or January");
+    assert.deepEqual(await choices("2026-13"), []);
+    city.tables.events.push(event("ten", b, { date: "2026-12-31" }));
+    assert.deepEqual(await choices(), ["novi-sad"], "Exactly ten across venues in the same month qualifies");
+    assert.deepEqual(await choices("2027-01"), [], "The count resets in January");
+    city.tables.events.push(event("eleven", b, { date: "2026-12-31" }));
     assert.deepEqual(await choices(), ["novi-sad"]);
-    assert.ok(!city.reads.some(read => read.id === "twelve"), "Stop when the city qualifies");
+    assert.ok(!city.reads.some(read => read.id === "eleven"), "Stop when the city qualifies");
+    const monthOf = query => programmeMonth(new URLSearchParams(query), new Date("2026-12-17T11:00:00Z"));
+    assert.equal(monthOf("month=2027-01&day=2027-01-03&q=jazz&city=nis"), "2027-01");
+    assert.equal(monthOf("date=2028-02-29"), "2028-02");
+    assert.equal(monthOf("day=2027-01-31"), "2027-01");
+    assert.equal(monthOf("month=2027-01&open=now"), "2026-12");
+    assert.equal(monthOf("date=2027-02-29"), "2026-12");
   }
   const calendar = await listPublicCalendarEventsWindowPaginatedHandler(materialized.ctx, {
     fromDate: "2026-10-18", beforeDate: "2026-10-19", cursor: null,

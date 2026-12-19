@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { EventZekaBrand } from "@/components/brand/event-zeka-brand";
 import { ProfileAvatarLink } from "@/components/navigation/profile-avatar-link";
-import type { CityKey } from "@/lib/events/event-city";
+import { useProgrammeCities, type ProgrammeCities } from "@/components/navigation/use-programme-cities";
 import { CitySwitcher } from "@/components/navigation/city-switcher";
 import { useSelectedCity } from "@/components/providers/city-provider";
 import { LanguageSwitcher } from "@/components/navigation/language-switcher";
@@ -123,7 +123,7 @@ function isAuthRoute(pathname: string): boolean {
 }
 
 type AppToolbarProps = {
-  availableCities?: readonly CityKey[];
+  programme?: ProgrammeCities;
   showAdminNavigation?: boolean;
 };
 
@@ -148,7 +148,8 @@ function InstagramFollowLink({ compact = false }: { compact?: boolean }) {
   );
 }
 
-export function AppToolbar({ showAdminNavigation = false, availableCities }: AppToolbarProps) {
+export function AppToolbar({ showAdminNavigation = false, programme }: AppToolbarProps) {
+  const availableCities = useProgrammeCities(programme);
   const locale = useLocale();
   const visiblePathname = usePathname();
   const pathname = stripLocalePrefix(visiblePathname);

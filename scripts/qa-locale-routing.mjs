@@ -1,3 +1,4 @@
+import * as programme from "../lib/events/programme-month.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -44,6 +45,7 @@ function loadMiddleware({ configured = false, malformedCookie = false } = {}) {
   const imports = {
     "next/server": { NextRequest, NextResponse },
     "@/i18n/config": localeConfig,
+    "@/lib/events/programme-month": programme,
     "@/lib/utils/env": {
       hasClerkEnv: () => configured,
       getClerkAuthorizedParties: () => ["https://eventzeka.com"],

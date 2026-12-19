@@ -7,7 +7,7 @@ import { loadPublicEventDiscoveryLabels } from "./eventDiscovery";
 import { resolveEventTimeProvenance } from "../lib/events/event-time";
 import { isCalendarCandidateAtPublicVenue } from "./eventDomain/publicReads";
 import { resolvePublicationReadMode } from "./publicationCutover";
-import { getBelgradeDayKey } from "../lib/pipeline/belgrade-day-key";
+import { isProgrammeMonth } from "../lib/events/programme-month";
 import { cityKeys, resolveEventCity, type CityKey } from "../lib/events/venue-city";
 import { addDaysToDateKey } from "../lib/events/nightlife-date";
 import {
@@ -852,13 +852,23 @@ export const listPublicVenueFields = query({
   },
 });
 
-// The menu is independent of the selected calendar day, search and pagination.
-// Walk the venue/date index only until the eleventh visible event for each city.
+const MIN_CITY_EVENTS_PER_MONTH = 10;
+
+// Count the entire displayed month. Search, pagination and the selected day
+// must not hide cities or pool events from different months.
 export const listPublicProgrammeCities = query({
-  args: { today: v.string() },
+  args: { month: v.string() },
   returns: v.array(v.string()),
-  handler: async (ctx, { today }) => {
-    if (today !== getBelgradeDayKey()) return [];
+  handler: async (ctx, { month }) => {
+    if (!isProgrammeMonth(month)) return [];
+    const fromDate = month + "-01";
+    const next = new Date(fromDate + "T12:00:00Z");
+    next.setUTCMonth(next.getUTCMonth() + 1);
+    const beforeDate = next.toISOString().slice(0, 10);
+    // Avoid scanning the venue directory for months with little or no programme.
+    const sample = await ctx.db.query("events").withIndex("by_status_date", q =>
+      q.eq("status", "approved").gte("date", fromDate).lt("date", beforeDate)).take(MIN_CITY_EVENTS_PER_MONTH);
+    if (sample.length < MIN_CITY_EVENTS_PER_MONTH) return [];
     const byCity = new Map<CityKey, Doc<"venues">[]>();
     const venueCache: PublicationVenueCache = new Map();
     const mode = await resolvePublicationReadMode(ctx);
@@ -876,10 +886,10 @@ export const listPublicProgrammeCities = query({
       for (const venue of byCity.get(key) ?? []) {
         venueCache.set(venue._id, Promise.resolve(venue));
         const candidates = ctx.db.query("events").withIndex("by_venueId_status_date", q =>
-          q.eq("venueId", venue._id).eq("status", "approved").gte("date", today));
+          q.eq("venueId", venue._id).eq("status", "approved").gte("date", fromDate).lt("date", beforeDate));
         for await (const event of candidates) {
           if (event.reviewedDuplicateOf || !(await isCalendarCandidateAtPublicVenue(ctx, event, mode, venueCache))) continue;
-          if (++count > 10) return true;
+          if (++count >= MIN_CITY_EVENTS_PER_MONTH) return true;
         }
       }
       return false;

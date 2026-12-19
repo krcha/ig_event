@@ -1,33 +1,41 @@
 import "server-only";
 import { ConvexHttpClient } from "convex/browser";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { api } from "@/convex/_generated/api";
 import { getCalendarConvexUrl } from "./calendar-convex-url";
-import { getCalendarDateKeyInTimeZone } from "./nightlife-date";
+import { getNightlifeDefaultDateKey } from "./nightlife-date";
+import { PROGRAMME_MONTH_HEADER, isProgrammeMonth } from "./programme-month";
 import { CITY_COOKIE, cityKeys, preferredCity, type CityFilter, type CityKey } from "./event-city";
 
-let cache: { today: string; until: number; result: Promise<CityKey[] | undefined> } | undefined;
+const cache = new Map<string, { until: number; result: Promise<CityKey[] | undefined> }>();
 
-// Share one in-flight query across requests and both responsive headers.
-export function getProgrammeCities(): Promise<CityKey[] | undefined> {
-  const today = getCalendarDateKeyInTimeZone();
+export async function requestProgrammeMonth() {
+  const month = (await headers()).get(PROGRAMME_MONTH_HEADER);
+  return isProgrammeMonth(month) ? month : getNightlifeDefaultDateKey().slice(0, 7);
+}
+
+// Bound the month cache and share each in-flight read across requests.
+export function getProgrammeCities(month: string): Promise<CityKey[] | undefined> {
   const url = getCalendarConvexUrl();
-  if (!url) return Promise.resolve(undefined);
-  if (cache?.today === today && cache.until > Date.now()) return cache.result;
+  if (!url || !isProgrammeMonth(month)) return Promise.resolve(undefined);
+  const entry = cache.get(month);
+  if (entry && entry.until > Date.now()) return entry.result;
   const result = (async () => {
     try {
       const client = new ConvexHttpClient(url, {
         fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(8000) }),
       });
-      const keys = await client.query(api.venues.listPublicProgrammeCities, { today });
+      const keys = await client.query(api.venues.listPublicProgrammeCities, { month });
       return cityKeys.filter(key => keys.includes(key));
     } catch {
       // A transient read failure must not make the rest of the app unavailable.
-      if (cache?.today === today) cache.until = Date.now() + 10_000;
+      cache.delete(month);
       return undefined;
     }
   })();
-  cache = { today, until: Date.now() + 120_000, result };
+  cache.delete(month);
+  if (cache.size >= 24) cache.delete(cache.keys().next().value!);
+  cache.set(month, { until: Date.now() + 120_000, result });
   return result;
 }
 
@@ -37,6 +45,6 @@ export async function getSelectedCity(value?: string | string[]): Promise<CityFi
   const city = preferredCity(explicit, stored);
   // Preserve direct links to smaller cities without reopening an obsolete saved filter.
   if (explicit || city === "belgrade" || city === "all") return city;
-  const choices = await getProgrammeCities();
+  const choices = await getProgrammeCities(await requestProgrammeMonth());
   return choices && (city === "other" || !choices.includes(city)) ? "belgrade" : city;
 }

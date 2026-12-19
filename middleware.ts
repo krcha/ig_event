@@ -1,3 +1,4 @@
+import { programmeMonth, PROGRAMME_MONTH_HEADER } from "@/lib/events/programme-month";
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import {
@@ -127,6 +128,7 @@ function localizedPageResponse(req: NextRequest): NextResponse {
   const requestHeaders = new Headers(req.headers);
   requestHeaders.delete(LOCALE_HEADER);
   requestHeaders.set(LOCALE_HEADER, resolution.locale);
+  requestHeaders.set(PROGRAMME_MONTH_HEADER, programmeMonth(req.nextUrl.searchParams));
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   if (!req.nextUrl.pathname.startsWith("/api/")) {
     response.headers.set("content-language", LOCALE_LANGUAGE_TAGS[resolution.locale]);
