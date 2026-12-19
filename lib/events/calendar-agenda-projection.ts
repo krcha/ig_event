@@ -12,10 +12,13 @@ export function projectCalendarAgendaEvents(
   events: readonly CalendarEventSummary[],
   mobileOrder: ReadonlyMap<string, number>,
   states: ReadonlyMap<string, OpenNowEventState>,
+  lateOutingDate?: string,
 ): CalendarAgendaEvent[] {
   return events.map(event => {
     const presentation = resolveEventTimePresentation(event);
-    const hours = presentation.kind === "unknown" ? presentation : resolveEventTimePresentation({ date: event.date, venueHours: event.venueHours });
+    const hours = presentation.kind === "unknown" ? presentation : resolveEventTimePresentation({
+      date: lateOutingDate ?? event.date, venueHours: event.venueHours,
+    });
     const time = normalizeEventTime(event.time);
     const row = { ...event };
     delete row.description;

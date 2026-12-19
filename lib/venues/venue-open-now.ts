@@ -8,6 +8,7 @@ import {
   type VenueHoursWindow,
 } from "@/lib/venues/venue-hours-cache";
 import { normalizeEventTime } from "../events/event-time.ts";
+import { getCalendarTimeBandKey, type CalendarTimeBandEvent } from "../events/calendar-time-bands.ts";
 import {
   addDaysToDateKey,
   getNightlifeDefaultDateKey,
@@ -328,6 +329,30 @@ export function isVenueOpenNow(
   resolveInstant = createBelgradeInstantResolver(),
 ): boolean {
   return getOpeningState(venueHours, now, resolveInstant)?.open ?? false;
+}
+
+export function matchesLateOutingEvent(
+  event: CalendarTimeBandEvent & { date: string; venueHours?: VenueHoursCacheFields | null },
+  evening: string,
+): boolean {
+  const date = readDateMinutes(evening);
+  if (date === null) return false;
+  const band = getCalendarTimeBandKey(event);
+  // An unannounced start belongs to its published date. Only a known
+  // after-midnight start carries over from the next calendar date.
+  const afterMidnight = band === "after-midnight";
+  if (band === "daytime" || event.date !== (afterMidnight ? addDaysToDateKey(evening, 1) : evening)) {
+    return false;
+  }
+  const from = resolveBelgradeInstant(date + readMinutes("23:00"), "start");
+  const cutoff = resolveBelgradeInstant(date + DAY_MINUTES + readMinutes("01:01"), "end");
+  if (from === null || cutoff === null) return false;
+  const start = afterMidnight
+    ? getProgrammeInterval({ date: event.date, time: event.displayTimeStart ?? event.time ?? undefined })?.start
+    : from;
+  return start !== undefined && Boolean(getOpeningThroughArrival(
+    event.venueHours ?? undefined, from, Math.max(cutoff, start),
+  ));
 }
 
 export type OpenNowEventState = "active" | "possible" | "inactive";

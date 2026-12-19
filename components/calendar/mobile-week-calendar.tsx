@@ -60,7 +60,7 @@ export function MobileWeekCalendar({ days: initialDays, selectedDayCount, select
     const url = new URL(href, window.location.origin);
     const current = new URL(window.location.href);
     copyCalendarDiscoveryFilters(url.searchParams, current.searchParams);
-    url.searchParams.delete("open");
+    if (url.searchParams.get("open") === "now") url.searchParams.delete("open");
     if (isOpen) closeCalendar();
     startTransition(() => router.push(`${url.pathname}${url.search}`, { scroll: false }));
   }

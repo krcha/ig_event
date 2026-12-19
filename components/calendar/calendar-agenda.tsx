@@ -37,12 +37,13 @@ type Props = {
   events: CalendarAgendaEvent[];
   selectedDay: string;
   openNowActive: boolean;
+  lateOuting: boolean;
   sortMode?: AgendaSortMode;
   hasActiveFilters: boolean;
   clearFiltersHref: string;
 };
 
-function renderEventRow({ event, taxonomy }: AgendaItem, openNowActive: boolean, locale: ReturnType<typeof useLocale>) {
+function renderEventRow({ event, taxonomy }: AgendaItem, openNowActive: boolean, locale: ReturnType<typeof useLocale>, lateOuting: boolean) {
   const city = resolveEventCity(event);
   const venue = city === "belgrade" ? event.venue : venueWithCity(event.venue, city, locale);
   const { primaryCategory, formats } = taxonomy;
@@ -57,7 +58,7 @@ function renderEventRow({ event, taxonomy }: AgendaItem, openNowActive: boolean,
     .flatMap(label => label ? [label.toLowerCase()] : []));
   const secondaryTags = event.tags.filter(tag => !shownLabels.has(tag.trim().toLowerCase()));
   const known = Boolean(event.timeParts.startLabel) && event.timeStatus !== "unknown";
-  const venueHours = !known && event.venueHoursLabel
+  const venueHours = (lateOuting || !known) && event.venueHoursLabel
     ? event.venueHoursLabel === "Open 24 hours" ? "24 h" : event.venueHoursLabel
     : null;
   const timeDescription = !known
@@ -98,7 +99,7 @@ function renderEventRow({ event, taxonomy }: AgendaItem, openNowActive: boolean,
   </article>;
 }
 
-export function CalendarAgenda({ events, selectedDay, openNowActive, sortMode = "time", hasActiveFilters, clearFiltersHref }: Props) {
+export function CalendarAgenda({ events, selectedDay, openNowActive, lateOuting, sortMode = "time", hasActiveFilters, clearFiltersHref }: Props) {
   const locale = useLocale();
   const { categories, genre, format, hiddenCategories, city, requestedSession } = useCalendarDiscoveryFilters();
   const session = sessionSelection(requestedSession, selectedDay);
@@ -168,7 +169,7 @@ export function CalendarAgenda({ events, selectedDay, openNowActive, sortMode = 
         data-calendar-time-band={ungrouped ? undefined : group.key} data-calendar-time-band-event-count={group.events.length}
         aria-labelledby={`heading-${group.key}`}>
         <header className={styles.bandHeader}><h2 id={`heading-${group.key}`}><PublicText text={group.label} /></h2>{group.description ? <span>{group.description}</span> : null}<span data-calendar-time-band-visible-count="true">{group.events.length}</span></header>
-        <VirtualAgendaList items={group.events} getKey={item => item.event._id} estimateSize={108}>{item => renderEventRow(item, openNowActive, locale)}</VirtualAgendaList>
+        <VirtualAgendaList items={group.events} getKey={item => item.event._id} estimateSize={108}>{item => renderEventRow(item, openNowActive, locale, lateOuting)}</VirtualAgendaList>
       </section>)}
       {!visible.length ? <div className={styles.empty} data-calendar-empty-state="true">
         <h2><PublicText text="Nema događaja za ovaj izbor." /></h2>

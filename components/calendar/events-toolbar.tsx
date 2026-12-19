@@ -6,15 +6,16 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Search, SlidersHorizontal } from "lucide-react";
 import { AutoApplyFilterForm } from "./auto-apply-filter-form";
-import { OpenNowFilter } from "./open-now-filter";
+import { LateOutingFilter, OpenNowFilter } from "./open-now-filter";
 import { useEventsUi } from "./events-ui-provider";
 import { AGENDA_SORT_OPTIONS, type AgendaSortMode } from "@/lib/events/agenda-sort-options";
 import { CalendarVenueSelect } from "./calendar-overview";
 import { useUserLocation } from "@/components/travel/user-location";
 import styles from "./mobile-events-home.module.css";
 
-export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, now, selectedVenueLabel }: {
+export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, lateOuting, lateOutingHref, now, selectedVenueLabel }: {
   query?: string; selectedVenueLabel?: string; sortMode: AgendaSortMode; openNowActive: boolean; openNowHref: string; now: number;
+  lateOuting: boolean; lateOutingHref: string;
 }) {
   const { filtersOpen, setFiltersOpen } = useEventsUi();
   const { position, requestLocation } = useUserLocation();
@@ -46,6 +47,7 @@ export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, now
     </div>
     <div className={styles.primaryFilters}>
       <OpenNowFilter active={openNowActive} appearance="events" href={openNowHref} initialNow={now} selectedSort={selectedSort} />
+      <LateOutingFilter active={lateOuting} href={lateOutingHref} selectedSort={selectedSort} />
       <div className={styles.sortForm}>
         <label><span className="sr-only"><PublicText text={"Sortiranje"} /></span><LocalizedElement as="select" aria-label="Sortiranje" className={styles.sort} name="sort" data-calendar-sort-select="true" value={selectedSort} onChange={event => {
           const next = event.target.value as AgendaSortMode;
@@ -56,6 +58,7 @@ export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, now
         </LocalizedElement></label>
       </div>
     </div>
+    {lateOuting ? <p className={styles.lateNote}><PublicText text="Svi večernji događaji, uključujući i one bez najavljene satnice." /></p> : null}
     <div id="events-extra-filters" hidden={!filtersOpen}>
       {filtersOpen ? <label className="mt-2 block text-xs">
         <span className="sr-only"><PublicText text="Venues" /></span>

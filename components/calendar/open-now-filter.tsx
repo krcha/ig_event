@@ -2,7 +2,7 @@
 
 import { useLocalizedRouter as useRouter, PublicText, LocalizedElement } from "@/components/i18n/public-text";
 import { useEffect, useTransition } from "react";
-import { Check, Clock3, Loader2 } from "lucide-react";
+import { Check, Clock3, Loader2, Moon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AgendaSortMode } from "@/lib/events/agenda-sort-options";
 import { copyCalendarDiscoveryFilters } from "./calendar-discovery-query";
@@ -14,6 +14,33 @@ type OpenNowFilterProps = {
   selectedSort?: AgendaSortMode;
   appearance?: "default" | "map" | "chip" | "events";
 };
+
+function calendarHoursHref(href: string, selectedSort?: AgendaSortMode) {
+  const target = new URL(href, window.location.origin);
+  const current = new URL(window.location.href);
+  copyCalendarDiscoveryFilters(target.searchParams, current.searchParams);
+  for (const key of ["q", "venue", "sort"]) {
+    const value = key === "sort" && selectedSort ? selectedSort : current.searchParams.get(key);
+    if (value && !(key === "sort" && value === "time")) target.searchParams.set(key, value);
+    else target.searchParams.delete(key);
+  }
+  return `${target.pathname}${target.search}`;
+}
+
+export function LateOutingFilter({ active, href, selectedSort }: Pick<OpenNowFilterProps, "active" | "href" | "selectedSort">) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const Icon = pending ? Loader2 : active ? Check : Moon;
+  return (
+    <button type="button" aria-pressed={active} aria-busy={pending} data-calendar-late-outing="true"
+      className="flex items-center transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+      onClick={() => startTransition(() => router.replace(calendarHoursHref(href, selectedSort), { scroll: false }))}>
+      <Icon aria-hidden="true" size={15} className={cn("shrink-0", pending && "animate-spin motion-reduce:animate-none")} />
+      <span><PublicText text="Izlazak od 23 h" /></span>
+      <small><PublicText text="Otvoreno posle 01:01" /></small>
+    </button>
+  );
+}
 
 export function OpenNowFilter({ active, href, appearance = "default", selectedSort }: OpenNowFilterProps) {
   const router = useRouter();
@@ -76,18 +103,7 @@ export function OpenNowFilter({ active, href, appearance = "default", selectedSo
       data-calendar-open-now="true"
       data-calendar-open-now-active={active ? "true" : "false"}
       onClick={() => {
-        let targetHref = href;
-        if (appearance === "chip" || appearance === "events") {
-          const target = new URL(href, window.location.origin);
-          const current = new URL(window.location.href);
-          copyCalendarDiscoveryFilters(target.searchParams, current.searchParams);
-          for (const key of ["q", "venue", "sort"]) {
-            const value = key === "sort" && selectedSort ? selectedSort : current.searchParams.get(key);
-            if (value && !(key === "sort" && value === "time")) target.searchParams.set(key, value);
-            else target.searchParams.delete(key);
-          }
-          targetHref = `${target.pathname}${target.search}`;
-        }
+        const targetHref = appearance === "chip" || appearance === "events" ? calendarHoursHref(href, selectedSort) : href;
         startTransition(() => router.replace(targetHref, { scroll: false }));
       }}
       type="button"

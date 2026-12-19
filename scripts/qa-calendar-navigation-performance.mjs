@@ -121,7 +121,7 @@ function nodes(tree, predicate) {
     assert.equal(nodes(filter, node => node.props?.["data-city-filter"]).length, 0);
   }
   for (const expanded of [false, true, false]) {
-    const toolbar = EventsToolbar({ sortMode: "popularity", openNowActive: true, openNowHref: "/", now: 0 });
+    const toolbar = EventsToolbar({ sortMode: "popularity", openNowActive: true, openNowHref: "/", lateOuting: false, lateOutingHref: "/?open=late", now: 0 });
     const toggle = nodes(toolbar, node => node.props?.["aria-controls"])[0];
     assert.equal(toggle.props["aria-expanded"], expanded);
     assert.equal(Boolean(toggle.props["data-filters-active"]), params.has("venue"));
@@ -129,6 +129,10 @@ function nodes(tree, predicate) {
     const openNow = nodes(toolbar, node => node.type === "OpenNowFilter");
     assert.equal(openNow.length, 1);
     assert.equal(openNow[0].props.selectedSort, "popularity");
+    const late = nodes(toolbar, node => node.type === "LateOutingFilter");
+    assert.equal(late.length, 1);
+    assert.equal(late[0].props.href, "/?open=late");
+    assert.equal(late[0].props.selectedSort, "popularity");
     const sort = nodes(toolbar, node => node.props?.["data-calendar-sort-select"])[0];
     assert.deepEqual(nodes(sort, node => node.type === "option").map(node => node.props.value), ["time", "popularity", "venue", "distance"]);
     assert.equal(nodes(toolbar, node => node.type === "CalendarVenueSelect").length, Number(expanded));
@@ -140,7 +144,7 @@ function nodes(tree, predicate) {
 
 {
   let target;
-  const { OpenNowFilter } = compile("components/calendar/open-now-filter.tsx", {
+  const { OpenNowFilter, LateOutingFilter } = compile("components/calendar/open-now-filter.tsx", {
     react: { useEffect() {}, useTransition: () => [false, run => run()] },
     "@/components/i18n/public-text": {
       LocalizedElement: localizedComponents.LocalizedElement, PublicText: localizedComponents.PublicText,
@@ -156,6 +160,12 @@ function nodes(tree, predicate) {
     assert.equal(target.searchParams.get("open"), "now");
     assert.equal(target.searchParams.get("city"), "novi-sad");
     assert.equal(target.searchParams.get("sort"), "popularity", "Open now retains a sort selection while navigation is pending.");
+    globalThis.window.location = new URL("/?open=now&city=nis&category=party&sort=venue&q=dj", seo.SITE_ORIGIN);
+    const late = LateOutingFilter({ active: false, href: "/?day=2026-10-31&open=late", selectedSort: "popularity" });
+    late.props.onClick();
+    assert.deepEqual(Object.fromEntries(target.searchParams), {
+      day: "2026-10-31", open: "late", city: "nis", category: "party", q: "dj", sort: "popularity",
+    });
   } finally {
     if (prior === undefined) delete globalThis.window;
     else globalThis.window = prior;
@@ -520,6 +530,29 @@ assert.ok(!JSON.stringify(agendas[0].props.events).includes("private-sized-hours
   pageEvents = events;
 }
 const canonicalAgenda = JSON.stringify(agendas[0].props.events);
+{
+  const venueHours = { hoursJson: JSON.stringify({
+    generatedAt: "2026-10-17T12:00:00.000Z", version: 1, source: "manual", timezone: "Europe/Belgrade",
+    weekly: [{ day: 6, closed: false, windows: [{ day: 6, start: "18:00", end: "03:00", spansNextDay: true }] }],
+  }) };
+  pageEvents = [
+    ["matinee", "2026-10-31", "12:00"], ["evening", "2026-10-31", "19:00-21:00"], ["unknown", "2026-10-31"],
+    ["yesterday", "2026-10-31", "00:30"], ["overnight", "2026-11-01", "00:15"], ["tomorrow", "2026-11-01"],
+  ].map(([_id, date, time]) => ({ ...events[1], _id, date, time, timeStatus: time ? "confirmed" : "unknown", venueHours }));
+  const late = await page({ searchParams: Promise.resolve({ month: "2026-10", day: "2026-10-31", open: "late" }) });
+  assert.deepEqual(dayReadWindows.at(-1), { fromDate: "2026-10-31", beforeDate: "2026-11-02", includeEventTaxonomy: true });
+  const agenda = nodes(late, node => node.type === "CalendarAgenda")[0].props;
+  assert.deepEqual(agenda.events.map(event => event._id), ["evening", "unknown", "overnight"]);
+  assert.ok(agenda.events.every(event => event.venueHoursLabel === "18:00–03:00" && !event.venueHours));
+  assert.equal(agenda.hasActiveFilters, true);
+  assert.equal(agenda.openNowActive, false);
+  const toolbar = nodes(late, node => node.type === "EventsToolbar")[0].props;
+  assert.equal(toolbar.lateOuting, true);
+  assert.equal(new URL(toolbar.lateOutingHref, seo.SITE_ORIGIN).searchParams.has("open"), false);
+  const weekDays = nodes(late, node => node.type === "MobileWeekCalendar")[0].props.days;
+  assert.ok(weekDays.every(day => new URL(day.href, seo.SITE_ORIGIN).searchParams.get("open") === "late"));
+  pageEvents = events;
+}
 for (const locale of localeConfig.LOCALES) {
   pageLocale = locale;
   const readsBefore = dayReads;
