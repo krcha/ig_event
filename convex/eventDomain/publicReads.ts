@@ -265,26 +265,39 @@ function usesEventEvidenceV2(event: Doc<"events">): boolean {
   }
 }
 
+function hasCurrentPublication(event: Doc<"events">) {
+  return event.status === "approved" &&
+    event.publicationPolicyVersion === PUBLICATION_POLICY_VERSION &&
+    event.publicationState === "publishable" &&
+    event.publicationReason === "canonical_source_grounding_verified";
+}
+
+// The materialized path requires a caller that has already checked the venue.
+export function isCalendarCandidateAtPublicVenue(
+  ctx: QueryCtx,
+  event: Doc<"events">,
+  mode: PublicationReadMode,
+  venueCache?: PublicationVenueCache,
+) {
+  if (mode === "materialized") return hasCurrentPublication(event);
+  const requiresLiveGroundingCheck =
+    hasCrossPostCampaignAggregateAttestationField(event.normalizedFieldsJson) ||
+    usesEventEvidenceV2(event) ||
+    event.humanReviewedLegacySourcePolicyVersion === HUMAN_REVIEWED_LEGACY_SOURCE_POLICY_VERSION ||
+    hasHumanReviewedLegacySourcePolicyMarker(event.normalizedFieldsJson);
+  return isEventPubliclyVisible(ctx, event, {
+    allowNeverMigratedApproved: !requiresLiveGroundingCheck,
+    venueCache,
+  });
+}
+
 async function filterLegacyCompatiblePublicEvents(
   ctx: QueryCtx,
   events: Doc<"events">[],
   venueCache?: PublicationVenueCache,
 ): Promise<Doc<"events">[]> {
   const visibility = await Promise.all(
-    events.map((event) => {
-      const requiresLiveGroundingCheck =
-        hasCrossPostCampaignAggregateAttestationField(
-          event.normalizedFieldsJson,
-        ) ||
-        usesEventEvidenceV2(event) ||
-        event.humanReviewedLegacySourcePolicyVersion ===
-          HUMAN_REVIEWED_LEGACY_SOURCE_POLICY_VERSION ||
-        hasHumanReviewedLegacySourcePolicyMarker(event.normalizedFieldsJson);
-      return isEventPubliclyVisible(ctx, event, {
-        allowNeverMigratedApproved: !requiresLiveGroundingCheck,
-        venueCache,
-      });
-    }),
+    events.map(event => isCalendarCandidateAtPublicVenue(ctx, event, "compatibility", venueCache)),
   );
   return events.filter((_, index) => visibility[index]);
 }
@@ -302,13 +315,7 @@ async function loadVisibleWindowRows(ctx: QueryCtx, events: Doc<"events">[], mod
     const grounded = await filterLegacyCompatiblePublicEvents(ctx, events, venueCache);
     return projectGroundedPublicEventRows(ctx, grounded, false, venueCache);
   }
-  const currentPublishableEvents = events.filter(
-    (event) =>
-      event.status === "approved" &&
-      event.publicationPolicyVersion === PUBLICATION_POLICY_VERSION &&
-      event.publicationState === "publishable" &&
-      event.publicationReason === "canonical_source_grounding_verified",
-  );
+  const currentPublishableEvents = events.filter(hasCurrentPublication);
   return projectGroundedPublicEventRows(ctx, currentPublishableEvents, true);
 }
 

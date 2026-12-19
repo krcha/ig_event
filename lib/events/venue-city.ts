@@ -29,7 +29,8 @@ const nearbyCities = [
 type EventLocation = { venueLatitude?: number | null; venueLongitude?: number | null; venueLocation?: string | null };
 export type EventCity = keyof typeof cities | "other" | "unknown";
 export type CityFilter = Exclude<EventCity, "unknown"> | "all";
-export const cityKeys = Object.keys(cities) as (keyof typeof cities)[];
+export type CityKey = keyof typeof cities;
+export const cityKeys = Object.keys(cities) as CityKey[];
 
 export function addressCity(address?: string | null) {
   for (const field of address?.split(",").reverse() ?? []) {

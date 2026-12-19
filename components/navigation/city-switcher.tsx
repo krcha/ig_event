@@ -2,12 +2,12 @@
 
 import { ChevronDown } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useTransition } from "react";
+import { useEffect, useTransition, type ReactNode } from "react";
 import { useCityPreference, useSelectedCity } from "@/components/providers/city-provider";
 import { calendarCopy } from "@/lib/seo/site";
 import { useLocale } from "@/i18n/client";
 import { localizeHref, stripLocalePrefix } from "@/i18n/config";
-import { cities, cityKeys, isCityFilter, type CityFilter } from "@/lib/events/event-city";
+import { cities, isCityFilter, type CityKey, type CityFilter } from "@/lib/events/event-city";
 
 const short: Record<CityFilter, string> = {
   belgrade: "BG", "novi-sad": "NS", nis: "NI", kragujevac: "KG", krusevac: "KŠ",
@@ -20,7 +20,10 @@ const labels = {
   ru: { city: "Выбрать город", all: "Все города", other: "Другие города", code: "ВСЕ" },
 };
 
-export function CitySwitcher() {
+export function CitySwitcher({ availableCities, children }: {
+  availableCities?: readonly CityKey[];
+  children: ReactNode;
+}) {
   const city = useSelectedCity();
   const { city: stored, save } = useCityPreference();
   const locale = useLocale();
@@ -31,12 +34,15 @@ export function CitySwitcher() {
   const [pending, start] = useTransition();
   const explicit = query.get("city");
   const currentName = city === "all" || city === "other" ? text[city] : cities[city][locale];
+  const options = availableCities ?? [];
+  const selectable = city === "all" || (city !== "other" && options.includes(city));
   useEffect(() => {
-    if (isCityFilter(explicit) && stored !== explicit) save(explicit);
-  }, [explicit, stored, save]);
+    if (selectable && explicit === city && stored !== city) save(city);
+  }, [explicit, city, stored, save, selectable]);
 
   function choose(value: string) {
     if (!isCityFilter(value) || value === city) return;
+    if (value !== "all" && (value === "other" || !options.includes(value))) return;
     const route = stripLocalePrefix(path);
     const detail = /^\/(events\/[^/]+|venues\/(?!directory(?:\/|$))[^/]+|next\/event\/[^/]+)\/?$/.test(route);
     const params = new URLSearchParams(detail ? "" : query.toString());
@@ -57,11 +63,12 @@ export function CitySwitcher() {
 
   return (
     <label className="city-switcher" title={currentName} data-city-switcher aria-busy={pending}>
-      <span aria-hidden="true">{city === "all" ? text.code : short[city]}</span>
-      <ChevronDown aria-hidden="true" size={13} strokeWidth={2.25} />
-      <select aria-label={text.city} value={city} onChange={event => choose(event.currentTarget.value)}>
-        {cityKeys.map(key => <option value={key} key={key}>{cities[key][locale]}</option>)}
-        {city === "other" && <option value="other">{text.other}</option>}
+      {children}
+      <span className="city-code" aria-hidden="true">{city === "all" ? text.code : short[city]}</span>
+      <ChevronDown aria-hidden="true" size={15} strokeWidth={2.5} />
+      <select disabled={!availableCities} aria-label={text.city} value={selectable ? city : ""} onChange={event => choose(event.currentTarget.value)}>
+        {!selectable && <option hidden disabled value="">{text.city}</option>}
+        {options.map(key => <option value={key} key={key}>{cities[key][locale]}</option>)}
         <option value="all">{text.all}</option>
       </select>
     </label>

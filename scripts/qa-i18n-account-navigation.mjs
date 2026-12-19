@@ -117,14 +117,19 @@ for (const locale of ["sr", "en", "ru"]) {
     "@/i18n/client": { useLocale: () => locale },
     "@/i18n/config": { localizeHref, stripLocalePrefix },
   });
-  const cityTree = flatten(resolve(picker.CitySwitcher()));
+  const cityTree = flatten(resolve(picker.CitySwitcher({
+    availableCities: ["belgrade", "novi-sad"], children: jsx("span", { children: "Event Zeka" }),
+  })));
   const citySelect = cityTree.find(node => node.type === "select");
   assert.equal(citySelect.props.value, "belgrade");
   assert.ok(cityTree.some(node => node.type === "span" && text(node) === "BG"));
-  assert.equal(cityTree.filter(node => node.type === "option").length, eventCity.cityKeys.length + 1);
-  assert.ok(cityTree.some(node => node.props?.value === "nis" && text(node) === eventCity.cities.nis[locale]));
+  assert.ok(cityTree.some(node => node.type === "span" && text(node) === "Event Zeka"));
+  assert.deepEqual(cityTree.filter(node => node.type === "option").map(node => node.props.value), ["belgrade", "novi-sad", "all"]);
+  assert.ok(cityTree.some(node => node.props?.value === "novi-sad" && text(node) === eventCity.cities["novi-sad"][locale]));
   citySelect.props.onChange({ currentTarget: { value: "nis" } });
-  assert.deepEqual(cityWrites, ["nis", prefix + "/discover?date=2026-12-26&city=nis"]);
+  assert.deepEqual(cityWrites, []);
+  citySelect.props.onChange({ currentTarget: { value: "novi-sad" } });
+  assert.deepEqual(cityWrites, ["novi-sad", prefix + "/discover?date=2026-12-26&city=novi-sad"]);
 
   const switcher = loadComponent("components/navigation/language-switcher.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx },

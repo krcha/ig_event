@@ -5,6 +5,10 @@ import { v, type Infer } from "convex/values";
 import { eventDiscoveryTaxonomy } from "./eventDiscoveryValues";
 import { loadPublicEventDiscoveryLabels } from "./eventDiscovery";
 import { resolveEventTimeProvenance } from "../lib/events/event-time";
+import { isCalendarCandidateAtPublicVenue } from "./eventDomain/publicReads";
+import { resolvePublicationReadMode } from "./publicationCutover";
+import { getBelgradeDayKey } from "../lib/pipeline/belgrade-day-key";
+import { cityKeys, resolveEventCity, type CityKey } from "../lib/events/venue-city";
 import { addDaysToDateKey } from "../lib/events/nightlife-date";
 import {
   MAX_VENUE_ALIASES,
@@ -845,6 +849,42 @@ export const listPublicVenueFields = query({
     return venues.map(toPublicVenue).sort((left, right) =>
       left.name.localeCompare(right.name, undefined, { sensitivity: "base" }),
     );
+  },
+});
+
+// The menu is independent of the selected calendar day, search and pagination.
+// Walk the venue/date index only until the eleventh visible event for each city.
+export const listPublicProgrammeCities = query({
+  args: { today: v.string() },
+  returns: v.array(v.string()),
+  handler: async (ctx, { today }) => {
+    if (today !== getBelgradeDayKey()) return [];
+    const byCity = new Map<CityKey, Doc<"venues">[]>();
+    const venueCache: PublicationVenueCache = new Map();
+    const mode = await resolvePublicationReadMode(ctx);
+    for (const venue of await collectPublicVenues(ctx)) {
+      const key = resolveEventCity({
+        venueLocation: venue.location, venueLatitude: venue.latitude, venueLongitude: venue.longitude,
+      });
+      if (key === "other" || key === "unknown") continue;
+      const group = byCity.get(key) ?? [];
+      group.push(venue);
+      byCity.set(key, group);
+    }
+    const eligible = await Promise.all(cityKeys.map(async key => {
+      let count = 0;
+      for (const venue of byCity.get(key) ?? []) {
+        venueCache.set(venue._id, Promise.resolve(venue));
+        const candidates = ctx.db.query("events").withIndex("by_venueId_status_date", q =>
+          q.eq("venueId", venue._id).eq("status", "approved").gte("date", today));
+        for await (const event of candidates) {
+          if (event.reviewedDuplicateOf || !(await isCalendarCandidateAtPublicVenue(ctx, event, mode, venueCache))) continue;
+          if (++count > 10) return true;
+        }
+      }
+      return false;
+    }));
+    return cityKeys.filter((_, i) => eligible[i]);
   },
 });
 

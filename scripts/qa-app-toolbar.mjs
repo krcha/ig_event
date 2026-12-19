@@ -57,13 +57,13 @@ assert.notEqual(
 const desktopHeaderSource = source.slice(desktopHeaderStart, mobileNavStart);
 
 assert.ok(
-  mobileTopbarSource.includes("<EventZekaBrand compact />") &&
+  mobileTopbarSource.includes("<CitySwitcher availableCities={availableCities}><EventZekaBrand compact /></CitySwitcher>") &&
     brandSource.includes("Event Zeka") &&
     brandSource.includes("EventZekaMark"),
   "Mobile top header should render the Event Zeka name and rabbit mark.",
 );
 assert.ok(
-  desktopHeaderSource.includes("<EventZekaBrand showTagline />") &&
+  desktopHeaderSource.includes("<CitySwitcher availableCities={availableCities}><EventZekaBrand showTagline /></CitySwitcher>") &&
     brandSource.includes("Belgrade, happening now"),
   "Desktop header should render the Event Zeka lockup and tagline.",
 );

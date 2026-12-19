@@ -349,15 +349,21 @@ input,textarea { caret-color: var(--primary); }
 @media(prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
 
 .city-switcher {
-  position:relative; display:inline-flex; align-items:center; justify-content:center;
-  height:32px; min-width:53px; gap:4px; padding:0 9px; border-radius:999px;
-  background:var(--card); border:1px solid var(--input); color:var(--primary);
-  font-size:13px; font-weight:650; letter-spacing:.025em; line-height:1;
+  position:relative; display:inline-flex; flex:none; align-items:center;
+  height:38px; gap:5px; padding:0 12px; border-radius:999px;
+  background:var(--primary); color:var(--primary-foreground);
+  font-size:13px; font-weight:700; line-height:1; cursor:pointer;
 }
-.city-switcher:hover { border-color:var(--primary); }
-.city-switcher:focus-within { outline:2px solid var(--primary); outline-offset:2px; }
+.city-switcher .brand-lockup { padding:0; background:transparent; }
+.city-switcher .city-code {
+  margin-left:6px; padding-left:11px; border-left:1px solid currentColor;
+  border-color:color-mix(in srgb,currentColor 27%,transparent);
+  line-height:18px; letter-spacing:.025em;
+}
+.city-switcher:hover { filter:brightness(1.06); }
+.city-switcher:focus-within { outline:2px solid var(--primary); outline-offset:3px; }
 .city-switcher select {
-  position:absolute; inset:-5px 0; width:100%; height:42px;
+  position:absolute; inset:50% 0 auto; transform:translateY(-50%); width:100%; height:42px;
   color-scheme:dark; opacity:0; cursor:pointer; font-size:16px;
 }
 .city-switcher[aria-busy=true] { opacity:.7; }
@@ -372,10 +378,18 @@ input,textarea { caret-color: var(--primary); }
   .app-desktop-header { padding-inline:10px; }
 }
 @media (max-width:767px) {
-  .city-switcher { height:30px; min-width:48px; padding:0 7px; font-size:12px; }
+  .city-switcher { height:34px; padding:0 10px; font-size:12px; gap:4px; }
+  .city-switcher .city-code { padding-left:9px; margin-left:5px; line-height:16px; }
 }
 @media (max-width:389px) {
   .app-mobile-header [data-instagram-follow] span { display:none; }
   .app-mobile-header [data-instagram-follow] { min-width:28px; justify-content:center; }
   .app-mobile-header [data-language-switcher] button { width:34px; }
+}
+
+@media (max-width:350px) {
+  .city-switcher { padding-inline:7px; gap:2px; }
+  .city-switcher .city-code { padding-left:6px; margin-left:4px; }
+  .app-mobile-header { padding-inline:5px; }
+  .app-mobile-header > div { gap:3px; }
 }

@@ -233,7 +233,11 @@ locations of nearby schedule rows are insufficient. Public filters, directions
 and search metadata use the linked physical venue. Leave an unsupported
 location unresolved until the venue has been verified.
 
-The header city selector applies to public browsing on mobile and desktop.
+The brand and city code form a single dropdown on both public headers.
+A city appears once it has more than ten visible events at public physical venues
+from today (Europe/Belgrade) onward, independent of the active filters.
+The server shares the list for up to two minutes. Smaller cities remain
+accessible through all cities and direct links.
 Explicit city links take precedence over the saved eventzeka_city preference.
 The first visit defaults to Belgrade. Selecting all cities also includes
 unresolved places. Exact links to an event or a venue remain accessible.

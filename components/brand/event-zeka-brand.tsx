@@ -33,7 +33,7 @@ export function EventZekaBrand({
     <span className="inline-flex min-w-0 items-center gap-2">
       <span
         className={cn(
-          "inline-flex items-center rounded-full bg-primary font-semibold tracking-[-0.01em] text-primary-foreground",
+          "brand-lockup inline-flex items-center rounded-full bg-primary font-semibold tracking-[-0.01em] text-primary-foreground",
           compact ? "h-7.5 gap-1.5 px-2.5 text-sm" : "h-8 gap-2 px-3 text-sm",
         )}
       >

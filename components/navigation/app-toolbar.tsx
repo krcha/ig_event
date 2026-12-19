@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { EventZekaBrand } from "@/components/brand/event-zeka-brand";
 import { ProfileAvatarLink } from "@/components/navigation/profile-avatar-link";
+import type { CityKey } from "@/lib/events/event-city";
 import { CitySwitcher } from "@/components/navigation/city-switcher";
 import { useSelectedCity } from "@/components/providers/city-provider";
 import { LanguageSwitcher } from "@/components/navigation/language-switcher";
@@ -122,6 +123,7 @@ function isAuthRoute(pathname: string): boolean {
 }
 
 type AppToolbarProps = {
+  availableCities?: readonly CityKey[];
   showAdminNavigation?: boolean;
 };
 
@@ -146,7 +148,7 @@ function InstagramFollowLink({ compact = false }: { compact?: boolean }) {
   );
 }
 
-export function AppToolbar({ showAdminNavigation = false }: AppToolbarProps) {
+export function AppToolbar({ showAdminNavigation = false, availableCities }: AppToolbarProps) {
   const locale = useLocale();
   const visiblePathname = usePathname();
   const pathname = stripLocalePrefix(visiblePathname);
@@ -244,12 +246,13 @@ export function AppToolbar({ showAdminNavigation = false }: AppToolbarProps) {
       <div className={cn("mobile-topbar", mobileHeaderScrolls && "mobile-topbar-scrolling")}>
         <div className="app-mobile-header">
           <div className="flex items-center justify-between gap-3">
-            <div className="flex shrink-0 items-center gap-1.5">
+            {showLocaleSwitcher ? (
+              <CitySwitcher availableCities={availableCities}><EventZekaBrand compact /></CitySwitcher>
+            ) : (
               <Link aria-label={accountText(locale, "nav.homeA11y")} className="inline-flex min-w-0" href={cityHref("/")}>
                 <EventZekaBrand compact />
               </Link>
-              {showLocaleSwitcher ? <CitySwitcher /> : null}
-            </div>
+            )}
             <div className="flex shrink-0 items-center gap-1">
               <InstagramFollowLink compact />
               {showLocaleSwitcher ? <LanguageSwitcher /> : null}
@@ -268,12 +271,13 @@ export function AppToolbar({ showAdminNavigation = false }: AppToolbarProps) {
         <div className="app-header-width">
           <div className="app-desktop-panel">
             <div className="app-header-row">
-              <div className="flex shrink-0 items-center gap-1.5">
+              {showLocaleSwitcher ? (
+                <CitySwitcher availableCities={availableCities}><EventZekaBrand showTagline /></CitySwitcher>
+              ) : (
                 <Link aria-label={accountText(locale, "nav.homeA11y")} className="inline-flex w-fit" href={cityHref("/")}>
                   <EventZekaBrand showTagline />
                 </Link>
-                {showLocaleSwitcher ? <CitySwitcher /> : null}
-              </div>
+              )}
               <div className="app-header-controls">
                 <nav
                   aria-label={accountText(locale, "nav.global")}
