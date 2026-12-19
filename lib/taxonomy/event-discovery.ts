@@ -5,8 +5,8 @@ import { canonicalizeEventType } from "./venue-types";
 export const EVENT_DISCOVERY_VERSION = 1;
 
 export const DISCOVERY_CATEGORIES = [
-  { key: "party", label: "Na žurku" },
-  { key: "live", label: "Na svirku" },
+  { key: "party", label: "DJ/ŽURKA" },
+  { key: "live", label: "Svirka" },
   { key: "culture", label: "Film, scena i kultura" },
   { key: "exhibition", label: "Izložbe i sajmovi" },
   { key: "participate", label: "Kviz, igra i radionice" },
