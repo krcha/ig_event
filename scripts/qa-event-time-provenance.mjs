@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { getEventDiscoveryTaxonomy } from "../lib/taxonomy/event-discovery.ts";
 import { estimatedVisitWindow, estimatedVisitLabel } from "../lib/events/event-time-guidance.ts";
 
 {
@@ -11,6 +12,9 @@ import { estimatedVisitWindow, estimatedVisitLabel } from "../lib/events/event-t
   ]) assert.equal(estimatedVisitWindow({ ...base, title }), expected);
   assert.equal(estimatedVisitWindow({ ...base, title: "Žurka", time: "23:15" }), undefined);
   assert.equal(estimatedVisitWindow({ ...base, venueCategory: "bar", eventTaxonomy: { primaryCategory: "food" } }), "18:00–19:00");
+  const legacy = { date: "2026-12-20", title: "Evening set", time: "TBD", eventType: "nightlife" };
+  assert.equal(estimatedVisitWindow({ ...legacy, eventTaxonomy: getEventDiscoveryTaxonomy(legacy) }), "21:00–22:00");
+  assert.equal(estimatedVisitWindow({ ...base, timeEvidenceKind: "doors_open_only" }), undefined);
   assert.match(estimatedVisitLabel("sr", "21:00–22:00"), /nije potvrđena/);
 }
 import { readFileSync } from "node:fs";

@@ -8,6 +8,7 @@ type GuidanceInput = {
   date: string;
   time?: string | null;
   displayTimeStart?: string | null;
+  timeEvidenceKind?: string | null;
   venueCategory?: string | null;
   venueHours?: VenueHoursCacheFields | null;
   eventTaxonomy?: EventDiscoveryTaxonomy | null;
@@ -34,7 +35,7 @@ function typicalWindow(event: GuidanceInput): [string, string] | undefined {
 // Display guidance only. Never use this window as a persisted schedule, a
 // calendar sort key, an open-now decision or a structured-data start date.
 export function estimatedVisitWindow(event: GuidanceInput): string | undefined {
-  if (event.displayTimeStart || getDisplayEventTime(event.time)) return;
+  if (event.timeEvidenceKind === "doors_open_only" || event.displayTimeStart || getDisplayEventTime(event.time)) return;
   const range = typicalWindow(event);
   if (!range) return;
   const hours = getVenueHoursWindowsForDate(event.venueHours, event.date);

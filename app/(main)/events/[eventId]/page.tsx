@@ -28,7 +28,7 @@ import { ConvexHttpClient } from "convex/browser";
 import type { FunctionReference } from "convex/server";
 import { EventCategoryPill, EventMetaRow, EventPriceChip, EventSecondaryTags } from "@/components/events/event-meta";
 import { getEventTags } from "@/lib/taxonomy/event-categories";
-import { DISCOVERY_CATEGORY_TONES, DISCOVERY_FORMATS, MUSIC_GENRES, type EventDiscoveryTaxonomy } from "@/lib/taxonomy/event-discovery";
+import { DISCOVERY_CATEGORY_TONES, DISCOVERY_FORMATS, MUSIC_GENRES, getEventDiscoveryTaxonomy, type EventDiscoveryTaxonomy } from "@/lib/taxonomy/event-discovery";
 import { EventSessionLabel } from "@/components/events/event-session-label";
 import { EventVisitTerms } from "@/components/events/event-visit-terms";
 import { readDoorsOnly, type VisitorDetails } from "@/lib/events/visitor-details";
@@ -373,7 +373,9 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
   const eventTime = resolveEventTimePresentation(event.confirmedSchedule
     ? { ...event, time: event.confirmedSchedule } : event);
   const doorsAt = event.visitorDetails?.doorsAt ?? readDoorsOnly(event);
-  const estimate = !doorsAt && eventTime.kind === "unknown" ? estimatedVisitWindow(event) : undefined;
+  const estimate = !doorsAt && eventTime.kind === "unknown"
+    ? estimatedVisitWindow({ ...event, eventTaxonomy: getEventDiscoveryTaxonomy(event) })
+    : undefined;
   const visit = describeVisit(locale, event.ticketPrice, event.visitorDetails);
   const warning = visitWarning(locale, event.venueHours?.hoursJson);
   const timeLabel = eventTime.inferredEnd
