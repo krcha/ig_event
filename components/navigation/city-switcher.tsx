@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useTransition } from "react";
 import { useCityPreference, useSelectedCity } from "@/components/providers/city-provider";
+import { calendarCopy } from "@/lib/seo/site";
 import { useLocale } from "@/i18n/client";
 import { localizeHref, stripLocalePrefix } from "@/i18n/config";
 import { cities, cityKeys, isCityFilter, type CityFilter } from "@/lib/events/event-city";
@@ -47,6 +48,7 @@ export function CitySwitcher() {
       save(value);
       if (["/", "/calendar", "/events", "/map"].includes(route) && !query.has("venue")) {
         window.history.replaceState(null, "", destination);
+        if (route === "/") document.title = calendarCopy(locale, value).homeTitle + " | Event Zeka";
       } else {
         router.replace(destination, { scroll: detail });
       }

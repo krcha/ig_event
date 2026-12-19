@@ -1,4 +1,4 @@
-import { addressCity, cities, resolveEventCity, venueWithCity } from "../events/event-city.ts";
+import { addressCity, cities, cityLabel, resolveEventCity, venueWithCity, type CityFilter } from "../events/event-city.ts";
 import { getVenueCoordinates } from "../venues/coordinates.ts";
 import { getVenueBranches } from "../venues/branch-addresses.ts";
 import type { ConfirmedEventSchemaFacts } from "../events/confirmed-event-schema-facts.ts";
@@ -469,8 +469,16 @@ export function buildBreadcrumbStructuredData(
   };
 }
 
-export function buildHomePageStructuredData(events: HomeStructuredEvent[] = [], locale: Locale = "en") {
+export function calendarCopy(locale: Locale, city: CityFilter) {
   const copy = SITE_COPY[locale];
+  if (city === "belgrade") return copy;
+  const label = cityLabel(city, locale);
+  const title = label ? [copy.events, label].join(" · ") : copy.events;
+  return { homeTitle: title, calendarTitle: title, description: copy.mapDescription };
+}
+
+export function buildHomePageStructuredData(events: HomeStructuredEvent[] = [], locale: Locale = "en", city: CityFilter = "belgrade") {
+  const copy = calendarCopy(locale, city);
   const pageUrl = absoluteUrl("/", locale);
   return {
     "@context": "https://schema.org",
@@ -507,7 +515,7 @@ export function buildHomePageStructuredData(events: HomeStructuredEvent[] = [], 
         },
         url: pageUrl,
       },
-      {
+      ...(city === "belgrade" ? [{
         "@type": "FAQPage",
         inLanguage: LOCALE_LANGUAGE_TAGS[locale],
         mainEntity: getHomeFaqItems(locale).map((item) => ({
@@ -518,7 +526,7 @@ export function buildHomePageStructuredData(events: HomeStructuredEvent[] = [], 
             text: item.answer,
           },
         })),
-      },
+      }] : []),
     ],
   };
 }

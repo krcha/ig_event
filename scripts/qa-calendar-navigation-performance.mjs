@@ -663,6 +663,10 @@ for (const locale of localeConfig.LOCALES) {
   assert.equal(metadata.alternates.canonical, localizedSeo.localizedAbsoluteUrl("/", locale));
   assert.equal(metadata.title.absolute, `${localizedSeo.SITE_COPY[locale].homeTitle} | Event Zeka`);
   assert.equal(metadata.robots.index, true);
+  const nisMetadata = await home.generateMetadata({ searchParams: Promise.resolve({ city: "nis" }) });
+  assert.ok(nisMetadata.title.absolute.includes(eventCity.cities.nis[locale]));
+  assert.equal(nisMetadata.robots.index, false);
+  assert.equal(seo.buildHomePageStructuredData([], locale, "nis")["@graph"].some(item => item["@type"] === "FAQPage"), false);
   const filteredMetadata = await home.generateMetadata({ searchParams: Promise.resolve({ day: "2026-10-31" }) });
   assert.equal(filteredMetadata.robots.index, false, "Filtered calendar pages must remain noindex in every language.");
 }

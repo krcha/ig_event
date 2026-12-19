@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { calendarCopy } from "../lib/seo/site.ts";
 import * as eventCity from "../lib/events/event-city.ts";
 
 import { readFileSync } from "node:fs";
@@ -111,6 +112,7 @@ for (const locale of ["sr", "en", "ru"]) {
     "next/navigation": { usePathname: () => prefix + "/discover", useSearchParams: () => new URLSearchParams("date=2026-12-26&page=2&venue=old"), useRouter: () => ({ replace: href => cityWrites.push(href) }) },
     "lucide-react": { ChevronDown: icon },
     "@/lib/events/event-city": eventCity,
+    "@/lib/seo/site": { calendarCopy },
     "@/components/providers/city-provider": { useSelectedCity: () => "belgrade", useCityPreference: () => ({ city: "belgrade", save: value => cityWrites.push(value) }) },
     "@/i18n/client": { useLocale: () => locale },
     "@/i18n/config": { localizeHref, stripLocalePrefix },

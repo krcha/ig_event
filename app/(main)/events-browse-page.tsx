@@ -334,7 +334,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
       selectedDay={{ date: selectedDayKey, groups: [...selectedDayGroups.values()] }}
     >
     <main className={cn("app-page", mobileStyles.home)} data-mobile-week-home="true">
-      <JsonLd data={buildHomePageStructuredData(selectedDayAgendaEvents.filter(event => matchesCity(selectedVenueCities[getPublicEventVenueFilterValue(event)], city)), locale)} />
+      <JsonLd data={buildHomePageStructuredData(selectedDayAgendaEvents.filter(event => matchesCity(selectedVenueCities[getPublicEventVenueFilterValue(event)], city)), locale, city)} />
       <CalendarScrollRestoration />
       <section className={mobileStyles.intro} aria-labelledby="events-heading">
         <picture>
