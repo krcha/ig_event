@@ -1,4 +1,3 @@
-import * as guidance from "../lib/events/event-time-guidance.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -80,7 +79,6 @@ function compile(file, mocks) {
     if (name === "@/lib/http/compressed-json") return compressedJson;
     if (name === "@/lib/events/agenda-sort") return agendaSort;
     if (name === "@/lib/events/venue-distance") return venueDistance;
-    if (name === "./event-time-guidance" || name === "@/lib/events/event-time-guidance") return guidance;
     if (name === "@/lib/events/event-city") return eventCity;
     if (name === "next/link") return { __esModule: true, default: "link" };
     if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_target, name) => String(name) }) };
@@ -193,7 +191,7 @@ assert.equal(events[0].description, "For ages 5-8. Art workshop.", "Compact proj
     { _id: "hours", venueHours: hours([{ day: 6, start: "20:00", end: "02:00", spansNextDay: true }]) },
     { _id: "split", venueHours: hours([{ day: 6, start: "10:00", end: "18:00" }, { day: 6, start: "20:00", end: "02:00", spansNextDay: true }]) },
     { _id: "all-day", venueHours: hours([{ day: 6, start: "00:00", end: "00:00", spansNextDay: true }]) },
-    { _id: "missing-hours" },
+    { _id: "missing-hours", title: "Coffee matinee", eventType: "nightlife" },
     { _id: "different-weekday", date: "2026-11-01", venueHours: hours([{ day: 6, start: "20:00", end: "02:00", spansNextDay: true }]) },
     { _id: "announced", time: "21:00-23:00", timeStatus: "confirmed", venueHours: hours([{ day: 6, start: "20:00", end: "02:00", spansNextDay: true }]) },
     { _id: "start-only", time: "21:00", timeStatus: "confirmed", venueHours: hours([{ day: 6, start: "20:00", end: "02:00", spansNextDay: true }]) },
@@ -222,6 +220,10 @@ assert.equal(events[0].description, "For ages 5-8. Art workshop.", "Compact proj
   function venueHours(id) {
     return text(nodes(row(id), node => node.props?.["data-time-source"] === "venue_hours"));
   }
+  assert.ok(compact.every(event => !Object.hasOwn(event, "estimatedWindow")),
+    "Calendar payloads must omit guessed times, including parties without a start time.");
+  assert.equal(nodes(tree, node => node.props?.["data-time-source"] === "estimate").length, 0);
+  assert.doesNotMatch(text(row("missing-hours")), /Okvirno|nije potvrđena|09:00–12:00/iu);
   assert.equal(timeBlock("hours").props["aria-label"], "Vreme nije najavljeno");
   assert.equal(venueHours("hours"), "Radno vreme mesta: 20:00–02:00");
   assert.equal(venueHours("split"), "Radno vreme mesta: 10:00–18:00, 20:00–02:00");

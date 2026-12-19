@@ -28,7 +28,7 @@ import { ConvexHttpClient } from "convex/browser";
 import type { FunctionReference } from "convex/server";
 import { EventCategoryPill, EventMetaRow, EventPriceChip, EventSecondaryTags } from "@/components/events/event-meta";
 import { getEventTags } from "@/lib/taxonomy/event-categories";
-import { DISCOVERY_CATEGORY_TONES, DISCOVERY_FORMATS, MUSIC_GENRES, getEventDiscoveryTaxonomy, type EventDiscoveryTaxonomy } from "@/lib/taxonomy/event-discovery";
+import { DISCOVERY_CATEGORY_TONES, DISCOVERY_FORMATS, MUSIC_GENRES, type EventDiscoveryTaxonomy } from "@/lib/taxonomy/event-discovery";
 import { EventSessionLabel } from "@/components/events/event-session-label";
 import { EventVisitTerms } from "@/components/events/event-visit-terms";
 import { readDoorsOnly, type VisitorDetails } from "@/lib/events/visitor-details";
@@ -43,7 +43,6 @@ import {
   type EventTimeDisplaySource,
   type EventTimeStatus,
 } from "@/lib/events/event-time";
-import { estimatedVisitLabel, estimatedVisitWindow } from "@/lib/events/event-time-guidance";
 import { resolveEventTimePresentation } from "@/lib/events/event-time-presentation";
 import { SaveEventButton } from "@/components/events/save-event-button";
 import { EventShareButton } from "@/components/events/event-share-button";
@@ -373,9 +372,6 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
   const eventTime = resolveEventTimePresentation(event.confirmedSchedule
     ? { ...event, time: event.confirmedSchedule } : event);
   const doorsAt = event.visitorDetails?.doorsAt ?? readDoorsOnly(event);
-  const estimate = !doorsAt && eventTime.kind === "unknown"
-    ? estimatedVisitWindow({ ...event, eventTaxonomy: getEventDiscoveryTaxonomy(event) })
-    : undefined;
   const visit = describeVisit(locale, event.ticketPrice, event.visitorDetails);
   const warning = visitWarning(locale, event.venueHours?.hoursJson);
   const timeLabel = eventTime.inferredEnd
@@ -473,12 +469,11 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                   <InfoTile
                     icon={Clock3}
                     label={doorsAt || eventTime.inferredEnd ? visitText(locale, "start") : publicText(locale, eventTime.heading)}
-                    value={publicText(locale, timeLabel)}
+                    value={eventTime.kind === "unknown" ? "—" : publicText(locale, timeLabel)}
                     valueClassName={eventTime.kind === "unknown" ? "font-normal" : undefined}
-                    detail={doorsAt || estimate || eventTime.venueHoursLabel || eventTime.inferredEnd ? (
+                    detail={doorsAt || eventTime.venueHoursLabel || eventTime.inferredEnd ? (
                       <div className="mt-1 space-y-1 text-xs text-muted-foreground">
                         {doorsAt ? <p data-doors-at={doorsAt}>{visitText(locale, "doors")} · {doorsAt}</p> : null}
-                        {estimate ? <p data-time-source="estimate">{estimatedVisitLabel(locale, estimate)}</p> : null}
                         {eventTime.venueHoursLabel ? (
                           <p>{publicText(locale, "Venue opening hours")} · {publicText(locale, eventTime.venueHoursLabel)}</p>
                         ) : null}

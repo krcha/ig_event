@@ -1,22 +1,4 @@
 import assert from "node:assert/strict";
-import { getEventDiscoveryTaxonomy } from "../lib/taxonomy/event-discovery.ts";
-import { estimatedVisitWindow, estimatedVisitLabel } from "../lib/events/event-time-guidance.ts";
-
-{
-  const base = { date: "2026-12-19", eventTaxonomy: { primaryCategory: "party", formats: [] } };
-  for (const [title, expected] of [
-    ["Žurka", "21:00–22:00"], ["Coffee matinee", "09:00–12:00"], ["Matine", "14:00–18:00"],
-    ["Brunch", "10:00–13:00"], ["Dečija žurka", "11:00–13:00"], ["Noćni market", "18:00–22:00"],
-    ["Sajam fotografije", "10:00–18:00"], ["Dečija predstava", undefined],
-    ["Radionica", undefined], ["Изложба", undefined], ["Afterparty", undefined],
-  ]) assert.equal(estimatedVisitWindow({ ...base, title }), expected);
-  assert.equal(estimatedVisitWindow({ ...base, title: "Žurka", time: "23:15" }), undefined);
-  assert.equal(estimatedVisitWindow({ ...base, venueCategory: "bar", eventTaxonomy: { primaryCategory: "food" } }), "18:00–19:00");
-  const legacy = { date: "2026-12-20", title: "Evening set", time: "TBD", eventType: "nightlife" };
-  assert.equal(estimatedVisitWindow({ ...legacy, eventTaxonomy: getEventDiscoveryTaxonomy(legacy) }), "21:00–22:00");
-  assert.equal(estimatedVisitWindow({ ...base, timeEvidenceKind: "doors_open_only" }), undefined);
-  assert.match(estimatedVisitLabel("sr", "21:00–22:00"), /nije potvrđena/);
-}
 import { readFileSync } from "node:fs";
 
 import {
@@ -590,6 +572,12 @@ assert.equal(
 );
 assert.ok(calendarSource.includes("resolveEventTimePresentation"));
 assert.ok(detailSource.includes("resolveEventTimePresentation"));
+for (const page of [calendarSource, detailSource]) {
+  assert.doesNotMatch(page, /estimatedVisit|estimatedWindow|data-time-source="estimate"/,
+    "Calendar and event details must never suggest an unannounced visit window.");
+}
+assert.ok(detailSource.includes('eventTime.kind === "unknown" ? "—" : publicText(locale, timeLabel)'),
+  "An event with no announced time has the same placeholder on its page and calendar row.");
 const agendaRowSource = readFileSync("components/calendar/calendar-agenda.tsx", "utf8");
 assert.ok(agendaRowSource.includes('Boolean(event.timeParts.startLabel) && event.timeStatus !== "unknown"'), "Calendar rows require an announced event start; venue hours and unknown times cannot become a start.");
 assert.ok(agendaRowSource.includes('data-time-source={known ? "event" : "unknown"}'), "Unannounced starts are marked separately from venue hours in compact rows.");

@@ -19,7 +19,6 @@ export type CalendarAgendaEvent = Omit<CalendarEventSummary, "description" | "ve
   mobileOrder: number;
   sessionLabel: string | null;
   venueHoursLabel: string | null;
-  estimatedWindow?: string;
   band: CalendarTimeBandKey;
   presentation: {
     kind: "event" | "unknown";
