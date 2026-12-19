@@ -8,7 +8,10 @@ import {
 } from "../lib/venues/public-venue-directory-pagination.ts";
 import { loadPublicEventDetailData } from "../lib/events/public-event-detail-data.ts";
 import { getPublicReviewedSourceUpdate } from "../lib/events/reviewed-source-update.ts";
-import { getLocalizedEventDescription } from "../lib/i18n/event-content.ts";
+import { LOCALES } from "../i18n/config.ts";
+import "./register-ts-paths.mjs";
+
+const { getLocalizedEventDescription } = await import("../lib/i18n/event-content.ts");
 
 function read(path) {
   return readFileSync(path, "utf8");
@@ -131,7 +134,7 @@ assert.match(
 const preferredExpression = eventDetailSource.match(/const preferredText = ([^;]+);/)[1];
 const selectPreferredText = new Function("event", `return ${preferredExpression};`);
 const eventIdentity = { title: "Source-bound event", venue: "Original venue", artists: Object.freeze(["Original Artist"]), eventType: "club" };
-for (const locale of ["sr", "en", "ru"]) {
+for (const locale of LOCALES) {
   for (const [sourceCaption, description, expected] of [
     ["  Exact original Instagram caption.  ", "Generated event summary.", "Exact original Instagram caption."],
     [" \n ", "  Original detailed event description.  ", "Original detailed event description."],
