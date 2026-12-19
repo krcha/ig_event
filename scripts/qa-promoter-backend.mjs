@@ -520,7 +520,11 @@ try {
     for (const filters of [{}, {q:"Darija Popovic"}, {q:"Unconfirmed Name"}, {q:physical.name}, {venue:"id:" + physical._id}]) {
       const old = await previousOverview._handler(publicCtx, { ...nextWindow, ...filters });
       const {page:groups,venues:venueOptions} = buildPublicCalendarOverviewPage(searchPage.page,filters);
-      assert.deepEqual({ ...searchPage, page:groups, venues:venueOptions }, old);
+      // The compact projection now retains the GPS-derived city when the
+      // address lacks one. All other fields must match the legacy projection.
+      const expectedVenues = old.venues.map(v => v.value === "id:" + physical._id
+        ? { ...v, location: "Existing physical address, Beograd" } : v);
+      assert.deepEqual({ ...searchPage, page:groups, venues:venueOptions }, { ...old, venues:expectedVenues });
     }
     assert.equal(comparison.writes.length, 0);
     await assert.rejects(() => listPublicRecommendationWindowPaginatedHandler(comparison.ctx, {

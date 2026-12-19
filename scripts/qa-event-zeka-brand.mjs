@@ -33,6 +33,8 @@ function loadLayoutMetadata(locale) {
   const imports = {
     "react/jsx-runtime": { jsx, jsxs: jsx }, react: { Suspense: "suspense" },
     "@clerk/nextjs": { ClerkProvider: "clerk-provider" },
+    "@/components/providers/city-provider": { CityProvider: "city-provider" },
+    "@/lib/events/selected-city-server": { getSelectedCity: async () => "belgrade" },
     "@/components/navigation/app-toolbar": { AppToolbar: "toolbar" },
     "@/components/navigation/navigation-feedback": { NavigationFeedback: "navigation-feedback" },
     "@/components/analytics/visitor-tracker": { VisitorTracker: "visitor-tracker" },

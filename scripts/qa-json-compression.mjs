@@ -16,13 +16,14 @@ const venues = Array.from({ length: 20 }, (_, i) => ({
 }));
 const events = Array.from({ length: 8 }, (_, i) => ({
   _id: id(i), title: `Public concert ${i}`, description: "Confirmed programme. ".repeat(20),
-  status: "approved", date: discoverDate, eventType: "live music", venue: "QA club", artists: [], createdAt: 1, updatedAt: 1,
+  status: "approved", date: discoverDate, eventType: "live music", venue: venues[0].name, venueId: venues[0]._id, venueLocation: venues[0].location, artists: [], createdAt: 1, updatedAt: 1,
 }));
 const page = rows => ({ page: rows, isDone: true, continueCursor: "", scanLimitReached: false, rawPageCount: 1 });
-const revision = createHash("sha256").update(events.map(event => JSON.stringify([event._id, event.updatedAt]) + "\n").join("")).digest("hex");
+const revision = createHash("sha256").update("belgrade").update(events.map(event => JSON.stringify([event._id, event.updatedAt]) + "\n").join("")).digest("hex");
 
 function queryResult(path, args) {
   switch (path) {
+    case "venues:listPublicVenueFieldsByIds": return venues.filter(venue => args.ids.includes(venue._id));
     case "venues:listPublicCompassVenues": return venues;
     case "events:listPublicRecommendationWindowPaginated":
       return page(args.fromDate <= calendarDate && calendarDate < args.beforeDate ? events.map(event => ({ ...event, date: calendarDate, venueId: venues[0]._id, time: "20:00", timeStatus: "confirmed",
