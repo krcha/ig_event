@@ -9,6 +9,7 @@ import {
   parseCarouselInputs,
   retainedCarouselImageValidator,
 } from "./internal/carouselMediaProof";
+import { TERRA_TIMEOUT_MS, terraReviewReason, usableTerraReview } from "../lib/ai/instagram-hybrid";
 import { normalizeInstagramPostUrl } from "../lib/images/apify-images";
 import {
   canonicalizeSourceUrl,
@@ -978,6 +979,7 @@ export const upsertManyByHandle = mutation({
                 analysisResultJson: undefined,
                 analysisCompletedAt: undefined,
                 analysisModel: undefined,
+                analysisTerraReview: undefined,
                 analysisImageSourceUrl: undefined,
                 analysisImageChecksumSha256: undefined,
                 analysisCarouselImages: undefined,
@@ -1373,6 +1375,7 @@ export const markOpenAiAnalysisAttemptStarted = mutation({
     owner: v.string(),
     sourceRevision: v.number(),
     protocol: v.string(),
+    terraProviderOwner: v.optional(v.string()),
     budgetDayKey: v.string(),
     dailyRequestLimit: v.number(),
     serviceSecret: v.optional(v.string()),
@@ -1392,7 +1395,25 @@ export const markOpenAiAnalysisAttemptStarted = mutation({
     }
     const hasCurrentAnalysis =
       existing.analysisRevision === args.sourceRevision && Boolean(existing.analysisResultJson);
-    if (hasCurrentAnalysis && existing.analysisContractVersion === "event_evidence_v2") {
+    const reviewing = args.terraProviderOwner !== undefined;
+    if (reviewing) {
+      const luna = hasCurrentAnalysis ? JSON.parse(existing.analysisResultJson!) : null;
+      if (!luna || existing.analysisContractVersion !== "event_evidence_v2" ||
+          existing.analysisAttemptOwner !== args.owner ||
+          existing.analysisAttemptRevision !== args.sourceRevision ||
+          existing.analysisAttemptProtocol !== args.protocol ||
+          !existing.analysisModel || existing.analysisModel !== luna._openaiUsage?.model ||
+          !terraReviewReason(luna) || existing.analysisTerraReview) {
+        return { recorded: false, reason: "ineligible_review" as const };
+      }
+      const lease = await ctx.db.query("ingestionProviderLeases")
+        .withIndex("by_provider", q => q.eq("provider", "openai")).unique();
+      const deadline = now + TERRA_TIMEOUT_MS + 5_000;
+      if (!lease || lease.owner !== args.terraProviderOwner || lease.leaseExpiresAt <= deadline ||
+          (existing.processingLeaseExpiresAt ?? 0) <= deadline) {
+        return { recorded: false, reason: "insufficient_lease" as const };
+      }
+    } else if (hasCurrentAnalysis && existing.analysisContractVersion === "event_evidence_v2") {
       return { recorded: false, reason: "already_completed" as const };
     }
     if (existing.analysisAttemptRevision === args.sourceRevision && !hasCurrentAnalysis) {
@@ -1432,7 +1453,25 @@ export const markOpenAiAnalysisAttemptStarted = mutation({
         updatedAt: now,
       });
     }
+    // The marker and shared daily charge commit together. Never clear the Luna
+    // cache or change its original attempt owner for an optional second pass.
+    if (reviewing) {
+      await ctx.db.patch(existing._id, {
+        analysisTerraReview: {
+          startedAt: now,
+          budgetDayKey: dayKey,
+          lunaModel: existing.analysisModel!,
+          lunaInputTokens: existing.analysisInputTokens,
+          lunaOutputTokens: existing.analysisOutputTokens,
+          lunaReasoningTokens: existing.analysisReasoningTokens,
+          lunaTotalTokens: existing.analysisTotalTokens,
+        },
+        updatedAt: now,
+      });
+      return { recorded: true, reason: "started" as const, startedAt: now };
+    }
     await ctx.db.patch(existing._id, {
+      analysisTerraReview: undefined,
       ...(hasCurrentAnalysis
         ? {
             analysisRevision: undefined,
@@ -1633,6 +1672,7 @@ export const recordOpenAiAnalysis = mutation({
     owner: v.string(),
     sourceRevision: v.number(),
     resultJson: v.string(),
+    finishTerra: v.optional(v.boolean()),
     imageSourceUrl: v.optional(v.string()),
     imageChecksumSha256: v.optional(v.string()),
     carouselImages: v.optional(v.array(retainedCarouselImageValidator)),
@@ -1744,7 +1784,19 @@ export const recordOpenAiAnalysis = mutation({
     ) {
       throw new Error("Cannot cache analysis from a stale processing fence.");
     }
-    if (
+    const review = existing.analysisTerraReview;
+    if (args.finishTerra && !review?.acceptedAt) {
+      const luna = existing.analysisResultJson && JSON.parse(existing.analysisResultJson);
+      const usage = result._openaiUsage as { model?: string } | undefined;
+      if (!review || existing.analysisRevision !== args.sourceRevision || !luna ||
+          review.lunaModel !== existing.analysisModel || contractVersion !== "event_evidence_v2" ||
+          !args.model || args.model !== usage?.model || !usableTerraReview(luna, result) ||
+          imageSourceUrl !== existing.analysisImageSourceUrl ||
+          imageChecksumSha256 !== existing.analysisImageChecksumSha256 ||
+          JSON.stringify(parseCarouselInputs(luna)) !== JSON.stringify(carouselBundle)) {
+        throw new Error("Terra review must match its reserved Luna analysis and retained inputs.");
+      }
+    } else if (
       existing.analysisRevision === args.sourceRevision &&
       existing.analysisResultJson
     ) {
@@ -1761,6 +1813,7 @@ export const recordOpenAiAnalysis = mutation({
       analysisResultJson: args.resultJson,
       analysisCompletedAt: now,
       analysisModel: args.model?.slice(0, 160),
+      ...(args.finishTerra && review ? { analysisTerraReview: { ...review, acceptedAt: now } } : {}),
       analysisImageSourceUrl: imageSourceUrl,
       analysisImageChecksumSha256: imageChecksumSha256,
       analysisCarouselImages: carouselImages,

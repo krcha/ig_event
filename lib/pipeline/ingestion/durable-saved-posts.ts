@@ -93,6 +93,8 @@ export async function processSavedScrapedPostForDurableReceipt(options: {
       requireCachedCanonicalApprovedDuplicate:
         options.requireCachedCanonicalApprovedDuplicate,
       requireCachedAnalysisOnly: options.requireCachedAnalysisOnly,
+      // Recovery batches enforce a single transport per target.
+      singleTransportOnly: Boolean(options.onOpenAiTransportStarted),
       onOpenAiTransportStarted: () => {
         options.onOpenAiTransportStarted?.();
         transportAttempted = true;

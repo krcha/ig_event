@@ -104,6 +104,7 @@ export async function processLoadedPostsForHandle(
       200,
     );
     const providerExecution: ProviderExecutionControl = {
+      terraProviderOwner: options.singleTransportOnly ? undefined : providerLeaseOwner,
       claim: async () =>
         (await client.mutation(
           claimProviderLeaseMutation,

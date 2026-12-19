@@ -1060,9 +1060,17 @@ export const getCanaryAccounting = query({
         typeof analysisCompletedAt === "number" &&
         typeof attemptStartedAt === "number" &&
         analysisCompletedAt >= attemptStartedAt;
-      if (attemptStartedDuringRun) openAiAttemptsStartedDuringRun += 1;
+      if (attemptStartedDuringRun) openAiAttemptsStartedDuringRun += post.analysisTerraReview ? 2 : 1;
       if (analysisCompletedDuringRun) {
         openAiAnalysesCompletedDuringRun += 1;
+        const review = post.analysisTerraReview;
+        if (review?.acceptedAt) {
+          openAiAnalysesCompletedDuringRun += 1;
+          attributedInputTokens += review.lunaInputTokens ?? 0;
+          attributedOutputTokens += review.lunaOutputTokens ?? 0;
+          attributedReasoningTokens += review.lunaReasoningTokens ?? 0;
+          attributedTotalTokens += review.lunaTotalTokens ?? 0;
+        }
         attributedInputTokens += post.analysisInputTokens ?? 0;
         attributedOutputTokens += post.analysisOutputTokens ?? 0;
         attributedReasoningTokens += post.analysisReasoningTokens ?? 0;

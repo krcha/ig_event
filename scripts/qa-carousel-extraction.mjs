@@ -377,13 +377,15 @@ const originalModel = process.env.OPENAI_VISION_MODEL;
 try {
   process.env.OPENAI_API_KEY = "qa-carousel-no-real-key";
   process.env.OPENAI_VISION_MODEL = "gpt-6-luna";
-  let calls = 0;
+  let calls = 0, firstRequest;
   const providerData = extraction([row({ title: "Transport Party", slides: [0, 1] })]);
   delete providerData._carouselContractVersion; delete providerData._carouselMedia; delete providerData._extractionPolicyVersion;
   globalThis.fetch = async (url, options) => {
     calls += 1; assert.equal(url, "https://api.openai.com/v1/responses");
     const request = JSON.parse(options.body);
-    assert.equal(request.model, "gpt-6-luna");
+    assert.equal(request.model, calls === 1 ? "gpt-6-luna" : "gpt-6.1-terra");
+    if (calls === 1) firstRequest = request;
+    else assert.deepEqual(request, { ...firstRequest, model: "gpt-6.1-terra" });
     const systemPrompt = request.input[0].content[0].text;
     assert.match(systemPrompt, /themed hospitality program.*Pad Kra Pao.*Aux of Pain/u);
     assert.match(systemPrompt, /expressly shared club night\/common admission.*Vrtoglavica.*ONE occurrence/u);
@@ -397,11 +399,12 @@ try {
     assert.deepEqual(content.filter((part) => part.type === "input_text" && part.text.startsWith("SLIDE "))
       .map((part) => part.text.slice(0, 7)), ["SLIDE 0", "SLIDE 1"]);
     assert.ok(request.text.format.schema.properties.schedule_entries.items.required.includes("text_evidence"));
-    return new Response(JSON.stringify({ model: "gpt-6-luna", output_text: JSON.stringify(providerData) }), { status: 200 });
+    return new Response(JSON.stringify({ model: request.model, output_text: JSON.stringify(providerData) }), { status: 200 });
   };
-  const actual = await extractEventDataFromInstagramPost({ imageDataUrls: ["data:image/jpeg;base64,AAAA", "data:image/jpeg;base64,AAAA"],
+  const input = { imageDataUrls: ["data:image/jpeg;base64,AAAA", "data:image/jpeg;base64,AAAA"],
     carouselImages: IMAGES.slice(0, 2), carouselKnownSlideCount: 3, caption: "Exact original caption",
-    instagramHandle: "qa_carousel_venue", instagramPostUrl: post().instagramPostUrl });
+    instagramHandle: "qa_carousel_venue", instagramPostUrl: post().instagramPostUrl };
+  const actual = await extractEventDataFromInstagramPost(input);
   assert.equal(calls, 1); assert.equal(actual._carouselContractVersion, "carousel_evidence_v1");
   assert.deepEqual(actual._carouselMedia.images, IMAGES.slice(0, 2));
   assert.equal(actual.source_caption, "Exact original caption");
@@ -409,6 +412,9 @@ try {
     carouselImages: IMAGES.slice(0, 2), carouselKnownSlideCount: 3, instagramHandle: "qa",
     instagramPostUrl: post().instagramPostUrl }), /exactly one ordered transport image/u);
   assert.equal(calls, 1, "Invalid transport binding must fail before any paid request.");
+  const reviewed = await extractEventDataFromInstagramPost({ ...input, terraReview: true });
+  assert.equal(calls, 2);
+  assert.equal(reviewed._openaiUsage.model, "gpt-6.1-terra");
 } finally {
   globalThis.fetch = originalFetch;
   if (originalKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = originalKey;

@@ -719,6 +719,16 @@ export default defineSchema({
     analysisResultJson: v.optional(v.string()),
     analysisCompletedAt: v.optional(v.number()),
     analysisModel: v.optional(v.string()),
+    analysisTerraReview: v.optional(v.object({
+      startedAt: v.number(),
+      budgetDayKey: v.string(),
+      lunaModel: v.string(),
+      lunaInputTokens: v.optional(v.number()),
+      lunaOutputTokens: v.optional(v.number()),
+      lunaReasoningTokens: v.optional(v.number()),
+      lunaTotalTokens: v.optional(v.number()),
+      acceptedAt: v.optional(v.number()),
+    })),
     analysisImageSourceUrl: v.optional(v.string()),
     analysisImageChecksumSha256: v.optional(v.string()),
     analysisCarouselImages: v.optional(v.array(v.object({

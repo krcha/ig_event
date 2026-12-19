@@ -1,5 +1,6 @@
 import { type ExtractedEventData, isOpenAiDefinitiveOutputError, isOpenAiPermanentError, isOpenAiProviderBlockedError, OpenAiProviderBlockedError, parseExtractedEventData } from "@/lib/ai/extract-event-data";
 import { CAROUSEL_EVENT_EXTRACTION_ANALYSIS_PROTOCOL, EVENT_EXTRACTION_ANALYSIS_PROTOCOL } from "@/lib/ai/openai-analysis-protocol";
+import { terraReviewReason, usableTerraReview } from "@/lib/ai/instagram-hybrid";
 import { carouselMediaBindingSchema } from "@/lib/ai/carousel-media-contract";
 import { hasExplicitInstagramCarousel, prepareInstagramCarouselInputs, type RetainedCarouselImage } from "@/lib/pipeline/instagram-carousel-input";
 import { downloadImage, toDataUrl } from "@/lib/ai/prepare-image-for-openai";
@@ -544,7 +545,7 @@ export async function processIngestionPost(
       }
       providerLeaseHeld = true;
     }
-    extracted = await dependencies.extractEventDataFromPost({
+    const extractionInput = {
       imageDataUrl,
       imageDataUrls,
       caption: post.caption,
@@ -566,37 +567,32 @@ export async function processIngestionPost(
           ({ slideIndex, sourceUrl, checksumSha256 })),
         carouselKnownSlideCount: Math.max(post.imageSlideCount ?? 0, post.imageSlides?.length ?? 0),
       } : {}),
-      ...(providerExecution
-        ? {
-            beforeTransport: async () => {
-              const marker = await client.mutation(
-                markScrapedPostOpenAiAnalysisAttemptStartedMutation,
-                withServiceSecret(
-                  {
-                    handle: processingFence.handle,
-                    scrapedPostId: processingFence.scrapedPostId,
-                    postId: processingFence.postId,
-                    instagramPostUrl: processingFence.instagramPostUrl,
-                    owner: processingFence.owner,
-                    sourceRevision: processingFence.sourceRevision,
-                    protocol: analysisProtocol,
-                    budgetDayKey: getBudgetDayKey(),
-                    dailyRequestLimit: getOpenAiDailyPostLimit(),
-                  },
-                  serviceSecret,
-                ),
-              );
-              if (!marker.recorded) {
-                throw new Error(`OpenAI analysis attempt was not started (${marker.reason}).`);
-              }
-              analysisAttemptRecorded = true;
-            },
-            onTransportStarted: () => {
-              options.onOpenAiTransportStarted?.();
-              transportStarted = true;
-            },
+    } satisfies Parameters<typeof dependencies.extractEventDataFromPost>[0];
+    const startAttempt = (terraProviderOwner?: string) => client.mutation(
+      markScrapedPostOpenAiAnalysisAttemptStartedMutation,
+      withServiceSecret({
+        ...processingFence,
+        protocol: analysisProtocol,
+        budgetDayKey: getBudgetDayKey(),
+        dailyRequestLimit: getOpenAiDailyPostLimit(),
+        ...(terraProviderOwner ? { terraProviderOwner } : {}),
+      }, serviceSecret),
+    );
+    extracted = await dependencies.extractEventDataFromPost({
+      ...extractionInput,
+      ...(providerExecution ? {
+        beforeTransport: async () => {
+          const marker = await startAttempt();
+          if (!marker.recorded) {
+            throw new Error(`OpenAI analysis attempt was not started (${marker.reason}).`);
           }
-        : {}),
+          analysisAttemptRecorded = true;
+        },
+        onTransportStarted: () => {
+          options.onOpenAiTransportStarted?.();
+          transportStarted = true;
+        },
+      } : {}),
     });
     extracted = normalizeConfidencePayload(extracted);
     if (hasKnownUnanalyzedInstagramSlides(extracted)) {
@@ -608,29 +604,62 @@ export async function processIngestionPost(
     }
     persistedAnalysisResultJson = JSON.stringify(extracted);
     if (providerExecution) {
-      await client.mutation(
-        recordScrapedPostOpenAiAnalysisMutation,
-        withServiceSecret(
-          {
-            handle: processingFence.handle,
-            scrapedPostId: processingFence.scrapedPostId,
-            postId: processingFence.postId,
-            instagramPostUrl: processingFence.instagramPostUrl,
-            owner: processingFence.owner,
-            sourceRevision: processingFence.sourceRevision,
-            resultJson: persistedAnalysisResultJson,
-            imageSourceUrl: selectedImageUrl ?? undefined,
-            imageChecksumSha256: selectedImageChecksumSha256 ?? undefined,
-            ...(carouselImages.length > 0 ? { carouselImages } : {}),
-            model: extracted._openaiUsage?.model,
-            inputTokens: extracted._openaiUsage?.inputTokens,
-            outputTokens: extracted._openaiUsage?.outputTokens,
-            reasoningTokens: extracted._openaiUsage?.reasoningTokens,
-            totalTokens: extracted._openaiUsage?.totalTokens,
-          },
-          serviceSecret,
-        ),
-      );
+      const saveAnalysis = (resultJson: string, result: ExtractedEventData, finishTerra = false) =>
+        client.mutation(recordScrapedPostOpenAiAnalysisMutation, withServiceSecret({
+          ...processingFence,
+          resultJson,
+          imageSourceUrl: selectedImageUrl ?? undefined,
+          imageChecksumSha256: selectedImageChecksumSha256 ?? undefined,
+          ...(carouselImages.length > 0 ? { carouselImages } : {}),
+          ...(finishTerra ? { finishTerra: true } : {}),
+          model: result._openaiUsage?.model,
+          inputTokens: result._openaiUsage?.inputTokens,
+          outputTokens: result._openaiUsage?.outputTokens,
+          reasoningTokens: result._openaiUsage?.reasoningTokens,
+          totalTokens: result._openaiUsage?.totalTokens,
+        }, serviceSecret));
+
+      // Any interruption after this write replays the cache without another paid call.
+      const primary = await saveAnalysis(persistedAnalysisResultJson, extracted);
+      const reason = process.env.OPENAI_TERRA_REVIEW_ENABLED === "true" && transportStarted &&
+        primary?.recorded && providerExecution.terraProviderOwner ? terraReviewReason(extracted) : null;
+      if (reason) {
+        let candidate: ExtractedEventData | undefined;
+        let outcome = "unusable";
+        try {
+          const review = await dependencies.extractEventDataFromPost({
+            ...extractionInput,
+            terraReview: true,
+            beforeTransport: async () => {
+              const marker = await startAttempt(providerExecution.terraProviderOwner);
+              if (!marker.recorded) {
+                outcome = marker.reason;
+                throw new Error("Terra transport declined.");
+              }
+            },
+            onTransportStarted: options.onOpenAiTransportStarted,
+          });
+          if (usableTerraReview(extracted, review)) candidate = normalizeConfidencePayload(review);
+        } catch (error) {
+          if (isOpenAiProviderBlockedError(error)) {
+            await providerExecution.block(error.status, `http_${error.status}`);
+            providerBlockPersisted = true;
+            outcome = "provider_blocked";
+          } else if (outcome === "unusable") {
+            outcome = isOpenAiDefinitiveOutputError(error) ? error.kind : "review_failed";
+          }
+        }
+        const reviewedJson = candidate && JSON.stringify(candidate);
+        if (candidate && reviewedJson && reviewedJson.length <= 150_000) {
+          // A lost write acknowledgement must retry from storage, never plan from stale bytes.
+          const saved = await saveAnalysis(reviewedJson, candidate, true);
+          if (!saved.recorded) throw new Error("Terra result cache changed before planning.");
+          extracted = candidate;
+          persistedAnalysisResultJson = reviewedJson;
+          outcome = "accepted";
+        }
+        logInfo("ingestion.openai.terra_review", { ...postContext, reason, outcome });
+      }
     }
   } catch (error) {
     if (providerLeaseHeld && providerExecution && isOpenAiProviderBlockedError(error)) {

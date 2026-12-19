@@ -1,4 +1,5 @@
 import { selectStructuredOutput } from "./structured-output";
+import { TERRA_MODEL, TERRA_TIMEOUT_MS } from "./instagram-hybrid";
 import { meterUsage } from "./usage-meter";
 import { z } from "zod";
 import { getOpenAiModelEnv, getRequiredEnv } from "@/lib/utils/env";
@@ -382,6 +383,7 @@ type ExtractEventDataOptions = {
   instagramSourceRole?: "venue" | "promoter" | "unknown";
   instagramSourceName?: string | null;
   extractionMode?: "poster" | "caption_only";
+  terraReview?: boolean;
   beforeTransport?: () => Promise<void>;
   onTransportStarted?: () => void;
 };
@@ -713,13 +715,13 @@ export async function extractEventDataFromInstagramPost(
     throw new OpenAiPermanentError("Each retained carousel image requires exactly one ordered transport image.");
   }
   const openAiApiKey = getRequiredEnv("OPENAI_API_KEY");
-  const openAiVisionModel = getOpenAiModelEnv("OPENAI_VISION_MODEL");
+  const openAiVisionModel = options.terraReview ? TERRA_MODEL : getOpenAiModelEnv("OPENAI_VISION_MODEL");
   let lastError: unknown;
 
   const maxAttempts = 1;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), OPENAI_REQUEST_TIMEOUT_MS);
+    const timeoutId = setTimeout(() => controller.abort(), options.terraReview ? TERRA_TIMEOUT_MS : OPENAI_REQUEST_TIMEOUT_MS);
     try {
       const userContent: Array<
         | { type: "input_text"; text: string }

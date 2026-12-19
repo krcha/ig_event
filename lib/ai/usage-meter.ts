@@ -1,3 +1,5 @@
+import { isTerraModel } from "./instagram-hybrid";
+
 function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" ? value as Record<string, unknown> : {};
 }
@@ -16,9 +18,14 @@ export function usageSample(envelope: unknown, requestedModel: string) {
   const tier = payload.service_tier ?? "default";
   const long = input > 272000;
   const multiplier = tier === "default" || tier === "auto" ? 1 : tier === "flex" ? 0.5 : null;
-  const micros = /^gpt-6-luna(?:-\d{4}-\d{2}-\d{2})?$/.test(model) && multiplier !== null
-    ? ((0.10 * (input - cached - writes) + 0.01 * cached + 0.125 * writes) * (long ? 2 : 1)
-      + 0.50 * output * (long ? 1.5 : 1)) * multiplier : null;
+  const rate = isTerraModel(model)
+    ? { input: 1, cached: 0.05, write: 1.25, output: 5 }
+    : /^gpt-6-luna(?:-\d{4}-\d{2}-\d{2})?$/.test(model)
+      ? { input: 0.10, cached: 0.01, write: 0.125, output: 0.50 }
+      : null;
+  const micros = rate && multiplier !== null
+    ? ((rate.input * (input - cached - writes) + rate.cached * cached + rate.write * writes) * (long ? 2 : 1)
+      + rate.output * output * (long ? 1.5 : 1)) * multiplier : null;
   return { input, cached, output, micros };
 }
 

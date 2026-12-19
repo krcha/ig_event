@@ -32,9 +32,11 @@ const supportedExtractionModels = [
   "gpt-5-mini-2025-08-07",
   "gpt-6-luna",
   "gpt-6-luna-2026-10-01",
+  "gpt-6.1-terra", "gpt-6.1-terra-2026-12-15",
 ];
 const unsupportedExtractionModels = [
   undefined, null, "", "gpt-4.1-mini", "gpt-6-sol",
+  "gpt-6x1-terra", "gpt-6.1-terra-2026-02-30", "gpt-6.1-terra-extra",
   "gpt-5-mini-qa", "gpt-5-miniature", "gpt-6-luna-spoofed",
   "gpt-6-luna-2026-10-01-extra", "gpt-6-luna-2026-02-30",
   "gpt-6-luna-2026-13-01", "gpt-6-luna-2026-1-01",

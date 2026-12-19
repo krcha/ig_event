@@ -555,6 +555,7 @@ export type SourceDuplicateSkipDecision = {
 };
 
 export type ProviderExecutionControl = {
+  terraProviderOwner?: string;
   claim: () => Promise<{
     claimed: boolean;
     reason?:
@@ -609,6 +610,7 @@ export type LoadedInstagramPost = InstagramScrapedPost & {
 };
 
 export type ProcessLoadedPostsForHandleOptions = {
+  singleTransportOnly?: boolean;
   client: ConvexHttpClient;
   handle: string;
   posts: LoadedInstagramPost[];

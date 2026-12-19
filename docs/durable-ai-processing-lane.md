@@ -37,6 +37,31 @@ queued -> running (Apify) -> no_post | deferred | failed
   matching exact scraped-post owner/revision before changing receipt state, so
   stale event, media, analysis, and terminal-result writes cannot outlive it.
 
+## Optional Luna and Terra extraction
+
+Set `OPENAI_TERRA_REVIEW_ENABLED=true` on the web role with
+`OPENAI_VISION_MODEL=gpt-6-luna` to enable a second pass on fresh Instagram
+analyses. Luna must classify the post as an event and find at least two
+schedule entries, a venue conflict at post or entry level, or no venue
+anywhere in the post or its entries. Slide count alone has no effect.
+
+Luna is saved before the second request. The same worker sends the same
+inputs to `gpt-6.1-terra` once, under the same provider lease. The
+`analysisTerraReview` marker and the second daily charge commit together.
+Both calls count toward `OPENAI_DAILY_POST_LIMIT`. The usage meter prices
+each response independently. The accepted model is in `analysisModel`.
+A successful replacement sets `analysisTerraReview.acceptedAt` and keeps
+the first pass token counts for accounting.
+
+An exhausted budget, insufficient remaining lease, provider error or
+unusable second result leaves Luna in place. A result that loses events
+or all previously available venues is discarded. Only the saved winner
+feeds occurrence planning and existing moderation. Check the
+`ingestion.openai.terra_review` log for the trigger and outcome.
+Cached replays and single-request recovery do not start a second pass.
+Set the flag to `false` to stop new reviews while keeping existing caches
+readable. No backfill or migration of existing posts is needed.
+
 ## Additive rollout
 
 Deploy the Convex schema/functions before the web build. The persistence
