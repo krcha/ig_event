@@ -1,9 +1,6 @@
 import type { ExtractedEventData } from "@/lib/ai/extract-event-data";
 import type { SourceOccurrenceReceipt } from "@/lib/pipeline/source-occurrence-planning";
-import {
-  hasCompleteSourceGroundedAutoApproval, hasEventEvidenceV2AutoApproval,
-  hasTrustedSourceEventAnnouncementAutoApproval, hasUnlocatedCarouselRangeEvidenceForReview,
-} from "@/lib/events/event-update-precondition";
+import { reviewUnboundOccurrence } from "@/lib/pipeline/ingestion/occurrence-comparison";
 import type { ExistingSourceMatch, IngestionCreateEventResult, IngestionPostContext, IngestionStep, PrepareEventResult, ProcessIngestionPostOptions } from "@/lib/pipeline/ingestion/contracts";
 import { createEventMutation, getEventQuery, reconcileIngestionPlanMutation, reconcileInstagramSourceOccurrenceReceiptMutation, recordInstagramSourceOccurrenceSatisfactionMutation, updateEventAndRecordInstagramSourceOccurrenceSatisfactionMutation, updateEventMutation, updateSourceOccurrenceExpectedCountMutation } from "@/lib/pipeline/ingestion/convex-bindings";
 import { isLowQualityExistingEvent, mapDuplicateReasonToLogEvent } from "@/lib/pipeline/ingestion/existing-source-policy";
@@ -772,23 +769,8 @@ export async function persistStructuredFactOccurrences(input: PersistStructuredF
     }
 
     try {
-      // The final public fields may differ from the AI proposal after schedule
-      // expansion. Keep the occurrence for moderation when approval no longer
-      // binds. Never retry a failed write or bypass the server's approval policy.
-      const fields = prepared.event.normalizedFieldsJson;
-      const needsReview = processingFence && sourceOccurrencePlan && prepared.event.status === "approved" &&
-        prepared.normalizedFields.extractionContractVersion === "event_evidence_v2" &&
-        !hasEventEvidenceV2AutoApproval(fields, prepared.event) &&
-        !hasCompleteSourceGroundedAutoApproval(fields, prepared.event) &&
-        !hasTrustedSourceEventAnnouncementAutoApproval(fields, prepared.event) &&
-        !hasUnlocatedCarouselRangeEvidenceForReview(fields, prepared.event);
-      const candidate = needsReview ? {
-        ...prepared.event, status: "pending" as const,
-        normalizedFieldsJson: JSON.stringify({
-          ...prepared.normalizedFields, moderationAutoApproved: false, moderationAutoApproveRule: null,
-          moderationPendingReasons: ["source_proof_incomplete"],
-        }),
-      } : prepared.event;
+      const candidate = processingFence && sourceOccurrencePlan
+        ? reviewUnboundOccurrence(prepared) : prepared.event;
       const createResult = (await client.mutation(
         createEventMutation,
         {

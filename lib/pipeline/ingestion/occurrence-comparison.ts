@@ -1,8 +1,8 @@
 import { areCompatibleTitleFamilySlugs, buildTitleFamilySlug, collectComparableIdentityValues, collectComparableTextValues, collectInstagramHandles, countSharedValues, hasContextCandidateSupport, hasVenueContextSupport } from "@/lib/events/deduplication-shared";
 import { type EventTimeProvenance, type EventTimeSource, normalizeEventTime, TBD_EVENT_TIME } from "@/lib/events/event-time";
-import { hasCompleteSourceGroundedAutoApproval, hasEventEvidenceV2AutoApproval } from "@/lib/events/event-update-precondition";
+import { hasCompleteSourceGroundedAutoApproval, hasEventEvidenceV2AutoApproval, hasTrustedSourceEventAnnouncementAutoApproval, hasUnlocatedCarouselRangeEvidenceForReview } from "@/lib/events/event-update-precondition";
 import { toSearchableText } from "@/lib/pipeline/venue-normalization";
-import type { EventDateEvidenceSource, EventStatus, EventTimeEvidenceKind, ExistingEventRecord, PreparedEvent } from "@/lib/pipeline/ingestion/contracts";
+import type { EventDateEvidenceSource, EventStatus, EventTimeEvidenceKind, ExistingEventRecord, PreparedEvent, PrepareEventResult } from "@/lib/pipeline/ingestion/contracts";
 import { hasExplicitBilledIdentityEvidence } from "@/lib/pipeline/ingestion/parsing-source-evidence";
 import { normalizeString, parseJsonRecord, readJsonBoolean, readJsonNumber, readJsonString } from "@/lib/pipeline/ingestion/values";
 
@@ -762,4 +762,24 @@ export function buildDuplicateUpdatePatch(
     statusAutoApproved,
     protectedApprovedFromPending: false,
   };
+}
+
+export function reviewUnboundOccurrence(prepared: Extract<PrepareEventResult, { kind: "ok" }>): PreparedEvent {
+  // The final public fields may differ from the AI proposal after schedule
+  // expansion. Keep the occurrence for moderation when approval no longer
+  // binds. Never retry a failed write or bypass the server's approval policy.
+  const fields = prepared.event.normalizedFieldsJson;
+  const needsReview = prepared.event.status === "approved" &&
+    prepared.normalizedFields.extractionContractVersion === "event_evidence_v2" &&
+    !hasEventEvidenceV2AutoApproval(fields, prepared.event) &&
+    !hasCompleteSourceGroundedAutoApproval(fields, prepared.event) &&
+    !hasTrustedSourceEventAnnouncementAutoApproval(fields, prepared.event) &&
+    !hasUnlocatedCarouselRangeEvidenceForReview(fields, prepared.event);
+  return needsReview ? {
+    ...prepared.event, status: "pending" as const,
+    normalizedFieldsJson: JSON.stringify({
+      ...prepared.normalizedFields, moderationAutoApproved: false, moderationAutoApproveRule: null,
+      moderationPendingReasons: ["source_proof_incomplete"],
+    }),
+  } : prepared.event;
 }

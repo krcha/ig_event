@@ -1,3 +1,15 @@
+import { reviewUnboundOccurrence } from "../lib/pipeline/ingestion/occurrence-comparison.ts";
+import { strict as reviewAssert } from "node:assert";
+
+{
+  const normalizedFields = { extractionContractVersion: "event_evidence_v2", moderationAutoApproved: true };
+  const event = { status: "approved", title: "Unbound title", normalizedFieldsJson: JSON.stringify(normalizedFields) };
+  const candidate = reviewUnboundOccurrence({ kind: "ok", event, normalizedFields });
+  reviewAssert.equal(candidate.status, "pending");
+  reviewAssert.equal(JSON.parse(candidate.normalizedFieldsJson).moderationAutoApproved, false);
+  reviewAssert.equal(event.status, "approved");
+  reviewAssert.equal(reviewUnboundOccurrence({ kind: "ok", event, normalizedFields: {} }), event);
+}
 import assert from "node:assert/strict";
 
 import { parseExtractedEventData } from "../lib/ai/extract-event-data.ts";
