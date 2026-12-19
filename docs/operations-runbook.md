@@ -906,6 +906,13 @@ systemctl daemon-reload
 systemctl enable --now ig-event-durable-daily.timer
 ```
 
+Scheduled ingestion reads only active accounts observed in the last complete
+following sync. A weekly refresh or a manual start of
+`ig-event-following-discovery.service` updates the next daily selection.
+An inactive handle in the venue catalog cannot return through the legacy
+venue list. Manual repairs retain catalog access. A missing or inconsistent
+following snapshot stops admission before any paid scraping.
+
 Daily admission is idempotent by `Europe/Belgrade` calendar day. The endpoint
 persists that day's frozen active-source snapshot before returning any older
 active durable run. The locked launcher drains the older run, calls admission

@@ -235,7 +235,7 @@ export async function GET(request: Request) {
           minCreatedAt: resumableMinCreatedAt,
           maxHandles: resumeCapacity,
         }),
-      loadActiveHandles: () => getActiveVenueHandles({ serviceSecret }),
+      loadActiveHandles: () => getActiveVenueHandles({ serviceSecret, followingOnly: true }),
     });
     const resumableJob = candidateSnapshot.resumableJob;
     const activeVenueHandles = candidateSnapshot.activeHandles;

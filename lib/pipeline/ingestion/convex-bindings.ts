@@ -149,6 +149,10 @@ export const releaseProviderLeaseMutation =
   "scrapedPosts:releaseProviderLease" as unknown as FunctionReference<"mutation">;
 
 
+export const listActiveInstagramSourcesPageQuery =
+  "instagramSources:listActiveSourcesPage" as unknown as FunctionReference<"query">;
+
+
 export const listActiveInstagramSourceHandlesPageQuery =
   "instagramSources:listActiveSourceHandlesPage" as unknown as FunctionReference<"query">;
 
