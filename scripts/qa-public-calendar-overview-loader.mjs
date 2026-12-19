@@ -29,6 +29,9 @@ function sample(date, p) {
     ? [shared, { ...shared, venueAliases: ["Stari klub"], performerSearchNames: ["Sanja Živković"] }]
     : [{ ...shared, venueId: "two", venueLocation: "Address B", venueAliases: ["Other"], title: "Late programme", artists: ["@guest"], performerSearchNames: ["Sanja Živković"] }];
 }
+const gpsVenue = { ...sample(bounds.fromDate, 0)[0], venueLatitude: 45.253, venueLongitude: 19.845 };
+assert.equal(toPublicCalendarOverviewRow(gpsVenue).venueLocation, "Address A, Novi Sad");
+assert.equal(toPublicCalendarOverviewRow({ ...gpsVenue, venueLocation: "Kraljevo 8, Niš" }).venueLocation, "Kraljevo 8, Niš");
 async function monthlyPage({ fromDate, beforeDate, cursor }) {
   const p = cursor === null ? 0 : 1;
   assert.ok(windows.some(w => w.fromDate === fromDate && w.beforeDate === beforeDate));

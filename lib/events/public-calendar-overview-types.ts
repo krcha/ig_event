@@ -1,3 +1,4 @@
+import { addressCity, cityLabel, resolveEventCity } from "./venue-city";
 import type { EventPrimaryCategory } from "../taxonomy/event-categories";
 import { DISCOVERY_CATEGORY_TONES, getEventDiscoveryTaxonomy, type EventDiscoveryTaxonomy } from "../taxonomy/event-discovery";
 import {
@@ -40,6 +41,8 @@ export type PublicCalendarOverviewEvent = PublicEventSearchFields & {
   eventTaxonomy?: EventDiscoveryTaxonomy;
   venueId?: string;
   venueLocation?: string;
+  venueLatitude?: number;
+  venueLongitude?: number;
 };
 
 export type PublicCalendarOverviewRow<VenueId extends string = string> = PublicEventSearchFields & {
@@ -50,11 +53,14 @@ export type PublicCalendarOverviewRow<VenueId extends string = string> = PublicE
 };
 
 export function toPublicCalendarOverviewRow<VenueId extends string>(event: PublicCalendarOverviewEvent & { venueId?: VenueId }): PublicCalendarOverviewRow<VenueId> {
+  // Keep the same GPS fallback as event cards when compacting away the coordinates.
+  const city = addressCity(event.venueLocation) ? "" : cityLabel(resolveEventCity(event), "sr");
+  const location = [event.venueLocation, city].filter(Boolean).join(", ");
   return {
     date: event.date, category: DISCOVERY_CATEGORY_TONES[getEventDiscoveryTaxonomy(event).primaryCategory],
     title: event.title, artists: event.artists, venue: event.venue,
     ...(event.venueId ? { venueId: event.venueId } : {}),
-    ...(event.venueLocation ? { venueLocation: event.venueLocation } : {}),
+    ...(location ? { venueLocation: location } : {}),
     ...(event.venueAliases?.length ? { venueAliases: event.venueAliases } : {}),
     ...(event.performerSearchNames?.length ? { performerSearchNames: event.performerSearchNames } : {}),
   };

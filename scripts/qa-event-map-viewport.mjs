@@ -31,7 +31,7 @@ for (const desktop of [false, true]) for (const pins of [[], locations]) {
   let refsCursor = 0, stateCursor = 0, effects = [];
   const refs = [], states = [], markers = [], views = [], viewportListeners = new Set();
   let initialOptions, removed = false, locationFix;
-  let fitSelection = false, fitted;
+  let fitSelection = false, fitted, city;
   const viewport = { matches: desktop, addEventListener: (_type, cb) => viewportListeners.add(cb), removeEventListener: (_type, cb) => viewportListeners.delete(cb) };
   const map = {
     createPane: () => element(), closePopup() {}, invalidateSize() {}, hasLayer: () => false,
@@ -94,7 +94,7 @@ for (const desktop of [false, true]) for (const pins of [[], locations]) {
   let selectedLocationId = null;
   function render() {
     refsCursor = 0; stateCursor = 0; effects = [];
-    return compiled.exports.EventLocationMap({ locations: pins, possibleEventIds: [], selectedLocationId, fitSelection, onSelectLocation() {} });
+    return compiled.exports.EventLocationMap({ locations: pins, possibleEventIds: [], selectedLocationId, fitSelection, city, onSelectLocation() {} });
   }
   render();
   const cleanup = effects[0]();
@@ -132,6 +132,15 @@ for (const desktop of [false, true]) for (const pins of [[], locations]) {
     const dispose = effects[0]();
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(fitted, pins.map(pin => [pin.latitude, pin.longitude]), "Explicit mixed-city view includes every selected marker.");
+    dispose();
+  } else {
+    city = "nis";
+    fitSelection = true;
+    render();
+    const dispose = effects[0]();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(views.at(-1).point, [43.32, 21.9], "An empty day stays in the selected city.");
+    assert.equal(markers.length, 0);
     dispose();
   }
 }

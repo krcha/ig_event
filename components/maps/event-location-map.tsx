@@ -9,6 +9,7 @@ import { formatEventCount, formatVenueCount } from "@/lib/i18n/display";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Expand, LoaderCircle, LocateFixed, MapPin } from "lucide-react";
 import type { Map as LeafletMap, Marker } from "leaflet";
+import type { CityFilter } from "@/lib/events/event-city";
 import type { EventMapLocation } from "@/lib/events/event-map";
 import { getEventSessionLabel } from "@/lib/events/event-session";
 import { resolveEventTimePresentation } from "@/lib/events/event-time-presentation";
@@ -20,12 +21,20 @@ import "./event-map.css";
 
 const BELGRADE_CENTER: [number, number] = [44.8125, 20.4612];
 const BELGRADE_ZOOM = 14;
+// Viewports only. Markers always use the venue's own coordinates.
+const cityViews: Record<Exclude<CityFilter, "all" | "other">, [number, number]> = {
+  belgrade: BELGRADE_CENTER, "novi-sad": [45.255, 19.845], kragujevac: [44.012, 20.911],
+  krusevac: [43.584, 21.346], nis: [43.32, 21.9], arandjelovac: [44.308, 20.561],
+  sombor: [45.771, 19.113], cacak: [43.892, 20.348], palic: [46.091, 19.779],
+  sopot: [44.479, 20.528], obrenovac: [44.685, 20.202], zagreb: [45.799, 15.971], paris: [48.861, 2.351],
+};
 
 type EventLocationMapProps = {
   className?: string;
   controls?: ReactNode;
   filters?: ReactNode;
   fitSelection?: boolean;
+  city?: CityFilter;
   locations: EventMapLocation[];
   selectedLocationId: string | null;
   onSelectLocation: (id: string) => void;
@@ -33,8 +42,9 @@ type EventLocationMapProps = {
   loadingEvents?: boolean;
 };
 
-export function EventLocationMap({ className, controls, filters, fitSelection, locations, selectedLocationId, onSelectLocation, possibleEventIds = [], loadingEvents = false }: EventLocationMapProps) {
+export function EventLocationMap({ className, controls, filters, fitSelection, city = "belgrade", locations, selectedLocationId, onSelectLocation, possibleEventIds = [], loadingEvents = false }: EventLocationMapProps) {
   const locale = useLocale();
+  const center = city === "other" || city === "all" ? BELGRADE_CENTER : cityViews[city];
   const locationsSnapshot = JSON.stringify(locations);
   const mapLocations = useMemo(() => JSON.parse(locationsSnapshot) as EventMapLocation[], [locationsSnapshot]);
   const possibleIdsSnapshot = JSON.stringify(possibleEventIds);
@@ -70,7 +80,7 @@ export function EventLocationMap({ className, controls, filters, fitSelection, l
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const desktopViewport = window.matchMedia("(min-width: 1024px)");
       const map = L.map(containerRef.current, {
-        center: BELGRADE_CENTER,
+        center,
         zoom: BELGRADE_ZOOM,
         scrollWheelZoom: false,
         zoomControl: false,
@@ -353,7 +363,7 @@ export function EventLocationMap({ className, controls, filters, fitSelection, l
       });
 
       function resetMap() {
-        map.setView(BELGRADE_CENTER, BELGRADE_ZOOM, { animate: false });
+        map.setView(center, BELGRADE_ZOOM, { animate: false });
       }
       resetMapRef.current = showSelection;
       function showSelection() {
@@ -394,7 +404,7 @@ export function EventLocationMap({ className, controls, filters, fitSelection, l
       mapRef.current?.remove();
       mapRef.current = null;
     };
-  }, [mapLocations, mapInstanceId, onSelectLocation, possibleIds, locale, loadingEvents, fitSelection]);
+  }, [mapLocations, mapInstanceId, onSelectLocation, possibleIds, locale, loadingEvents, fitSelection, center]);
 
   useEffect(() => {
     if (status !== "ready") return;

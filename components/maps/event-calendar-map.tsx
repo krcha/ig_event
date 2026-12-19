@@ -207,6 +207,7 @@ export function EventCalendarMap({ initialNow, openNowActive, selectedDate, toda
           <EventLocationMap
             controls={<OpenNowFilter active={openNowActive} appearance="map" href={openNowHref} initialNow={initialNow} />}
             filters={selectedDate.endsWith("-12-31") ? <CalendarSessionFilter compact session={session} /> : null}
+            city={city}
             fitSelection={city !== "belgrade"}
             locations={locations}
             onSelectLocation={selectFromMap}
