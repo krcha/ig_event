@@ -1,6 +1,7 @@
 import { getLocale as getMetadataLocale } from "@/i18n/server";
 import { localizedMetadata } from "@/lib/i18n/seo";
 import { calendarCopy } from "@/lib/seo/site";
+import { getLateOutingSchedule } from "@/lib/venues/venue-open-now";
 import { getSelectedCity } from "@/lib/events/selected-city-server";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -25,7 +26,10 @@ export async function generateMetadata({ searchParams }: RootPageProps): Promise
 
 export default async function HomePage({ searchParams }: RootPageProps) {
   const params = await searchParams ?? {};
-  const key = JSON.stringify([params.month, params.day, params.open]);
+  const now = Date.now();
+  // A new calendar window can require another date of streamed results,
+  // even when the URL stays the same at 23:31 or 07:00.
+  const key = JSON.stringify([params.month, params.day, params.open, getLateOutingSchedule(now).refreshAt]);
   const day = typeof params.day === "string" ? params.day : undefined;
-  return <Suspense key={key} fallback={<EventsLoading day={day} />}><EventsBrowsePage searchParams={Promise.resolve(params)} /></Suspense>;
+  return <Suspense key={key} fallback={<EventsLoading day={day} />}><EventsBrowsePage now={now} searchParams={Promise.resolve(params)} /></Suspense>;
 }

@@ -13,6 +13,7 @@ import * as nightlife from "../lib/events/nightlife-date.ts";
 import * as week from "../lib/events/mobile-week.ts";
 import * as venueFilter from "../lib/events/public-event-venue-filter.ts";
 import * as search from "../lib/events/public-event-search.ts";
+import * as hours from "../lib/venues/venue-open-now.ts";
 import * as outing from "../lib/events/outing-visibility.ts";
 import { getEventMapView } from "../lib/events/event-map.ts";
 import * as seo from "../lib/seo/site.ts";
@@ -729,6 +730,7 @@ assert.equal(unavailable.status, 503);
 assert.ok(!(await unavailable.text()).includes("Internal backend failure"));
 
 const home = compile("app/page.tsx", {
+  "@/lib/venues/venue-open-now": hours,
   react: { Suspense: "suspense" }, "./(main)/events-browse-page": { __esModule: true, default: "DayPage" },
   "@/lib/seo/site": seo,
 });
@@ -746,6 +748,21 @@ for (const locale of localeConfig.LOCALES) {
   assert.equal(filteredMetadata.robots.index, false, "Filtered calendar pages must remain noindex in every language.");
 }
 pageLocale = "sr";
+{
+  const savedNow = Date.now;
+  try {
+    const keyAt = async instant => {
+      Date.now = () => Date.parse(instant);
+      const tree = await home.default({ searchParams: Promise.resolve({}) });
+      assert.equal(tree.props.children.props.now, Date.now());
+      return tree.key;
+    };
+    const night = await keyAt("2026-12-20T22:31:00Z");
+    assert.notEqual(await keyAt("2026-12-20T22:30:59Z"), night);
+    assert.equal(await keyAt("2026-12-21T00:00:00Z"), night);
+    assert.notEqual(await keyAt("2026-12-21T06:00:00Z"), night);
+  } finally { Date.now = savedNow; }
+}
 const firstDay = await home.default({ searchParams: Promise.resolve({ month: "2026-10", day: "2026-10-30" }) });
 const secondDay = await home.default({ searchParams: Promise.resolve({ month: "2026-10", day: "2026-10-31" }) });
 assert.notEqual(firstDay.key, secondDay.key, "Transitions must show the new day's loading boundary instead of retaining a stale list.");

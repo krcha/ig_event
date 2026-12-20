@@ -59,6 +59,7 @@ type CalendarSearchParams = {
 };
 
 type CalendarPageProps = {
+  now?: number;
   searchParams?: Promise<CalendarSearchParams>;
 };
 
@@ -214,10 +215,9 @@ function createEmptyDayCategoryCounts(): DayCategoryCounts {
   ) as DayCategoryCounts;
 }
 
-export default async function CalendarPage({ searchParams }: CalendarPageProps) {
+export default async function CalendarPage({ searchParams, now = Date.now() }: CalendarPageProps) {
   const locale = await getLocale();
   const resolvedSearchParams = await searchParams;
-  const now = Date.now();
   const open = getSingleValue(resolvedSearchParams?.open);
   const openNowActive = open === "now";
   const todayKey = getNightlifeDefaultDateKey(new Date(now));
