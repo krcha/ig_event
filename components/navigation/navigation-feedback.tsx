@@ -3,6 +3,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useLocale } from "@/i18n/client";
+import { markPageBack, pendingPageBack } from "@/lib/navigation/page-back";
 import { accountText } from "@/lib/i18n/account-messages";
 
 const NAVIGATION_FEEDBACK_TIMEOUT_MS = 10_000;
@@ -61,12 +62,13 @@ export function NavigationFeedback() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const routeKey = `${pathname}?${searchParams.toString()}`;
-  const routeKeyRef = useRef(routeKey);
+  const backTarget = useRef<string | undefined>(undefined);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isPending, setIsPending] = useState(false);
 
   useEffect(() => {
-    routeKeyRef.current = routeKey;
+    markPageBack(backTarget.current);
+    backTarget.current = undefined;
     setIsPending(false);
     document.documentElement.dataset.navigationPending = "false";
     if (timeoutRef.current) {
@@ -108,6 +110,8 @@ export function NavigationFeedback() {
         return;
       }
       startPending();
+      const backLink = event.target instanceof Element && event.target.closest("a[data-page-back]");
+      backTarget.current = backLink ? undefined : pendingPageBack(href);
       const managedCalendarLink = event.target instanceof Element &&
         event.target.closest('a[data-calendar-client-navigation="true"], a[data-global-navigation="client"]');
       if (!managedCalendarLink && shouldUseDocumentNavigation(href)) {

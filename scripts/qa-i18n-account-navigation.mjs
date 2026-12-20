@@ -176,6 +176,7 @@ for (const locale of LOCALES) {
     "@/i18n/client": { useLocale: () => locale },
     "@/i18n/config": { localizeHref, LOCALE_LANGUAGE_TAGS },
     "@/lib/i18n/account-messages": { accountText },
+    "@/components/navigation/page-back-link": { PageBackLink: "back-link" },
     "@/lib/install/guide-landing": { startInstallGuideLanding() {} },
     "./install-guide.module.css": { default: {} },
   });

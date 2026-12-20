@@ -80,7 +80,7 @@ function renderEventRow({ event, taxonomy }: AgendaItem, openNowActive: boolean,
       </LocalizedElement>
       <div className={styles.eventInfo}>
         <h3 className={styles.eventTitle}>{event.title}</h3>
-        {event.venueId ? <Link className={styles.venueName} href={`/venues/${event.venueId}`} prefetch={false}>{venue}</Link> : <p className={styles.venueName}>{venue}</p>}
+        {event.venueId ? <Link className={styles.venueName} data-calendar-venue-link="true" href={`/venues/${event.venueId}`} prefetch={false}>{venue}</Link> : <p className={styles.venueName}>{venue}</p>}
         {event.sessionLabel ? <span className={styles.session} data-event-session="true"><PublicText text={event.sessionLabel} /></span> : null}
         <div className={styles.rowMeta}>
           <span className={styles.categoryLabel} data-category-tone={DISCOVERY_CATEGORY_TONES[primaryCategory]}><span aria-hidden="true" /><PublicText text={categoryLabel} />

@@ -9,7 +9,7 @@ const CALENDAR_SCROLL_KEY_PREFIX = "ig-event:calendar-scroll:";
 const CALENDAR_RETURN_URL_STORAGE_KEY = "ig-event:calendar-return-url";
 const CALENDAR_RETURN_EVENT_PATH_STORAGE_KEY = "ig-event:calendar-return-event-path";
 const CALENDAR_RESTORE_REQUEST_STORAGE_KEY = "ig-event:calendar-restore-request";
-const CALENDAR_EVENT_LINK_SELECTOR = "a[data-calendar-event-link='true']";
+const CALENDAR_EVENT_LINK_SELECTOR = "a[data-calendar-event-link='true'], a[data-calendar-venue-link='true']";
 const CALENDAR_SCROLL_REGION_SELECTOR = "[data-calendar-scroll-region]";
 const RESTORE_DELAYS_MS = [0, 40, 120, 280, 600, 1_000, 1_600] as const;
 
@@ -78,9 +78,9 @@ function normalizeCalendarHref(value: string | null | undefined): string | null 
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
-function normalizeEventPath(value: string | null | undefined): string | null {
+function normalizeDetailPath(value: string | null | undefined): string | null {
   const url = normalizeSameOriginUrl(value);
-  if (!url || !stripLocalePrefix(url.pathname).startsWith("/events/")) {
+  if (!url || !/^\/(?:events|venues)\/[^/]+$/.test(stripLocalePrefix(url.pathname))) {
     return null;
   }
 
@@ -222,7 +222,7 @@ export function CalendarScrollRestoration() {
       }
 
       const link = target.closest<HTMLAnchorElement>(CALENDAR_EVENT_LINK_SELECTOR);
-      const eventPath = normalizeEventPath(link?.href);
+      const eventPath = normalizeDetailPath(link?.href);
       if (!eventPath) {
         return;
       }

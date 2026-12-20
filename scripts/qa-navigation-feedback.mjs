@@ -66,6 +66,7 @@ runInNewContext(code, {
     if (name === "react") return react;
     if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
     if (name === "next/navigation") return { usePathname: () => new URL(href).pathname, useSearchParams: () => new URL(href).searchParams };
+    if (name === "@/lib/navigation/page-back") return { markPageBack() {}, pendingPageBack() {} };
     if (name === "@/i18n/client") return { useLocale: () => "sr" };
     if (name === "@/lib/i18n/account-messages") return { accountText: () => "Učitavanje…" };
     throw new Error(`Unexpected dependency ${name}`);

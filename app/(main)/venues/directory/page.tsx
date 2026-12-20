@@ -18,6 +18,7 @@ import {
   Users,
   Warehouse,
 } from "lucide-react";
+import { PageBackLink } from "@/components/navigation/page-back-link";
 import { FavoriteVenueButton } from "@/components/venues/favorite-venue-button";
 import { JsonLd } from "@/components/seo/json-ld";
 import { cityLabel, matchesCity, resolveEventCity, type CityFilter } from "@/lib/events/event-city";
@@ -282,6 +283,11 @@ export default async function VenueDirectoryPage({ searchParams }: VenuesPagePro
           name: directoryPageTitle(copy.title, currentPage, locale),
         }}
       />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <PageBackLink fallbackHref={`/map${cityQuery}`} />
+        <Link className="button-secondary w-fit min-h-11 gap-2 px-4 py-0" href={`/map${cityQuery}`} prefetch={false}>
+          <MapPin aria-hidden="true" className="h-4 w-4" /><PublicText text={"Event map"} /></Link>
+      </div>
       <section className="hero-panel px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
         <div className="flex flex-col gap-3 sm:gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
@@ -315,9 +321,6 @@ export default async function VenueDirectoryPage({ searchParams }: VenuesPagePro
           </div>
         </div>
       </section>
-
-      <Link className="button-secondary w-fit gap-2" href={`/map${cityQuery}`} prefetch={false}>
-        <ChevronLeft className="h-4 w-4" /><PublicText text={"Event map"} /></Link>
 
       <LocalizedElement as="form" className="glass-panel grid gap-3 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_14rem_auto] lg:items-center" action="/venues/directory">
         {cityParam ? <input name="city" type="hidden" value={cityParam} /> : null}

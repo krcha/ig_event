@@ -16,7 +16,6 @@ import { LocalizedLink as Link } from "@/components/i18n/public-text";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache, type ReactNode } from "react";
 import {
-  ArrowLeft,
   CalendarDays,
   ChevronDown,
   Clock3,
@@ -33,6 +32,7 @@ import { EventSessionLabel } from "@/components/events/event-session-label";
 import { EventVisitTerms } from "@/components/events/event-visit-terms";
 import { readDoorsOnly, type VisitorDetails } from "@/lib/events/visitor-details";
 import { describeVisit, visitText, visitWarning } from "@/lib/events/visit-presentation";
+import { PageBackLink } from "@/components/navigation/page-back-link";
 import { EventCalendarBackLink } from "@/components/calendar/calendar-scroll-restoration";
 import { ReadMoreText } from "@/components/ui/read-more-text";
 import { JsonLd } from "@/components/seo/json-ld";
@@ -424,8 +424,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
         <span aria-current="page" className="min-w-0 truncate text-foreground">{event.title}</span>
       </LocalizedElement>
       <div className="flex items-center justify-between gap-3">
-        <EventCalendarBackLink className="button-secondary min-h-10 gap-2 px-4 py-0" href={calendarHref}>
-          <ArrowLeft className="h-4 w-4" /><PublicText text={"Back"} /></EventCalendarBackLink>
+        <PageBackLink fallbackHref={calendarHref} />
         <EventShareButton eventId={event._id} title={event.title} url={absoluteUrl(localizeHref(`/events/${event._id}`, locale))} />
         {event?.status && event.status !== "approved" ? (
           <span className="app-chip bg-card/95">{event.status}</span>

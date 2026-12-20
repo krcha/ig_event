@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 
-function load(path, imports) {
+function load(path, imports, globals = {}) {
   const vmModule = {exports:{}};
   const code = ts.transpileModule(readFileSync(path,"utf8"), {compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
-  runInNewContext(code, {exports:vmModule.exports,require(name) {if(name in imports)return imports[name];throw Error(`Unexpected dependency: ${name}`);}, URL, Set, Date, Promise});
+  runInNewContext(code, {exports:vmModule.exports,require(name) {if(name in imports)return imports[name];throw Error(`Unexpected dependency: ${name}`);}, URL, Set, Date, Promise, ...globals});
   return vmModule.exports;
 }
 const localeConfig = load("i18n/config.ts", {});
@@ -26,6 +26,39 @@ for (const prefix of localeConfig.LOCALES.filter(value => value !== "sr").map(va
   assert.equal(nav.getMobileNavigationHref(`${prefix}/map`, "2026-10-31"), `${prefix}/map`);
   for (const page of ["", "/discover", "/map", "/next"]) assert.equal(nav.canPrefetchMobileNavigation(`${prefix}${page}`), true);
   for (const page of ["/saved", "/admin", "/you"]) assert.equal(nav.canPrefetchMobileNavigation(`${prefix}${page}`), false);
+}
+
+{
+  const origin = "https://eventzeka.com";
+  const history = { length: 3, state: { existing: true }, replaceState(next) { this.state = next; } };
+  const window = { location: new URL("/de/venues/directory?q=jazz&page=2", origin), history };
+  const back = load("lib/navigation/page-back.ts", { "../../i18n/config.ts": localeConfig }, { window });
+  const venue = new URL("/de/venues/club", origin);
+  const event = new URL("/de/events/live", origin);
+  assert.equal(back.canGoBackInApp(), false, "A direct visit must not leave the app.");
+  const target = back.pendingPageBack(venue.href);
+  window.location = venue;
+  back.markPageBack(target);
+  const venueState = history.state;
+  assert.ok(venueState.existing && back.canGoBackInApp());
+  const next = back.pendingPageBack(event.href);
+  window.location = event;
+  assert.equal(back.canGoBackInApp(), false, "A previous marker cannot authorize a different page.");
+  back.markPageBack(next);
+  assert.ok(back.canGoBackInApp());
+  history.state = venueState;
+  window.location = venue;
+  assert.ok(back.canGoBackInApp(), "Returning to a venue preserves its own previous entry.");
+  for (const [previous, expected] of [
+    ["/de/venues/directory?q=jazz&page=2", true], ["/de/events/live", true], ["/de/map?date=2026-12-20", true],
+    ["/de/saved", true], ["/de/sign-in", false], ["/admin", false], ["/de/venues/club#posts", false],
+    ["/fr/venues/directory", false], ["https://outside.invalid/de/map", false],
+  ]) {
+    window.navigation = { currentEntry: { index: 1 }, entries: () => [{ url: new URL(previous, origin).href }, { url: venue.href }] };
+    assert.equal(back.canGoBackInApp(), expected, previous);
+  }
+  window.navigation.currentEntry.index = 0;
+  assert.equal(back.canGoBackInApp(), false);
 }
 
 let configured=true, identity=null, privateReads=0, venueReads=0, active=0, peak=0, failVenue=false;

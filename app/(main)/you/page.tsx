@@ -7,6 +7,7 @@ import { PublicText } from "@/components/i18n/public-text";
 import type { Metadata } from "next";
 import { Download } from "lucide-react";
 import { TasteReset } from "@/components/providers/taste-provider";
+import { PageBackLink } from "@/components/navigation/page-back-link";
 import { YouProfilePanel } from "@/components/auth/you-profile-panel";
 import { LocalizedLink as Link } from "@/components/i18n/public-text";
 
@@ -24,6 +25,7 @@ export default function YouPage() {
   if (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) {
     return (
       <main className="app-page gap-3 sm:gap-4" lang="sr-Latn">
+        <PageBackLink fallbackHref="/" />
         <section className="hero-panel px-4 py-8 text-center sm:px-6">
           <h1 className="text-2xl font-semibold tracking-[-0.025em] sm:text-4xl"><PublicText text={"Prijava trenutno nije dostupna"} /></h1>
           <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-muted-foreground"><PublicText text={"Pokušaj ponovo kasnije. Sačuvani događaji na ovom uređaju ostaju dostupni u Saved."} /></p>
@@ -37,6 +39,7 @@ export default function YouPage() {
 
   return (
     <main className="app-page gap-3 pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:gap-4 md:pb-9">
+      <PageBackLink fallbackHref="/" />
       <YouProfilePanel />
       {installLink}
     </main>

@@ -3,7 +3,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import {
-  ArrowLeft,
   ArrowRight,
   Bookmark,
   Download,
@@ -15,6 +14,7 @@ import {
   Share,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { PageBackLink } from "@/components/navigation/page-back-link";
 import { startInstallGuideLanding } from "@/lib/install/guide-landing";
 import styles from "./install-guide.module.css";
 import { useLocale } from "@/i18n/client";
@@ -214,7 +214,7 @@ export function InstallGuide() {
 
   return (
     <main className={styles.guide} lang={LOCALE_LANGUAGE_TAGS[locale]} ref={guideRef}>
-      <Link className={styles.backLink} href={localizeHref("/", locale)}><ArrowLeft aria-hidden="true" />{t("install.backEvents")}</Link>
+      <PageBackLink className={styles.backLink} fallbackHref="/" />
       <section className={styles.hero}>
         <Image alt={t("install.iconAlt")} className={styles.heroIcon} height={88} priority src="/event-zeka-icon-192.png" width={88} />
         <h1>{t("install.install")}<br /><span>EventZeka App</span></h1>

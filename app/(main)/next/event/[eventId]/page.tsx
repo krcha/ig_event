@@ -1,4 +1,5 @@
-import { ArrowLeft, ArrowUpRight, MapPin } from "lucide-react";
+import { PageBackLink } from "@/components/navigation/page-back-link";
+import { ArrowUpRight, MapPin } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import type { Locale } from "@/i18n/config";
@@ -45,7 +46,10 @@ export default async function CompareEventPage({ params, searchParams }: PagePro
       { id: eventId, includeEventTaxonomy: true },
     )) as PublicEvent | null;
   } catch {
-    return <main className="app-page"><CompareTiming key={Date.now()} stage="reference" failed /></main>;
+    return <main className="app-page">
+      <PageBackLink fallbackHref={`/events/${eventId}`} />
+      <CompareTiming key={Date.now()} stage="reference" failed />
+    </main>;
   }
   if (!reference) notFound();
 
@@ -57,9 +61,7 @@ export default async function CompareEventPage({ params, searchParams }: PagePro
   return (
     <main className="app-page gap-5 pb-24">
       <nav className="flex flex-wrap items-center justify-between gap-2" aria-label={t("compareEvents")}>
-        <Link className="button-secondary min-h-10 gap-2 px-3" href={localizeHref(`/events/${reference._id}`, locale)}>
-          <ArrowLeft aria-hidden="true" size={16} />{t("details")}
-        </Link>
+        <PageBackLink fallbackHref={`/events/${reference._id}`} />
         <Link className="button-secondary min-h-10 gap-2 px-3" href={localizeHref(`/next?city=${city}`, locale)}>
           <MapPin aria-hidden="true" size={16} />{t("useLocationInstead")}
         </Link>

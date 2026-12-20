@@ -10,7 +10,6 @@ import { cache } from "react";
 import { LocalizedLink as Link } from "@/components/i18n/public-text";
 import { notFound } from "next/navigation";
 import {
-  ArrowLeft,
   CalendarDays,
   Grid3X3,
   ImageIcon,
@@ -19,6 +18,7 @@ import {
 } from "lucide-react";
 import { FavoriteVenueButton } from "@/components/venues/favorite-venue-button";
 import { VenueWeeklyHours } from "@/components/venues/venue-weekly-hours";
+import { PageBackLink } from "@/components/navigation/page-back-link";
 import { ReportIssue } from "@/components/reports/report-issue";
 import { JsonLd } from "@/components/seo/json-ld";
 import { ResponsiveEventImage } from "@/components/events/responsive-event-image";
@@ -436,8 +436,9 @@ export default async function VenuePage({ params }: VenuePageProps) {
           </LocalizedElement>
         ) : null}
         <div className="flex items-center justify-between gap-3">
-          <Link className="button-secondary min-h-10 gap-2 px-4 py-0" href={calendarHref}>
-            <ArrowLeft className="h-4 w-4" /><PublicText text={"Calendar"} /></Link>
+          <PageBackLink fallbackHref="/venues/directory" />
+          <Link className="button-secondary min-h-11 gap-2 px-4 py-0" href={calendarHref}>
+            <CalendarDays aria-hidden="true" className="h-4 w-4" /><PublicText text={"Calendar"} /></Link>
         </div>
 
         {venue ? (
