@@ -8,7 +8,6 @@ import {
   type VenueHoursWindow,
 } from "@/lib/venues/venue-hours-cache";
 import { normalizeEventTime } from "../events/event-time.ts";
-import { getCalendarTimeBandKey, type CalendarTimeBandEvent } from "../events/calendar-time-bands.ts";
 import {
   addDaysToDateKey,
   getNightlifeDefaultDateKey,
@@ -334,7 +333,7 @@ export function isVenueOpenNow(
 export function getLateOutingSchedule(now: number) {
   const { date, minuteOfDay } = getBelgradeNow(now);
   const morning = NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR * 60;
-  const night = readMinutes("23:00");
+  const night = readMinutes("23:31");
   const late = minuteOfDay >= night;
   const nextChange = late ? DAY_MINUTES + morning : minuteOfDay < morning ? morning : night;
   return {
@@ -343,37 +342,32 @@ export function getLateOutingSchedule(now: number) {
   };
 }
 
-export function matchesLateOutingEvent(
-  event: CalendarTimeBandEvent & { date: string; displayTimeEnd?: string | null; venueHours?: VenueHoursCacheFields | null },
-  evening: string,
-  venueOpenPast: "01:01" | "01:02" = "01:02",
-): boolean {
-  const date = readDateMinutes(evening);
-  if (date === null) return false;
-  const band = getCalendarTimeBandKey(event);
-  // An unannounced start belongs to its published date. Only a known
-  // after-midnight start carries over from the next calendar date.
-  const afterMidnight = band === "after-midnight";
-  if (band === "daytime" || event.date !== (afterMidnight ? addDaysToDateKey(evening, 1) : evening)) {
-    return false;
-  }
-  const eventCutoff = resolveBelgradeInstant(date + DAY_MINUTES + readMinutes("01:01"), "end");
-  const venueCutoff = resolveBelgradeInstant(date + DAY_MINUTES + readMinutes(venueOpenPast), "end");
-  if (eventCutoff === null || venueCutoff === null) return false;
+// A missing schedule is different from an explicitly closed venue. Keep
+// overnight shifts intact, even when a provider splits them at midnight.
+export function getOutingVenueIntervals(
+  venueHours: VenueHoursCacheFields | null | undefined,
+  outing: string,
+  now: number,
+): OpeningInterval[] | null {
+  const hours = readOpeningHours(venueHours);
+  const date = readDateMinutes(outing);
+  if (!hours || date === null) return null;
+  const status = getVenueOperatingStatus(hours, now);
+  if (status && status !== "needs_review") return [];
+  if (hours.eventOnly || status === "needs_review") return null;
 
-  // Use only the published programme range. The venue closing time shown
-  // as a fallback on the card is not evidence of the event's actual end.
-  const time = event.displayTimeStart && event.displayTimeEnd
-    ? `${event.displayTimeStart}–${event.displayTimeEnd}`
-    : event.time ?? event.displayTimeStart ?? undefined;
-  const programme = band === "time-not-announced" ? undefined : getProgrammeInterval({ date: event.date, time });
-  if (programme?.end !== undefined && programme.end <= eventCutoff) return false;
-  // 23:00 is the UI trigger, so a club opening at 23:30 also qualifies.
-  // Require the evening shift to continue through midnight, not a later reopening.
-  const start = afterMidnight ? programme?.start : resolveBelgradeInstant(date + DAY_MINUTES - 1, "start");
-  return start != null && Boolean(getOpeningThroughArrival(
-    event.venueHours ?? undefined, Math.min(venueCutoff, start), Math.max(venueCutoff, start),
-  ));
+  const morning = date + NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR * 60;
+  const shifts: OpeningInterval[] = [];
+  for (const interval of getOpeningIntervals(hours, outing, 1)) {
+    if (interval.end <= morning || interval.start >= morning + DAY_MINUTES) continue;
+    const start = resolveBelgradeInstant(interval.start, "start");
+    const end = resolveBelgradeInstant(interval.end, "end");
+    if (start !== null && end !== null) shifts.push({ start, end });
+  }
+  if (shifts.length) return shifts;
+  const weekday = new Date(date * 60_000).getUTCDay();
+  const known = hoursForMonth(hours, Number(outing.slice(5, 7))).find(day => day.day === weekday);
+  return known?.closed || known?.windows.length ? [] : null;
 }
 
 export type OpenNowEventState = "active" | "possible" | "inactive";

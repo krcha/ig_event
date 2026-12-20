@@ -6,7 +6,6 @@ import { EventCalendarMap } from "@/components/maps/event-calendar-map";
 import { EventMapLoading } from "@/components/maps/event-map-loading";
 import {
   attachReviewedEventMapAddresses,
-  filterEventMapEvents,
   getEventMapView,
 } from "@/lib/events/event-map";
 import {
@@ -14,6 +13,7 @@ import {
   dateKeyToLocalNoonDate,
 } from "@/lib/events/nightlife-date";
 import { loadPublicCalendarEventsWindow } from "@/lib/events/public-events";
+import { selectOutingEvents } from "@/lib/events/outing-visibility";
 import { resolveEventCity } from "@/lib/events/event-city";
 import { loadPublicCalendarOverviewWindow } from "@/lib/events/public-calendar-overview";
 import reviewedLocations from "@/data/venue-coordinates-2026-10-15.json";
@@ -51,13 +51,13 @@ export default async function EventMapPage({ searchParams }: EventMapPageProps) 
 
   return (
     <Suspense fallback={<EventMapLoading />}>
-      <EventMapResults initialNow={initialNow} {...view} />
+      <EventMapResults {...view} />
     </Suspense>
   );
 }
 
-async function EventMapResults({ initialNow, hoursMode, selectedDate, todayDate, eventWindow, refreshAt }:
-  ReturnType<typeof getEventMapView> & { initialNow: number }) {
+async function EventMapResults(view: ReturnType<typeof getEventMapView>) {
+  const { now, hoursMode, selectedDate, todayDate, eventWindow } = view;
   const selectedWeekday = dateKeyToLocalNoonDate(selectedDate).getDay();
   const fromDate = addDaysToDateKey(selectedDate, -((selectedWeekday + 6) % 7));
   const beforeDate = addDaysToDateKey(fromDate, 7);
@@ -83,11 +83,7 @@ async function EventMapResults({ initialNow, hoursMode, selectedDate, todayDate,
   if (eventResult.error) {
     throw new Error(`Failed to load event map: ${eventResult.error}`);
   }
-  // Open now needs its full window for minute-by-minute updates. Other views
-  // only send the selected day's or night's results to the browser.
-  const selectedDayEvents = filterEventMapEvents(eventResult.events, {
-    selectedDate, now: initialNow, openNow: false, lateOuting: hoursMode === "late",
-  });
+  const { events: selectedDayEvents, refreshAt } = selectOutingEvents(eventResult.events, view);
   const days = Array.from({ length: 7 }, (_, index) => {
     const date = addDaysToDateKey(fromDate, index);
     return {
@@ -95,19 +91,14 @@ async function EventMapResults({ initialNow, hoursMode, selectedDate, todayDate,
       eventCount: date === selectedDate ? selectedDayEvents.length : undefined,
     };
   });
-  const events = attachReviewedEventMapAddresses(
-    hoursMode === "now"
-      ? eventResult.events.filter(event => event.date >= eventWindow.fromDate && event.date < eventWindow.beforeDate)
-      : selectedDayEvents,
-    reviewedLocations.venues,
-  );
+  const events = attachReviewedEventMapAddresses(selectedDayEvents, reviewedLocations.venues);
 
   return (
     <EventCalendarMap
       days={days}
       daysPromise={daysPromise}
       events={events}
-      initialNow={initialNow}
+      initialNow={now}
       hoursMode={hoursMode}
       refreshAt={refreshAt}
       selectedDate={selectedDate}

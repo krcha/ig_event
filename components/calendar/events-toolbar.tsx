@@ -6,16 +6,17 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Search, SlidersHorizontal } from "lucide-react";
 import { AutoApplyFilterForm } from "./auto-apply-filter-form";
-import { LateOutingFilter, OpenNowFilter } from "./open-now-filter";
+import type { OutingMode } from "@/lib/events/outing-visibility";
+import { OutingTimeFilter, OpenNowFilter } from "./open-now-filter";
 import { useEventsUi } from "./events-ui-provider";
 import { AGENDA_SORT_OPTIONS, type AgendaSortMode } from "@/lib/events/agenda-sort-options";
 import { CalendarVenueSelect } from "./calendar-overview";
 import { useUserLocation } from "@/components/travel/user-location";
 import styles from "./mobile-events-home.module.css";
 
-export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, lateOuting, lateOutingHref, refreshAt, now, selectedVenueLabel }: {
+export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, hoursMode, timeFilterHref, refreshAt, now, selectedVenueLabel }: {
   query?: string; selectedVenueLabel?: string; sortMode: AgendaSortMode; openNowActive: boolean; openNowHref: string; now: number;
-  lateOuting: boolean; lateOutingHref?: string; refreshAt: number | null;
+  hoursMode: OutingMode; timeFilterHref?: string; refreshAt: number | null;
 }) {
   const { filtersOpen, setFiltersOpen } = useEventsUi();
   const { position, requestLocation } = useUserLocation();
@@ -57,7 +58,7 @@ export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, lat
         </LocalizedElement></label>
       </div>
     </div>
-    <LateOutingFilter active={lateOuting} href={lateOutingHref} selectedSort={selectedSort} refreshAt={refreshAt} />
+    <OutingTimeFilter mode={hoursMode} href={timeFilterHref} selectedSort={selectedSort} refreshAt={refreshAt} />
     <div id="events-extra-filters" hidden={!filtersOpen}>
       {filtersOpen ? <label className="mt-2 block text-xs">
         <span className="sr-only"><PublicText text="Venues" /></span>

@@ -382,16 +382,16 @@ assert.doesNotMatch(
   "Projected rows must not collapse distinct split occurrences or classify without private inputs.",
 );
 
+const outingSource = read("lib/events/outing-visibility.ts");
 assert.match(
   browsePageSource,
-  /fromDate: selectedDayKey,\s*beforeDate: addDaysToDateKey\(selectedDayKey, 1\),[\s\S]*loadPublicCalendarEventsWindow\(\{\s*\.\.\.eventWindow,\s*includeEventTaxonomy: true\s*\}\)/,
-  "Ordinary calendar details and discovery metadata stop at the selected day's exclusive next-day bound.",
+  /getOutingView\(now, selectedDayKey, open\)[\s\S]*loadPublicCalendarEventsWindow\(\{\s*\.\.\.eventWindow,\s*includeEventTaxonomy: true\s*\}\)/,
+  "Calendar reads only the shared outing window and discovery metadata.",
 );
-assert.match(
-  browsePageSource,
-  /const eventWindow = openNowActive \? getOpenNowEventWindow\(now\) :/,
-  "Open now derives its civil yesterday/today window independently of the displayed nightlife date.",
-);
+assert.match(outingSource, /fromDate: selectedDate,\s*beforeDate: addDaysToDateKey\(selectedDate, hoursMode === "late" \? 2 : 1\)/,
+  "Only the late outing extends the ordinary date read past midnight.");
+assert.match(outingSource, /hoursMode === "now" \? getOpenNowEventWindow\(now\)/,
+  "Open now uses its own civil yesterday/today window.");
 assert.match(
   read("app/api/calendar/overview/route.ts"),
   /loadPublicCalendarOverviewWindow\(\{ fromDate, beforeDate, q, venue \}\)/,

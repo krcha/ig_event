@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as dates from "../lib/events/nightlife-date.ts";
 import * as eventCity from "../lib/events/event-city.ts";
+import * as outing from "../lib/events/outing-visibility.ts";
 import * as maps from "../lib/events/event-map.ts";
 import { discoverPhotoSnapTarget } from "../lib/discover/photo-scroll-snap.ts";
 import { sortDiscoverByDistance } from "../lib/discover/distance-sort.ts";
@@ -208,16 +209,16 @@ for (const [instant, expected] of [
   }) });
   const events=[
     {_id:"today",date:expected,title:"Today",venue:"Venue",eventType:"live"},
-    {_id:"late",date:evening,time:"22:00",venueHours:hours("01:02")},
+    {_id:"late",date:evening,time:"22:00",venueHours:hours("06:00")},
     {_id:"early",date:evening,time:"22:00",venueHours:hours("01:01")},
-    {_id:"midnight",date:expected,time:"00:15",venueHours:hours("03:00")},
+    {_id:"midnight",date:expected,time:"00:15",venueHours:hours("06:00")},
   ];
   class FixedDate extends Date { static now() { return Date.parse(instant); } }
   const pageModule=compile("app/(main)/map/page.tsx", {
     react: { Suspense: "suspense" }, "react/jsx-runtime": { jsx, jsxs: jsx },
     "@/components/maps/event-calendar-map": { EventCalendarMap: "map" },
     "@/components/maps/event-map-loading": { EventMapLoading: "loading" },
-    "@/lib/events/event-city": eventCity, "@/lib/events/event-map": maps, "@/lib/events/nightlife-date": dates,
+    "@/lib/events/event-city": eventCity, "@/lib/events/event-map": maps, "@/lib/events/outing-visibility": outing, "@/lib/events/nightlife-date": dates,
     "@/lib/events/public-events": { loadPublicCalendarEventsWindow: async value => { readWindow=value; return { events }; } },
     "@/lib/events/public-calendar-overview": { loadPublicCalendarOverviewWindow: async value => { readOverviewWindow=value; return heldOverview; } },
     "@/lib/seo/site": { SITE_ORIGIN: "https://eventzeka.com" },

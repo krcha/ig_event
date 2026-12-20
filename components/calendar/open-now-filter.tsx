@@ -4,6 +4,7 @@ import { useLocalizedRouter as useRouter, PublicText, LocalizedElement } from "@
 import { useEffect, useRef, useTransition } from "react";
 import { Check, Clock3, Loader2, Moon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { OutingMode } from "@/lib/events/outing-visibility";
 import type { AgendaSortMode } from "@/lib/events/agenda-sort-options";
 import { copyCalendarDiscoveryFilters } from "./calendar-discovery-query";
 
@@ -27,8 +28,8 @@ function calendarHoursHref(href: string, selectedSort?: AgendaSortMode) {
   return `${target.pathname}${target.search}`;
 }
 
-export function LateOutingFilter({ active, href, selectedSort, refreshAt, appearance = "calendar" }: {
-  active: boolean; href?: string; selectedSort?: AgendaSortMode; refreshAt: number | null; appearance?: "calendar" | "map";
+export function OutingTimeFilter({ mode, href, selectedSort, refreshAt, appearance = "calendar" }: {
+  mode: OutingMode; href?: string; selectedSort?: AgendaSortMode; refreshAt: number | null; appearance?: "calendar" | "map";
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -36,7 +37,7 @@ export function LateOutingFilter({ active, href, selectedSort, refreshAt, appear
 
   useEffect(() => {
     if (refreshAt === null) return;
-    // The app may have been left open or suspended across 23:00 or 07:00.
+    // A hidden tab may miss an event cutoff or the change of outing date.
     const update = () => {
       if (document.hidden || Date.now() < refreshAt || refreshed.current === refreshAt) return;
       refreshed.current = refreshAt;
@@ -54,10 +55,12 @@ export function LateOutingFilter({ active, href, selectedSort, refreshAt, appear
 
   if (!href) return null;
   const onMap = appearance === "map";
-  const label = onMap ? "Mesta otvorena posle 01:01" : "Mesta otvorena posle 01:02";
-  const Icon = pending ? Loader2 : Moon;
+  const active = mode === "today" || mode === "late";
+  const label = "Više od 60 min do kraja";
+  const Icon = pending ? Loader2 : mode === "late" ? Moon : Clock3;
   return (
-    <div data-calendar-late-outing={active} className={cn("flex items-center gap-2", onMap
+    <LocalizedElement as="div" title="Događaj se skriva kada do kraja programa ili zatvaranja mesta ostane 60 minuta ili manje."
+      data-calendar-time-filter={active} className={cn("flex items-center gap-2", onMap
       ? "pointer-events-auto max-w-full rounded-2xl border border-border bg-card/95 px-2.5 text-[11px] leading-tight text-foreground shadow-lg"
       : "mt-1 min-h-10 px-1 text-xs text-muted-foreground")}>
       <Icon aria-hidden="true" size={15} className={cn("shrink-0 text-primary", pending && "animate-spin motion-reduce:animate-none")} />
@@ -67,7 +70,7 @@ export function LateOutingFilter({ active, href, selectedSort, refreshAt, appear
         onClick={() => startTransition(() => router.replace(onMap ? href : calendarHoursHref(href, selectedSort), { scroll: false }))}>
         <PublicText text={active ? "Prikaži sve" : label} />
       </button>
-    </div>
+    </LocalizedElement>
   );
 }
 

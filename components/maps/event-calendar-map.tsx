@@ -15,11 +15,12 @@ import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Clock3, MapPin, Na
 import { EventLocationMap } from "@/components/maps/event-location-map";
 import { EventSessionLabel } from "@/components/events/event-session-label";
 import { EventMetaRow } from "@/components/events/event-meta";
-import { LateOutingFilter, OpenNowFilter } from "@/components/calendar/open-now-filter";
+import { OutingTimeFilter, OpenNowFilter } from "@/components/calendar/open-now-filter";
 import { OpenNowStatus } from "@/components/events/open-now-status";
-import { getOpenNowEventState, type OpenNowEventState } from "@/lib/venues/venue-open-now";
+import type { OpenNowEventState } from "@/lib/venues/venue-open-now";
+import type { OutingMode } from "@/lib/events/outing-visibility";
 import { getEventSessionLabel } from "@/lib/events/event-session";
-import { buildEventMapData, buildEventMapHref, filterEventMapEvents, MAP_MAX_DATE, MAP_MIN_DATE, type MapHoursMode } from "@/lib/events/event-map";
+import { buildEventMapData, buildEventMapHref, MAP_MAX_DATE, MAP_MIN_DATE } from "@/lib/events/event-map";
 import { resolveEventTimePresentation } from "@/lib/events/event-time-presentation";
 import { addDaysToDateKey } from "@/lib/events/nightlife-date";
 import type { PublicEvent } from "@/lib/events/public-events";
@@ -34,7 +35,7 @@ type EventCalendarMapProps = {
   daysPromise?: Promise<readonly MapDay[] | null>;
   events: PublicEvent[];
   initialNow: number;
-  hoursMode: MapHoursMode;
+  hoursMode: OutingMode;
   refreshAt: number | null;
 };
 
@@ -84,47 +85,19 @@ export function EventCalendarMap({ initialNow, hoursMode, refreshAt, selectedDat
   const openNowActive = hoursMode === "now";
   const locale = useLocale();
   const formatDate = (date: string, options: Intl.DateTimeFormatOptions) => formatPublicDate(locale, date, options);
-  const [now, setNow] = useState(initialNow);
-  useEffect(() => {
-    if (!openNowActive) return;
-    let timeout: ReturnType<typeof setTimeout>;
-    const update = () => {
-      const currentNow = Date.now();
-      setNow(currentNow);
-      timeout = setTimeout(update, 60_000 - currentNow % 60_000 + 25);
-    };
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        clearTimeout(timeout);
-        update();
-      }
-    };
-    update();
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => {
-      clearTimeout(timeout);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
-  }, [initialNow, openNowActive]);
-  const filterNow = openNowActive ? now : initialNow;
   const params = useSearchParams();
   const city = useSelectedCity();
   const session = sessionSelection(params.get("session"), selectedDate);
   const mapHref = (date: string) => buildEventMapHref(date, { city });
-  const eligibleEventIds = useMemo(() => openNowActive ? JSON.stringify(
-    filterEventMapEvents(events, { selectedDate, openNow: true, now: filterNow }).map((event) => event._id),
-  ) : null, [events, filterNow, openNowActive, selectedDate]);
-  const visibleEvents = useMemo(() => {
-    const ids = eligibleEventIds === null ? null : new Set<string>(JSON.parse(eligibleEventIds));
-    return events.filter(event => (!ids || ids.has(event._id)) && matchesSession(event, session) && matchesCity(resolveEventCity(event), city));
-  }, [eligibleEventIds, events, city, session]);
+  const visibleEvents = useMemo(() => events.filter(event =>
+    matchesSession(event, session) && matchesCity(resolveEventCity(event), city)
+  ), [events, city, session]);
   const { locations, unmappedEvents } = useMemo(() => buildEventMapData(visibleEvents), [visibleEvents]);
-  const openNowStates = useMemo(() => openNowActive
-    ? new Map(visibleEvents.map((event) => [event._id, getOpenNowEventState(event, filterNow)]))
-    : new Map<string, OpenNowEventState>(), [filterNow, openNowActive, visibleEvents]);
+  const openNowState = openNowActive ? "active" : undefined;
   const openNowHref = buildEventMapHref(undefined, { openNow: !openNowActive, city });
-  const lateOutingHref = hoursMode === "late" || hoursMode === "all"
-    ? buildEventMapHref(params.has("date") ? selectedDate : undefined, { showAll: hoursMode === "late", city, session })
+  const timeFiltered = hoursMode === "late" || hoursMode === "today";
+  const timeFilterHref = timeFiltered || hoursMode === "all"
+    ? buildEventMapHref(params.has("date") ? selectedDate : undefined, { showAll: timeFiltered, city, session })
     : undefined;
   const [selection, setSelection] = useState<{ date: string; city: CityFilter; id: string } | null>(null);
   const selectedLocationId = selection?.date === selectedDate && selection.city === city ? selection.id : null;
@@ -213,14 +186,13 @@ export function EventCalendarMap({ initialNow, hoursMode, refreshAt, selectedDat
           <EventLocationMap
             controls={<OpenNowFilter active={openNowActive} appearance="map" href={openNowHref} initialNow={initialNow} />}
             filters={<>
-              <LateOutingFilter active={hoursMode === "late"} appearance="map" href={lateOutingHref} refreshAt={refreshAt} />
+              <OutingTimeFilter mode={hoursMode} appearance="map" href={timeFilterHref} refreshAt={refreshAt} />
               {selectedDate.endsWith("-12-31") ? <CalendarSessionFilter compact session={session} /> : null}
             </>}
             city={city}
             fitSelection={city !== "belgrade"}
             locations={locations}
             onSelectLocation={selectFromMap}
-            possibleEventIds={[...openNowStates].flatMap(([id, state]) => state === "possible" ? [id] : [])}
             selectedLocationId={selectedLocationId}
           />
           <LocalizedElement as="section" aria-label="Choose a map date" className="absolute inset-x-3 top-3 z-[600] hidden items-center gap-2 rounded-2xl border border-border bg-card/95 p-2 shadow-lg md:flex lg:hidden">
@@ -253,7 +225,7 @@ export function EventCalendarMap({ initialNow, hoursMode, refreshAt, selectedDat
                   </div>
                   <MapPin aria-hidden="true" className="mt-1 h-4 w-4 flex-none text-primary" />
                 </LocalizedElement>
-                <div className="mt-1">{location.events.map((event) => <MapEventRow event={event} key={event._id} openNowState={openNowStates.get(event._id)} />)}</div>
+                <div className="mt-1">{location.events.map((event) => <MapEventRow event={event} key={event._id} openNowState={openNowState} />)}</div>
                 <div className="flex flex-wrap gap-3 border-t border-border px-3 py-3">
                   <LocalizedElement as="a" className="inline-flex min-h-8 items-center gap-1.5 text-xs font-semibold text-primary hover:underline" href={`https://www.google.com/maps/search/?api=1&query=${location.latitude},${location.longitude}`} rel="noopener noreferrer" target="_blank"><Navigation aria-hidden="true" className="h-3.5 w-3.5" /><PublicText text={" Directions"} /></LocalizedElement>
                   {location.venueId ? <Link className="inline-flex min-h-8 items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground" href={`/venues/${location.venueId}`} prefetch={false}><PublicText text={"Venue page "} /><ArrowRight aria-hidden="true" className="h-3.5 w-3.5" /></Link> : null}
@@ -263,7 +235,7 @@ export function EventCalendarMap({ initialNow, hoursMode, refreshAt, selectedDat
             {unmappedEvents.length > 0 ? (
               <div className="rounded-xl border border-dashed border-border px-1 py-2">
                 <div className="px-3 py-2"><h3 className="text-sm font-semibold"><PublicText text={"Location not mapped"} /></h3><p className="mt-1 text-xs leading-5 text-muted-foreground"><PublicText text={"These events don't have confirmed map coordinates yet."} /></p></div>
-                {unmappedEvents.map((event) => <div key={event._id}><p className="px-3 pt-2 text-xs font-semibold text-primary">{event.venue || "Venue to be announced"}</p><MapEventRow event={event} openNowState={openNowStates.get(event._id)} /></div>)}
+                {unmappedEvents.map((event) => <div key={event._id}><p className="px-3 pt-2 text-xs font-semibold text-primary">{event.venue || "Venue to be announced"}</p><MapEventRow event={event} openNowState={openNowState} /></div>)}
               </div>
             ) : null}
             {visibleEvents.length === 0 ? (

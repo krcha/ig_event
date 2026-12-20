@@ -44,7 +44,8 @@ assert.match(calendarSource, /id="events-extra-filters" hidden=\{!filtersOpen\}/
 assert.match(calendarSource,/data-calendar-sort-select="true"/);
 assert.match(calendarSource,/sortAgendaEvents\(selectedDayAgendaEvents, selectedSortMode\)/);
 assert.match(calendarSource,/getNightlifeDefaultDateKey\(new Date\(now\)\)/);
-assert.match(calendarSource,/openNowActive \? getOpenNowEventWindow\(now\)/);
+assert.match(calendarSource,/getOutingView\(now, selectedDayKey, open\)/);
+assert.match(calendarSource,/selectOutingEvents\(loaded.events, view\)/);
 assert.match(calendarSource,/dateKeyToLocalNoonDate\(todayKey\)/);
 assert.match(calendarSource,/EventMetaRow/);
 assert.match(calendarSource,/<CalendarScrollRestoration \/>/);
