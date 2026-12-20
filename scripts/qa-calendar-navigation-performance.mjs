@@ -164,6 +164,20 @@ function nodes(tree, predicate) {
     assert.equal(target.searchParams.get("sort"), "popularity", "Open now retains a sort selection while navigation is pending.");
     globalThis.window.location = new URL("/?city=nis&category=party&sort=venue&q=dj", seo.SITE_ORIGIN);
     assert.equal(OutingTimeFilter({ mode: "all" }), null);
+    function labels(tree) {
+      if (typeof tree === "string") return [tree];
+      if (Array.isArray(tree)) return tree.flatMap(labels);
+      return tree?.props?.children ? labels(tree.props.children) : [];
+    }
+    for (const appearance of ["calendar", "map"]) {
+      for (const mode of ["today", "all", "late"]) {
+        const control = OutingTimeFilter({ appearance, mode, href: "/", refreshAt: null });
+        const action = mode === "all" ? "Vrati filter" : "Prikaži sve";
+        assert.equal(control.props.title, undefined);
+        assert.deepEqual(labels(control),
+          mode === "late" ? ["Mesta rade posle 01:01", action] : [action]);
+      }
+    }
     const late = OutingTimeFilter({ mode: "today", href: "/?day=2026-10-31&open=all", selectedSort: "popularity" });
     nodes(late, node => node.type === "button")[0].props.onClick();
     assert.deepEqual(Object.fromEntries(target.searchParams), {

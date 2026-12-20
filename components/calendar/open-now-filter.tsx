@@ -56,24 +56,22 @@ export function OutingTimeFilter({ mode, href, selectedSort, refreshAt, appearan
   if (!href) return null;
   const onMap = appearance === "map";
   const active = mode === "today" || mode === "late";
-  const label = "Više od 60 min do kraja";
-  const Icon = pending ? Loader2 : mode === "late" ? Moon : Clock3;
+  const late = mode === "late";
   return (
-    <LocalizedElement as="div" title="Događaj se skriva kada do kraja programa ili zatvaranja mesta ostane 60 minuta ili manje."
-      data-calendar-time-filter={active} className={cn("flex items-center gap-2", onMap
-      ? "pointer-events-auto max-w-full rounded-2xl border border-border bg-card/95 px-2.5 text-[11px] leading-tight text-foreground shadow-lg"
-      : "mt-1 min-h-10 px-1 text-xs text-muted-foreground")}>
-      <Icon aria-hidden="true" size={15} className={cn("shrink-0 text-primary", pending && "animate-spin motion-reduce:animate-none")} />
-      {active ? <span>
-        <PublicText text={label} />
-        {mode === "late" ? <span className="block"><PublicText text="Mesta rade posle 01:01" /></span> : null}
+    <div data-calendar-time-filter={active} className={cn("flex items-center gap-2", onMap
+      ? "pointer-events-auto max-w-full rounded-2xl border border-border bg-card/95 text-[11px] leading-tight text-foreground shadow-lg"
+      : "mt-1 px-1 text-xs text-muted-foreground")}>
+      {late ? <span className={cn("flex items-center gap-2", onMap && "pl-2.5")}>
+        <Moon aria-hidden="true" size={15} className="shrink-0 text-primary" />
+        <PublicText text="Mesta rade posle 01:01" />
       </span> : null}
       <button type="button" aria-busy={pending}
-        className={cn("min-h-10 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-primary", active && "ml-auto shrink-0")}
+        className={cn("ml-auto inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-2xl font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-primary", onMap && "px-2.5")}
         onClick={() => startTransition(() => router.replace(onMap ? href : calendarHoursHref(href, selectedSort), { scroll: false }))}>
-        <PublicText text={active ? "Prikaži sve" : label} />
+        {pending ? <Loader2 aria-hidden="true" size={15} className="animate-spin motion-reduce:animate-none" /> : null}
+        <PublicText text={active ? "Prikaži sve" : "Vrati filter"} />
       </button>
-    </LocalizedElement>
+    </div>
   );
 }
 
