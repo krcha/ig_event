@@ -346,6 +346,7 @@ export function getLateOutingSchedule(now: number) {
 export function matchesLateOutingEvent(
   event: CalendarTimeBandEvent & { date: string; displayTimeEnd?: string | null; venueHours?: VenueHoursCacheFields | null },
   evening: string,
+  venueOpenPast: "01:01" | "01:02" = "01:02",
 ): boolean {
   const date = readDateMinutes(evening);
   if (date === null) return false;
@@ -357,7 +358,7 @@ export function matchesLateOutingEvent(
     return false;
   }
   const eventCutoff = resolveBelgradeInstant(date + DAY_MINUTES + readMinutes("01:01"), "end");
-  const venueCutoff = resolveBelgradeInstant(date + DAY_MINUTES + readMinutes("01:02"), "end");
+  const venueCutoff = resolveBelgradeInstant(date + DAY_MINUTES + readMinutes(venueOpenPast), "end");
   if (eventCutoff === null || venueCutoff === null) return false;
 
   // Use only the published programme range. The venue closing time shown

@@ -6,15 +6,12 @@ import { EventCalendarMap } from "@/components/maps/event-calendar-map";
 import { EventMapLoading } from "@/components/maps/event-map-loading";
 import {
   attachReviewedEventMapAddresses,
-  getEventMapEventWindow,
-  getEventMapOpenNowDateKey,
-  getEventMapOpenNowWindow,
-  normalizeMapDateKey,
+  filterEventMapEvents,
+  getEventMapView,
 } from "@/lib/events/event-map";
 import {
   addDaysToDateKey,
   dateKeyToLocalNoonDate,
-  getCalendarDateKeyInTimeZone,
 } from "@/lib/events/nightlife-date";
 import { loadPublicCalendarEventsWindow } from "@/lib/events/public-events";
 import { resolveEventCity } from "@/lib/events/event-city";
@@ -47,31 +44,23 @@ export default async function EventMapPage({ searchParams }: EventMapPageProps) 
   const requestedOpen = Array.isArray(resolvedSearchParams?.open)
     ? resolvedSearchParams.open[0]
     : resolvedSearchParams?.open;
-  const openNowActive = requestedOpen === "now";
   const requestedDate = Array.isArray(resolvedSearchParams?.date)
     ? resolvedSearchParams.date[0]
     : resolvedSearchParams?.date;
-  const todayDate = getCalendarDateKeyInTimeZone(new Date(initialNow));
-  const selectedDate = openNowActive ? getEventMapOpenNowDateKey(initialNow) : normalizeMapDateKey(requestedDate, todayDate);
+  const view = getEventMapView(initialNow, requestedDate, requestedOpen);
 
   return (
     <Suspense fallback={<EventMapLoading />}>
-      <EventMapResults initialNow={initialNow} openNowActive={openNowActive} selectedDate={selectedDate} todayDate={todayDate} />
+      <EventMapResults initialNow={initialNow} {...view} />
     </Suspense>
   );
 }
 
-async function EventMapResults({ initialNow, openNowActive, selectedDate, todayDate }: {
-  initialNow: number;
-  openNowActive: boolean;
-  selectedDate: string;
-  todayDate: string;
-}) {
+async function EventMapResults({ initialNow, hoursMode, selectedDate, todayDate, eventWindow, refreshAt }:
+  ReturnType<typeof getEventMapView> & { initialNow: number }) {
   const selectedWeekday = dateKeyToLocalNoonDate(selectedDate).getDay();
   const fromDate = addDaysToDateKey(selectedDate, -((selectedWeekday + 6) % 7));
   const beforeDate = addDaysToDateKey(fromDate, 7);
-  const openNowWindow = getEventMapOpenNowWindow(initialNow);
-  const eventWindow = openNowActive ? openNowWindow : getEventMapEventWindow(selectedDate, false);
   const eventRequest = loadPublicCalendarEventsWindow(eventWindow);
   const daysPromise = loadPublicCalendarOverviewWindow({ beforeDate, fromDate }).then(result => {
     if (result.error) return null;
@@ -94,7 +83,11 @@ async function EventMapResults({ initialNow, openNowActive, selectedDate, todayD
   if (eventResult.error) {
     throw new Error(`Failed to load event map: ${eventResult.error}`);
   }
-  const selectedDayEvents = eventResult.events.filter((event) => event.date === selectedDate);
+  // Open now needs its full window for minute-by-minute updates. Other views
+  // only send the selected day's or night's results to the browser.
+  const selectedDayEvents = filterEventMapEvents(eventResult.events, {
+    selectedDate, now: initialNow, openNow: false, lateOuting: hoursMode === "late",
+  });
   const days = Array.from({ length: 7 }, (_, index) => {
     const date = addDaysToDateKey(fromDate, index);
     return {
@@ -103,9 +96,9 @@ async function EventMapResults({ initialNow, openNowActive, selectedDate, todayD
     };
   });
   const events = attachReviewedEventMapAddresses(
-    eventResult.events.filter((event) => openNowActive
-      ? event.date >= openNowWindow.fromDate && event.date < openNowWindow.beforeDate
-      : event.date === selectedDate),
+    hoursMode === "now"
+      ? eventResult.events.filter(event => event.date >= eventWindow.fromDate && event.date < eventWindow.beforeDate)
+      : selectedDayEvents,
     reviewedLocations.venues,
   );
 
@@ -115,7 +108,8 @@ async function EventMapResults({ initialNow, openNowActive, selectedDate, todayD
       daysPromise={daysPromise}
       events={events}
       initialNow={initialNow}
-      openNowActive={openNowActive}
+      hoursMode={hoursMode}
+      refreshAt={refreshAt}
       selectedDate={selectedDate}
       todayDate={todayDate}
     />

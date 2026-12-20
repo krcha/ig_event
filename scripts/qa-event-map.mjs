@@ -13,6 +13,7 @@ import {
   getEventMapEventWindow,
   getEventMapOpenNowDateKey,
   getEventMapOpenNowWindow,
+  getEventMapView,
   normalizeMapDateKey,
 } from "../lib/events/event-map.ts";
 
@@ -50,6 +51,27 @@ assert.equal(matchesCity("unknown", "belgrade"), false);
 assert.equal(matchesCity("unknown", "all"), true);
 assert.equal(matchesCity("novi-sad", "belgrade"), false);
 assert.equal(buildEventMapHref("2026-10-16", { openNow: true }), "/map?date=2026-10-16&open=now");
+assert.equal(buildEventMapHref(undefined), "/map");
+assert.equal(buildEventMapHref(undefined, { openNow: true }), "/map?open=now");
+assert.equal(buildEventMapHref(undefined, { showAll: true, city: "nis", session: "evening" }), "/map?open=all&city=nis&session=evening");
+for (const [instant, mode, date] of [
+  ["2026-10-16T22:59:59+02:00", "day", "2026-10-16"],
+  ["2026-10-16T23:00:00+02:00", "late", "2026-10-16"],
+  ["2026-10-17T00:30:00+02:00", "late", "2026-10-16"],
+  ["2026-10-17T06:59:59+02:00", "late", "2026-10-16"],
+  ["2026-10-17T07:00:00+02:00", "day", "2026-10-17"],
+]) {
+  const now = Date.parse(instant);
+  const view = getEventMapView(now);
+  assert.equal(view.hoursMode, mode);
+  assert.equal(view.selectedDate, date);
+  assert.ok(view.refreshAt > now);
+  assert.equal(getEventMapView(now, date).hoursMode, mode);
+  assert.equal(getEventMapView(now, "2026-10-18").hoursMode, "day");
+  assert.equal(getEventMapView(now, date, "all").hoursMode, mode === "late" ? "all" : "day");
+  assert.equal(getEventMapView(now, undefined, "now").hoursMode, "now");
+  assert.deepEqual(getEventMapView(now, undefined, "now").eventWindow, getEventMapOpenNowWindow(now));
+}
 assert.equal(
   new URL(buildEventMapHref("2026-10-16&category=club"), "https://eventzeka.com").searchParams.get("date"),
   "2026-10-16&category=club",
@@ -278,6 +300,23 @@ const openNowEvents = [
   makeEvent({ _id: "unknown-hours", date: "2026-10-16", time: "TBD" }),
 ];
 const openNowOptions = { selectedDate: "2026-10-17", openNow: true, now: Date.parse("2026-10-17T00:00:00Z") };
+{
+  const hours = end => ({ hoursJson: overnightHours.hoursJson.replace("04:00", end) });
+  const events = [
+    ...openNowEvents,
+    makeEvent({ _id: "boundary", venueId: "closes-0101", date: "2026-10-16", venueHours: hours("01:01") }),
+    makeEvent({ _id: "late", venueId: "closes-0102", date: "2026-10-16", venueHours: hours("01:02") }),
+    makeEvent({ _id: "after-midnight", date: "2026-10-17", time: "00:30", venueHours: overnightHours }),
+    makeEvent({ _id: "matinee", date: "2026-10-16", time: "14:30", venueHours: overnightHours }),
+    makeEvent({ _id: "missing", date: "2026-10-16", venueLatitude: undefined, venueHours: hours("01:00") }),
+  ];
+  const filtered = filterEventMapEvents(events, { ...openNowOptions, openNow: false, lateOuting: true, selectedDate: "2026-10-16" });
+  assert.deepEqual(filtered.map(event => event._id), ["ongoing", "no-start", "late", "after-midnight"]);
+  const { locations, unmappedEvents } = buildEventMapData(filtered);
+  assert.deepEqual(locations.map(location => location.venueId).sort(), ["branch-one", "closes-0102"]);
+  assert.equal(unmappedEvents.length, 0);
+  assert.equal(locations.flatMap(location => location.events).length, filtered.length);
+}
 const filteredOpenEvents = filterEventMapEvents(openNowEvents, openNowOptions);
 assert.deepEqual(filteredOpenEvents.map((event) => event._id), ["ongoing", "ended", "no-start"],
   "The map uses current venue openings even after an announced event ends; unknown hours and other outings stay excluded.");

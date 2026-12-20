@@ -15,11 +15,11 @@ import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Clock3, MapPin, Na
 import { EventLocationMap } from "@/components/maps/event-location-map";
 import { EventSessionLabel } from "@/components/events/event-session-label";
 import { EventMetaRow } from "@/components/events/event-meta";
-import { OpenNowFilter } from "@/components/calendar/open-now-filter";
+import { LateOutingFilter, OpenNowFilter } from "@/components/calendar/open-now-filter";
 import { OpenNowStatus } from "@/components/events/open-now-status";
 import { getOpenNowEventState, type OpenNowEventState } from "@/lib/venues/venue-open-now";
 import { getEventSessionLabel } from "@/lib/events/event-session";
-import { buildEventMapData, buildEventMapHref, filterEventMapEvents, getEventMapOpenNowDateKey, MAP_MAX_DATE, MAP_MIN_DATE } from "@/lib/events/event-map";
+import { buildEventMapData, buildEventMapHref, filterEventMapEvents, MAP_MAX_DATE, MAP_MIN_DATE, type MapHoursMode } from "@/lib/events/event-map";
 import { resolveEventTimePresentation } from "@/lib/events/event-time-presentation";
 import { addDaysToDateKey } from "@/lib/events/nightlife-date";
 import type { PublicEvent } from "@/lib/events/public-events";
@@ -34,7 +34,8 @@ type EventCalendarMapProps = {
   daysPromise?: Promise<readonly MapDay[] | null>;
   events: PublicEvent[];
   initialNow: number;
-  openNowActive: boolean;
+  hoursMode: MapHoursMode;
+  refreshAt: number | null;
 };
 
 const MAP_KEYBOARD_DATE_KEY = "eventzeka-map-keyboard-date";
@@ -79,11 +80,13 @@ function MapEventRow({ event, openNowState }: { event: PublicEvent; openNowState
   );
 }
 
-export function EventCalendarMap({ initialNow, openNowActive, selectedDate, todayDate, days, daysPromise, events }: EventCalendarMapProps) {
+export function EventCalendarMap({ initialNow, hoursMode, refreshAt, selectedDate, todayDate, days, daysPromise, events }: EventCalendarMapProps) {
+  const openNowActive = hoursMode === "now";
   const locale = useLocale();
   const formatDate = (date: string, options: Intl.DateTimeFormatOptions) => formatPublicDate(locale, date, options);
   const [now, setNow] = useState(initialNow);
   useEffect(() => {
+    if (!openNowActive) return;
     let timeout: ReturnType<typeof setTimeout>;
     const update = () => {
       const currentNow = Date.now();
@@ -102,24 +105,27 @@ export function EventCalendarMap({ initialNow, openNowActive, selectedDate, toda
       clearTimeout(timeout);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [initialNow]);
+  }, [initialNow, openNowActive]);
   const filterNow = openNowActive ? now : initialNow;
   const params = useSearchParams();
   const city = useSelectedCity();
   const session = sessionSelection(params.get("session"), selectedDate);
   const mapHref = (date: string) => buildEventMapHref(date, { city });
-  const eligibleEventIds = useMemo(() => JSON.stringify(
-    filterEventMapEvents(events, { selectedDate, openNow: openNowActive, now: filterNow }).map((event) => event._id),
-  ), [events, filterNow, openNowActive, selectedDate]);
+  const eligibleEventIds = useMemo(() => openNowActive ? JSON.stringify(
+    filterEventMapEvents(events, { selectedDate, openNow: true, now: filterNow }).map((event) => event._id),
+  ) : null, [events, filterNow, openNowActive, selectedDate]);
   const visibleEvents = useMemo(() => {
-    const ids = new Set<string>(JSON.parse(eligibleEventIds));
-    return events.filter(event => ids.has(event._id) && matchesSession(event, session) && matchesCity(resolveEventCity(event), city));
+    const ids = eligibleEventIds === null ? null : new Set<string>(JSON.parse(eligibleEventIds));
+    return events.filter(event => (!ids || ids.has(event._id)) && matchesSession(event, session) && matchesCity(resolveEventCity(event), city));
   }, [eligibleEventIds, events, city, session]);
   const { locations, unmappedEvents } = useMemo(() => buildEventMapData(visibleEvents), [visibleEvents]);
   const openNowStates = useMemo(() => openNowActive
     ? new Map(visibleEvents.map((event) => [event._id, getOpenNowEventState(event, filterNow)]))
     : new Map<string, OpenNowEventState>(), [filterNow, openNowActive, visibleEvents]);
-  const openNowHref = buildEventMapHref(getEventMapOpenNowDateKey(now), { openNow: !openNowActive, city });
+  const openNowHref = buildEventMapHref(undefined, { openNow: !openNowActive, city });
+  const lateOutingHref = hoursMode === "late" || hoursMode === "all"
+    ? buildEventMapHref(params.has("date") ? selectedDate : undefined, { showAll: hoursMode === "late", city, session })
+    : undefined;
   const [selection, setSelection] = useState<{ date: string; city: CityFilter; id: string } | null>(null);
   const selectedLocationId = selection?.date === selectedDate && selection.city === city ? selection.id : null;
   const locationCards = useRef(new Map<string, HTMLElement>());
@@ -144,7 +150,7 @@ export function EventCalendarMap({ initialNow, openNowActive, selectedDate, toda
   const mappedEventCount = visibleEvents.length - unmappedEvents.length;
 
   return (
-    <main className="app-page event-calendar-page gap-4" data-event-map-open-now-active={openNowActive ? "true" : "false"}>
+    <main className="app-page event-calendar-page gap-4" data-event-map-open-now-active={openNowActive ? "true" : "false"} data-event-map-hours={hoursMode}>
       <h1 className="sr-only lg:hidden"><PublicText text={"Event map"} /></h1>
       <section className="hero-panel hidden px-4 py-5 sm:px-6 sm:py-6 lg:block">
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -206,7 +212,10 @@ export function EventCalendarMap({ initialNow, openNowActive, selectedDate, toda
         <div className="relative h-full min-h-0 lg:h-auto">
           <EventLocationMap
             controls={<OpenNowFilter active={openNowActive} appearance="map" href={openNowHref} initialNow={initialNow} />}
-            filters={selectedDate.endsWith("-12-31") ? <CalendarSessionFilter compact session={session} /> : null}
+            filters={<>
+              <LateOutingFilter active={hoursMode === "late"} appearance="map" href={lateOutingHref} refreshAt={refreshAt} />
+              {selectedDate.endsWith("-12-31") ? <CalendarSessionFilter compact session={session} /> : null}
+            </>}
             city={city}
             fitSelection={city !== "belgrade"}
             locations={locations}

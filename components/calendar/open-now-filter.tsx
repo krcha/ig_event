@@ -27,8 +27,8 @@ function calendarHoursHref(href: string, selectedSort?: AgendaSortMode) {
   return `${target.pathname}${target.search}`;
 }
 
-export function LateOutingFilter({ active, href, selectedSort, refreshAt }: {
-  active: boolean; href?: string; selectedSort?: AgendaSortMode; refreshAt: number | null;
+export function LateOutingFilter({ active, href, selectedSort, refreshAt, appearance = "calendar" }: {
+  active: boolean; href?: string; selectedSort?: AgendaSortMode; refreshAt: number | null; appearance?: "calendar" | "map";
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -53,15 +53,19 @@ export function LateOutingFilter({ active, href, selectedSort, refreshAt }: {
   }, [refreshAt, router]);
 
   if (!href) return null;
+  const onMap = appearance === "map";
+  const label = onMap ? "Mesta otvorena posle 01:01" : "Mesta otvorena posle 01:02";
   const Icon = pending ? Loader2 : Moon;
   return (
-    <div data-calendar-late-outing={active} className="mt-1 flex min-h-10 items-center gap-2 px-1 text-xs text-muted-foreground">
+    <div data-calendar-late-outing={active} className={cn("flex items-center gap-2", onMap
+      ? "pointer-events-auto max-w-full rounded-2xl border border-border bg-card/95 px-2.5 text-[11px] leading-tight text-foreground shadow-lg"
+      : "mt-1 min-h-10 px-1 text-xs text-muted-foreground")}>
       <Icon aria-hidden="true" size={15} className={cn("shrink-0 text-primary", pending && "animate-spin motion-reduce:animate-none")} />
-      {active ? <span><PublicText text="Mesta otvorena posle 01:02" /></span> : null}
+      {active ? <span><PublicText text={label} /></span> : null}
       <button type="button" aria-busy={pending}
         className={cn("min-h-10 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-primary", active && "ml-auto shrink-0")}
-        onClick={() => startTransition(() => router.replace(calendarHoursHref(href, selectedSort), { scroll: false }))}>
-        <PublicText text={active ? "Prikaži sve" : "Mesta otvorena posle 01:02"} />
+        onClick={() => startTransition(() => router.replace(onMap ? href : calendarHoursHref(href, selectedSort), { scroll: false }))}>
+        <PublicText text={active ? "Prikaži sve" : label} />
       </button>
     </div>
   );

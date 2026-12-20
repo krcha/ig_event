@@ -1,9 +1,9 @@
 import { getEventTimeSortMinutes } from "./event-time.ts";
 import { addDaysToDateKey, getNightlifeDefaultDateKey } from "./nightlife-date.ts";
 import type { PublicEvent } from "./public-events";
-import type { CityFilter } from "./event-city";
+import type { CityFilter, SessionFilter } from "./event-city";
 import type { PublicVenueDirectoryItem } from "../venues/public-venue-pages";
-import { getOpenNowEventWindow, matchesOpenNowEvent } from "../venues/venue-open-now.ts";
+import { getLateOutingSchedule, getOpenNowEventWindow, matchesLateOutingEvent, matchesOpenNowEvent } from "../venues/venue-open-now.ts";
 
 export const MAP_MIN_DATE = "2000-01-01";
 export const MAP_MAX_DATE = "2099-12-31";
@@ -63,11 +63,31 @@ export function normalizeMapDateKey(value: string | undefined, fallback: string)
     : fallback;
 }
 
-export function buildEventMapHref(date: string, options: { openNow?: boolean; city?: CityFilter } = {}): string {
-  const query = new URLSearchParams({ date });
+export function buildEventMapHref(date: string | undefined, options: {
+  openNow?: boolean; showAll?: boolean; city?: CityFilter; session?: SessionFilter;
+} = {}): string {
+  const query = new URLSearchParams();
+  if (date) query.set("date", date);
   if (options.openNow) query.set("open", "now");
+  else if (options.showAll) query.set("open", "all");
   if (options.city && options.city !== "belgrade") query.set("city", options.city);
-  return `/map?${query.toString()}`;
+  if (options.session) query.set("session", options.session);
+  return query.size ? `/map?${query.toString()}` : "/map";
+}
+
+export type MapHoursMode = "day" | "late" | "all" | "now";
+
+export function getEventMapView(now: number, requestedDate?: string, requestedOpen?: string) {
+  const schedule = getLateOutingSchedule(now);
+  const todayDate = getNightlifeDefaultDateKey(new Date(now));
+  const selectedDate = requestedOpen === "now" ? getEventMapOpenNowDateKey(now) : normalizeMapDateKey(requestedDate, todayDate);
+  const hoursMode: MapHoursMode = requestedOpen === "now" ? "now"
+    : !schedule.active || selectedDate !== todayDate ? "day"
+    : requestedOpen === "all" ? "all" : "late";
+  const eventWindow = hoursMode === "now" ? getEventMapOpenNowWindow(now)
+    : hoursMode === "late" ? { fromDate: selectedDate, beforeDate: addDaysToDateKey(selectedDate, 2) }
+    : getEventMapEventWindow(selectedDate, false);
+  return { selectedDate, todayDate, hoursMode, eventWindow, refreshAt: hoursMode === "now" ? null : schedule.refreshAt };
 }
 
 export function getEventMapEventWindow(selectedDate: string, openNow: boolean): {
@@ -82,11 +102,12 @@ export function getEventMapEventWindow(selectedDate: string, openNow: boolean): 
 
 export function filterEventMapEvents(
   events: readonly PublicEvent[],
-  options: { selectedDate: string; openNow: boolean; now: number },
+  options: { selectedDate: string; openNow: boolean; lateOuting?: boolean; now: number },
 ): PublicEvent[] {
   return events.filter((event) => options.openNow
     ? matchesOpenNowEvent(event, options.now)
-    : event.date === options.selectedDate);
+    : options.lateOuting ? matchesLateOutingEvent(event, options.selectedDate, "01:01")
+      : event.date === options.selectedDate);
 }
 
 export function enrichEventMapCoordinates(
