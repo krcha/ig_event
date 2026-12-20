@@ -64,7 +64,10 @@ export function OutingTimeFilter({ mode, href, selectedSort, refreshAt, appearan
       ? "pointer-events-auto max-w-full rounded-2xl border border-border bg-card/95 px-2.5 text-[11px] leading-tight text-foreground shadow-lg"
       : "mt-1 min-h-10 px-1 text-xs text-muted-foreground")}>
       <Icon aria-hidden="true" size={15} className={cn("shrink-0 text-primary", pending && "animate-spin motion-reduce:animate-none")} />
-      {active ? <span><PublicText text={label} /></span> : null}
+      {active ? <span>
+        <PublicText text={label} />
+        {mode === "late" ? <span className="block"><PublicText text="Mesta rade posle 01:01" /></span> : null}
+      </span> : null}
       <button type="button" aria-busy={pending}
         className={cn("min-h-10 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-primary", active && "ml-auto shrink-0")}
         onClick={() => startTransition(() => router.replace(onMap ? href : calendarHoursHref(href, selectedSort), { scroll: false }))}>

@@ -172,16 +172,16 @@ for (const event of [{ date: "2026-10-17" }, { date: "2026-10-16", time: "01:00"
 assert.equal(matchesOpenNowEvent({ date: "2026-10-16", venueHours: clippedGoogleWindows }, saturday02), true,
   "A verified Google midnight opening establishes current venue availability.");
 const alwaysOpen = venue(Array.from({ length: 7 }, (_, weekday) => day(weekday, [["00:00", "00:00", true]])));
-for (const [instant, active, next] of [
+for (const [instant, active, next, cutoff] of [
   ["2026-12-19T22:30:59Z", false, "2026-12-19T22:31:00Z"],
-  ["2026-12-19T22:31:00Z", true, "2026-12-20T06:00:00Z"],
-  ["2026-12-19T23:45:00Z", true, "2026-12-20T06:00:00Z"],
-  ["2026-12-20T05:59:59Z", true, "2026-12-20T06:00:00Z"],
+  ["2026-12-19T22:31:00Z", true, "2026-12-20T06:00:00Z", "2026-12-20T00:01:00Z"],
+  ["2026-12-19T23:45:00Z", true, "2026-12-20T06:00:00Z", "2026-12-20T00:01:00Z"],
+  ["2026-12-20T05:59:59Z", true, "2026-12-20T06:00:00Z", "2026-12-20T00:01:00Z"],
   ["2026-12-20T06:00:00Z", false, "2026-12-20T22:31:00Z"],
-  ["2026-03-28T22:31:00Z", true, "2026-03-29T05:00:00Z"],
-  ["2026-10-24T21:31:00Z", true, "2026-10-25T06:00:00Z"],
+  ["2026-03-28T22:31:00Z", true, "2026-03-29T05:00:00Z", "2026-03-29T00:01:00Z"],
+  ["2026-10-24T21:31:00Z", true, "2026-10-25T06:00:00Z", "2026-10-24T23:01:00Z"],
 ]) {
-  assert.deepEqual(getLateOutingSchedule(Date.parse(instant)), { active, refreshAt: Date.parse(next) }, instant);
+  assert.deepEqual(getLateOutingSchedule(Date.parse(instant)), { active, refreshAt: Date.parse(next), venueCutoff: cutoff ? Date.parse(cutoff) : null }, instant);
 }
 {
   const date = "2026-10-17";
@@ -214,7 +214,26 @@ for (const [instant, active, next] of [
   const night = at("23:31");
   for (const [end, expected] of [["00:00", false], ["00:31", false], ["00:32", true], ["03:00", true]]) {
     assert.equal(visibleAt(night, { date, time: "22:00-" + end, venueHours: alwaysOpen }), expected);
-    assert.equal(visibleAt(night, { date, timeStatus: "unknown", venueHours: closes(end) }), expected);
+  }
+  for (const [end, expected] of [["00:32", false], ["01:00", false], ["01:01", false], ["01:02", true], ["03:00", true]]) {
+    for (const time of [undefined, "22:00", "22:00-03:00"]) {
+      const event = { date, time, venueHours: closes(end) };
+      assert.equal(visibleAt("2026-10-17T23:30:59+02:00", event), true);
+      assert.equal(visibleAt(night, event), expected);
+      assert.equal(visibleAt(night, event, "now"), expected);
+      assert.equal(visibleAt(night, event, "all"), true);
+      assert.equal(visibleAt("2026-10-18T00:00:00+02:00", event), expected);
+    }
+  }
+  {
+    const event = { date, time: "22:00", venueHours: closes("01:02") };
+    assert.equal(visibleAt("2026-10-18T00:01:59+02:00", event), true);
+    assert.equal(visibleAt("2026-10-18T00:02:00+02:00", event), false);
+    assert.equal(visibleAt(night, { ...event, time: "22:00-00:31" }), false);
+    assert.equal(visibleAt(night, { ...event, time: "22:00-00:32" }), true);
+    assert.equal(visibleAt(night, { date, time: "22:00", venueHours: venue([
+      day(6, [["19:00", "00:00", true]]), day(0, [["00:00", "01:01"]]),
+    ]) }), false, "A continuous shift split at midnight must still pass the venue cutoff.");
   }
   assert.equal(visibleAt(night, { date, time: "14:00", venueHours: alwaysOpen }), false);
   assert.equal(visibleAt(night, { date, time: "22:00" }), false);

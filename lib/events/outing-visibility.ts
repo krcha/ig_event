@@ -30,7 +30,8 @@ export function getOutingView(now: number, date?: string, open?: string) {
     fromDate: selectedDate,
     beforeDate: addDaysToDateKey(selectedDate, hoursMode === "late" ? 2 : 1),
   };
-  return { now, selectedDate, todayDate, hoursMode, eventWindow, refreshAt: schedule.refreshAt };
+  return { now, selectedDate, todayDate, hoursMode, eventWindow,
+    venueCutoff: schedule.venueCutoff, refreshAt: schedule.refreshAt };
 }
 
 type View = ReturnType<typeof getOutingView>;
@@ -80,7 +81,10 @@ export function selectOutingEvents<T extends OutingEvent>(events: readonly T[], 
     // one known end, without treating the venue's close as a programme time.
     if (!Number.isFinite(end)) return hoursMode !== "late";
     const hideAt = end - HOUR;
-    if (hideAt <= now) {
+    // The 01:01 cutoff applies to the venue only. Programme endings
+    // always use the rolling hour, even during the late outing.
+    const closesEarly = shift && view.venueCutoff !== null && shift.end <= view.venueCutoff;
+    if (closesEarly || hideAt <= now) {
       if (!programme && shift && shifts && shifts.length > 1) schedule(shift.end);
       return false;
     }

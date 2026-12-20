@@ -540,9 +540,12 @@ const canonicalAgenda = JSON.stringify(agendas[0].props.events);
   }) };
   pageEvents = [
     ["matinee", "2026-10-31", "12:00"], ["evening", "2026-10-31", "19:00-01:02"], ["unknown", "2026-10-31"],
-    ["too-early", "2026-10-31", "21:00-00:31"],
+    ["too-early", "2026-10-31", "21:00-00:31"], ["venue-0101", "2026-10-31", "22:00"],
     ["yesterday", "2026-10-31", "00:30"], ["overnight", "2026-11-01", "00:15"], ["tomorrow", "2026-11-01"],
   ].map(([_id, date, time]) => ({ ...events[1], _id, date, time, timeStatus: time ? "confirmed" : "unknown", venueHours }));
+  pageEvents.find(event => event._id === "venue-0101").venueHours = {
+    hoursJson: venueHours.hoursJson.replace("03:00", "01:01"),
+  };
   const savedNow = Date.now;
   try {
     const renderAt = async (instant, params = {}) => {
@@ -560,7 +563,7 @@ const canonicalAgenda = JSON.stringify(agendas[0].props.events);
     const before = await renderAt("2026-10-31T22:30:59Z");
     assert.equal(before.toolbar.hoursMode, "today");
     assert.equal(before.toolbar.refreshAt, Date.parse("2026-10-31T22:31:00Z"));
-    assert.deepEqual(before.agenda.events.map(event => event._id), ["matinee", "evening", "too-early", "unknown"]);
+    assert.deepEqual(before.agenda.events.map(event => event._id), ["matinee", "evening", "too-early", "venue-0101", "unknown"]);
     for (const [instant, ids] of [
       ["2026-10-31T22:31:00Z", ["evening", "unknown", "overnight"]],
       ["2026-10-31T23:02:00Z", ["unknown", "overnight"]],
@@ -580,7 +583,7 @@ const canonicalAgenda = JSON.stringify(agendas[0].props.events);
         const params = new URL(href, seo.SITE_ORIGIN).searchParams;
         assert.equal(params.get("open"), "all");
         const all = await renderAt(instant, Object.fromEntries(params));
-        assert.equal(all.agenda.events.length, 5);
+        assert.equal(all.agenda.events.length, 6);
         assert.equal(all.toolbar.hoursMode, "all");
       }
       const tomorrow = await renderAt(instant, { month: "2026-11", day: "2026-11-01" });

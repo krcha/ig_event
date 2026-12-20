@@ -308,6 +308,10 @@ function mapNow(events, instant) {
     makeEvent({ _id: "matinee", date: "2026-10-16", time: "14:30", venueHours: overnightHours }),
     makeEvent({ _id: "missing", date: "2026-10-16", venueLatitude: undefined, venueHours: hours("01:00") }),
   ];
+  const atNight = selectOutingEvents(events, getEventMapView(Date.parse("2026-10-16T23:31:00+02:00"))).events;
+  assert.deepEqual(atNight.map(event => event._id), ["ongoing", "ended", "no-start", "late", "after-midnight"],
+    "At 23:31 a programme ending at 01:00 still qualifies at a late venue, but a venue closing at 01:01 does not.");
+  assert.deepEqual(buildEventMapData(atNight).locations.map(location => location.venueId).sort(), ["branch-one", "closes-0102"]);
   const filtered = selectOutingEvents(events, getEventMapView(Date.parse("2026-10-17T00:01:00+02:00"))).events;
   assert.deepEqual(filtered.map(event => event._id), ["ongoing", "no-start", "late", "after-midnight"]);
   const { locations, unmappedEvents } = buildEventMapData(filtered);

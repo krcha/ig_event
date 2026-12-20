@@ -335,10 +335,13 @@ export function getLateOutingSchedule(now: number) {
   const morning = NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR * 60;
   const night = readMinutes("23:31");
   const late = minuteOfDay >= night;
-  const nextChange = late ? DAY_MINUTES + morning : minuteOfDay < morning ? morning : night;
+  const active = late || minuteOfDay < morning;
+  // The same outing uses the same local 01:01 on both sides of midnight.
+  const midnight = readDateMinutes(date)! + (late ? DAY_MINUTES : 0);
   return {
-    active: late || minuteOfDay < morning,
-    refreshAt: resolveBelgradeInstant(readDateMinutes(date)! + nextChange, "start"),
+    active,
+    venueCutoff: active ? resolveBelgradeInstant(midnight + readMinutes("01:01"), "end") : null,
+    refreshAt: resolveBelgradeInstant(midnight + (active ? morning : night), "start"),
   };
 }
 
