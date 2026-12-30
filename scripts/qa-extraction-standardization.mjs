@@ -1974,7 +1974,7 @@ function runUnverifiedPosterScheduleModerationQa() {
       independentTextEvidence: "",
       title: "KAXX",
       normalizedDate: groundedDate,
-      postedAt: new Date().toISOString(),
+      postedAt: QA_NOW_ISO,
     }),
     ["unverified_core_event_source"],
   );
@@ -1985,7 +1985,7 @@ function runUnverifiedPosterScheduleModerationQa() {
       title: "DJ KAXX",
       artists: ["KAXX"],
       normalizedDate: groundedDate,
-      postedAt: new Date().toISOString(),
+      postedAt: QA_NOW_ISO,
     }),
     [],
   );
@@ -1995,7 +1995,7 @@ function runUnverifiedPosterScheduleModerationQa() {
       independentTextEvidence: "Fast and furious 🚨",
       title: "Theodore Flex",
       normalizedDate: groundedDate,
-      postedAt: new Date().toISOString(),
+      postedAt: QA_NOW_ISO,
     }),
     ["unverified_core_event_source"],
   );
@@ -4762,7 +4762,7 @@ function runSourceGroundingAdversarialQa() {
     independentTextEvidence: `${firstDdmm} DJ ALICE 22:00`,
     title: "ALICE",
     normalizedDate: firstDate,
-    postedAt: new Date().toISOString(),
+    postedAt: QA_NOW_ISO,
     splitSource: "poster_schedule",
     titleUsedFallback: false,
     time: "22:00",
@@ -6098,7 +6098,7 @@ function runMaintenancePromotionGroundingQa() {
     ...event,
     _id: "approved-source",
     status: "approved",
-    sourcePostedAt: new Date().toISOString(),
+    sourcePostedAt: QA_NOW_ISO,
     normalizedFieldsJson: JSON.stringify({ sourceGroundingVerified: true }),
   };
   const scheduleEntry = {
@@ -7158,7 +7158,7 @@ function runQuotedCaptionTitleQa() {
     makeInstagramPost({
       caption,
       postType: "image",
-      postedAt: new Date().toISOString(),
+      postedAt: QA_NOW_ISO,
       username: "novi_bioskop_zvezda",
     }),
     makeExtractedEvent({
@@ -7195,7 +7195,7 @@ function runQuotedCaptionTitleQa() {
       makeInstagramPost({
         caption: testCaption,
         postType: "image",
-        postedAt: new Date().toISOString(),
+        postedAt: QA_NOW_ISO,
         username: "quoted_title_fixture",
       }),
       makeExtractedEvent({
@@ -12188,7 +12188,7 @@ function runTrustedSourceAnnouncementModerationQa() {
   const futureDateParts = datePartsForIsoDate(futureDate);
   const post = makeInstagramPost({
     username: "qa_trusted_venue",
-    postedAt: new Date().toISOString(),
+    postedAt: QA_NOW_ISO,
     caption: `Koncert Trusted Poster Night ${futureDateParts.day} ${futureDateParts.monthAbbr} ${futureDate.slice(0, 4)}`,
   });
   const extracted = makeExtractedEvent({
@@ -12243,7 +12243,7 @@ function runTrustedSourceAnnouncementModerationQa() {
   const [genericSaveTheDate] = prepareEventsForInsert(
     makeInstagramPost({
       username: "qa_trusted_venue",
-      postedAt: new Date().toISOString(),
+      postedAt: QA_NOW_ISO,
       caption: `Save the date: ${futureDateParts.day} ${futureDateParts.monthAbbr}.`,
     }),
     extracted,
