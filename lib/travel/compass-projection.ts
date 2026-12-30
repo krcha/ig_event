@@ -5,7 +5,7 @@ import { getEventDiscoveryTaxonomy, type MusicGenre } from "../taxonomy/event-di
 import { compareMusicGenres } from "../taxonomy/music-genre-relations";
 import { getNightlifeDefaultDateKey, addDaysToDateKey } from "../events/nightlife-date";
 import { normalizeEventTime } from "../events/event-time";
-import { getBelgradeNow, getOpenNowEventWindow, getVenueClosingForEventStart } from "../venues/venue-open-now";
+import { getBelgradeNow, getOpenNowEventWindow, getVenueClosingForEventStart, getOutingProgramme, reviewedNightBounds, type EventOpening } from "../venues/venue-open-now";
 import type { PublicVenue } from "../venues/public-venue-pages";
 import { isCoordinates, type Coordinates } from "./location";
 import { currentProgramme, hasProgrammeStart, eventEndedBeforeArrival, eventStartedBy, isCompassProgrammeInOuting, type CompassMusicProfile, type CompassPlace, type CompassProgramme } from "./compass";
@@ -136,6 +136,21 @@ export function projectOutingDirectory(venues: readonly PublicVenue[], city: Cit
   });
 }
 
+// Carry only the time bounds needed by event-only venues. Music ranking
+// still uses its own capped set of programmes with confirmed starts.
+function eventOpenings(rows: readonly ProgrammeInput[], now: number): EventOpening[] {
+  const windows: EventOpening[] = [];
+  for (const row of rows) {
+    const event = hasProgrammeStart(row) ? row : { ...row, time: undefined, timeStatus: "unknown" as const };
+    const posted = getOutingProgramme(event);
+    const complete = posted.start !== undefined && posted.end !== undefined;
+    const bounds = complete ? posted : reviewedNightBounds(event, posted);
+    if (bounds?.start === undefined || bounds.end === undefined || bounds.end <= now || bounds.start >= bounds.end) continue;
+    windows.push({ start: bounds.start, end: bounds.end, ...(!complete ? { estimated: true } : {}) });
+  }
+  return windows;
+}
+
 export function projectCompassPlaces(venues: readonly PublicVenue[], events: readonly PublicEvent[], now: number): CompassPlace[] {
   const current = getBelgradeNow(now);
   const byVenue = groupByVenue(events);
@@ -143,7 +158,7 @@ export function projectCompassPlaces(venues: readonly PublicVenue[], events: rea
     const rows = [place.id, ...(place.aliasVenueIds ?? [])].flatMap((id) => byVenue.get(id) ?? []);
     const closing = getVenueClosingForEventStart({ date: current.date, startTime: current.time, venueHours: place.hours });
     return { ...place, ...projectCompassMusicContext(rows, now), ...(closing ? { hoursLabel: closing.time } : {}),
-      programmes: projectCompassProgrammes(rows, now) };
+      programmes: projectCompassProgrammes(rows, now), eventOpenings: eventOpenings(rows, now) };
   });
 }
 
@@ -151,7 +166,8 @@ export function projectOutingProgrammes(events: readonly RecommendationCandidate
   const groups = [];
   for (const [venueId, rows] of groupByVenue(events)) {
     const programmes = projectCompassProgrammes(rows, now);
-    if (programmes.length) groups.push({ venueId, programmes });
+    const windows = eventOpenings(rows, now);
+    if (programmes.length || windows.length) groups.push({ venueId, programmes, ...(windows.length ? { eventOpenings: windows } : {}) });
   }
   return groups;
 }

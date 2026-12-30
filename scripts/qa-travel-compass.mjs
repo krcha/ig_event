@@ -280,7 +280,8 @@ assert.match(yandexSource, /h-11 w-11/);
 const flowSource = await readFile(new URL("../components/travel/compass-flow.tsx", import.meta.url), "utf8");
 assert.doesNotMatch(flowSource, /[?&]origin=|\$\{position\.(latitude|longitude)\}/);
 
-async function checkCompassChoices(custom = false) {
+async function checkCompassChoices(scenario = "default") {
+  const custom = scenario === "plan";
   const quick = await import("../lib/taste/next.ts");
   const metrics = [];
   const hits = stage => metrics.filter(sample=>sample.stage===stage);
@@ -330,7 +331,10 @@ async function checkCompassChoices(custom = false) {
     programmes: [{ ...source.event, time: "20:00-22:00" }, { ...rock.event, id: "late-rock", time: "23:00-04:00" }] };
   const skipped = { ...place("skipped", [], "other", origin), event: undefined };
   const next = { ...techno, event: { ...techno.event, time: "20:00-21:35" } };
-  const places = [skipped, shared, place("unclear", [], "other"), next, { ...far, longitude: 20.51 }, rock, place("film", [], "culture")];
+  const places = scenario === "drinks"
+    ? [{ ...shared, aliasVenueIds: ["source-alias"] }, far, place("source-alias", []),
+      { ...saved, event: undefined, venueType: "club" }, { ...techno, event: undefined }]
+    : [skipped, shared, place("unclear", [], "other"), next, { ...far, longitude: 20.51 }, rock, place("film", [], "culture")];
   const component = () => compiled.CompassFlow({ places, programmesStatus, onRetryDirectory, onRetryProgrammes, onFirstPlace,
     ...(custom ? { plan: { area: origin, maxMinutes: 2, mode: "foot", genre: "techno" } } : {}) });
   const render = () => { hooks.render(component); return hooks.render(component); };
@@ -351,6 +355,30 @@ async function checkCompassChoices(custom = false) {
     tick();
   };
   const settle = () => new Promise(resolve => setImmediate(resolve));
+  if (scenario === "drinks") {
+    click("yes");
+    click("drinks");
+    const rows = () => nodes(render()).filter(node => node.type === "button" && node.props["data-drink-id"]);
+    const order = () => rows().map(({ props }) => [props["data-drink-id"], props["data-distance-meters"]]);
+    const expected = [techno, saved, far].map(place => [place.id, Math.round(haversineMeters(origin, place))]);
+    assert.deepEqual(order(), expected, "Show all open venues by distance while programmes load, excluding the source and its aliases.");
+    rows()[1].props.onClick();
+    assert.equal(heading(), saved.name);
+    click("nextPlace");
+    assert.equal(heading(), far.name);
+    assert.ok(button("nextPlace").props.disabled);
+    click("previous");
+    assert.equal(heading(), saved.name);
+    click("previous");
+    assert.equal(heading(), techno.name);
+    assert.ok(button("previous").props.disabled);
+    click("backToList");
+    assert.deepEqual(order(), expected);
+    assert.equal(memory.facts.length, 0, "Browsing by distance must not dismiss venues or change preferences.");
+    assert.equal(requests.length, 0);
+    hooks.unmount();
+    return;
+  }
   if (custom) {
     position = null;
     programmesStatus = "ready";
@@ -474,7 +502,8 @@ async function checkCompassChoices(custom = false) {
   assert.equal(timers.size, 0);
 }
 await checkCompassChoices();
-await checkCompassChoices(true);
+await checkCompassChoices("plan");
+await checkCompassChoices("drinks");
 const flowAst = ts.createSourceFile("compass-flow.tsx", flowSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let permissionCallback;
 function findPermissionCallback(node) {

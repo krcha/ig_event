@@ -8,7 +8,7 @@ import { compactCompassHoursJson } from "../lib/venues/venue-hours-cache.ts";
 import { MUSIC_GENRES, getEventDiscoveryTaxonomy } from "../lib/taxonomy/event-discovery.ts";
 import { sortPublicEventsByDateVenueTimeTitle } from "../lib/events/public-event-sort.ts";
 import { buildRecentVenueMusicProfile, projectCompassPlaces, projectOutingDirectory, projectOutingProgrammes, selectCompassProgramme } from "../lib/travel/compass-projection.ts";
-import { compassCandidates, compassPlaceAt, eventStartedBy, eventEndedBeforeArrival, getCompassGenres, getCompassMusicBasis, getCompassSourceAt, getCompassSourceProgrammes, matchesVibe } from "../lib/travel/compass.ts";
+import { openPlacesByDistance, compassCandidates, compassPlaceAt, eventStartedBy, eventEndedBeforeArrival, getCompassGenres, getCompassMusicBasis, getCompassSourceAt, getCompassSourceProgrammes, matchesVibe } from "../lib/travel/compass.ts";
 
 const now = Date.parse("2026-11-17T20:00:00Z");
 const hoursJson = JSON.stringify({ version: 1, timezone: "Europe/Belgrade", source: "manual", generatedAt: "2026-11-17T00:00:00Z", weekly: Array.from({ length: 7 }, (_, day) => ({ day, closed: false, windows: [{ day, start: "16:00", end: "04:00", spansNextDay: true }] })) });
@@ -18,6 +18,26 @@ const event = (id, genres, { date = "2026-11-17", time = "20:00", venueId = "sou
   timeStatus: "confirmed", timeSource: "caption", status: "approved", createdAt: now - 1, updatedAt: now - 1,
   eventTaxonomy: { primaryCategory: category, categories: [category], genres, formats: [] }, ...rest,
 });
+{
+  const vinyl = "k17bp4t9435fgrfxkbpjb7ax3h897rjd";
+  const night = Date.parse("2026-12-30T02:50:00+01:00");
+  const origin = { latitude: 44.817, longitude: 20.46 };
+  const room = { ...venue("main"), aliasVenueIds: [vinyl],
+    hoursJson: JSON.stringify({ ...JSON.parse(hoursJson), weekly: [], eventOnly: true }) };
+  const row = event("j571yxqmv696a9x2ys9j8yq6j18kntah", ["house"],
+    { venueId: vinyl, time: undefined, timeStatus: "unknown", date: "2026-12-29" });
+  const attached = attachOutingProgrammes(projectOutingDirectory([room]), projectOutingProgrammes([row], night));
+  assert.equal(attached[0].programmes.length, 0, "A reviewed window must not invent a programme start.");
+  const [club] = openPlacesByDistance(attached, undefined, origin, night, new Map());
+  assert.equal(club.hoursLabel, "03:00");
+  assert.equal(club.estimatedHours, true);
+  assert.equal(openPlacesByDistance(attached, undefined, origin, night + 600000, new Map()).length, 0);
+  const posted = { ...row, time: "21:00–05:00", timeStatus: "confirmed" };
+  const [special] = openPlacesByDistance(attachOutingProgrammes(projectOutingDirectory([room]),
+    projectOutingProgrammes([posted], night)), undefined, origin, night, new Map());
+  assert.equal(special.hoursLabel, "05:00");
+  assert.ok(!special.estimatedHours);
+}
 const regionalVenues = [
   { ...venue("hall"), location: "9. brigade 10, Niš", latitude: 43.31673, longitude: 21.90773 },
   { ...venue("books"), location: "Bulevar Mihajla Pupina 6, Novi Sad", latitude: 45.25312, longitude: 19.84506 },

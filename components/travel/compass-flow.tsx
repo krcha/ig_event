@@ -208,14 +208,23 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
   const suggestions = useMemo(() => view === "results" && plan && position
     ? rankCompassPlan(compassCandidates(places, undefined, position, "nearby", now, routeEstimates, preferences, plan), plan)
     : undefined, [view, places, position, now, routeEstimates, preferences, plan]);
+  const drinks = !plan && vibe === "nearby";
+  const drinkIndex = drinks ? candidates.findIndex(row => row.id === selectedPick?.venueId) : -1;
+  const listVisible = drinks && view === "results" && drinkIndex === -1;
+  const returnTo = useRef<string | undefined>(undefined);
+  const distanceFormat = useMemo(() => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }), [locale]);
+  function distanceLabel(meters: number) {
+    return meters < 1000 ? Math.round(meters) + " m" : distanceFormat.format(meters / 1000) + " km";
+  }
   const destination = suggestions ? suggestions.choices.find(place => place.id === selectedPick?.venueId && place.event?.id === selectedPick.eventId)
-    : candidates.find(row=>row.id===selectedPick?.venueId)??candidates[0];
+    : drinks ? candidates[drinkIndex] : candidates.find(row=>row.id===selectedPick?.venueId)??candidates[0];
   useEffect(()=>{
     if(plan || view!=="results" || sampled.current)return;
     sampled.current=true;
-    initialPick.current = destination?.id ?? "";
-    sendTravelMeasurement({kind:"travel",stage:destination?"choiceReady":"choiceEmpty",outcome:"ready",ms:Math.max(0,Date.now()-start.current)});
-  },[destination,view,plan]);
+    const first = destination ?? candidates[0];
+    initialPick.current = first?.id ?? "";
+    sendTravelMeasurement({kind:"travel",stage:first?"choiceReady":"choiceEmpty",outcome:"ready",ms:Math.max(0,Date.now()-start.current)});
+  },[destination,view,plan,candidates]);
   function tap(taxi = false) {
     if (plan || !destination) return;
     const ms = Math.max(0, Date.now() - start.current);
@@ -236,7 +245,15 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
       sendTravelMeasurement({kind:"travel",stage:destination.id===initialPick.current?"firstRoute":"otherRoute",outcome:"ready",ms:Math.max(0,Date.now()-start.current)});
     }
   }
+  function selectDrink(index: number) {
+    const choice = candidates[index];
+    if (!choice) return;
+    setSelectedPick({ venueId: choice.id });
+    setNow(Date.now());
+    void enableCompass(true);
+  }
   function another() {
+    if (drinks) return selectDrink(drinkIndex + 1);
     if(!destination)return;
     record({id:"dismiss:"+destination.id,action:"dismiss",keys:[]});
     setAlternatives(list=>[...list,destination.id]);
@@ -244,6 +261,7 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
     sendTravelMeasurement({kind:"travel",stage:"morePlaces",outcome:"ready",ms:0});
   }
   function previous(){
+    if (drinks) return selectDrink(drinkIndex - 1);
     const id=alternatives.at(-1);
     if(!id)return;
     record({id:"dismiss:"+id,action:"undo",keys:[]});
@@ -251,8 +269,8 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
     setSelectedPick({venueId:id});
   }
   useEffect(() => {
-    if (suggestions && selectedPick && !destination) setSelectedPick(null);
-  }, [suggestions, selectedPick, destination]);
+    if ((suggestions || listVisible) && selectedPick && !destination) setSelectedPick(null);
+  }, [suggestions, selectedPick, destination, listVisible]);
   useEffect(()=>{
     if(!plan && destination && selectedPick?.venueId!==destination.id)setSelectedPick({venueId:destination.id});
   },[plan,destination,selectedPick]);
@@ -285,7 +303,7 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
   const delta = ((targetAngle - angle.current + 540) % 360 + 360) % 360 - 180;
   const displayedAngle = angle.current + delta;
   useEffect(() => { angle.current = displayedAngle; }, [displayedAngle]);
-  function chooseVibe(next: "same" | "different" | "nearby") { void enableCompass(true); routeRequest.current?.abort(); setNow(Date.now()); setRouteStatus("idle"); setRouteVisible(false); setVibe(next); setAlternatives([]); setSelectedPick(undefined); start.current=Date.now(); sampled.current=false; initialPick.current=""; tapped.current=false; accepted.current=false; taxiOpened.current=false; guided.current.clear(); setPhase("results"); }
+  function chooseVibe(next: "same" | "different" | "nearby") { if (next !== "nearby") void enableCompass(true); routeRequest.current?.abort(); setNow(Date.now()); setRouteStatus("idle"); setRouteVisible(false); setVibe(next); setAlternatives([]); setSelectedPick(undefined); start.current=Date.now(); sampled.current=false; initialPick.current=""; tapped.current=false; accepted.current=false; taxiOpened.current=false; guided.current.clear(); setPhase("results"); }
   function reset() { routeRequest.current?.abort(); setRouteStatus("idle"); setPhase("confirm"); setConfirmedId(null); setSourceReference(""); setSourceLookup(undefined); setManualVenueId(""); setRejectedIds([]); setAlternatives([]); setSelectedPick(undefined); if(area)onClearArea?.(); setRoute(null); setRouteVisible(false); }
   function hideRoute() { void enableCompass(true); routeRequest.current?.abort(); setRouteStatus("idle"); setRouteVisible(false); requestAnimationFrame(() => routeButton.current?.focus({ preventScroll: true })); }
   function nudge() { setNudged(false); requestAnimationFrame(() => setNudged(true)); if (nudgeTimer.current) clearTimeout(nudgeTimer.current); nudgeTimer.current = setTimeout(() => setNudged(false), 800); }
@@ -343,6 +361,7 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
     }
   }, []);
   useEffect(() => {
+    if (listVisible) return;
     void enableCompass();
     const visibility = () => {
       if (document.hidden) { stopCompass(); setHeading(null); }
@@ -350,7 +369,7 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
     };
     document.addEventListener("visibilitychange", visibility);
     return () => { stopCompass(); document.removeEventListener("visibilitychange", visibility); };
-  }, [enableCompass, stopCompass]);
+  }, [enableCompass, stopCompass, listVisible]);
   async function showRoute() {
     if (!position || !destination) return;
     tap();
@@ -470,19 +489,61 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
       </div>
     </section> : view === "programme-status" ? <section className={styles.step}>{programmeStatus}</section>
       : view === "music-status" ? <section className={styles.step} role="status">{t("musicLookup")}</section>
+      : listVisible ? <section className={styles.drinkList} aria-label={t("drinks")}>
+        <div className={styles.drinkSummary}>
+          <strong>{t("drinkList")} <span>{candidates.length}</span></strong>
+          <span>{t("nearest")}</span>
+        </div>
+        {candidates.length > 0 ? <ol className={styles.drinkRows} aria-label={t("directDistance")}>
+          {candidates.map((choice, index) => {
+            const meters = choice.distanceMeters ?? haversineMeters(position, choice);
+            return <li key={choice.id}>
+              <button type="button" className={styles.drinkRow} data-drink-id={choice.id}
+                data-distance-meters={Math.round(meters)} onClick={() => selectDrink(index)}
+                ref={node => {
+                  if (node && returnTo.current === choice.id) {
+                    returnTo.current = undefined;
+                    node.focus({ preventScroll: true });
+                    node.scrollIntoView({ block: "nearest" });
+                  }
+                }}>
+                <span className={styles.drinkName}>{choice.name}</span>
+                <span className={styles.drinkDistance}>{distanceLabel(meters)}</span>
+                {choice.address && <span className={styles.drinkAddress}>{choice.address}</span>}
+                <span className={styles.drinkMeta}>
+                  <span>{choice.estimatedHours ? t("checkHours") : t("drinkList")}{choice.hoursLabel ? " · " + t("until") + " " + (choice.estimatedHours ? "≈ " : "") + choice.hoursLabel : ""}</span>
+                  <span>{choice.travelMode === "car" ? <CarFront size={14} aria-hidden /> : <Footprints size={14} aria-hidden />}
+                    ≈ {formatTravelDuration(choice.travelMinutes, locale)}</span>
+                </span>
+                {choice.closesBeforeArrival && <span className={styles.closingWarning}>{t("closingWarning")}</span>}
+                <ArrowRight className={styles.drinkArrow} size={17} aria-hidden />
+              </button>
+            </li>;
+          })}
+        </ol> : <p className={styles.muted} role="status">{t(programmesStatus === "loading" ? "loadingProgrammes" : "noOpenVenues")}</p>}
+        <div className={styles.drinkFooter}>
+          {candidates.length ? <span>{t("directDistance")}</span> :
+            <button type="button" className={styles.textButton} onClick={() => { setNow(Date.now()); onRetryDirectory(); onRetryProgrammes(); }}>{t("refresh")}</button>}
+          <button type="button" className={styles.textButton} onClick={reset}>{t("reset")}</button>
+        </div>
+      </section>
       : plan && suggestions && !destination ? <CompassPlanResults plan={plan} {...suggestions} pickChanged={selectedPick === null} onSelect={choice => {
         setSelectedPick({ venueId: choice.id, eventId: choice.event?.id }); setNow(Date.now()); void enableCompass(true);
       }} />
       : <section className={`${styles.step} ${styles.results}`} key="results">
       <div className={styles.footer}>
         {destination ? <Link href={localizeHref(destinationEvent ? `/events/${destinationEvent.id}` : `/venues/${destination.id}`, locale)} className={styles.eventLink}>{t(destinationEvent ? "details" : "venueDetails")}<ArrowRight size={13} aria-hidden="true" /></Link> : <span />}
-        {plan ? <button type="button" className={styles.textButton} onClick={() => setSelectedPick(undefined)}><ArrowLeft size={15} aria-hidden />{t("back")}</button>
+        {drinks ? <button type="button" className={styles.textButton} onClick={() => {
+          returnTo.current = destination?.id;
+          setSelectedPick(undefined);
+        }}><ArrowLeft size={15} aria-hidden />{t("backToList")}</button>
+          : plan ? <button type="button" className={styles.textButton} onClick={() => setSelectedPick(undefined)}><ArrowLeft size={15} aria-hidden />{t("back")}</button>
           : <button type="button" className={styles.textButton} onClick={reset}>{t("reset")}</button>}
       </div>
       {destination && position ? <>
         <div className={styles.resultTitle} aria-live="polite" aria-atomic="true">
           <h2 className={styles.name}>{destination.name}</h2><p className={styles.address}>{destination.address}</p>
-          <p className={styles.open}>{destinationVenueType ? `${destinationVenueType} · ` : ""}{t(destination.openNow ? "open" : "openAtArrival")}{destination.hoursLabel ? ` · ${t("until")} ${destination.hoursLabel}` : ""}</p>
+          <p className={styles.open}>{destinationVenueType ? `${destinationVenueType} · ` : ""}{t(destination.estimatedHours ? "checkHours" : destination.openNow ? "open" : "openAtArrival")}{destination.hoursLabel ? ` · ${t("until")} ${destination.estimatedHours ? "≈ " : ""}${destination.hoursLabel}` : ""}</p>
           {destinationEvent ? <p className={styles.eventTitle}>{destinationEvent.title} · {t("startsAt")} {destinationEvent.time?.slice(0,5)}{destination.recommendation.programmeTiming === "unknown-start" ? <span className={styles.musicBasis}>{t("unknownStart")}</span> : null}</p> : null}
           {plan && destinationEvent ? <p className={styles.muted}>{destinationEvent.ticketPrice ?? t("priceUnknown")}</p> : null}
           {destinationGenres.length ? <p className={`${styles.muted} ${styles.genreLabel}`}>{genreLabel(destinationGenres)}<span className={styles.musicBasis}>{musicBasisLabel(destination)}</span></p> : null}
@@ -490,7 +551,7 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
           {destinationEvent && !destination.eventEndKnown && <p className={styles.muted}>{t("unverifiedEnd")}</p>}
           {!plan && <p className={styles.why}>{destination.explanation ? t(destination.explanation) : destination.preference ? t(destination.preference) :
             destination.recommendation.reason!=="nearby"?compassRecommendationReasonText(locale,destination.recommendation.reason):
-            vibe==="nearby"?t("quickDrink"):!source?t("nearby"):t(vibe==="same"?"alsoType":"differentType")}</p>}
+            drinks && destination.distanceMeters !== undefined ? distanceLabel(destination.distanceMeters):!source?t("nearby"):t(vibe==="same"?"alsoType":"differentType")}</p>}
         </div>
         <div className={styles.directionArea} data-compass-direction="true" data-compass-status={orientationUnavailable || routeStatus === "error" ? "true" : undefined} id="where-next-direction">
           {routeVisible ? <div className={styles.route} aria-busy={routeStatus === "loading"}>
@@ -516,7 +577,7 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
             {carPreferred && <span>{t("taxiWait")}</span>}
           </div>
           <p className={styles.estimate}>
-            {destination.afterArrival ? <>{t(destination.afterArrival.until)} ≈ {destination.afterArrival.minutes === 0 ? "< " : ""}{formatTravelDuration(Math.max(1, destination.afterArrival.minutes), locale)}</> : t("estimate")}
+            {destination.closesBeforeArrival ? <span className={styles.closingWarning}>{t("closingWarning")}</span> : destination.afterArrival ? <>{t(destination.afterArrival.until)} ≈ {destination.afterArrival.minutes === 0 ? "< " : ""}{formatTravelDuration(Math.max(1, destination.afterArrival.minutes), locale)}</> : t("estimate")}
             {!plan ? ` · ${t("arrival")} ≈ ${getBelgradeNow(destination.arrival).time}` : null}
           </p>
         </div>
@@ -525,8 +586,8 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
           <button className={carPreferred ? styles.secondary : styles.primary} type="button" disabled={routeStatus === "loading"} onClick={showRoute} onFocus={warmRouteMap} onPointerEnter={warmRouteMap} onPointerDown={warmRouteMap} ref={routeButton} aria-controls="where-next-direction" aria-expanded={routeVisible}><Route size={17} aria-hidden="true" />{t(routeStatus === "loading" ? "routeLoading" : carPreferred ? "taxiRoute" : "route")}</button>
         </div>
         {!plan && <div className={styles.pagination}>
-          <button type="button" className={styles.secondary} disabled={!alternatives.length} onClick={previous} aria-label={t("previous")}><ArrowLeft size={17} aria-hidden="true" /></button>
-          <button type="button" className={styles.secondary} disabled={candidates.length<2} onClick={another}>{t("nextPlace")}<ArrowRight size={17} aria-hidden="true" /></button>
+          <button type="button" className={styles.secondary} disabled={drinks ? drinkIndex <= 0 : !alternatives.length} onClick={previous} aria-label={t("previous")}><ArrowLeft size={17} aria-hidden="true" /></button>
+          <button type="button" className={styles.secondary} disabled={drinks ? drinkIndex >= candidates.length - 1 : candidates.length < 2} onClick={another}>{t("nextPlace")}<ArrowRight size={17} aria-hidden="true" /></button>
         </div>}
       </> : <><h2 className={styles.title}>{t("empty")}</h2><p className={styles.intro}>{t("emptyHint")}</p><button className={styles.secondary} type="button" onClick={() => { setNow(Date.now()); onRetryProgrammes(); }}>{t("refresh")}</button>{vibe !== "nearby" ? <div><button type="button" className={styles.textButton} onClick={() => chooseVibe("nearby")}>{t("drinks")}<ArrowRight size={14} /></button></div> : null}</>}
     </section>}

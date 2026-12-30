@@ -393,6 +393,36 @@ function getOutingVenueIntervals(
 export type OpenNowEventState = "active" | "possible" | "inactive";
 type OpenNowListing = EventTimeDisplayInput & ProgrammeDetails & { _id?: string };
 
+// Branches that offer event-only venues share the same local fallback
+// hours. They must never use those hours to create a recurring shift.
+export function reviewedNightBounds(event: OpenNowListing, programme = getOutingProgramme(event)) {
+  const { outing, start, end } = programme;
+  const defaults = reviewedEventHours(event, outing);
+  const day = readDateMinutes(outing);
+  if (!defaults || day === null) return;
+  const opening = defaults.openingHour === undefined ? undefined
+    : resolveBelgradeInstant(day + defaults.openingHour * 60, "start") ?? undefined;
+  const closing = resolveBelgradeInstant(day + DAY_MINUTES + defaults.nextDayClosingHour * 60, "end");
+  return {
+    start: start ?? (opening !== undefined && (end === undefined || end > opening) ? opening : undefined),
+    end: end ?? (closing !== null && (start === undefined || start < closing) ? closing : undefined),
+  };
+}
+
+export type EventOpening = { start: number; end: number; estimated?: boolean };
+
+export function currentEventOpening(hours: VenueHoursCacheFields | undefined, windows: readonly EventOpening[], now: number) {
+  const schedule = readOpeningHours(hours);
+  if (!schedule?.eventOnly || getVenueOperatingStatus(schedule, now)) return;
+  let active: EventOpening | undefined;
+  for (const window of windows) {
+    if (window.start <= now && now < window.end &&
+        (!active || (active.estimated && !window.estimated) ||
+          (Boolean(active.estimated) === Boolean(window.estimated) && window.end > active.end))) active = window;
+  }
+  return active;
+}
+
 // Evaluate each distinct venue schedule once per result set. Unknown hours
 // keep the listing visible but never supply proof that a venue is open.
 export function createOpenNowFilter(now: number, outing: string, cutoff: number) {
@@ -411,22 +441,17 @@ export function createOpenNowFilter(now: number, outing: string, cutoff: number)
     const schedule = schedules.get(key);
     // Only fill missing edges on event nights. An explicit shift or closure
     // still controls the venue. A posted start outside the usual window wins.
-    const defaults = !schedule || schedule === "event-only" ? reviewedEventHours(event, outing) : undefined;
-    if (defaults) {
-      const day = readDateMinutes(outing)!;
-      const opening = defaults.openingHour === undefined ? undefined
-        : resolveBelgradeInstant(day + defaults.openingHour * 60, "start") ?? undefined;
-      const closing = resolveBelgradeInstant(day + DAY_MINUTES + defaults.nextDayClosingHour * 60, "end");
-      const startsAt = start ?? (opening !== undefined && (end === undefined || end > opening) ? opening : undefined);
+    const bounds = !schedule || schedule === "event-only" ? reviewedNightBounds(event, { start, end, outing }) : undefined;
+    if (bounds) {
+      const { start: startsAt, end: closing } = bounds;
       if (startsAt !== undefined && startsAt > now) {
         nextChange = Math.min(nextChange, startsAt);
         return "inactive";
       }
-      if (end === undefined && closing !== null && (start === undefined || start < closing)) {
+      if (closing !== undefined) {
         if (closing <= cutoff) return "inactive";
         nextChange = Math.min(nextChange, closing);
       }
-      if (end !== undefined) nextChange = Math.min(nextChange, end);
       return schedule === "event-only" && start !== undefined && end !== undefined ? "active" : "possible";
     }
     if (schedule === "event-only" && start !== undefined && start > now) {

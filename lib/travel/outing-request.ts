@@ -3,22 +3,25 @@ import type { CompassPlace, CompassProgramme } from "./compass";
 
 export type OutingParts = {
   places: CompassPlace[];
-  programmes: { venueId: string; programmes: CompassProgramme[] }[];
+  programmes: { venueId: string; programmes: CompassProgramme[]; eventOpenings?: CompassPlace["eventOpenings"] }[];
 };
 export type OutingPart = keyof OutingParts;
 
 export function attachOutingProgrammes(places: OutingParts["places"], groups?: OutingParts["programmes"]) {
-  const byVenue = new Map(groups?.map(group => [group.venueId, group.programmes]));
+  const byVenue = new Map(groups?.map(group => [group.venueId, group]));
   return places.map(place => {
-    const own = byVenue.get(place.id) ?? [];
-    if (!place.aliasVenueIds?.length) return { ...place, programmes: own };
-    const programmes = new Map(own.map(event => [event.id, event]));
-    for (const id of place.aliasVenueIds) {
-      for (const event of byVenue.get(id) ?? []) {
+    const ids = [place.id, ...(place.aliasVenueIds ?? [])];
+    const programmes = new Map<string, CompassProgramme>();
+    const windows: NonNullable<CompassPlace["eventOpenings"]> = [];
+    for (const id of ids) {
+      const group = byVenue.get(id);
+      if (!group) continue;
+      for (const event of group.programmes) {
         if (!programmes.has(event.id)) programmes.set(event.id, event);
       }
+      if (group.eventOpenings) windows.push(...group.eventOpenings);
     }
-    return { ...place, programmes: [...programmes.values()] };
+    return { ...place, programmes: [...programmes.values()], ...(windows.length ? { eventOpenings: windows } : {}) };
   });
 }
 

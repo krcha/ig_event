@@ -1,7 +1,7 @@
 import type { EventDiscoveryTaxonomy, MusicGenre } from "../taxonomy/event-discovery";
 import { compareMusicGenres, type MusicGenreComparison } from "../taxonomy/music-genre-relations";
 import type { VenueHoursCacheFields } from "../venues/venue-hours-cache";
-import { getOpeningThroughArrival, getProgrammeInterval } from "../venues/venue-open-now";
+import { currentEventOpening, getBelgradeNow, getOpeningThroughArrival, getProgrammeInterval, type EventOpening } from "../venues/venue-open-now";
 import { getNightlifeDefaultDateKey } from "../events/nightlife-date";
 import { estimateTravel, haversineMeters, taxiPickupMinutes, type Coordinates } from "./location";
 import type { CompassVenueType } from "./venue-profile";
@@ -39,6 +39,7 @@ export type CompassPlace = Coordinates & {
   recentMusicProfile?: CompassMusicProfile;
   event?: { keys?: string[]; id: string; title: string; date: string; time?: string; ticketPrice?: string; taxonomy: EventDiscoveryTaxonomy };
   programmes?: CompassProgramme[];
+  eventOpenings?: EventOpening[];
 };
 
 export type CompassProgramme = NonNullable<CompassPlace["event"]> & { musicProfile?: CompassMusicProfile };
@@ -52,6 +53,9 @@ export type CompassRecommendation = (CompassMatch | { score: null; reason: "near
 };
 export type CompassRankedPlace = CompassPlace & {
   openNow?: boolean;
+  distanceMeters?: number;
+  closesBeforeArrival?: boolean;
+  estimatedHours?: boolean;
   travelMinutes: number;
   travelMode: CompassRouteEstimate["mode"];
   arrival: number;
@@ -303,6 +307,49 @@ export function compassPreferences(places: readonly CompassPlace[], savedEventId
   return { savedEventIds, favoriteVenueIds, genres };
 }
 
+function journey(origin: Coordinates, place: Coordinates, now: number, route?: CompassRouteEstimate, requestedMode?: CompassRouteEstimate["mode"]) {
+  const estimate = estimateTravel(origin, place);
+  const mode = requestedMode ?? (estimate.walkMinutes > 10 ? "car" : "foot");
+  const transit = route && route.expiresAt > now && mode === route.mode && haversineMeters(route.origin, origin) <= 50 &&
+    Number.isFinite(route.distance) && route.distance > 0
+    ? streetTravelMinutes(route) : mode === "car" ? estimate.driveMinutes : estimate.walkMinutes;
+  return { meters: estimate.meters, mode, minutes: transit + (mode === "car" ? taxiPickupMinutes : 0) };
+}
+
+// The drinks list describes what is open at search time. A route can change
+// the ETA and closing warning, never the distance order or membership.
+export function openPlacesByDistance(places: readonly CompassPlace[], source: CompassPlace | undefined,
+  origin: Coordinates, now: number, routes: ReadonlyMap<string, CompassRouteEstimate>): CompassRankedPlace[] {
+  const seen = new Set(source ? [source.id, ...(source.aliasVenueIds ?? [])] : []);
+  const rows: (CompassRankedPlace & { distanceMeters: number })[] = [];
+  for (const place of places) {
+    const ids = [place.id, ...(place.aliasVenueIds ?? [])];
+    if (ids.some(id => seen.has(id))) continue;
+    const shift = getOpeningThroughArrival(place.hours, now, now);
+    const windows = place.eventOpenings ?? programmesFor(place).flatMap(event => {
+      const range = getProgrammeInterval(event);
+      return range?.end ? [{ start: range.start, end: range.end }] : [];
+    });
+    const active = !shift && windows.length ? currentEventOpening(place.hours, windows, now) : undefined;
+    if (!shift && !active) continue;
+    const { meters, minutes, mode } = journey(origin, place, now, routes.get(place.id));
+    if (!Number.isFinite(meters)) continue;
+    for (const id of ids) seen.add(id);
+    const arrival = now + minutes * 60_000;
+    const closing = shift?.closingAt ?? active?.end;
+    rows.push({
+      ...place, event: undefined, musicProfile: undefined, openNow: true, distanceMeters: meters, arrival,
+      travelMinutes: minutes, travelMode: mode, estimatedHours: active?.estimated,
+      hoursLabel: shift?.closingTime ?? (active ? getBelgradeNow(active.end).time : undefined),
+      closesBeforeArrival: closing !== undefined && closing <= arrival,
+      afterArrival: closing !== undefined && closing > arrival
+        ? { minutes: Math.floor((closing - arrival) / 60_000), until: "venueCloses" } : undefined,
+      recommendation: { score: null, reason: "nearby", basis: "nearby" },
+    });
+  }
+  return rows.sort((a, b) => a.distanceMeters - b.distanceMeters || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+
 const preferenceMeters = { savedProgramme: 150, favoriteVenue: 100, savedGenre: 50 };
 
 export function compassCandidates(
@@ -324,13 +371,7 @@ export function compassCandidates(
     const match = vibe === "nearby" ? { score: null, reason: "nearby", basis: "nearby" } as const
       : currentSource && compareCompassPlaces(currentSource, destination, vibe);
     if (!match || (vibe !== "nearby" && !matchesCompassMode(match.score, vibe))) continue;
-    const estimate = estimateTravel(origin, place);
-    const mode = plan?.mode ?? (estimate.walkMinutes > 10 ? "car" : "foot");
-    const route = routes?.get(place.id);
-    const transit = route && route.expiresAt > now && mode === route.mode && haversineMeters(route.origin, origin) <= 50 &&
-      Number.isFinite(route.distance) && route.distance > 0
-      ? streetTravelMinutes(route) : mode === "car" ? estimate.driveMinutes : estimate.walkMinutes;
-    const minutes = transit + (mode === "car" ? taxiPickupMinutes : 0);
+    const { meters, minutes, mode } = journey(origin, place, now, routes?.get(place.id), plan?.mode);
     if (plan?.maxMinutes !== undefined && minutes > plan.maxMinutes) continue;
     const arrival = now + minutes * 60_000;
     if (!Number.isFinite(arrival)) continue;
@@ -366,8 +407,8 @@ export function compassCandidates(
       else if (preferences.favoriteVenueIds.has(place.id) || place.aliasVenueIds?.some((id) => preferences.favoriteVenueIds.has(id))) ranked.preference = "favoriteVenue";
       else if (destination.musicProfile?.evidence !== "estimate" && programme?.taxonomy.genres.some(genre => preferences.genres.has(genre))) ranked.preference = "savedGenre";
     }
-    const bonus = ranked.preference ? Math.min(estimate.meters / 2, preferenceMeters[ranked.preference]) : 0;
-    eligible.push({ ranked, distance: estimate.meters - bonus });
+    const bonus = ranked.preference ? Math.min(meters / 2, preferenceMeters[ranked.preference]) : 0;
+    eligible.push({ ranked, distance: meters - bonus });
   }
   return eligible.sort((a, b) => a.distance - b.distance).map(({ ranked }) => ranked);
 }

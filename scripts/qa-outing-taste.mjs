@@ -236,7 +236,7 @@ const ranked = (
   rows,
   memory = emptyTaste,
   source,
-  mode = "nearby",
+  mode = "same",
   routes = new Map(),
 ) => nextPlaces(rows, source, origin, mode, now, routes, prefs, memory);
 const freshArea = [place(1),place(2),place(3,undefined,"pub")];
@@ -246,7 +246,7 @@ assert.notEqual(usual.id, surprise.id);
 assert.notEqual(usual.venueType, surprise.venueType);
 assert(!ranked(freshArea,emptyTaste,undefined,"different").some(row=>row.id===usual.id));
 assert.equal(ranked([usual],emptyTaste,undefined,"different").length,0);
-const atThree = (venue) => nextPlaces([venue],undefined,origin,"nearby",Date.parse("2026-12-15T02:00:00Z"),new Map(),prefs,emptyTaste);
+const atThree = (venue) => nextPlaces([venue],undefined,origin,"same",Date.parse("2026-12-15T02:00:00Z"),new Map(),prefs,emptyTaste);
 assert.equal(atThree(place(1,undefined,"restaurant/cafe")).length,0);
 assert.equal(atThree({...place(1,undefined,"restaurant/cafe"),traits:["dance"]}).length,1);
 assert.equal(ranked([place(1, "22:00-01:05"),place(2,"22:00-02:00")])[0].id,id(2));
@@ -257,7 +257,7 @@ assert.equal(
     [place(1, "22:00-01:01")],
     emptyTaste,
     undefined,
-    "nearby",
+    "same",
     new Map([
       [id(1), { origin, mode: "foot", distance: 450, expiresAt: now + 60000 }],
     ]),
@@ -274,7 +274,6 @@ assert.equal(
   now + 25 * 60000,
 );
 assert(!ranked([place(1, "19:00")])[0].event);
-assert.equal(ranked([place(1, undefined, "club"), place(2)]).length, 1);
 assert.equal(
   ranked(
     [place(1), place(2)],
@@ -302,6 +301,80 @@ assert.equal(
   )[0].explanation,
   "likeTonight",
 );
+
+// "Just a drink" lists open venues by straight-line distance. The other
+// intents above still rank programmes by taste and time left after arrival.
+{
+  const nearby = (places, options = {}) => nextPlaces(
+    places, options.source, origin, "nearby", options.now ?? now,
+    options.routes ?? new Map(), options.prefs ?? prefs, options.memory ?? emptyTaste,
+  );
+  const shift = (day, start, end) => ({
+    ...hours,
+    hoursJson: JSON.stringify({
+      ...JSON.parse(hours.hoursJson),
+      weekly: [{ day, closed: false, windows: [{ day, start, end, spansNextDay: end < start }] }],
+    }),
+  });
+  const overnight = shift(1, "23:00", "00:35");
+  const closest = { ...place(1), hours: overnight };
+  const shortShow = place(2, "22:00-00:50");
+  const favorite = place(3, "22:00-03:00", "pub");
+  const endedShow = place(4, "21:00-00:00", "culture");
+  const untyped = { ...place(5), venueType: undefined };
+  const distant = { ...place(6, undefined, "club"), latitude: origin.latitude + 0.09 };
+  const choices = nearby([distant, favorite, endedShow, untyped, shortShow, closest], {
+    memory: data(
+      { id: "dismiss:" + closest.id, at: now, action: "dismiss", keys: [] },
+      { ...skip, id: "swipe:" + id(12) },
+      { ...like, id: "swipe:" + id(13) },
+    ),
+    prefs: { savedEventIds: new Set([id(13)]), favoriteVenueIds: new Set([favorite.id]), genres: new Set(["house"]) },
+    routes: new Map([[closest.id, { origin, mode: "foot", distance: 450, expiresAt: now + 60_000 }]]),
+  });
+  assert.deepEqual(choices.map(row => row.id), [1, 2, 3, 4, 5, 6].map(id));
+  assert.ok(Math.abs(choices[0].distanceMeters - 11.12) < 0.5, "A street detour changes arrival, not proximity.");
+  assert.ok(Math.abs(choices.at(-1).distanceMeters - 10_008) < 1);
+  assert.ok(choices.at(-1).travelMinutes > 30, "A distant open club stays eligible.");
+  assert.equal(choices[0].closesBeforeArrival, true, "Open now even if the six-minute walk outlasts the shift.");
+  assert.ok(!nearby([closest])[0].closesBeforeArrival, "The one-minute estimate still arrives in time.");
+  assert.ok(!nearby([place(2, "22:00-00:31")])[0].closesBeforeArrival,
+    "The bar stays open when the programme ends at arrival.");
+  assert.equal(nearby([place(7, undefined, "restaurant/cafe")], {
+    now: Date.parse("2026-12-15T02:00:00Z"),
+  }).length, 1, "A restaurant open at 03:00 needs neither an event nor nightlife tags.");
+
+  const opensLater = { ...distant, hours: shift(2, "00:35", "05:00") };
+  assert.equal(nearby([opensLater]).length, 0, "Opening before arrival does not establish opening now.");
+  assert.equal(nearby([opensLater], { now: now + 5 * 60_000 }).length, 1);
+  assert.equal(nearby([closest], { now: now + 5 * 60_000 }).length, 0, "A previous evening's closing is exclusive.");
+  assert.equal(nearby([{ ...place(1), hours: undefined }, { ...place(2), hours: { hoursJson: "bad" } }]).length, 0);
+  const closure = {
+    verified: true, status: "temporarily_closed", checkedAt: "2026-12-14T10:00:00Z",
+    sourceUrls: ["https://www.instagram.com/venue/"],
+  };
+  const suspended = { ...hours, hoursJson: JSON.stringify({ ...JSON.parse(hours.hoursJson), raw: { operatingStatus: closure } }) };
+  assert.equal(nearby([{ ...favorite, hours: suspended }]).length, 0, "Verified closures prevail over regular hours.");
+
+  const eventOnly = { ...hours, hoursJson: JSON.stringify({ ...JSON.parse(hours.hoursJson), weekly: [], eventOnly: true }) };
+  const host = { ...place(8, undefined, "live-music-venue"), hours: eventOnly };
+  assert.equal(nearby([host]).length, 0);
+  const estimate = { start: now, end: now + 60 * 60_000, estimated: true };
+  const announced = { start: now - 60_000, end: now + 60_000 };
+  assert.equal(nearby([{ ...host, eventOpenings: [estimate] }])[0].estimatedHours, true);
+  const [active] = nearby([{ ...host, eventOpenings: [estimate, announced] }]);
+  assert.ok(!active.estimatedHours);
+  assert.equal(active.closesBeforeArrival, true, "Arriving at a confirmed end is too late, even with a later estimate.");
+  assert.equal(nearby([{ ...host, eventOpenings: [announced] }], { now: announced.end }).length, 0);
+
+  const source = { ...place(7), aliasVenueIds: [id(8)] };
+  const grouped = { ...place(9), aliasVenueIds: [id(10)] };
+  const unique = nearby([source, place(8), { ...place(11), aliasVenueIds: [source.id] },
+    grouped, grouped, place(10), place(12)], { source });
+  assert.deepEqual(unique.map(row => row.id), [id(9), id(12)], "Exclude the origin and all aliases, and show each destination once.");
+  const bars = Array.from({ length: 50 }, (_, index) => place(index + 1));
+  assert.deepEqual(nearby([...bars].reverse()).map(row => row.id), bars.map(row => row.id), "No shortlist limit.");
+}
 
 const rows = new Map();
 const ctx = (subject) => ({

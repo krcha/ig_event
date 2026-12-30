@@ -4,6 +4,7 @@ import {
   compareCompassPlaces,
   getCompassGenres,
   matchesCompassMode,
+  openPlacesByDistance,
   type CompassPlace,
   type CompassRankedPlace,
   type CompassRouteEstimate,
@@ -86,6 +87,7 @@ export function nextPlaces(
   preferences: NonNullable<Parameters<typeof compassCandidates>[6]>,
   memory: TasteMemory,
 ) {
+  if (vibe === "nearby") return openPlacesByDistance(places, source, origin, now, routes);
   const model = tasteModel(memory, now);
   const clock = getBelgradeNow(now).minuteOfDay;
   const excluded = new Set(source ? placeIds(source) : []);
@@ -102,7 +104,7 @@ export function nextPlaces(
     routes,
     preferences,
   );
-  function rank(vibe: Intent) {
+  function rank(vibe: "same" | "different") {
     const ranked: {
       row: CompassRankedPlace;
       score: number;
@@ -123,7 +125,6 @@ export function nextPlaces(
       const type = row.venueType ?? "";
       const drink = drinks.has(type);
       if (!event && !nightlife.has(type)) continue;
-      if (vibe === "nearby" && !drink) continue;
       if (placeIds(row).some((id) => seen.has(id))) continue;
       for (const id of placeIds(row)) seen.add(id);
       if (event && preferences.savedEventIds.has(event.id))
@@ -142,11 +143,11 @@ export function nextPlaces(
               : 0,
       );
       const match =
-        source && vibe !== "nearby"
+        source
           ? compareCompassPlaces(source, row, vibe)
           : undefined;
       const direct =
-        match && vibe !== "nearby" && matchesCompassMode(match.score, vibe);
+        match && matchesCompassMode(match.score, vibe);
       const sameType = Boolean(type && type === source?.venueType);
       const different = Boolean(
         source?.venueType &&
@@ -161,8 +162,7 @@ export function nextPlaces(
       const late = (hour >= 120 && hour < 420) || (clock >= 120 && clock < 420);
       const nightTraits = row.traits?.some(
         (t) =>
-          ["dance", "live", "djNight"].includes(t) ||
-          (vibe === "nearby" && (t === "cocktails" || t === "beer")),
+          ["dance", "live", "djNight"].includes(t),
       );
       if (late && !musical && type === "restaurant/cafe" && !nightTraits)
         continue;
@@ -177,23 +177,13 @@ export function nextPlaces(
           ))
       )
         continue;
-      if (vibe === "nearby" && row.travelMinutes > 25) continue;
       const comparable =
         source &&
         getCompassGenres(source).length &&
         getCompassGenres(row).length;
       let intent = 0,
         priority = 0;
-      if (vibe === "nearby") {
-        intent =
-          (row.traits?.includes("quiet")
-            ? 1
-            : row.traits?.includes("seats")
-              ? 0.92
-              : 0.83) - (musical ? 0.35 : 0);
-        priority = row.travelMinutes <= 15 ? 1 : 0;
-        if (!priority) row.explanation = "furtherDrink";
-      } else if (direct && match) {
+      if (direct && match) {
         row.recommendation = match;
         intent = match.reason === "contrast-activity" ? 0.68 : 1;
         priority = 2;

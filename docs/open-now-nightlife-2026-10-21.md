@@ -57,6 +57,20 @@ no better end is available. During this window it hides such listings with
 no start. Explicit late programmes, music and parties are exempt. These
 limits do not change the listing, saved events or the unfiltered schedule.
 
+## Where next → Just a drink
+
+The list uses the selected city's physical venue directory. Measure distance
+as the crow flies from the current GPS position or selected starting area.
+Show one row per open destination, excluding the confirmed origin and its
+aliases. Include venues open at the search instant even if they close before
+arrival. A street route updates the arrival warning without reordering the list.
+There is no taste, venue-type, travel-time or minimum-stay filter in this mode.
+
+An open shift stands on its own even if a show has ended. For event-only
+venues, require a current interval with both bounds. Label reviewed fallback
+intervals as estimates. These intervals are independent of the programme
+shortlist used for music matching. Refresh on the minute and on tab return.
+
 ## Dates and refresh
 
 Tuesday's outing includes Wednesday starts before 07:00. An event listed
