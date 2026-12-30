@@ -112,7 +112,7 @@ const jsx = (type, props) => ({ type, props });
   let live, locale;
   const { LiveDayIndicator } = compile("components/events/live-day-indicator.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx },
-    "lucide-react": { Users: "people" },
+    "lucide-react": { Users: "people", Check: "check" },
     "@/components/i18n/public-text": { LocalizedLink: "localized-link" },
     "@/components/providers/user-library-provider": { useUserLibrary: () => ({ live }) },
     "@/i18n/client": { useLocale: () => locale },
@@ -127,6 +127,14 @@ const jsx = (type, props) => ({ type, props });
     assert.equal(link.type, "localized-link");
     assert.equal(link.props.href, "/saved?date=2026-10-31");
     assert.equal(link.props.children[1], copy.planCopy(locale).together);
+    live.notice = { type: "added", day: { date: "2026-11-01" } };
+    assert.equal(LiveDayIndicator({ date, compact: true }).props.children[1], copy.planCopy(locale).team);
+    live.notice.day.date = date;
+    const feedback = LiveDayIndicator({ date, compact: true });
+    assert.equal(feedback.props.children[1], copy.planCopy(locale).added);
+    assert.equal(feedback.props["data-day-confirmed"], true);
+    live.notice.type = "failed";
+    assert.equal(LiveDayIndicator({ date, compact: true }).props["data-day-confirmed"], undefined);
   }
 }
 {

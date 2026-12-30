@@ -279,7 +279,7 @@ function SwipeDiscover({active,authEnabled,city,error,events,initialScope,select
         <OpenNowFilter {...hoursFilter} href={`${hoursFilter.href}&category=${scope}`} appearance="discover" disabled={locked} />
         {DISCOVER_SCOPES.map(category=><button aria-pressed={category===scope} className={styles.chip} data-category={category} disabled={locked} key={category} onClick={()=>switchScope(category)} type="button">{category!=="all"?<span aria-hidden="true" className={styles.dot} style={{backgroundColor:EVENT_CATEGORY_TONES[category].color}}/>:null}<PublicText text={labels[category]} /></button>)}
       </LocalizedElement>
-      <LiveDayIndicator date={selectedDate} />
+      <LiveDayIndicator date={selectedDate} compact />
     </div>
     {showSummary?<LocalizedElement as="section" aria-label="Izbor događaja za dan" className={styles.summary}>
       <button className={styles.back} onClick={()=>completed?undo():setSummaryOpen(false)} type="button"><ArrowLeft aria-hidden="true" size={14}/>{completed?<><PublicText text={"Vrati poslednju · "}/>{scopeLabel}</>:<PublicText text={"Nastavi pregledanje"}/>}</button>

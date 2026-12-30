@@ -25,7 +25,9 @@ function PlanContent({ link }: { link: DayLink }) {
   // Old snapshot and view-only links stay read-only. Only a verified invitation
   // can route subsequent bookmark presses into a shared day.
   useEffect(() => {
-    if (!token || !live.ready || active?.plan) return;
+    if (!token || !live.ready) return;
+    // Leaving in a different tab must not silently reactivate this invitation.
+    if (active?.plan) { tried.current = true; return; }
     const controller = new AbortController();
     let timer: number | undefined;
     async function load() {
