@@ -11,6 +11,7 @@ import { projectPublicEvent } from "./publicEventProjection";
 import { programmeDisplay } from "./eventDomain/programme";
 import { isEventPubliclyVisible } from "./publicationPolicy";
 import { canonicalizeSourceUrlOrEmpty } from "../lib/domain/source-url";
+import { planEventTimes } from "../lib/user-library/plan-event-times";
 import { savedEventRepository } from "./repositories/savedEvents";
 
 type ViewerLibraryUser = {
@@ -118,6 +119,7 @@ async function currentListing(ctx: QueryCtx, event: Doc<"events">, venue?: Doc<"
   const projected = projectPublicEvent(display, !!venue && venueRequiresPhysicalDetails(venue.category), venue);
   return {
     ...projected,
+    ...planEventTimes(projected, venue),
     time: projected.timeStatus === "unknown" ? undefined : projected.time,
     reviewedNotice: getPublicReviewedSourceUpdate(projected)?.text,
   };
@@ -147,6 +149,9 @@ export const checkPublicSavedListings = query({
     _id: v.id("events"), title: v.string(), date: v.string(), time: v.optional(v.string()),
     eventType: v.string(), venue: v.string(), venueId: v.optional(v.id("venues")),
     instagramPostUrl: v.optional(v.string()),
+    venueLatitude: v.optional(v.number()), venueLongitude: v.optional(v.number()),
+    displayTimeStart: v.optional(v.string()), displayTimeEnd: v.optional(v.string()),
+    routeStart: v.optional(v.string()), routeEnd: v.optional(v.string()),
     venueLocation: v.optional(v.string()), ticketPrice: v.optional(v.string()), reviewedNotice: v.optional(v.string()),
   }))),
   handler: async (ctx, { ids }) => {
@@ -162,6 +167,9 @@ export const checkPublicSavedListings = query({
       const { title, date, eventType, venue, venueId, venueLocation, ticketPrice, reviewedNotice, time } = listing;
       const instagramPostUrl = canonicalizeSourceUrlOrEmpty("instagram", listing.instagramPostUrl);
       return { _id: ids[index], title, date, eventType, venue, venueId, venueLocation, ticketPrice, reviewedNotice, time,
+        venueLatitude: listing.venueLatitude, venueLongitude: listing.venueLongitude,
+        displayTimeStart: listing.displayTimeStart, displayTimeEnd: listing.displayTimeEnd,
+        routeStart: listing.routeStart, routeEnd: listing.routeEnd,
         ...(instagramPostUrl ? { instagramPostUrl } : {}) };
     }));
   },

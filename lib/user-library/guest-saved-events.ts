@@ -12,6 +12,10 @@ export type GuestSavedEvent = {
   time?: string;
   venueId?: string;
   ticketPrice?: string;
+  routeStart?: string;
+  routeEnd?: string;
+  venueLatitude?: number | null;
+  venueLongitude?: number | null;
   venueLocation?: string;
   reviewedNotice?: string;
   displayTimeLabel?: string;
@@ -42,7 +46,12 @@ export function guestEventSnapshot(value: unknown): GuestSavedEvent | null {
     venue: row.venue.slice(0, 300),
     eventType: String(row.eventType ?? row.primaryCategory ?? "event").slice(0, 100),
   };
-  for (const field of ["time", "venueId", "ticketPrice", "venueLocation", "reviewedNotice", "displayTimeLabel", "displayTimeStart", "displayTimeEnd", "displayTimeSource"] as const) {
+  if (typeof row.venueLatitude === "number" && Math.abs(row.venueLatitude) <= 90 &&
+      typeof row.venueLongitude === "number" && Math.abs(row.venueLongitude) <= 180) {
+    event.venueLatitude = row.venueLatitude;
+    event.venueLongitude = row.venueLongitude;
+  }
+  for (const field of ["routeStart", "routeEnd", "time", "venueId", "ticketPrice", "venueLocation", "reviewedNotice", "displayTimeLabel", "displayTimeStart", "displayTimeEnd", "displayTimeSource"] as const) {
     const content = row[field];
     if (typeof content === "string") event[field] = content.slice(0, 300);
   }

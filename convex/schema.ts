@@ -1297,6 +1297,11 @@ export default defineSchema({
     date: v.string(),
     ids: v.array(v.id("events")),
     version: v.number(),
+    mode: v.optional(v.union(v.literal("walk"), v.literal("votes"), v.literal("manual"))),
+    order: v.optional(v.array(v.id("events"))),
+    ballots: v.optional(v.array(v.object({
+      voterHash: v.string(), up: v.array(v.id("events")), down: v.array(v.id("events")),
+    }))),
     viewHash: v.string(),
     editHash: v.string(),
     creatorDigest: v.string(),

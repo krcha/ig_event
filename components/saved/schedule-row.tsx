@@ -35,7 +35,7 @@ function VenueNameLink({
 }
 
 function getResolvedTimeParts(event: SavedLibraryEvent) {
-  if (event.displayTimeStart) {
+  if (event.displayTimeStart || event.displayTimeEnd) {
     return {
       allDay: false,
       endLabel: event.displayTimeEnd,
@@ -46,8 +46,8 @@ function getResolvedTimeParts(event: SavedLibraryEvent) {
   return normalizeEventTime(event.time);
 }
 
-export function ScheduleRow({ event, readOnly }: {
-  event: SavedLibraryEvent; readOnly: boolean;
+export function ScheduleRow({ event, readOnly, children }: {
+  event: SavedLibraryEvent; readOnly: boolean; children?: React.ReactNode;
 }) {
   const t = planCopy(useLocale());
   const parts = getResolvedTimeParts(event);
@@ -57,7 +57,7 @@ export function ScheduleRow({ event, readOnly }: {
   const href = "/events/" + event._id;
   return <li className={styles.row}>
     <Link className={styles.time} href={href} prefetch={false} aria-label={(start || other || "—") + " " + event.title}>
-      <span>{start || "—"}</span>{end && <small>{end}</small>}
+      <span>{start || (end ? "–" + end : "—")}</span>{start && end && <small>{end}</small>}
     </Link>
     <span className={styles.track} aria-hidden="true"><i /></span>
     <div className={styles.info}>
@@ -67,9 +67,10 @@ export function ScheduleRow({ event, readOnly }: {
         <span><MapPin size={14} aria-hidden/><VenueNameLink event={event}/></span>
         <EventMetaRow event={event}/>
       </div>
-      {event.venueLocation && event.venueLocation !== event.venue && <p className={styles.address}>{event.venueLocation}</p>}
+      {!children && event.venueLocation && event.venueLocation !== event.venue && <p className={styles.address}>{event.venueLocation}</p>}
       {!start && !end && <p className={styles.address}>{other || t.noTime}</p>}
       {event.reviewedNotice && <p className={styles.note}>{event.reviewedNotice}</p>}
+      {children}
     </div>
     {!readOnly && <div className={styles.rowAction}>
       <SaveEventButton defaultSaved eventId={event._id} event={event} eventTitle={event.title} variant="icon" inSchedule />

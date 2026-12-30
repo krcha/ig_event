@@ -84,10 +84,11 @@ const invoke = (fn, args) => {
   calls.push(args);
   return fn._handler(context, args);
 };
+let visitorIp = "192.0.2.1";
 const imports = {
   "node:crypto": crypto, "@/convex/_generated/api": { api: { sharedPlans } },
   "@/lib/reports/request": requests, "@/lib/user-library/shared-plan-store": store,
-  "@/lib/analytics/geolocation": { getTrustedVisitorIp: () => "192.0.2.1" },
+  "@/lib/analytics/geolocation": { getTrustedVisitorIp: () => visitorIp },
   "@/lib/convex/server": {
     requireServiceSecret: () => secret,
     createConvexHttpClient: () => ({ query: invoke, mutation: invoke }),
@@ -108,6 +109,20 @@ async function post(body, status = 200, origin = "https://example.test") {
   const value = await response.json();
   const fields = ["date", "ids", "version", "canEdit", "viewToken"];
   if (body.action === "create") fields.push("editToken");
+  if (body.voter || value.votes) {
+    fields.push("votes", "mode");
+    assert.ok(["manual", "votes", "walk"].includes(value.mode));
+    assert.deepEqual(Object.keys(value.votes).sort(), [...value.ids].sort());
+    for (const summary of Object.values(value.votes)) {
+      assert.deepEqual(Object.keys(summary).sort(), ["down", "mine", "up"]);
+      assert.ok([-1, 0, 1].includes(summary.mine));
+      if (!value.canEdit) assert.equal(summary.mine, 0);
+    }
+    if (value.mode === "manual") {
+      fields.push("order");
+      assert.deepEqual([...value.order].sort(), [...value.ids].sort());
+    }
+  }
   assert.deepEqual(Object.keys(value).sort(), fields.sort());
   return value;
 }
@@ -160,4 +175,107 @@ await post({ ...change, version: 4 }, 404);
 for (const plan of plans) plan._creationTime -= 3_700_000;
 await post(create);
 assert.equal(plans.filter(row => row.expiresOn === date).length, 2, "Cleanup must be bounded.");
-console.log("QA passed: shared plans, permission boundaries, visibility, version conflicts, limits and expiry.");
+
+// Exercise the HTTP and Convex boundaries with a fresh rate-limit bucket.
+visitorIp = "192.0.2.2";
+const alice = "A".repeat(43);
+const bob = "B".repeat(43);
+const [a, b, c] = ids;
+const neutral = { up: 0, down: 0, mine: 0 };
+const up = { up: 1, down: 0, mine: 1 };
+const legacy = await post(create);
+const legacyRead = await post({ ...read(legacy.editToken), voter: alice });
+assert.equal(legacyRead.mode, "walk");
+assert.deepEqual(legacyRead.votes, { [a]: neutral });
+const pair = await post({ ...create, ids: [a, b], voter: alice });
+const token = pair.editToken;
+const record = plans.at(-1);
+assert.equal(pair.mode, "walk");
+assert.deepEqual(pair.votes, { [a]: up, [b]: up });
+const aliceHash = record.ballots[0].voterHash;
+assert.match(aliceHash, /^[0-9a-f]{64}$/);
+const order = { action: "order", version: 1, token, voter: alice, mode: "manual", ids: [b, a] };
+const vote = { action: "vote", version: 1, token, voter: bob, id: a, value: -1 };
+const observe = voter => post({ ...read(token), voter });
+const count = calls.length;
+for (const input of [
+  { ...vote, voter: undefined }, { ...vote, value: 2 }, { ...vote, value: "1" }, { ...vote, value: false },
+  { ...vote, version: 0 }, { ...vote, voter: "invalid" }, { ...order, voter: undefined }, { ...order, ids },
+  { ...order, ids: [a, a] }, { ...order, mode: "votes" }, { ...order, mode: "unknown", ids: [] },
+  { ...create, mode: "votes" }, { ...create, voter: null }, { ...read(token), voter: "a".repeat(44) },
+]) await post(input, 400);
+assert.equal(calls.length, count);
+for (const request of [vote, order]) await post({ ...request, token: pair.viewToken }, 403);
+for (const wrong of [[], [b], [a, c], [a, b, c]]) await post({ ...order, ids: wrong }, 400);
+await post({ ...vote, id: c }, 404);
+assert.equal((await observe(alice)).version, 1);
+const likedByAlice = await post(vote);
+assert.deepEqual(likedByAlice.ids, [a, b], "A dislike never removes an event.");
+assert.deepEqual(likedByAlice.votes[a], { up: 1, down: 1, mine: -1 });
+assert.deepEqual((await observe(alice)).votes[a], { up: 1, down: 1, mine: 1 });
+const view = await post({ ...read(pair.viewToken), voter: alice });
+assert.deepEqual(view.votes[a], { up: 1, down: 1, mine: 0 });
+assert.equal(view.canEdit, false);
+assert.deepEqual(await post({ ...vote, version: 2 }), likedByAlice, "Votes are idempotent.");
+await post(order, 409);
+await post({ ...vote, voter: alice, value: 0 }, 409);
+const switched = await post({ ...vote, version: 2, value: 1 });
+assert.deepEqual(switched.votes[a], { up: 2, down: 0, mine: 1 });
+const cleared = await post({ ...vote, version: 3, value: 0 });
+assert.deepEqual(cleared.votes[a], { up: 1, down: 0, mine: 0 });
+assert.equal(record.ballots.length, 1);
+const manual = await post({ ...order, version: 4 });
+assert.deepEqual(manual.order, [b, a]);
+assert.deepEqual(manual.ids, pair.ids, "Order is independent of membership.");
+assert.deepEqual(await post({ ...order, version: 5 }), manual);
+const added = await post({ ...change, id: c, token, voter: bob, version: 5 });
+assert.deepEqual(added.order, [b, a, c]);
+assert.deepEqual(added.votes[c], up);
+assert.deepEqual((await observe(alice)).votes[c], { up: 1, down: 0, mine: 0 });
+await post({ ...vote, version: 6 });
+const removed = await post({ ...change, action: "remove", id: a, token, version: 7 });
+assert.deepEqual(removed.order, [b, c]);
+assert.equal(removed.votes[a], undefined);
+const restored = await post({ ...change, id: a, token, version: 8 });
+assert.deepEqual(restored.votes[a], neutral, "Legacy re-add must not restore previous votes.");
+assert.deepEqual(restored.order, [b, c, a]);
+const automatic = await post({ ...order, mode: "votes", ids: [], version: 9 });
+assert.equal(automatic.mode, "votes");
+assert.equal(automatic.order, undefined);
+const walking = await post({ ...order, mode: "walk", ids: [], version: 10 });
+assert.equal(walking.mode, "walk");
+assert.deepEqual(walking.votes, automatic.votes);
+const handpicked = await post({ ...create, mode: "manual", ids: [b, a], voter: alice });
+assert.deepEqual(handpicked.order, [b, a]);
+assert.notEqual(plans.at(-1).ballots[0].voterHash, aliceHash, "A voter cannot be linked across plans.");
+for (const raw of [alice, bob, token, pair.viewToken, visitorIp]) {
+  assert.ok(!JSON.stringify([plans, calls]).includes(raw), "Raw browser credentials must stay outside Convex.");
+}
+
+// A full ballot collection still permits changes, clearing and later re-use.
+const maximum = await post({ ...create, ids: ids.slice(0, 100), voter: alice });
+const maxRecord = plans.at(-1);
+assert.equal(Object.keys(maximum.votes).length, 100);
+const maxVote = { ...vote, token: maximum.editToken };
+for (let i = 1; i < store.MAX_PLAN_VOTERS; i++) {
+  maxRecord.ballots.push({ voterHash: i.toString(16).padStart(64, "0"), up: maximum.ids, down: [] });
+}
+assert.ok(JSON.stringify(maxRecord).length < 1024 * 1024);
+await post(maxVote, 429);
+const moved = await post({ ...maxVote, voter: alice });
+assert.deepEqual(moved.votes[a], { up: store.MAX_PLAN_VOTERS - 1, down: 1, mine: -1 });
+await post({ ...order, token: maximum.editToken, ids: [...maximum.ids].reverse(), version: 2 });
+assert.equal((await post({ ...read(maximum.editToken), voter: bob })).version, 3);
+const crowded = await post({ ...create, voter: alice });
+const crowdedRecord = plans.at(-1);
+for (const ballot of maxRecord.ballots.filter(item => !item.down.includes(a))) {
+  crowdedRecord.ballots.push({ voterHash: ballot.voterHash, up: [a], down: [] });
+}
+const another = { ...change, token: crowded.editToken, voter: bob };
+await post(another, 429);
+assert.deepEqual(crowdedRecord.ids, [a], "An over-limit automatic vote cannot partially add the event.");
+await post({ ...vote, voter: alice, token: crowded.editToken, value: 0 });
+assert.equal(crowdedRecord.ballots.length, store.MAX_PLAN_VOTERS - 1);
+assert.deepEqual((await post({ ...another, version: 2 })).votes[b], up);
+assert.equal(crowdedRecord.ballots.length, store.MAX_PLAN_VOTERS);
+console.log("QA passed: shared plans, privacy, individual votes, ordering, permission boundaries, conflicts, limits and expiry.");

@@ -6,7 +6,7 @@ import { useLocale } from "@/i18n/client";
 import { localizeHref } from "@/i18n/config";
 import { LocalizedLink } from "@/components/i18n/public-text";
 import { useUserLibrary } from "@/components/providers/user-library-provider";
-import { parseDayLink, type DayLink, PlanRequestError, requestPlan, type SharedDay } from "@/lib/user-library/day-plan";
+import { parseDayLink, type DayLink, PlanRequestError, type SharedDay } from "@/lib/user-library/day-plan";
 import { planCopy } from "@/lib/user-library/plan-copy";
 import { DaySchedule } from "./day-schedule";
 import styles from "./plans.module.css";
@@ -33,7 +33,7 @@ function PlanContent({ link }: { link: DayLink }) {
     async function load() {
       if (!token || document.hidden || controller.signal.aborted) return;
       try {
-        const result = await requestPlan({ action: "read", token }, controller.signal);
+        const result = await plans.invitation(token, controller.signal);
         if (controller.signal.aborted) return;
         setGroup(result);
         setError("");

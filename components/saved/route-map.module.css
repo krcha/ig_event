@@ -1,0 +1,141 @@
+.frame {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: clamp(220px, 34svh, 310px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  font-variant-numeric: tabular-nums;
+}
+
+.frame .map {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  color: var(--foreground);
+  background: var(--background);
+  font: inherit;
+  outline-offset: -3px;
+}
+.map[inert] { visibility: hidden; }
+.map :global(.leaflet-tile-pane) {
+  filter: invert(1) hue-rotate(180deg) brightness(.8) saturate(.55);
+}
+.map :global(.leaflet-control-attribution) {
+  padding: 2px 6px;
+  font-size: 10px;
+  color: var(--muted-foreground);
+  background: var(--background);
+}
+.map :global(.leaflet-control-attribution) a { color: var(--detail); }
+.map :global(.leaflet-control-zoom), .reset {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 3px 12px #0005;
+}
+.map :global(.leaflet-control-zoom) a, .reset {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-color: var(--border);
+  background: var(--background);
+  color: var(--foreground);
+}
+.map :global(.leaflet-control-zoom) a:is(:hover, :focus-visible), .reset:hover { background: var(--raised); }
+.map :global(.leaflet-control-zoom) a:global(.leaflet-disabled) { color: var(--muted-foreground); background: var(--card); }
+.reset { position: absolute; top: 103px; right: 10px; }
+.line { filter: drop-shadow(0 1px 2px #000); }
+.marker { background: transparent; border: 0; }
+.pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--primary-foreground);
+  font-size: 1rem;
+  font-weight: 750;
+  cursor: pointer;
+  border-radius: 50%;
+  isolation: isolate;
+}
+.pin::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  z-index: -1;
+  border-radius: 50%;
+  border: 2px solid var(--background);
+  background: var(--primary);
+  box-shadow: 0 3px 9px #0009;
+}
+.pin:has(sup) { font-size: .875rem; }
+.pin:has(sup)::before { border-radius: 12px; inset: 4px 0; }
+.pin sup { margin-left: 1px; font-size: .625rem; top: -.32em; }
+.pin:is(:hover, :focus-visible)::before { background: var(--foreground); }
+.spinner {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  pointer-events: none;
+  color: var(--primary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spinner { animation: rotate 1s linear infinite; }
+}
+@keyframes rotate { to { transform: rotate(360deg); } }
+.message {
+  color: var(--muted-foreground);
+  font-size: .875rem;
+  line-height: 1.4;
+  padding-block: 8px;
+}
+.options {
+  position: absolute;
+  inset: 0;
+  padding: 10px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--card);
+  scrollbar-width: thin;
+}
+.close {
+  display: grid;
+  place-items: center;
+  position: sticky;
+  float: right;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--raised);
+}
+.option {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 7px 4px;
+  font-size: .875rem;
+  font-weight: 600;
+}
+.close ~ .option { width: calc(100% - 52px); }
+.option + .option { border-top: 1px solid var(--border); }
+.option b {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.option span { overflow-wrap: anywhere; }
+.option:is(:hover, :focus-visible) { color: var(--primary); }

@@ -27,6 +27,8 @@ import styles from "./plans.module.css";
 export type SavedLibraryEvent = {
   changes?: SavedChange[];
   reviewedNotice?: string;
+  routeStart?: string;
+  routeEnd?: string;
   venueLocation?: string;
   venueLatitude?: number | null;
   venueLongitude?: number | null;

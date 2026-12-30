@@ -18,11 +18,12 @@ function checkedDay(day: SharedDay, expected?: SharedDay): SharedDay {
     throw new PlanRequestError(expected ? 502 : 400);
   }
   // Only create returns an edit credential. Never propagate it into plan state.
-  return { date: day.date, viewToken: day.viewToken, ids: [...day.ids], version: day.version, canEdit: true };
+  const { votes, order, mode } = day;
+  return { ...(votes && { votes }), ...(order && { order }), ...(mode && { mode }), date: day.date, viewToken: day.viewToken, ids: [...day.ids], version: day.version, canEdit: true };
 }
 
 export async function editLivePlan(
-  token: string, base: SharedDay, id: string, saved: boolean, signal?: AbortSignal,
+  token: string, base: SharedDay, id: string, saved: boolean, signal?: AbortSignal, voter?: string,
 ): Promise<SharedDay> {
   checkAbort(signal);
   if (typeof token !== "string" || !tokenPattern.test(token) || typeof id !== "string" ||
@@ -38,7 +39,7 @@ export async function editLivePlan(
 
     let response: SharedDay;
     try {
-      response = await requestPlan({ action, token, id, version: current.version }, signal);
+      response = await requestPlan({ action, token, id, voter, version: current.version }, signal);
     } catch (reason) {
       checkAbort(signal);
       const status = reason instanceof PlanRequestError ? reason.status : 503;
@@ -47,7 +48,7 @@ export async function editLivePlan(
       // version conflict proves that this write did not commit and can be retried.
       let latest: SharedDay;
       try {
-        latest = await requestPlan({ action: "read", token }, signal);
+        latest = await requestPlan({ action: "read", token, voter }, signal);
       } catch (readError) {
         checkAbort(signal);
         throw new PlanRequestError(readError instanceof PlanRequestError ? readError.status : 503);

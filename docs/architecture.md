@@ -269,3 +269,29 @@ versioned edit at a time. Each browser serializes its own writes per plan,
 rereads on conflicts and reconciles uncertain replies. Visible pages refresh
 membership in the background. Only the displayed schedule requests listing
 details. The existing 100-event limit and seven-day expiry still apply.
+
+### Planner votes and walking routes
+
+Each browser keeps a random voter credential per library identity. The POST
+handler derives a separate keyed digest for each plan. Only aggregate counts
+and the caller's own choice are sent back. This supports guests without a
+sign-up step. Clearing site data or using another browser creates a new
+guest identity. A plan supports 100 active voters. Existing plans retain
+their entries without attributing old saves to an unknown person.
+
+Creating a plan votes for the initial selection. Adding a listing votes for
+that listing. A vote for or against replaces the previous choice, and
+pressing the selected vote clears it. Removing an event also removes its
+votes. A negative vote keeps the event on the group's list. The Votes view
+sorts by positive votes, breaking ties by fewer negative votes. Choosing
+vote priority for a route uses net support within the time constraints.
+
+The schedule stays chronological. The Route view computes an itinerary on
+the device from public event coordinates and time windows. Known event
+times take precedence over estimated venue bounds. Missing coordinates
+break the map line and do not contribute walking time. A stop allows
+roughly 30 minutes. Road distance is estimated using the existing walking
+factor, and directions open in Google Maps only on request. A group shares
+its route mode and manual order, with new additions appended. A private
+order stays on the device until the day is shared. Starting from the current
+time affects only the local preview.

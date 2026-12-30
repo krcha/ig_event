@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { addDaysToDateKey, getPublicTodayKey } from "../lib/events/public-date.ts";
-import { devicePlans, requestPlan } from "../lib/user-library/day-plan.ts";
+import { dayHref, devicePlans } from "../lib/user-library/day-plan.ts";
 import { activeDays, liveDaysStorageKey } from "../lib/user-library/live-plan-storage.ts";
 import { LivePlans } from "../lib/user-library/live-plans.ts";
+import { privateOrder, storePrivateOrder } from "../lib/user-library/route-preferences.ts";
+import { parsePlanRequest } from "../lib/user-library/shared-plan-store.ts";
 
 const date = addDaysToDateKey(getPublicTodayKey(), 2);
 const otherDate = addDaysToDateKey(date, 1);
@@ -32,19 +34,33 @@ const editToken = "a".repeat(43);
 const viewToken = "b".repeat(43);
 const link = { token: editToken, date };
 let server, conflicts = 0, timeoutNextWrite = false, holdNextRead;
+const ballots = new Map();
+function personalized(voter, canEdit = true) {
+  const votes = {};
+  for (const id of server.ids) {
+    const row = ballots.get(id);
+    const values = [...row.values()];
+    votes[id] = { up: values.filter(v => v === 1).length, down: values.filter(v => v === -1).length,
+      mine: canEdit ? row.get(voter) ?? 0 : 0 };
+  }
+  return { ...server, canEdit, votes };
+}
 async function transport(url, init) {
   const body = JSON.parse(init.body);
   calls.push({ url, method: init.method, credentials: init.credentials, body });
-  const { action, id, token } = body;
+  const { action, id, token, voter } = body;
   const fail = status => new Response(null, { status });
+  if (!parsePlanRequest(body)) return fail(400);
   if (action === "create") {
     if (server) return fail(400);
-    server = { date: body.date, version: 1, ids: body.ids, viewToken, canEdit: true };
-    return Response.json({ ...server, editToken });
+    server = { date: body.date, version: 1, ids: [...body.ids], viewToken, mode: body.mode ?? "walk" };
+    if (body.mode === "manual") server.order = [...body.ids];
+    for (const event of server.ids) ballots.set(event, new Map([[voter, 1]]));
+    return Response.json({ ...personalized(voter), editToken });
   }
   if (!server || (token !== viewToken && token !== editToken)) return fail(404);
   if (action === "read") {
-    const result = Response.json({ ...server, canEdit: token === editToken });
+    const result = Response.json(personalized(voter, token === editToken));
     const wait = holdNextRead;
     holdNextRead = undefined;
     if (wait) await wait;
@@ -61,12 +77,24 @@ async function transport(url, init) {
   }
   if (action === "add" && !server.ids.includes(id)) {
     server.ids.push(id);
-    server.version++;
+    server.order?.push(id);
+    ballots.set(id, new Map([[voter, 1]]));
   } else if (action === "remove" && server.ids.includes(id)) {
     server.ids = server.ids.filter(value => value !== id);
-    server.version++;
+    if (server.order) server.order = server.order.filter(value => value !== id);
+    ballots.delete(id);
+  } else if (action === "vote" && server.ids.includes(id)) {
+    if (body.value) ballots.get(id).set(voter, body.value);
+    else ballots.get(id).delete(voter);
+  } else if (action === "order") {
+    if (body.mode === "manual") {
+      if (body.ids.length !== server.ids.length || !body.ids.every(item => server.ids.includes(item))) return fail(400);
+      server.order = [...body.ids];
+    } else delete server.order;
+    server.mode = body.mode;
   } else return fail(400);
-  return Response.json(server);
+  server.version++;
+  return Response.json(personalized(voter));
 }
 
 try {
@@ -83,7 +111,8 @@ try {
   });
   mock("fetch", transport);
 
-  const { store: alice } = mount(aliceKey);
+  const firstAlice = mount(aliceKey);
+  const alice = firstAlice.store;
   const firstBob = mount(bobKey);
   const bob = firstBob.store;
   assert.ok(alice.snapshot().ready && bob.snapshot().ready);
@@ -92,21 +121,28 @@ try {
   assert.equal(shares[0].token, editToken);
   assert.equal(shares[1].token, editToken);
   assert.equal((await alice.share(date, [id(99)])).token, editToken);
-  assert.deepEqual(calls.map(call => call.body), [{ action: "create", date, ids: selected }]);
+  const voter = data.get(aliceKey + ":voter:v1");
+  assert.match(voter, /^[A-Za-z0-9_-]{43}$/);
+  const bobVoter = data.get(bobKey + ":voter:v1");
+  assert.match(bobVoter, /^[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(voter, bobVoter);
+  assert.deepEqual(calls.map(call => call.body), [{ action: "create", date, voter, ids: selected }]);
   assert.deepEqual(alice.find(date).plan.ids, selected);
   assert.deepEqual(activeDays(aliceKey), [link]);
   assert.deepEqual(activeDays(bobKey), []);
   assert.equal(bob.route(id(21), true, date), undefined);
   assert.equal(alice.route(id(21), true, otherDate), undefined);
 
-  const viewer = await requestPlan({ action: "read", token: viewToken });
+  const viewer = await bob.invitation(viewToken);
   assert.equal(bob.join(viewToken, viewer), false);
   assert.equal(bob.join(viewToken, { ...viewer, canEdit: true }), false);
   assert.deepEqual(activeDays(bobKey), []);
-  const invited = await requestPlan({ action: "read", token: editToken });
+  const invited = await bob.invitation(editToken);
   assert.equal(bob.join(editToken, invited), true);
   assert.deepEqual(activeDays(bobKey), [link]);
   assert.deepEqual(bob.find(date).plan.ids, selected);
+  assert.deepEqual(bob.find(date).plan.votes[id(1)], { up: 1, down: 0, mine: 0 });
+  assert.deepEqual(alice.find(date).plan.votes[id(1)], { up: 1, down: 0, mine: 1 });
   assert.equal(bob.join("c".repeat(43), { ...invited, viewToken: "d".repeat(43) }), false,
     "Joining a second plan for the day needs explicit switching.");
 
@@ -123,8 +159,10 @@ try {
   assert.equal(conflicts, 1);
   assert.deepEqual(server.ids, [...selected, id(21), id(22), id(23)]);
   await alice.refresh(link);
-  assert.deepEqual(alice.find(date).plan, server);
-  assert.deepEqual(bob.find(date).plan, server);
+  assert.deepEqual(alice.find(date).plan, personalized(voter));
+  assert.deepEqual(bob.find(date).plan, personalized(bobVoter));
+  assert.deepEqual(bob.find(date).plan.votes[id(23)], { up: 1, down: 0, mine: 1 });
+  assert.deepEqual(alice.find(date).plan.votes[id(23)], { up: 1, down: 0, mine: 0 });
 
   // A delayed polling reply must not overwrite an acknowledged removal or its undo.
   let release;
@@ -141,13 +179,75 @@ try {
   assert.ok((await alice.route(id(1), true, date)).success);
   alice.dismiss();
   assert.equal(alice.snapshot().notice, undefined);
-  assert.deepEqual(alice.find(date).plan, server);
+  assert.deepEqual(alice.find(date).plan, personalized(voter));
   assert.ok(server.ids.includes(id(1)));
 
+  // Concurrent ballots are explicit choices. Retrying a stale one cannot
+  // erase the other participant's vote or change the plan's membership.
+  const vote = (n, value) => ({ action: "vote", id: id(n), value });
+  const manual = ids => ({ action: "order", mode: "manual", ids });
+  const prior = [...server.ids];
+  await bob.refresh(link);
+  const priorConflicts = conflicts;
+  await Promise.all([
+    alice.updateRoute(alice.find(date), vote(1, -1)),
+    bob.updateRoute(bob.find(date), vote(1, 1)),
+  ]);
+  assert.equal(conflicts, priorConflicts + 1);
+  await Promise.all([alice.refresh(link), bob.refresh(link)]);
+  assert.deepEqual(server.ids, prior);
+  assert.deepEqual(alice.find(date).plan.votes[id(1)], { up: 1, down: 1, mine: -1 });
+  assert.deepEqual(bob.find(date).plan.votes[id(1)], { up: 1, down: 1, mine: 1 });
+  assert.deepEqual((await bob.invitation(viewToken)).votes[id(1)], { up: 1, down: 1, mine: 0 });
+  const beforeNoOp = calls.length;
+  await bob.updateRoute(bob.find(date), vote(1, 1));
+  await assert.rejects(bob.updateRoute({ ...bob.find(date), token: viewToken }, vote(1, -1)), { status: 403 });
+  assert.equal(calls.length, beforeNoOp, "No-op and mismatched plan credentials never submit a ballot.");
+  await bob.updateRoute(bob.find(date), vote(1, 0));
+  assert.deepEqual(bob.find(date).plan.votes[id(1)], { up: 0, down: 1, mine: 0 });
+
+  // A changed tally permits reordering, a competing sort or membership
+  // change does not. Keep the fresh state even when the requested edit fails.
+  const reversed = [...prior].reverse();
+  const stale = bob.find(date);
+  await alice.updateRoute(alice.find(date), manual(reversed));
+  assert.deepEqual(alice.find(date).plan.votes[id(1)], { up: 0, down: 1, mine: -1 });
+  const beforeReorder = calls.length;
+  await assert.rejects(bob.updateRoute(stale, manual(prior)), { status: 409 });
+  assert.deepEqual(calls.slice(beforeReorder).map(call => call.body.action), ["order", "read"]);
+  assert.deepEqual(bob.find(date).plan.order, reversed);
+  assert.deepEqual(server.order, reversed);
+  await assert.rejects(bob.updateRoute(stale, manual(prior)), { status: 409 });
+  assert.equal(calls.length, beforeReorder + 2);
+  const queued = alice.updateRoute(alice.find(date), vote(2, -1));
+  const save = alice.route(id(25), true, date);
+  await queued;
+  assert.ok((await save).success);
+  assert.deepEqual(alice.find(date).plan.order, [...reversed, id(25)]);
+  assert.deepEqual(alice.find(date).plan.votes[id(25)], { up: 1, down: 0, mine: 1 });
+  assert.deepEqual(alice.find(date).plan.votes[id(2)], { up: 0, down: 1, mine: -1 });
+  await assert.rejects(bob.updateRoute(bob.find(date), manual(prior)), { status: 409 });
+  assert.deepEqual(bob.find(date).plan.order, [...reversed, id(25)]);
+  assert.ok((await alice.route(id(25), false, date)).success);
+  await assert.rejects(bob.updateRoute(bob.find(date), vote(25, 1)), { status: 409 });
+  assert.equal(bob.find(date).plan.votes[id(25)], undefined);
+  assert.deepEqual(bob.find(date).plan.order, reversed);
+  assert.deepEqual(alice.find(date).plan, personalized(voter));
+  await bob.updateRoute(bob.find(date), { action: "order", mode: "votes", ids: [] });
+  assert.equal(bob.find(date).plan.mode, "votes");
+  assert.equal(bob.find(date).plan.order, undefined);
+  await alice.refresh(link);
+  await Promise.all([
+    bob.updateRoute(bob.find(date), vote(3, -1)),
+    bob.updateRoute(bob.find(date), { action: "order", mode: "walk", ids: [] }),
+  ]);
+  assert.equal(server.mode, "walk");
+  assert.deepEqual(bob.find(date).plan.votes[id(3)], { up: 1, down: 1, mine: -1 });
   firstBob.stop();
   const { store: restored } = mount(bobKey);
   await restored.refresh(link);
-  assert.deepEqual(restored.find(date).plan, server);
+  assert.deepEqual(restored.find(date).plan, personalized(bobVoter));
+  assert.deepEqual(restored.find(date).plan.votes[id(3)], { up: 1, down: 1, mine: -1 });
   assert.deepEqual(JSON.parse(data.get(liveDaysStorageKey(bobKey))), [link]);
   const before = calls.length;
   document.hidden = true;
@@ -164,7 +264,7 @@ try {
   assert.equal(restored.snapshot().notice.type, "failed");
   assert.equal(restored.snapshot().pending.size, 0);
   await restored.refresh(link);
-  assert.deepEqual(restored.find(date).plan, server);
+  assert.deepEqual(restored.find(date).plan, personalized(bobVoter));
   assert.ok(!server.ids.includes(id(24)));
   assert.equal(data.get(privateKey), bookmark);
 
@@ -184,15 +284,43 @@ try {
   };
   storage(link);
   await flush();
-  assert.deepEqual(restored.find(date).plan, server);
+  assert.deepEqual(restored.find(date).plan, personalized(bobVoter));
   storage({ date, token: "z".repeat(43) });
   await flush();
   assert.equal(restored.find(date), undefined);
-  assert.deepEqual(alice.find(date).plan, server);
+  assert.deepEqual(alice.find(date).plan, personalized(voter));
   assert.deepEqual(activeDays(aliceKey), [link]);
   assert.equal(data.get(privateKey), bookmark);
   assert.ok(!JSON.stringify(calls).includes(id(99)));
   assert.equal(calls.filter(call => call.body.action === "create").length, 1);
+  for (const value of [voter, bobVoter]) {
+    assert.ok(!JSON.stringify([alice.snapshot(), restored.snapshot(), dayHref("sr", link)]).includes(value));
+    assert.ok([...data].every(([key, raw]) => key.endsWith(":voter:v1") || !raw.includes(value)));
+  }
+  assert.ok(calls.every(call => [voter, bobVoter].includes(call.body.voter)));
+
+  // Isolate a new day. A private manual sequence may contain bookmarks that
+  // were later dropped. Only selected IDs, in the user's own order, may leave.
+  firstAlice.stop();
+  server = undefined;
+  ballots.clear();
+  storePrivateOrder(aliceKey, otherDate, [id(2), id(1)]);
+  storePrivateOrder(bobKey, otherDate, [id(1), id(99), id(1), id(2)]);
+  const previousCalls = calls.length;
+  const shared = await restored.share(otherDate, [id(2), id(1), id(3)]);
+  const ordered = [id(1), id(2), id(3)];
+  assert.deepEqual(calls.slice(previousCalls).map(call => call.body), [
+    { action: "create", mode: "manual", voter: bobVoter, ids: ordered, date: otherDate },
+  ]);
+  assert.deepEqual(shared.plan.order, ordered);
+  assert.deepEqual(shared.plan.ids, ordered);
+  assert.equal(shared.plan.mode, "manual");
+  await restored.updateRoute(shared, manual([...ordered].reverse()));
+  assert.equal((await restored.share(otherDate, [id(99)])).token, shared.token);
+  assert.deepEqual(restored.find(otherDate).plan.order, [...ordered].reverse());
+  assert.deepEqual(privateOrder(bobKey, otherDate), [id(1), id(99), id(2)]);
+  assert.deepEqual(privateOrder(aliceKey, otherDate), [id(2), id(1)]);
+  assert.ok(!JSON.stringify(calls).includes(id(99)));
   assert.ok(calls.every(call => call.url === "/api/shared-plans" && call.method === "POST" && call.credentials === "omit"));
 } finally {
   for (const dispose of unmounts) dispose();
@@ -202,4 +330,4 @@ try {
   }
 }
 assert.equal(timerCallbacks.size, 0);
-console.log("QA passed: shared day creation, joining, conflict recovery, undo, privacy, reload, timeout and leaving.");
+console.log("QA passed: shared days, private order, concurrent votes, stale edits, privacy, undo, reload, timeout and leaving.");

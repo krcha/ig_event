@@ -11,7 +11,7 @@ import type { LiveDay } from "@/lib/user-library/live-plans";
 import type { PlanEvent } from "@/lib/user-library/plan-events";
 import { planCopy } from "@/lib/user-library/plan-copy";
 import { PlanActions } from "./plan-share";
-import { ScheduleRow } from "./schedule-row";
+import { DayItinerary } from "./day-itinerary";
 import styles from "./plans.module.css";
 
 export function dayCalendar(date: string) {
@@ -93,9 +93,8 @@ export function DaySchedule({ date, personal = [], active, readOnly, invitation,
       {active && <button type="button" onClick={() => void plans.route(missing, false, date)}>{t.remove}</button>}
     </p>}
     {loading && !failed && !rows.length && <p className={styles.note} role="status">{t.loading}</p>}
-    {rows.length > 0 && <ol className={styles.timeline} aria-label={t.schedule} aria-busy={loading}>
-      {rows.map(event => <ScheduleRow key={event._id} event={event} readOnly={Boolean(readOnly)}/>)}
-    </ol>}
+    {rows.length > 0 && <DayItinerary key={active?.token ?? date} date={date} rows={rows}
+      active={active} readOnly={Boolean(readOnly)} incomplete={Boolean(loading || missing || failed)} />}
     {!rows.length && !loading && !missing && !failed && <p className={styles.note}>
       {readOnly ? t.emptySearch : <Link className={styles.emptyPlan} href={dayCalendar(date)}>{t.emptyPlan}</Link>}
     </p>}

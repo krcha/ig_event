@@ -1,4 +1,5 @@
-import { type DevicePlan, type SharedDay, requestPlan, PlanRequestError } from "./day-plan";
+import { deviceVoter, privateOrder } from "./route-preferences";
+import { type DevicePlan, type SharedDay, type Ballot, type RouteMode, requestPlan, PlanRequestError } from "./day-plan";
 import { activateDay, activeDays, leaveDay, LIVE_DAYS_CHANGED, liveDaysStorageKey } from "./live-plan-storage";
 import { editLivePlan } from "./live-plan-edits";
 import { MAX_PLAN_EVENTS } from "./shared-plan-store";
@@ -17,11 +18,12 @@ export class LivePlans {
   private listeners = new Set<() => void>();
   private reads = new Map<string, Promise<SharedDay>>();
   private creates = new Map<string, Promise<LiveDay>>();
-  private queues = new Map<string, Promise<SetSavedEventResult>>();
+  private queues = new Map<string, Promise<unknown>>();
   private writes = new Map<string, { token: string; saved: boolean; task: Promise<SetSavedEventResult> }>();
   private controller = new AbortController();
 
   private readonly key?: string;
+  private voter?: string;
   constructor(key?: string) { this.key = key; }
 
   subscribe = (callback: () => void) => {
@@ -50,6 +52,7 @@ export class LivePlans {
   mount = () => {
     if (!this.key) return;
     const key = this.key;
+    this.voter = deviceVoter(key);
     this.controller = new AbortController();
     this.reload();
     let tick = 0;
@@ -91,11 +94,14 @@ export class LivePlans {
     this.update({ days: this.state.days.map(d => d !== day ? d : { ...item, plan: result, failed: false }) });
   }
 
+  invitation = (token: string, signal?: AbortSignal) =>
+    requestPlan({ action: "read", token, voter: this.voter }, signal);
+
   private read(item: DevicePlan) {
     const existing = this.reads.get(item.token);
     if (existing) return existing;
     const signal = this.controller.signal;
-    const task = requestPlan({ action: "read", token: item.token }, signal).then(plan => {
+    const task = this.invitation(item.token, signal).then(plan => {
       signal.throwIfAborted();
       this.accept(item, plan);
       return plan;
@@ -147,7 +153,11 @@ export class LivePlans {
       this.reload();
       const bound = this.find(date);
       if (bound) return bound;
-      const plan = await requestPlan({ action: "create", date, ids }, signal);
+      const order = privateOrder(this.key!, date).filter(id => ids.includes(id));
+      const manual = order.length > 0 && !!this.voter;
+      const plan = await requestPlan({ action: "create", date, voter: this.voter,
+        ...(manual ? { mode: "manual" as const, ids: [...order, ...ids.filter(id => !order.includes(id))] } : { ids }),
+      }, signal);
       signal.throwIfAborted();
       if (!plan.editToken || !this.join(plan.editToken, plan)) throw new Error("Unable to connect plan");
       return this.find(date)!;
@@ -157,6 +167,46 @@ export class LivePlans {
       : create()).finally(() => this.creates.delete(date));
     this.creates.set(date, task);
     return task;
+  };
+
+  // Serialize edits with saves on this device. A stale ballot can safely
+  // reapply its explicit value. A stale order must never overwrite a friend's edit.
+  updateRoute = (item: LiveDay, change:
+    | { action: "vote"; id: string; value: Ballot }
+    | { action: "order"; mode: RouteMode; ids: string[] }
+  ): Promise<void> => {
+    const token = item.token;
+    const signal = this.controller.signal;
+    const voter = this.voter;
+    const work = async () => {
+      if (!voter || !item.plan) throw new PlanRequestError(400);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const current = this.find(item.date)?.plan;
+        if (signal.aborted || !this.matches(item) || !current) throw new PlanRequestError(403);
+        if (change.action === "vote") {
+          if (!current.ids.includes(change.id)) throw new PlanRequestError(409);
+          if (current.votes?.[change.id]?.mine === change.value) return;
+        } else if (current.mode !== item.plan.mode || current.order?.join(".") !== item.plan.order?.join(".") ||
+            current.ids.join(".") !== item.plan.ids.join(".")) throw new PlanRequestError(409);
+        try {
+          const response = await requestPlan({ ...change, token, voter, version: current.version }, signal);
+          if (signal.aborted || !this.matches(item)) throw new PlanRequestError(403);
+          this.accept(item, response);
+          return;
+        } catch (err) {
+          if (signal.aborted || !this.matches(item)) throw err;
+          await this.refresh(item);
+          if (!(err instanceof PlanRequestError) || err.status !== 409) throw err;
+        }
+      }
+      throw new PlanRequestError(409);
+    };
+    const result = Promise.resolve(this.queues.get(token)).then(work);
+    const settled = result.catch(() => {}).finally(() => {
+      if (this.queues.get(token) === settled) this.queues.delete(token);
+    });
+    this.queues.set(token, settled);
+    return result;
   };
 
   dismiss = () => this.update({ notice: undefined });
@@ -174,7 +224,7 @@ export class LivePlans {
       try {
         const plan = this.find(item.date)?.plan ?? await this.read(item);
         if (signal.aborted || !this.matches(item)) return failure();
-        const result = await editLivePlan(item.token, plan, id, saved, signal);
+        const result = await editLivePlan(item.token, plan, id, saved, signal, this.voter);
         if (signal.aborted || !this.matches(item)) return failure();
         this.accept(item, result);
         this.update({ notice: { type: saved ? "added" : "removed", eventId: id, day: item } });

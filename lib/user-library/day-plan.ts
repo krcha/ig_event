@@ -1,3 +1,4 @@
+import type { PlanRequest } from "./shared-plan-store";
 import type { Locale } from "@/i18n/config";
 import { localizeHref } from "@/i18n/config";
 import { isPlausibleConvexPublicId } from "../convex/public-id";
@@ -7,7 +8,13 @@ import { canonicalizeSourceUrlOrEmpty } from "../domain/source-url";
 import { MAX_PUBLIC_SAVED_CHECK } from "./saved-changes";
 import type { PlanEvent } from "./plan-events";
 
+export type RouteMode = "walk" | "votes" | "manual";
+export type Ballot = -1 | 0 | 1;
+export type Tally = { up: number; down: number; mine: Ballot };
 export type SharedDay = {
+  votes?: Record<string, Tally>;
+  order?: string[];
+  mode?: RouteMode;
   date: string;
   ids: string[];
   version: number;
@@ -98,10 +105,7 @@ export class PlanRequestError extends Error {
   constructor(status: number) { super("Plan request failed"); this.status = status; }
 }
 
-export async function requestPlan(body:
-  | { action: "create"; date: string; ids: string[] }
-  | { action: "read"; token: string }
-  | { action: "add" | "remove"; token: string; id: string; version: number }, signal?: AbortSignal,
+export async function requestPlan(body: PlanRequest, signal?: AbortSignal,
 ): Promise<SharedDay> {
   const deadline = AbortSignal.timeout(15_000);
   const response = await fetch("/api/shared-plans", {

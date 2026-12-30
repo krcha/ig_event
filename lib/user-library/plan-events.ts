@@ -6,6 +6,13 @@ export type PlanEvent = {
   timeStatus?: string;
   venue: string;
   venueId?: string;
+  routeStart?: string;
+  routeEnd?: string;
+  venueLatitude?: number | null;
+  venueLongitude?: number | null;
+  displayTimeStart?: string;
+  displayTimeEnd?: string;
+  displayTimeLabel?: string;
   venueLocation?: string;
   eventType: string;
   ticketPrice?: string;
