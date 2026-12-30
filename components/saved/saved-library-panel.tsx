@@ -203,7 +203,7 @@ export function SignInPromptCard({ authEnabled = true, returnPath = "/saved" }: 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,0.36fr)] lg:items-center">
         <div className="space-y-3">
           <span className="app-chip hidden border-primary/25 bg-primary/[0.1] text-primary sm:inline-flex">
-            <Bookmark className="h-3.5 w-3.5" /><PublicText text={"Saved"} /></span>
+            <Bookmark className="h-3.5 w-3.5" /><PublicText text={"Planner"} /></span>
           <div className="space-y-2">
             <h1 className="whitespace-nowrap text-2xl font-semibold tracking-[-0.045em] sm:whitespace-normal sm:text-4xl">
               <span className="sm:hidden"><PublicText text={"Save your plans"} /></span>
@@ -431,7 +431,7 @@ export function SavedLibraryPanel({
   return (
     <section className={styles.library}>
       <header className={styles.top}>
-        <h1><PublicText text="Saved" /></h1>
+        <h1><PublicText text="Planner" /></h1>
         <div className={styles.tabs}>
           {([
             ["events", "Events", eventCount, Bookmark],

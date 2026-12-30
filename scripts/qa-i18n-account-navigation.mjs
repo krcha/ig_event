@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { publicText } from "../lib/i18n/public-messages.ts";
+import { SITE_COPY } from "../lib/i18n/seo.ts";
 import { calendarCopy } from "../lib/seo/site.ts";
 import * as eventCity from "../lib/events/event-city.ts";
 
@@ -110,6 +112,13 @@ for (const locale of LOCALES) {
   assert.equal(tree.filter(node => node.type === "language-switcher").length, 2);
   assert.equal(tree.filter(node => node.type === "city-switcher").length, 2);
   assert.ok(tree.some(node => node.type === "a" && node.props.href === `${prefix}/saved?date=2026-11-07`));
+
+  const planner = { sr: "Planer", en: "Planner", ru: "Планер", de: "Planer", fr: "Planning", es: "Agenda", it: "Planner" }[locale];
+  const plannerLinks = tree.filter(node => node.props?.["data-global-navigation"] && node.props.href.split("?")[0] === `${prefix}/saved`);
+  assert.deepEqual(plannerLinks.map(text), [planner, planner], "Desktop and mobile must name the same planner.");
+  assert.equal(publicText(locale, "Planner"), planner);
+  assert.equal(SITE_COPY[locale].savedTitle, planner);
+  assert.notEqual(publicText(locale, "Saved"), planner, "A saved bookmark is a status, not a tab name.");
 
   const outingViews = ["/", "/map", "/discover"];
   for (const from of outingViews) {

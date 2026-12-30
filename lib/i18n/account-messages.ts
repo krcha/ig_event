@@ -38,13 +38,13 @@ export const accountMessages = {
     "it": "Dove?"
   },
   "nav.saved": {
-    "en": "Saved",
-    "sr": "Sačuvano",
-    "ru": "Избранное",
-    "de": "Gemerkt",
-    "fr": "Favoris",
-    "es": "Guardados",
-    "it": "Salvati"
+    "en": "Planner",
+    "sr": "Planer",
+    "ru": "Планер",
+    "de": "Planer",
+    "fr": "Planning",
+    "es": "Agenda",
+    "it": "Planner"
   },
   "nav.followInstagram": {
     "en": "Follow @eventzeka on Instagram",

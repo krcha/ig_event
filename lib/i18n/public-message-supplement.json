@@ -1,4 +1,5 @@
 {
+  "Planner": {"sr": "Planer", "en": "Planner", "ru": "Планер", "de": "Planer", "fr": "Planning", "es": "Agenda", "it": "Planner"},
   "Proveri satnicu": {"sr":"Proveri satnicu","en":"Check hours","ru":"Уточните время","de":"Zeiten prüfen","fr":"Horaires à vérifier","es":"Confirma el horario","it":"Verifica gli orari"},
   "Prikaži sve": {"sr":"Prikaži sve","en":"Show all","ru":"Показать все","de":"Alle anzeigen","fr":"Tout afficher","es":"Ver todo","it":"Mostra tutto"},
   "Ends at venue closing": {"sr":"Završetak prema radnom vremenu mesta","en":"Ends at venue closing","ru":"Окончание по времени закрытия площадки","de":"Ende bei Schließung","fr":"Fin à la fermeture","es":"Termina al cierre","it":"Termina alla chiusura"},

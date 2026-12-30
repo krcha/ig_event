@@ -656,23 +656,14 @@
     "es": "Inicio de sesión no disponible",
     "it": "Accesso non disponibile"
   },
-  "Pokušaj ponovo kasnije. Sačuvani događaji na ovom uređaju ostaju dostupni u Saved.": {
-    "sr": "Pokušaj ponovo kasnije. Sačuvani događaji na ovom uređaju ostaju dostupni u Sačuvano.",
-    "en": "Try again later. Events saved on this device remain available in Saved.",
-    "ru": "Попробуйте позже. События, сохранённые на этом устройстве, остаются доступны в разделе «Сохранённое».",
-    "de": "Versuch es später erneut. Deine lokalen Events bleiben unter „Gemerkt“ verfügbar.",
-    "fr": "Réessaie plus tard. Les événements de cet appareil restent dans les favoris.",
-    "es": "Inténtalo más tarde. Los eventos de este dispositivo siguen en Guardados.",
-    "it": "Riprova più tardi. Gli eventi su questo dispositivo restano in Salvati."
-  },
-  "Pokušaj ponovo kasnije. Sačuvani događaji na ovom uređaju ostaju dostupni u Sačuvano.": {
-    "sr": "Pokušaj ponovo kasnije. Sačuvani događaji na ovom uređaju ostaju dostupni u Sačuvano.",
-    "en": "Pokušaj ponovo kasnije. Sačuvani događaji na ovom uređaju ostaju dostupni u Saved.",
-    "ru": "Попробуйте позже. События, сохранённые на этом устройстве, остаются доступны в разделе «Сохранённое».",
-    "de": "Versuch es später erneut. Deine lokalen Events bleiben unter „Gemerkt“ verfügbar.",
-    "fr": "Réessaie plus tard. Les événements de cet appareil restent dans les favoris.",
-    "es": "Inténtalo más tarde. Los eventos de este dispositivo siguen en Guardados.",
-    "it": "Riprova più tardi. Gli eventi su questo dispositivo restano in Salvati."
+  "Pokušaj ponovo kasnije. Događaji sačuvani na ovom uređaju ostaju u Planeru.": {
+    "sr": "Pokušaj ponovo kasnije. Događaji sačuvani na ovom uređaju ostaju u Planeru.",
+    "en": "Try again later. Events saved on this device remain in your Planner.",
+    "ru": "Попробуйте позже. События, сохранённые на этом устройстве, останутся в разделе «Планер».",
+    "de": "Versuch es später erneut. Lokal gespeicherte Events bleiben im Planer.",
+    "fr": "Réessaie plus tard. Les événements enregistrés sur cet appareil restent dans ton planning.",
+    "es": "Inténtalo más tarde. Los eventos guardados en este dispositivo siguen en tu agenda.",
+    "it": "Riprova più tardi. Gli eventi salvati su questo dispositivo restano nel Planner."
   },
   "Nema događaja za ovaj izbor.": {
     "sr": "Nema događaja za ovaj izbor.",
@@ -1088,23 +1079,14 @@
     "es": "Volver a elegir ·",
     "it": "Ricomincia ·"
   },
-  "Događaj nije uklonjen iz sačuvanih. Pokušaj ponovo u Saved.": {
-    "sr": "Događaj nije uklonjen iz sačuvanih. Pokušaj ponovo u Sačuvano.",
-    "en": "The event could not be removed from Saved. Try again in Saved.",
-    "ru": "Не удалось удалить событие из сохранённого. Попробуйте в разделе «Сохранённое».",
-    "de": "Event konnte nicht entfernt werden. Versuch es unter „Gemerkt“ erneut.",
-    "fr": "Impossible de retirer cet événement. Réessaie dans les favoris.",
-    "es": "No se pudo quitar el evento. Inténtalo en Guardados.",
-    "it": "Impossibile rimuovere l’evento. Riprova in Salvati."
-  },
-  "Događaj nije uklonjen iz sačuvanih. Pokušaj ponovo u Sačuvano.": {
-    "sr": "Događaj nije uklonjen iz sačuvanih. Pokušaj ponovo u Sačuvano.",
-    "en": "Događaj nije uklonjen iz sačuvanih. Pokušaj ponovo u Saved.",
-    "ru": "Не удалось удалить событие из сохранённого. Попробуйте в разделе «Сохранённое».",
-    "de": "Event konnte nicht entfernt werden. Versuch es unter „Gemerkt“ erneut.",
-    "fr": "Impossible de retirer cet événement. Réessaie dans les favoris.",
-    "es": "No se pudo quitar el evento. Inténtalo en Guardados.",
-    "it": "Impossibile rimuovere l’evento. Riprova in Salvati."
+  "Događaj nije uklonjen. Pokušaj ponovo u Planeru.": {
+    "sr": "Događaj nije uklonjen. Pokušaj ponovo u Planeru.",
+    "en": "Couldn’t remove the event. Try again in your Planner.",
+    "ru": "Не удалось удалить событие. Попробуйте ещё раз в разделе «Планер».",
+    "de": "Event konnte nicht entfernt werden. Versuch es im Planer erneut.",
+    "fr": "Impossible de retirer cet événement. Réessaie dans ton planning.",
+    "es": "No se pudo quitar el evento. Inténtalo de nuevo en tu agenda.",
+    "it": "Impossibile rimuovere l’evento. Riprova nel Planner."
   },
   "Biraj događaje": {
     "sr": "Biraj događaje",
@@ -1115,23 +1097,14 @@
     "es": "Elegir eventos",
     "it": "Scegli eventi"
   },
-  "Događaji koji su već sačuvani ostaju u Saved.": {
-    "sr": "Događaji koji su već sačuvani ostaju u Sačuvano.",
-    "en": "Events already saved remain in Saved.",
-    "ru": "Уже сохранённые события остаются в разделе «Сохранённое».",
-    "de": "Gemerkte Events bleiben unter „Gemerkt“.",
-    "fr": "Les événements enregistrés restent dans les favoris.",
-    "es": "Los eventos guardados siguen en Guardados.",
-    "it": "Gli eventi salvati restano in Salvati."
-  },
-  "Događaji koji su već sačuvani ostaju u Sačuvano.": {
-    "sr": "Događaji koji su već sačuvani ostaju u Sačuvano.",
-    "en": "Događaji koji su već sačuvani ostaju u Saved.",
-    "ru": "Уже сохранённые события остаются в разделе «Сохранённое».",
-    "de": "Gemerkte Events bleiben unter „Gemerkt“.",
-    "fr": "Les événements enregistrés restent dans les favoris.",
-    "es": "Los eventos guardados siguen en Guardados.",
-    "it": "Gli eventi salvati restano in Salvati."
+  "Sačuvani događaji ostaju u Planeru.": {
+    "sr": "Sačuvani događaji ostaju u Planeru.",
+    "en": "Saved events stay in your Planner.",
+    "ru": "Сохранённые события останутся в разделе «Планер».",
+    "de": "Gespeicherte Events bleiben im Planer.",
+    "fr": "Les événements enregistrés restent dans ton planning.",
+    "es": "Los eventos guardados siguen en tu agenda.",
+    "it": "Gli eventi salvati restano nel Planner."
   },
   "Fotografija nije dostupna.": {
     "sr": "Fotografija nije dostupna.",
@@ -2465,15 +2438,6 @@
     "es": "Inicio de sesión no disponible",
     "it": "Accesso non disponibile"
   },
-  "Try again later. Events saved on this device remain available in Saved.": {
-    "sr": "Pokušaj ponovo kasnije. Sačuvani događaji na ovom uređaju ostaju dostupni u Sačuvano.",
-    "en": "Try again later. Events saved on this device remain available in Saved.",
-    "ru": "Попробуйте позже. События, сохранённые на этом устройстве, остаются доступны в разделе «Сохранённое».",
-    "de": "Versuch es später erneut. Deine lokalen Events bleiben unter „Gemerkt“ verfügbar.",
-    "fr": "Réessaie plus tard. Les événements de cet appareil restent dans les favoris.",
-    "es": "Inténtalo más tarde. Los eventos de este dispositivo siguen en Guardados.",
-    "it": "Riprova più tardi. Gli eventi su questo dispositivo restano in Salvati."
-  },
   "No events match this selection.": {
     "sr": "Nema događaja za ovaj izbor.",
     "en": "No events match this selection.",
@@ -2636,15 +2600,6 @@
     "es": "Volver a elegir ·",
     "it": "Ricomincia ·"
   },
-  "The event could not be removed from Saved. Try again in Saved.": {
-    "sr": "Događaj nije uklonjen iz sačuvanih. Pokušaj ponovo u Sačuvano.",
-    "en": "The event could not be removed from Saved. Try again in Saved.",
-    "ru": "Не удалось удалить событие из сохранённого. Попробуйте в разделе «Сохранённое».",
-    "de": "Event konnte nicht entfernt werden. Versuch es unter „Gemerkt“ erneut.",
-    "fr": "Impossible de retirer cet événement. Réessaie dans les favoris.",
-    "es": "No se pudo quitar el evento. Inténtalo en Guardados.",
-    "it": "Impossibile rimuovere l’evento. Riprova in Salvati."
-  },
   "Pick events": {
     "sr": "Biraj događaje",
     "en": "Pick events",
@@ -2653,15 +2608,6 @@
     "fr": "Choisir des événements",
     "es": "Elegir eventos",
     "it": "Scegli eventi"
-  },
-  "Events already saved remain in Saved.": {
-    "sr": "Događaji koji su već sačuvani ostaju u Sačuvano.",
-    "en": "Events already saved remain in Saved.",
-    "ru": "Уже сохранённые события остаются в разделе «Сохранённое».",
-    "de": "Gemerkte Events bleiben unter „Gemerkt“.",
-    "fr": "Les événements enregistrés restent dans les favoris.",
-    "es": "Los eventos guardados siguen en Guardados.",
-    "it": "Gli eventi salvati restano in Salvati."
   },
   "Photo unavailable.": {
     "sr": "Fotografija nije dostupna.",

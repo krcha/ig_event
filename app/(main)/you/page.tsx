@@ -28,7 +28,7 @@ export default function YouPage() {
         <PageBackLink fallbackHref="/" />
         <section className="hero-panel px-4 py-8 text-center sm:px-6">
           <h1 className="text-2xl font-semibold tracking-[-0.025em] sm:text-4xl"><PublicText text={"Prijava trenutno nije dostupna"} /></h1>
-          <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-muted-foreground"><PublicText text={"Pokušaj ponovo kasnije. Sačuvani događaji na ovom uređaju ostaju dostupni u Saved."} /></p>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-muted-foreground"><PublicText text={"Pokušaj ponovo kasnije. Događaji sačuvani na ovom uređaju ostaju u Planeru."} /></p>
           <Link className="button-secondary mt-4 min-h-11 px-4" href="/"><PublicText text={"Nazad na događaje"} /></Link>
         </section>
         <TasteReset />
