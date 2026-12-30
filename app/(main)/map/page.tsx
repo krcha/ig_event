@@ -57,7 +57,7 @@ export default async function EventMapPage({ searchParams }: EventMapPageProps) 
 }
 
 async function EventMapResults(view: ReturnType<typeof getEventMapView>) {
-  const { now, hoursMode, selectedDate, todayDate, eventWindow } = view;
+  const { hoursMode, selectedDate, todayDate, eventWindow } = view;
   const selectedWeekday = dateKeyToLocalNoonDate(selectedDate).getDay();
   const fromDate = addDaysToDateKey(selectedDate, -((selectedWeekday + 6) % 7));
   const beforeDate = addDaysToDateKey(fromDate, 7);
@@ -83,7 +83,7 @@ async function EventMapResults(view: ReturnType<typeof getEventMapView>) {
   if (eventResult.error) {
     throw new Error(`Failed to load event map: ${eventResult.error}`);
   }
-  const { events: selectedDayEvents, refreshAt } = selectOutingEvents(eventResult.events, view);
+  const { events: selectedDayEvents, refreshAt, openNowStates } = selectOutingEvents(eventResult.events, view);
   const days = Array.from({ length: 7 }, (_, index) => {
     const date = addDaysToDateKey(fromDate, index);
     return {
@@ -98,7 +98,7 @@ async function EventMapResults(view: ReturnType<typeof getEventMapView>) {
       days={days}
       daysPromise={daysPromise}
       events={events}
-      initialNow={now}
+      possibleEventIds={selectedDayEvents.filter(event => openNowStates.get(event._id) === "possible").map(event => event._id)}
       hoursMode={hoursMode}
       refreshAt={refreshAt}
       selectedDate={selectedDate}

@@ -1,10 +1,9 @@
-import { getDisplayEventTime, normalizeEventTime, UNKNOWN_EVENT_TIME_LABEL } from "./event-time.ts";
+import { resolveEventTimeDisplay, UNKNOWN_EVENT_TIME_LABEL, type EventTimeDisplayInput } from "./event-time.ts";
 import { getVenueClosingForEventStart } from "../venues/venue-open-now.ts";
 import { addDaysToDateKey, NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR } from "./nightlife-date.ts";
 import {
   formatVenueHoursWindow,
   getVenueHoursWindowsForDate,
-  type VenueHoursCacheFields,
 } from "../venues/venue-hours-cache.ts";
 
 type EventTimePresentation = {
@@ -16,18 +15,17 @@ type EventTimePresentation = {
   label: string;
 };
 
-export function resolveEventTimePresentation(options: {
-  date: string;
-  time?: string | null;
-  venueHours?: VenueHoursCacheFields | null;
-}): EventTimePresentation {
-  const eventTime = getDisplayEventTime(options.time);
-  if (eventTime) {
-    const normalized = normalizeEventTime(options.time);
-    const closing = normalized.startLabel && !normalized.endLabel
+export function resolveEventTimePresentation(
+  options: EventTimeDisplayInput,
+  { inferEnd = true }: { inferEnd?: boolean } = {},
+): EventTimePresentation {
+  const { source, label, startLabel, endLabel } = resolveEventTimeDisplay(options);
+  if (source === "event") {
+    if (!startLabel) return { endLabel, heading: "Time", kind: "event", label };
+    const closing = inferEnd && !endLabel
       ? getVenueClosingForEventStart({
           date: options.date,
-          startTime: normalized.startLabel,
+          startTime: startLabel,
           venueHours: options.venueHours,
         })
       : null;
@@ -37,10 +35,10 @@ export function resolveEventTimePresentation(options: {
         heading: "Time",
         inferredEnd: true,
         kind: "event",
-        label: `${normalized.startLabel}–${closing.time}`,
+        label: `${startLabel}–${closing.time}`,
       };
     }
-    return { heading: "Time", kind: "event", label: eventTime };
+    return { heading: "Time", kind: "event", label };
   }
 
   const venueHours = getVenueHoursWindowsForDate(options.venueHours, options.date);

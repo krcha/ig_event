@@ -1,63 +1,61 @@
-# Open now: venue availability and nightlife dates
+# Open now and nightlife dates
 
-The user requested that Tuesday's outing remain Tuesday after midnight. On
-2026-10-29 they revised Open now to describe whether the venue is currently open,
-using its working hours. This replaces the previous confirmed-event-ending
-policy from 2026-10-21.
+The calendar, Discover and map share one `Otvoreno sada` button. It is on
+by default day and night for the current outing in `Europe/Belgrade`. The label
+stays the same at every hour. Selecting another date shows its full schedule.
+The toolbar carries
+an explicit choice of `open=now` or `open=all` between these views. Turning
+the filter off restores the full selection, including early-morning starts.
 
-## Public behavior
+## Which listings appear
 
-- Home keeps its existing 07:00 Europe/Belgrade nightlife rollover, including
-  when Open now is enabled. Map retains its existing 06:00 display rollover.
-- Live candidate reads use civil yesterday and today, independently of the
-  displayed date. This retains actual Wednesday 01:00 starts during Tuesday's
-  outing and handles month/year boundaries without shifting canonical dates.
-- Venue hours determine availability with an inclusive opening and exclusive
-  closing boundary, including overnight periods and split opening gaps. A venue
-  that reopens during the same outing becomes available again.
-- Event start/end times do not establish venue availability. The current
-  outing's listings can appear before the event starts or after it ends if the
-  venue is open. An announced range never overrides closed or unknown venue
-  hours. A verified 24/7 venue is eligible without an inferred event ending.
-- Missing, invalid, source-none, conflicting source/timezone metadata and
-  omitted-weekday schedules remain unknown and are excluded from public
-  results. Explicitly closed days remain distinct from unknown in diagnostics.
-- The existing cache refresh policy is unchanged: provider schedules are due
-  for refresh after seven days, while reviewed manual schedules do not expire.
-  Expiry schedules refresh rather than silently removing stored hours.
-- A known early-morning start belongs to its actual outing day. A Tuesday
-  01:00 event cannot revive on Wednesday 01:00. Announced times are used only to
-  assign the event to its outing; unknown-time listings retain their stored
-  outing date. Previous outings expire at 07:00 even in a 24/7 venue.
-- Canonical event times, display-only closing inference, ingestion and moderation
-  remain unchanged. Open now does not claim that an event itself is in progress.
-- Ordinary date browsing still loads that date only and does not show this
-  filter's exclusions. Open now continues to refresh each minute/on visibility.
+- From 23:31 until 01:00, each known venue closing and event end must fall
+  strictly after 01:00. Even a venue that opened at 10:00 qualifies if it
+  stays open past 01:00. Closing at 01:00 excludes it. Closing at 01:01
+  keeps it eligible until 01:01.
+- From 01:00 until 23:31,
+  listings disappear at the first known event end or venue closing.
+- A confirmed venue schedule must show continuous opening from now through
+  the cutoff. Adjacent periods join across midnight. Gaps and verified closures
+  exclude the venue. A venue may qualify again when it reopens.
+- An open venue can list a later show. If the show starts at or after the
+  venue's current closing time, the listing carries `Proveri satnicu`.
+  For venues that open only for events, the filter waits for the announced
+  start when available.
+- Missing venue hours or event times leave eligible listings visible with
+  `Proveri satnicu` (check the hours). This includes start-only and end-only
+  events, omitted weekdays, invalid schedules and closures awaiting review.
+  A known end still applies.
+
+## Dates and refresh
+
+Tuesday's outing includes Wednesday starts before 07:00. An event listed
+on Tuesday with only "until 03:00" ends on Wednesday morning. Events with
+no time keep their listed date. At 07:00 the new outing begins, even at
+venues open around the clock. Stored event dates and times stay unchanged.
+
+The shared selector in `lib/events/outing-visibility.ts` filters events before
+counting, grouping or pagination. The visible control refreshes at the next
+change in eligibility or outing boundary and catches up when the tab returns.
 
 ## Verification
 
-The focused venue-hours suite covers before-start/after-end listings, announced
-ranges at closed/unknown venues, Tuesday 23:00 -> Wednesday 01:00, exact venue
-closing boundaries, unknown versus closed/partial schedules, 24/7 openings,
-split gaps and reopening, early starts, no next-night revival, cache metadata,
-DST and month/year boundaries. `matchesOpenNowEvent` rejects diagnostically
-possible hours. Map fixtures verify the same venue-hours eligibility in lineups,
-pins and popups. Calendar/map suites retain independent display/candidate dates.
+Run `npm run qa:venue-open-now`, `npm run qa:calendar-navigation-performance`,
+`npm run qa:event-map` and `npm run qa:discover-feed` for focused checks.
+Run `npm run qa:release` and `git diff --check` before shipping. For browser
+checks, record the deployed build and compare dates, eligible IDs, uncertainty
+labels, counts and toggle behavior against a read-only snapshot from the same
+time. Include map pins and popups.
 
-The historical 2026-10-21 public baseline at Wednesday 01:xx showed home incorrectly selecting
-Wednesday with zero events, while map selected Tuesday with zero events. The
-same public data contained 84 candidates: 37 Tuesday and 47 Wednesday. Under
-the earlier uncertainty policy, a read-only diagnostic at 01:11 found 10 possible
-Tuesday events, zero confirmed active events, eight mapped events and two
-unmapped events. That investigation predates the venue-hours-only policy and is
-not the current expected result set. A zero-event result is still correct when
-no current-outing venue has verified open hours. Public data can change; these
-are timestamped observations, not permanent expected counts.
+## Historical production observations from 2026-10-21
 
-Run `npm run qa:release` and `git diff --check` for source verification. Browser
-evidence must attest the actual deployed build and compare the selected date,
-eligible IDs, absence of uncertainty badges, counts and toggle-off behavior
-with a contemporaneous read-only public-data snapshot.
+During the 01:00 hour on Wednesday, home incorrectly selected Wednesday
+and showed zero events. The map selected Tuesday and also showed zero events.
+The same public data contained 84 candidates, with 37 on Tuesday and 47 on
+Wednesday. A read-only diagnostic at 01:11 found 10 possible Tuesday events,
+zero confirmed active events, eight mapped events and two unmapped events.
+These counts describe that snapshot under the earlier uncertainty policy.
+The venue-hours-only policy introduced on 2026-10-29 has since been replaced.
 
 ## Production retention policy
 

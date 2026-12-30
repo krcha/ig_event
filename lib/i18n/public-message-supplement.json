@@ -1,6 +1,5 @@
 {
-  "Mesta rade posle 01:01": {"sr":"Mesta rade posle 01:01","en":"Venues open past 01:01","ru":"Заведения открыты после 01:01","de":"Lokale nach 01:01 Uhr geöffnet","fr":"Lieux ouverts après 1 h 01","es":"Locales abiertos después de la 01:01","it":"Locali aperti oltre l’01:01"},
-  "Vrati filter": {"sr":"Vrati filter","en":"Restore filter","ru":"Вернуть фильтр","de":"Filter wieder aktivieren","fr":"Réactiver le filtre","es":"Reactivar filtro","it":"Riattiva filtro"},
+  "Proveri satnicu": {"sr":"Proveri satnicu","en":"Check hours","ru":"Уточните время","de":"Zeiten prüfen","fr":"Horaires à vérifier","es":"Confirma el horario","it":"Verifica gli orari"},
   "Prikaži sve": {"sr":"Prikaži sve","en":"Show all","ru":"Показать все","de":"Alle anzeigen","fr":"Tout afficher","es":"Ver todo","it":"Mostra tutto"},
   "Ends at venue closing": {"sr":"Završetak prema radnom vremenu mesta","en":"Ends at venue closing","ru":"Окончание по времени закрытия площадки","de":"Ende bei Schließung","fr":"Fin à la fermeture","es":"Termina al cierre","it":"Termina alla chiusura"},
   "Original description": {"sr":"Originalni opis","en":"Original description","ru":"Исходное описание","de":"Originalbeschreibung","fr":"Description d’origine","es":"Descripción original","it":"Descrizione originale"},
@@ -12,7 +11,7 @@
   "Abecedni pregled": {"sr":"Abecedni pregled","en":"Alphabetical overview","ru":"По алфавиту","de":"Alphabetisch","fr":"Ordre alphabétique","es":"Orden alfabético","it":"Ordine alfabetico"},
   "Po satima": {"sr":"Po satima","en":"By hour","ru":"По часам","de":"Nach Uhrzeit","fr":"Par heure","es":"Por hora","it":"Per ora"},
   "Sve": {"sr":"Sve","en":"All","ru":"Все","de":"Alle","fr":"Tout","es":"Todo","it":"Tutti"},
-  "Vreme nije najavljeno": {"sr":"Vreme nije najavljeno","en":"Time not announced","ru":"Время не объявлено","de":"Uhrzeit noch offen","fr":"Horaire à venir","es":"Hora por anunciar","it":"Orario da annunciare"},
+  "Početak nije najavljen": {"sr":"Početak nije najavljen","en":"Start time not announced","ru":"Время начала не объявлено","de":"Beginn noch offen","fr":"Heure de début à confirmer","es":"Hora de inicio por anunciar","it":"Orario di inizio da annunciare"},
   "Posle ponoći": {"sr":"Posle ponoći","en":"After midnight","ru":"После полуночи","de":"Nach Mitternacht","fr":"Après minuit","es":"Tras medianoche","it":"Dopo mezzanotte"},
   "Poster unavailable.": {"sr":"Plakat nije dostupan.","en":"Poster unavailable.","ru":"Афиша недоступна.","de":"Kein Plakat verfügbar.","fr":"Affiche indisponible.","es":"Cartel no disponible.","it":"Locandina non disponibile."},
   "Image pending for this post.": {"sr":"Slika za ovu objavu još nije dostupna.","en":"Image pending for this post.","ru":"Изображение публикации пока недоступно.","de":"Bild für diesen Beitrag steht noch aus.","fr":"Image en attente pour cette publication.","es":"Imagen pendiente para esta publicación.","it":"Immagine in attesa per questo post."},

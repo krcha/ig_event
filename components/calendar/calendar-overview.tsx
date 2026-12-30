@@ -95,8 +95,8 @@ export function CalendarOverviewProvider({ options, selectedDay: snapshot, selec
   const hidden = useMemo(() => normalizeHiddenEventCategories(hiddenKey.split(",")), [hiddenKey]);
   const selectedCount = selectedDay.groups.reduce((total, group) => hidden.includes(group.category) ? total : total + group.count, 0);
   const presentation = useMemo(() => buildCalendarOverviewPresentation(
-    filtered ?? { groups: [], venues: [], generatedAt: 0 }, { month, weekStart, q, venue }, openNow ? undefined : selectedDay, hidden,
-  ), [filtered, month, weekStart, q, venue, openNow, selectedDay, hidden]);
+    filtered ?? { groups: [], venues: [], generatedAt: 0 }, { month, weekStart, q, venue }, selectedDay, hidden,
+  ), [filtered, month, weekStart, q, venue, selectedDay, hidden]);
   const value = useMemo(() => ({ options, selectedDay, selectedCount, selectedVenueCities, ready: Boolean(filtered), refreshing, openNow,
     selectedDate: selectedDay.date, presentation, venues: filtered?.venues ?? [] }),
     [options, selectedDay, selectedCount, selectedVenueCities, filtered, refreshing, openNow, presentation]);
@@ -112,7 +112,7 @@ export function useCalendarMonthOverview(month: string, weekStart: string) {
   const city = useSelectedCity();
   const selectedVenueCities = overview?.selectedVenueCities;
   const { q, venue } = overview?.options ?? {};
-  const selectedDay = overview?.openNow ? undefined : overview?.selectedDay;
+  const selectedDay = overview?.selectedDay;
   const { data, failed } = useOverviewResource({ month, weekStart, q, venue, scope: "month" });
   const days = useMemo(() => data && buildCalendarOverviewPresentation(
     calendarOverviewForCity(data, city, selectedVenueCities ?? {}), { month, weekStart, q, venue }, selectedDay, normalizeHiddenEventCategories(hiddenKey.split(",")),
@@ -124,7 +124,7 @@ export function useCalendarOverviewDays<T extends { dayKey: string; eventCount: 
   const overview = useContext(OverviewContext);
   return useMemo(() => days.map(day => {
     if (!overview) return day;
-    const selected = !overview.openNow && day.dayKey === overview.selectedDate;
+    const selected = day.dayKey === overview.selectedDate;
     const counts = overview.presentation?.days.get(day.dayKey);
     return { ...day, eventCount: counts?.eventCount ?? 0, ...(counts ? { categoryCounts: counts.categoryCounts } : {}), countsPending: !selected && !overview.ready };
   }), [days, overview]);

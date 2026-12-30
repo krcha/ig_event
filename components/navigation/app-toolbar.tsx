@@ -21,6 +21,8 @@ import { ProfileAvatarLink } from "@/components/navigation/profile-avatar-link";
 import { useProgrammeCities, type ProgrammeCities } from "@/components/navigation/use-programme-cities";
 import { CitySwitcher } from "@/components/navigation/city-switcher";
 import { useSelectedCity } from "@/components/providers/city-provider";
+import { sessionSelection } from "@/lib/events/event-city";
+import { getNightlifeDefaultDateKey } from "@/lib/events/nightlife-date";
 import { LanguageSwitcher } from "@/components/navigation/language-switcher";
 import { useLocale } from "@/i18n/client";
 import { isPublicPagePath, localizeHref, stripLocalePrefix } from "@/i18n/config";
@@ -38,6 +40,8 @@ type ToolbarItem = {
   icon: ComponentType<{ className?: string }>;
   match: "exact" | "prefix";
 };
+
+const OUTING_VIEWS = new Set(["/", "/map", "/discover"]);
 
 const PUBLIC_TOOLBAR_ITEMS: ToolbarItem[] = [
   {
@@ -175,7 +179,19 @@ export function AppToolbar({ showAdminNavigation = false, programme }: AppToolba
     pathname === "/events" || pathname === "/discover";
   const selectedDate = searchParams.get("day") || searchParams.get("date");
   const city = useSelectedCity();
+  const open = searchParams.get("open");
   function cityHref(href: string): string {
+    const path = href.split("?")[0];
+    const switchingViews = path !== pathname && OUTING_VIEWS.has(pathname) && OUTING_VIEWS.has(path);
+    if (switchingViews && (open === "now" || open === "all")) {
+      // Resolve the current outing, even if an old date remains in the URL.
+      const params = new URLSearchParams({ open });
+      if (pathname !== "/discover" && path !== "/discover" && searchParams.has("session")) {
+        const session = sessionSelection(searchParams.get("session"), getNightlifeDefaultDateKey());
+        if (session) params.set("session", session);
+      }
+      href = `${path}?${params}`;
+    }
     const local = localizeHref(href, locale);
     if (!showLocaleSwitcher || href.startsWith("/admin") || (city === "belgrade" && !searchParams.has("city"))) return local;
     return local + (local.includes("?") ? "&" : "?") + "city=" + city;

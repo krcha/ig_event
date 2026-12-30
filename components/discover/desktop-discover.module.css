@@ -43,5 +43,5 @@
 .post:focus-within { outline:2px solid var(--primary); outline-offset:3px; }
 .profile a:focus-visible,.date:focus-visible,.sourceAction:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
 @media (hover:none) { .overlay { opacity:1; background:linear-gradient(transparent 15%,rgb(0 0 0 / .88)); }.saveAction,.sourceAction { opacity:1; }.caption { display:none; } }
-@media (max-width:1023px) { .profile { gap:18px; }.avatar { width:72px; height:72px; }.avatar svg { width:44px; height:44px; }.grid { gap:5px; }.eventInfo { gap:5px; }.caption { display:none; }.eventTime { font-size:10px; }.eventVenue { font-size:11px; }.eventInfo h2 { font-size:16px; -webkit-line-clamp:2; } }
+@media (max-width:1023px) { .controls,.dates { gap:10px; }.date { flex-direction:column; justify-content:center; gap:1px; padding:0 5px; }.profile { gap:18px; }.avatar { width:72px; height:72px; }.avatar svg { width:44px; height:44px; }.grid { gap:5px; }.eventInfo { gap:5px; }.caption { display:none; }.eventTime { font-size:10px; }.eventVenue { font-size:11px; }.eventInfo h2 { font-size:16px; -webkit-line-clamp:2; } }
 @media (prefers-reduced-motion:reduce) { .post * { transition:none; } }

@@ -17,7 +17,7 @@ export const calendarBandLabels: Record<CalendarTimeBandKey, string> = {
   evening: "Veče",
   night: "Noć",
   "after-midnight": "Posle ponoći",
-  "time-not-announced": "Vreme nije najavljeno",
+  "time-not-announced": "Početak nije najavljen",
 };
 
 export function useCalendarDiscoveryFilters() {

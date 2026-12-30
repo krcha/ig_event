@@ -220,13 +220,15 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
         mobileEvents.className = "event-map-mobile-events";
         group.forEach((entry) => {
           entry.location.events.forEach((event) => {
-            const time = resolveEventTimePresentation(event);
+            const time = resolveEventTimePresentation(event, { inferEnd: !possibleIds.has(event._id) });
             const eventRow = document.createElement("article");
             eventRow.className = "event-map-popup-event";
             eventRow.dataset.eventMapPopupEventId = event._id;
             const eventTime = document.createElement("p");
             eventTime.className = "event-map-popup-event-time";
-            eventTime.textContent = publicText(locale, time.label);
+            eventTime.textContent = time.venueHoursLabel
+              ? publicText(locale, `Radno vreme mesta: ${time.venueHoursLabel}`)
+              : publicText(locale, time.label);
             const eventTitle = document.createElement("p");
             eventTitle.className = "event-map-popup-event-title";
             const session = getEventSessionLabel(event);

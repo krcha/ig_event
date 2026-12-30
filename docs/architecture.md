@@ -39,9 +39,13 @@ The source of truth is `convex/schema.ts`.
   Mobile opens directly to a viewport-filling Belgrade map at zoom 14, with
   a prominent Open now control in the top left and event-title/venue-link
   popups. Phones hide the date controls; tablets retain compact date controls.
-  Open now keeps the previous night's map date until 06:00 Europe/Belgrade,
-  while still matching actual event times across midnight. Desktop retains its
-  selected-day event list.
+  Desktop retains its selected-day event list.
+- `/discover` mobile and desktop event feeds. The calendar, Discover and map
+  use `lib/events/outing-visibility.ts` before counting, grouping or paging.
+  [Open now](open-now-nightlife-2026-10-21.md) defaults to on throughout the
+  current outing. From 23:31 to 01:00 in `Europe/Belgrade`, known closings and
+  ends must extend past 01:00. Otherwise the cutoff is now. Eligible listings with
+  incomplete hours carry the label `Proveri satnicu`.
 - `/venues/directory` public venue directory.
 - `/venues` compatibility redirect to `/map?view=calendar`, preserving the
   original query parameters. The marker bypasses older cached permanent

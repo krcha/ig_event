@@ -22,7 +22,7 @@ export type MobileDiscoverEvent = {
   imageVersion?: string | number;
 };
 
-export function projectMobileDiscoverEvent(event: PublicEvent): MobileDiscoverEvent {
+export function projectMobileDiscoverEvent(event: PublicEvent, options?: { inferEnd?: boolean }): MobileDiscoverEvent {
   const outingDate = eventOutingDate(event);
   const tags = getEventTags(event).filter(tag=>tag.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase().trim() !== "besplatan ulaz").slice(0,2);
   return {
@@ -38,7 +38,7 @@ export function projectMobileDiscoverEvent(event: PublicEvent): MobileDiscoverEv
     ...(event.ticketPrice ? {ticketPrice:event.ticketPrice} : {}),
     primaryCategory:getEventPrimaryCategory(event),
     tags,
-    timeLabel:resolveEventTimePresentation({date:event.date,time:event.time,venueHours:event.venueHours}).label,
+    timeLabel:resolveEventTimePresentation(event, options).label,
     ...(event.imageStorageId || event.updatedAt ? {imageVersion:event.imageStorageId || event.updatedAt} : {}),
   };
 }

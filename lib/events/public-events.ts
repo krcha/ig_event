@@ -4,7 +4,6 @@ import { ConvexHttpClient } from "convex/browser";
 import type { FunctionReference } from "convex/server";
 
 import {
-  getDisplayEventTime,
   resolveEventTimeProvenance,
   resolveEventTimeDisplay,
   type EventDayPeriod,
@@ -403,19 +402,14 @@ function normalizePublicEvent(
       : isRealVenueId(venue?._id) && venueLookup.publicVenueIds.has(venue._id)
         ? venue._id
         : undefined;
-  const time = getDisplayEventTime(publicEvent.time);
   const timeProvenance = resolveEventTimeProvenance(publicEvent);
-  const displayTime = resolveEventTimeDisplay({
-    date: publicEvent.date,
-    time: publicEvent.time,
-    venueHours: venue,
-  });
+  const displayTime = resolveEventTimeDisplay(publicEvent);
 
   return {
     ...projectPublicEventVenueDisplay(publicEvent, venue),
     venueId,
     venueInstagramFollowerCount: venue?.instagramFollowerCount ?? undefined,
-    ...(time ? { time } : { time: undefined }),
+    time: displayTime.source === "event" ? displayTime.label : undefined,
     timeSource: timeProvenance.source,
     ...(timeProvenance.evidenceText
       ? { timeEvidenceText: timeProvenance.evidenceText }

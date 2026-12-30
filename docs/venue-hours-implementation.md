@@ -110,26 +110,23 @@ weekdays remain unknown
 `Closed`. Partial source schedules must omit unknown weekdays rather than mark
 them closed.
 
-The calendar and map share an `Open now` control using `Europe/Belgrade` time.
-As requested on 2026-10-29, eligibility describes the venue's current working
-hours, rather than whether the event itself is underway. Current-outing listings
-at a confirmed open venue can appear before their event starts or after it ends.
-Announced event ranges never override venue closures, opening gaps or unknown
-hours. Verified 24/7 venues are eligible without inventing a finite event end.
-Missing/invalid schedules, source-none records, conflicting source/timezone
-metadata and omitted weekdays remain unknown; internal `possible` states never
-enter public Open now results. A Google or manual schedule's age does not
-affect eligibility. Confirmed closures and closures awaiting review take precedence.
+The calendar, Discover and map share one [Open now control](open-now-nightlife-2026-10-21.md).
+It is on by default throughout the current outing. From 23:31 to 01:00 in
+`Europe/Belgrade`, each known venue closing and event end must fall strictly
+after 01:00. At other times the filter checks against the current time.
+A venue open from 10:00 to 01:30
+qualifies until 01:30 unless the event ends earlier.
 
-Announced starts only assign early-morning listings to their actual outing;
-unknown-time listings keep their stored outing date. Previous outings cannot
-revive the next night and expire at 07:00, including at 24/7 venues. This filter
-does not modify canonical event times or the separate display-only closing
-inference above. Home retains its 07:00 nightlife date; map keeps its existing
-06:00 display rollover. Both read civil yesterday/today independently, retaining
-current-civil early starts. Explicit date navigation leaves this mode. Other
-calendar filters remain available. Results refresh each minute and when the tab
-becomes visible. The visible and accessible label remains `Open now`.
+For confirmed hours, the current opening window must cover the full interval
+from now through the cutoff. Adjacent windows join across midnight. A gap,
+an explicitly closed day or a verified closure excludes the venue while closed.
+Venues that open only for events appear at the announced start if one exists.
+
+Missing or invalid hours, omitted weekdays, conflicting schedule metadata
+and closures awaiting review leave availability uncertain. Eligible listings
+with these gaps, no event time, only a start or only an end stay visible as
+`possible` with the label `Proveri satnicu`. A known end still applies. Each
+outing expires at 07:00, including listings at venues open around the clock.
 
 ## Verification
 

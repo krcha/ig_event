@@ -45,6 +45,7 @@ export function publicText(locale: Locale, value: string): string {
   const ages = /^Ages (\d+[–-]\d+)(.*)$/u.exec(key);
   if (ages) return `${{ sr: "Uzrast", en: "Ages", ru: "Возраст", de: "Alter", fr: "Âge", es: "Edades", it: "Età" }[locale]} ${ages[1]}${ages[2]}`;
   const prefixes: Array<[RegExp, Record<Locale, string>]> = [
+    [/^–(\d{2}:\d{2})$/u, { sr: "do ", en: "until ", ru: "до ", de: "bis ", fr: "jusqu’à ", es: "hasta ", it: "fino alle " }],
     [/^Show Instagram post for (.+)$/u, { sr: "Prikaži Instagram objavu: ", en: "Show Instagram post for ", ru: "Показать публикацию Instagram: ", de: "Instagram-Beitrag anzeigen für ", fr: "Voir la publication Instagram de ", es: "Ver publicación de Instagram de ", it: "Mostra post Instagram di " }],
     [/^Hide Instagram post for (.+)$/u, { sr: "Sakrij Instagram objavu: ", en: "Hide Instagram post for ", ru: "Скрыть публикацию Instagram: ", de: "Instagram-Beitrag ausblenden für ", fr: "Masquer la publication Instagram de ", es: "Ocultar publicación de Instagram de ", it: "Nascondi post Instagram di " }],
     [/^Save (.+)$/u, { sr: "Sačuvaj: ", en: "Save ", ru: "Сохранить: ", de: "Merken · ", fr: "Enregistrer ", es: "Guardar ", it: "Salva " }],

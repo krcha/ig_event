@@ -10,6 +10,7 @@ import { loadPublicTextFixture } from "./qa-support/public-text-fixture.mjs";
 import {
   TBD_EVENT_TIME,
   UNKNOWN_EVENT_TIME_LABEL,
+  getDisplayEventTime,
   getEventTimeSortMinutes,
   getDayPeriodForStartTime,
   resolveEventTimeDisplay,
@@ -371,6 +372,18 @@ assert.equal(
       { heading: "Time", kind: "unknown", label: UNKNOWN_EVENT_TIME_LABEL, venueHoursLabel: "10:00–18:00, 20:00–02:00" },
       "Missing event time should display every venue window with an explicit venue label.",
     );
+  }
+  for (const time of ["do 03:00", "until 3:00", "–03:00", "до 3ч", "do 3h"]) {
+    const display = resolveEventTimeDisplay({ date: WEDNESDAY, time, timeStatus: "unknown" });
+    assert.deepEqual(display, { dayPeriod: "unknown", endLabel: "03:00", label: "–03:00", source: "event" });
+    assert.equal(getDisplayEventTime(time), display.label);
+    assert.equal(getEventTimeSortMinutes(display.label), null, "A finish alone cannot determine a start or an outing.");
+    assert.deepEqual(resolveEventTimePresentation({ date: WEDNESDAY, time: display.label, timeStatus: "unknown", venueHours }),
+      { endLabel: "03:00", heading: "Time", kind: "event", label: "–03:00" });
+  }
+  for (const time of ["21:00", "21:00-02:00"]) {
+    assert.equal(resolveEventTimePresentation({ date: WEDNESDAY, time, timeStatus: "unknown", venueHours }).kind, "unknown",
+      "Unverified starts and ranges cannot provide a confirmed start or an end-only label.");
   }
   assert.deepEqual(
     resolveEventTimePresentation({ date: WEDNESDAY, time: "21:00", venueHours }),

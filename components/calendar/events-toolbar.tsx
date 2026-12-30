@@ -6,17 +6,16 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Search, SlidersHorizontal } from "lucide-react";
 import { AutoApplyFilterForm } from "./auto-apply-filter-form";
-import type { OutingMode } from "@/lib/events/outing-visibility";
-import { OutingTimeFilter, OpenNowFilter } from "./open-now-filter";
+import { OpenNowFilter } from "./open-now-filter";
 import { useEventsUi } from "./events-ui-provider";
 import { AGENDA_SORT_OPTIONS, type AgendaSortMode } from "@/lib/events/agenda-sort-options";
 import { CalendarVenueSelect } from "./calendar-overview";
 import { useUserLocation } from "@/components/travel/user-location";
 import styles from "./mobile-events-home.module.css";
 
-export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, hoursMode, timeFilterHref, refreshAt, now, selectedVenueLabel }: {
-  query?: string; selectedVenueLabel?: string; sortMode: AgendaSortMode; openNowActive: boolean; openNowHref: string; now: number;
-  hoursMode: OutingMode; timeFilterHref?: string; refreshAt: number | null;
+export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, refreshAt, selectedVenueLabel }: {
+  query?: string; selectedVenueLabel?: string; sortMode: AgendaSortMode; openNowActive: boolean; openNowHref: string;
+  refreshAt: number | null;
 }) {
   const { filtersOpen, setFiltersOpen } = useEventsUi();
   const { position, requestLocation } = useUserLocation();
@@ -47,7 +46,7 @@ export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, hou
       </LocalizedElement>
     </div>
     <div className={styles.primaryFilters}>
-      <OpenNowFilter active={openNowActive} appearance="events" href={openNowHref} initialNow={now} selectedSort={selectedSort} />
+      <OpenNowFilter active={openNowActive} appearance="events" href={openNowHref} refreshAt={refreshAt} selectedSort={selectedSort} />
       <div className={styles.sortForm}>
         <label><span className="sr-only"><PublicText text={"Sortiranje"} /></span><LocalizedElement as="select" aria-label="Sortiranje" className={styles.sort} name="sort" data-calendar-sort-select="true" value={selectedSort} onChange={event => {
           const next = event.target.value as AgendaSortMode;
@@ -58,7 +57,6 @@ export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, hou
         </LocalizedElement></label>
       </div>
     </div>
-    <OutingTimeFilter mode={hoursMode} href={timeFilterHref} selectedSort={selectedSort} refreshAt={refreshAt} />
     <div id="events-extra-filters" hidden={!filtersOpen}>
       {filtersOpen ? <label className="mt-2 block text-xs">
         <span className="sr-only"><PublicText text="Venues" /></span>

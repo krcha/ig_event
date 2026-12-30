@@ -10,6 +10,7 @@ import {
   DesktopDiscoverFeed,
 } from "@/components/discover/discover-feed";
 import { MobileDiscover } from "@/components/discover/mobile-discover";
+import { getOutingView } from "@/lib/events/outing-visibility";
 import { loadDiscoverEventsPage } from "@/lib/discover/feed-page";
 import { cityLabel, type CityFilter } from "@/lib/events/event-city";
 import { getSelectedCity } from "@/lib/events/selected-city-server";
@@ -29,6 +30,7 @@ type DiscoverPageProps = {
     city?: string | string[];
     date?: string | string[];
     page?: string | string[];
+    open?: string | string[];
     category?: string | string[];
   }>;
 };
@@ -40,9 +42,9 @@ export async function generateMetadata({ searchParams }: DiscoverPageProps): Pro
   const hasDateFilter = Boolean(Array.isArray(resolvedSearchParams?.date) ? resolvedSearchParams.date[0] : resolvedSearchParams?.date);
   const hasPageFilter = normalizeRequestedPage(resolvedSearchParams?.page) > 1;
   const today = getNightlifeDefaultDateKey();
-  const selectedDate = normalizeRequestedDate(resolvedSearchParams?.date, today);
+  const selectedDate = resolvedSearchParams?.open === "now" ? today : normalizeRequestedDate(resolvedSearchParams?.date, today);
   const { title, description } = getDiscoverPageCopy(selectedDate, today, locale, city);
-  return localizedMetadata({ locale, path: "/discover", title, description, index: !hasDateFilter && !hasPageFilter && !resolvedSearchParams?.city });
+  return localizedMetadata({ locale, path: "/discover", title, description, index: !hasDateFilter && !hasPageFilter && !resolvedSearchParams?.city && !resolvedSearchParams?.open });
 }
 
 function formatDiscoverSubline(dateKey: string, locale: Locale, city: CityFilter): string {
@@ -88,12 +90,14 @@ function buildDiscoverPageHref(options: {
   city: CityFilter;
   date: string;
   page: number;
+  open?: "all" | "now";
   today: string;
 }): string {
   const query = new URLSearchParams({ city: options.city });
   if (options.date !== options.today || options.page > 1) {
     query.set("date", options.date);
   }
+  if (options.open) query.set("open", options.open);
   if (options.page > 1) {
     query.set("page", String(options.page));
   }
@@ -126,8 +130,13 @@ export default async function DiscoverPage({ searchParams }: DiscoverPageProps) 
   const locale = await getMetadataLocale();
   const resolvedSearchParams = await searchParams;
   const city = await getSelectedCity(resolvedSearchParams?.city);
-  const today = getNightlifeDefaultDateKey();
-  const selectedDate = normalizeRequestedDate(resolvedSearchParams?.date, today);
+  const now = Date.now();
+  const today = getNightlifeDefaultDateKey(new Date(now));
+  const requestedOpen = resolvedSearchParams?.open;
+  const view = getOutingView(now, normalizeRequestedDate(resolvedSearchParams?.date, today),
+    Array.isArray(requestedOpen) ? requestedOpen[0] : requestedOpen);
+  const { selectedDate } = view;
+  const open = view.openNowActive ? "now" : "all";
   const requestedPage = normalizeRequestedPage(resolvedSearchParams?.page);
   const {
     currentPage,
@@ -139,13 +148,21 @@ export default async function DiscoverPage({ searchParams }: DiscoverPageProps) 
     revision,
     totalEvents,
     totalPages,
-  } = await loadDiscoverEventsPage(selectedDate, requestedPage, city);
+    possibleEventIds,
+    refreshAt,
+  } = await loadDiscoverEventsPage(selectedDate, requestedPage, city, view);
+  const hoursFilter = {
+    active: view.openNowActive, refreshAt,
+    href: buildDiscoverPageHref({ city, date: today, page: 1, today, open: view.openNowActive ? "all" : "now" }),
+  };
   const authEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
   return (
     <>
       <div className="md:hidden">
         <MobileDiscover
+          hoursFilter={hoursFilter}
+          possibleEventIds={possibleEventIds}
           authEnabled={authEnabled}
           city={city}
           error={error}
@@ -161,6 +178,8 @@ export default async function DiscoverPage({ searchParams }: DiscoverPageProps) 
           <DesktopDiscoverResults
             city={city}
             desktop={desktop}
+            hoursFilter={hoursFilter}
+            possibleEventIds={possibleEventIds}
             dateTabs={buildDateTabs(today, selectedDate, locale, city)}
             error={error}
             revision={revision}
@@ -171,10 +190,10 @@ export default async function DiscoverPage({ searchParams }: DiscoverPageProps) 
               firstEventNumber,
               lastEventNumber,
               ...(currentPage > 1 ? {
-                previousHref: buildDiscoverPageHref({ city, date: selectedDate, page: currentPage - 1, today }),
+                previousHref: buildDiscoverPageHref({ city, open, date: selectedDate, page: currentPage - 1, today }),
               } : {}),
               ...(currentPage < totalPages ? {
-                nextHref: buildDiscoverPageHref({ city, date: selectedDate, page: currentPage + 1, today }),
+                nextHref: buildDiscoverPageHref({ city, open, date: selectedDate, page: currentPage + 1, today }),
               } : {}),
               totalEvents,
               totalPages,

@@ -1,5 +1,7 @@
 "use client";
 
+import { OpenNowFilter, type OpenNowFilterProps } from "@/components/calendar/open-now-filter";
+import { OpenNowStatus } from "@/components/events/open-now-status";
 import type { CityFilter } from "@/lib/events/event-city";
 import { useTaste } from "@/components/providers/taste-provider";
 import { discoverDeck } from "@/lib/taste/deck";
@@ -37,6 +39,8 @@ type MobileDiscoverProps = {
   events: MobileDiscoverEvent[];
   initialScope: DiscoverScope;
   selectedDate: string;
+  hoursFilter: OpenNowFilterProps;
+  possibleEventIds: string[];
   today: string;
 };
 type SwipeDiscoverProps = MobileDiscoverProps & { active: boolean };
@@ -79,7 +83,7 @@ function AuthenticatedDiscover(props:SwipeDiscoverProps) {
   return <SwipeDiscover {...props} identity={{isLoaded,isSignedIn,userId}} />;
 }
 
-function SwipeDiscover({active,authEnabled,city,error,events,initialScope,selectedDate,today,identity}:SwipeDiscoverProps & {identity:DiscoverIdentity}) {
+function SwipeDiscover({active,authEnabled,city,error,events,initialScope,selectedDate,today,identity,hoursFilter,possibleEventIds}:SwipeDiscoverProps & {identity:DiscoverIdentity}) {
   const locale = useLocale();
   const router = useRouter();
   const [navigating,startNavigation] = useTransition();
@@ -139,7 +143,7 @@ function SwipeDiscover({active,authEnabled,city,error,events,initialScope,select
   const activeCount = queue.filter(event=>seen.has(event._id)).length;
   const locked = busy || navigating || !selection.hydrated;
   const scopeLabel = publicText(locale, scope === "all" ? "sve kategorije" : labels[scope]);
-  const returnUrl = localizeHref(`/discover?date=${selectedDate}&category=${scope}&city=${city}`, locale);
+  const returnUrl = localizeHref(`/discover?date=${selectedDate}&category=${scope}&city=${city}&open=${hoursFilter.active ? "now" : "all"}`, locale);
   const waitingForSave = selection.saving || (!selection.failedIds.length && !selection.areConfirmed(liked.map(event=>event._id)));
 
   const markPosterSettled = useCallback((eventId: string) => {
@@ -269,6 +273,7 @@ function SwipeDiscover({active,authEnabled,city,error,events,initialScope,select
     </div>
     {sort === "distance" && location.status === "error" ? <div className={styles.locationError} role="status"><span>{location.error}</span><button onClick={location.requestLocation} type="button"><PublicText text="Pokušaj ponovo" /></button></div> : null}
     <LocalizedElement as="div" aria-label="Kategorije događaja" className={styles.categories} ref={categories} role="group">
+      <OpenNowFilter {...hoursFilter} href={`${hoursFilter.href}&category=${scope}`} appearance="discover" disabled={locked} />
       {DISCOVER_SCOPES.map(category=><button aria-pressed={category===scope} className={styles.chip} data-category={category} disabled={locked} key={category} onClick={()=>switchScope(category)} type="button">{category!=="all"?<span aria-hidden="true" className={styles.dot} style={{backgroundColor:EVENT_CATEGORY_TONES[category].color}}/>:null}<PublicText text={labels[category]} /></button>)}
     </LocalizedElement>
     {showSummary?<LocalizedElement as="section" aria-label="Izbor događaja za dan" className={styles.summary}>
@@ -282,7 +287,7 @@ function SwipeDiscover({active,authEnabled,city,error,events,initialScope,select
       <div className={styles.progress}><LocalizedElement as="div" aria-label={`Pregledani događaji: ${scopeLabel}`} aria-valuemax={queue.length} aria-valuemin={0} aria-valuenow={activeCount} className={styles.progressTrack} role="progressbar"><div style={{width:queue.length?`${activeCount/queue.length*100}%`:"0%"}}/></LocalizedElement><span>{queue.length?`${Math.min(activeCount+1,queue.length)} / ${queue.length}`:"0 / 0"}</span></div>
       <LocalizedElement as="div" aria-label="Prevuci karticu levo ili desno" className={styles.stage} data-discover-anchor="card" onPointerCancel={event=>pointerUp(event,true)} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={event=>pointerUp(event)} ref={stage} tabIndex={0}>
         {navigating ? <LocalizedElement as="div" aria-label="Učitavanje događaja" className={styles.empty} role="status"><LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" size={26}/></LocalizedElement>
-          : cards.length ? cards.map((event, index) => <SwipeCard event={event} key={event._id} layer={index} locked={locked}
+          : cards.length ? cards.map((event, index) => <SwipeCard event={event} possible={possibleEventIds.includes(event._id)} key={event._id} layer={index} locked={locked}
             showPoster={index === 0 || index === 1 && Boolean(firstPosterSettled || busy)}
             onPosterSettled={markPosterSettled} onDetails={() => setDetail(event)} />).reverse()
           : <div className={styles.empty}><CalendarDays aria-hidden="true" size={30}/><h2><PublicText text={error?"Događaji nisu učitani.":"Nema događaja u ovoj kategoriji."} /></h2><p><PublicText text={error?"Pokušaj ponovo kasnije.":"Izaberi drugu kategoriju ili datum."} /></p>{error?<button className="button-secondary" onClick={()=>router.refresh()} type="button"><PublicText text={"Pokušaj ponovo"} /></button>:null}</div>}
@@ -295,8 +300,9 @@ function SwipeDiscover({active,authEnabled,city,error,events,initialScope,select
   </main>;
 }
 
-function SwipeCard({ event, layer, locked, showPoster, onPosterSettled, onDetails }: {
+function SwipeCard({ event, possible, layer, locked, showPoster, onPosterSettled, onDetails }: {
   event: MobileDiscoverEvent;
+  possible: boolean;
   layer: number;
   locked: boolean;
   showPoster: boolean;
@@ -324,7 +330,7 @@ function SwipeCard({ event, layer, locked, showPoster, onPosterSettled, onDetail
         ref={posterRef} src={imageUrl(event)} version={event.imageVersion} /> : null}
     </LocalizedElement>
     <span aria-hidden="true" className={cn(styles.stamp,styles.likeStamp)} data-stamp="like"><PublicText text={"Sviđa mi se"} /></span><span aria-hidden="true" className={cn(styles.stamp,styles.skipStamp)} data-stamp="skip"><PublicText text={"Preskačem"} /></span>
-    <div className={styles.cardBottom}><h2>{event.title}</h2><p className={styles.time}><CalendarDays aria-hidden="true" size={12}/>{timeLabel(event,locale)}</p><p className={styles.venue}><MapPin aria-hidden="true" size={12}/>{event.venue}</p><div className={styles.tags}><EventPriceChip value={event.ticketPrice}/>{event.tags.map(tag=><span className="inline-flex max-w-full items-center rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium leading-4 text-muted-foreground" data-event-tag={tag} key={tag}><span className="truncate"><PublicText text={tag} /></span></span>)}</div>{layer===0?<LocalizedElement as="button" aria-haspopup="dialog" aria-label={`Detalji događaja: ${event.title}`} className={styles.details} disabled={locked} onClick={onDetails} type="button"><Info aria-hidden="true" size={22}/></LocalizedElement>:null}</div>
+    <div className={styles.cardBottom}><h2>{event.title}</h2><p className={styles.time}><CalendarDays aria-hidden="true" size={12}/>{timeLabel(event,locale)}{possible ? <OpenNowStatus eventId={event._id} state="possible" /> : null}</p><p className={styles.venue}><MapPin aria-hidden="true" size={12}/>{event.venue}</p><div className={styles.tags}><EventPriceChip value={event.ticketPrice}/>{event.tags.map(tag=><span className="inline-flex max-w-full items-center rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium leading-4 text-muted-foreground" data-event-tag={tag} key={tag}><span className="truncate"><PublicText text={tag} /></span></span>)}</div>{layer===0?<LocalizedElement as="button" aria-haspopup="dialog" aria-label={`Detalji događaja: ${event.title}`} className={styles.details} disabled={locked} onClick={onDetails} type="button"><Info aria-hidden="true" size={22}/></LocalizedElement>:null}</div>
   </LocalizedElement>;
 }
 

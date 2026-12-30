@@ -72,18 +72,23 @@ for (const locale of LOCALES) {
   const prefix = locale === "sr" ? "" : `/${locale}`;
   const icon = props => jsx("svg", props);
   const icons = Object.fromEntries(["Bookmark", "CalendarDays", "Instagram", "Loader2", "MapPin", "ShieldCheck", "Sparkles", "Telescope", "Warehouse"].map(name => [name, icon]));
+  let toolbarPath = `${prefix}/discover`;
+  let toolbarParams = new URLSearchParams("date=2026-11-07");
+  let outingDate = "2026-12-31";
   const toolbarModule = loadComponent("components/navigation/app-toolbar.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "react": hooks,
     "next/link": { default: "a" },
-    "next/navigation": { usePathname: () => `${prefix}/discover`, useRouter: () => ({ push() {}, prefetch() {} }), useSearchParams: () => new URLSearchParams("date=2026-11-07") },
+    "next/navigation": { usePathname: () => toolbarPath, useRouter: () => ({ push() {}, prefetch() {} }), useSearchParams: () => toolbarParams },
     "lucide-react": icons,
     "@/components/brand/event-zeka-brand": { EventZekaBrand: "brand" },
     "@/components/navigation/profile-avatar-link": { ProfileAvatarLink: "profile" },
     "@/components/navigation/language-switcher": { LanguageSwitcher: "language-switcher" },
     "@/components/navigation/use-programme-cities": { useProgrammeCities: () => ["belgrade", "novi-sad"] },
     "@/components/navigation/city-switcher": { CitySwitcher: "city-switcher" },
-    "@/components/providers/city-provider": { useSelectedCity: () => "belgrade" },
+    "@/components/providers/city-provider": { useSelectedCity: () => toolbarParams.get("city") ?? "belgrade" },
+    "@/lib/events/event-city": eventCity,
+    "@/lib/events/nightlife-date": { getNightlifeDefaultDateKey: () => outingDate },
     "@/components/providers/user-library-provider": { useUserLibrary: () => ({ upcomingSavedEventCount: 0 }) },
     "@/lib/seo/site": { SITE_INSTAGRAM_URL: "https://www.instagram.com/eventzeka/" },
     "@/lib/navigation/mobile-navigation": { getMobileNavigationHref, canPrefetchMobileNavigation },
@@ -105,6 +110,40 @@ for (const locale of LOCALES) {
   assert.equal(tree.filter(node => node.type === "language-switcher").length, 2);
   assert.equal(tree.filter(node => node.type === "city-switcher").length, 2);
   assert.ok(tree.some(node => node.type === "a" && node.props.href === `${prefix}/saved?date=2026-11-07`));
+
+  const outingViews = ["/", "/map", "/discover"];
+  for (const from of outingViews) {
+    toolbarPath = localizeHref(from, locale);
+    toolbarParams = new URLSearchParams({ [from === "/" ? "day" : "date"]: "2026-11-07" });
+    const dayLinks = flatten(resolve(toolbarModule.AppToolbar({}))).filter(node => node.props?.["data-global-navigation"]);
+    for (const to of outingViews) {
+      const hrefs = dayLinks.map(node => node.props.href).filter(href => href.split("?")[0] === localizeHref(to, locale));
+      assert.deepEqual(hrefs, [localizeHref(to, locale), getMobileNavigationHref(localizeHref(to, locale), "2026-11-07")]);
+    }
+    for (const [open, city] of [["now", null], ["all", "nis"]]) {
+      toolbarParams = new URLSearchParams({ open, session: "evening", q: "dj", venue: "old", sort: "distance" });
+      if (city) toolbarParams.set("city", city);
+      toolbarParams.set(from === "/" ? "day" : "date", "2026-12-31");
+      for (outingDate of ["2026-12-31", "2027-01-01"]) {
+        const links = flatten(resolve(toolbarModule.AppToolbar({ showAdminNavigation: true }))).filter(node => node.props?.["data-global-navigation"]);
+        for (const to of outingViews.filter(view => view !== from)) {
+          const views = links.filter(node => node.props.href.split("?")[0] === localizeHref(to, locale));
+          assert.deepEqual(views.map(node => node.props["data-global-navigation"]), ["document", "client"]);
+          const expected = { open };
+          if (from !== "/discover" && to !== "/discover" && outingDate === "2026-12-31") expected.session = "evening";
+          if (city) expected.city = city;
+          for (const link of views) {
+            assert.deepEqual(Object.fromEntries(new URL(link.props.href, "https://eventzeka.com").searchParams), expected);
+          }
+        }
+        for (const link of links) {
+          const target = stripLocalePrefix(link.props.href.split("?")[0]);
+          if (target !== from && outingViews.includes(target)) continue;
+          assert.doesNotMatch(link.props.href, /[?&](open|session)=/);
+        }
+      }
+    }
+  }
 
   const cityWrites = [];
   const picker = loadComponent("components/navigation/city-switcher.tsx", {

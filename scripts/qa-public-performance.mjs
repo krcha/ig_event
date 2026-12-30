@@ -388,10 +388,10 @@ assert.match(
   /getOutingView\(now, selectedDayKey, open\)[\s\S]*loadPublicCalendarEventsWindow\(\{\s*\.\.\.eventWindow,\s*includeEventTaxonomy: true\s*\}\)/,
   "Calendar reads only the shared outing window and discovery metadata.",
 );
-assert.match(outingSource, /fromDate: selectedDate,\s*beforeDate: addDaysToDateKey\(selectedDate, hoursMode === "late" \? 2 : 1\)/,
+assert.match(outingSource, /fromDate: selectedDate,\s*beforeDate: addDaysToDateKey\(selectedDate, overnight \? 2 : 1\)/,
   "Only the late outing extends the ordinary date read past midnight.");
-assert.match(outingSource, /hoursMode === "now" \? getOpenNowEventWindow\(now\)/,
-  "Open now uses its own civil yesterday/today window.");
+assert.match(outingSource, /const overnight = selectedDate === todayDate && schedule.active/,
+  "Open now only reads two dates during the current overnight outing.");
 assert.match(
   read("app/api/calendar/overview/route.ts"),
   /loadPublicCalendarOverviewWindow\(\{ fromDate, beforeDate, q, venue \}\)/,

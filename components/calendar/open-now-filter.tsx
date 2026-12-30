@@ -2,18 +2,18 @@
 
 import { useLocalizedRouter as useRouter, PublicText, LocalizedElement } from "@/components/i18n/public-text";
 import { useEffect, useRef, useTransition } from "react";
-import { Check, Clock3, Loader2, Moon } from "lucide-react";
+import { Check, Clock3, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { OutingMode } from "@/lib/events/outing-visibility";
 import type { AgendaSortMode } from "@/lib/events/agenda-sort-options";
 import { copyCalendarDiscoveryFilters } from "./calendar-discovery-query";
 
-type OpenNowFilterProps = {
+export type OpenNowFilterProps = {
   active: boolean;
   href: string;
-  initialNow: number;
+  refreshAt: number | null;
   selectedSort?: AgendaSortMode;
-  appearance?: "default" | "map" | "chip" | "events";
+  appearance?: "map" | "events" | "discover";
+  disabled?: boolean;
 };
 
 function calendarHoursHref(href: string, selectedSort?: AgendaSortMode) {
@@ -28,11 +28,10 @@ function calendarHoursHref(href: string, selectedSort?: AgendaSortMode) {
   return `${target.pathname}${target.search}`;
 }
 
-export function OutingTimeFilter({ mode, href, selectedSort, refreshAt, appearance = "calendar" }: {
-  mode: OutingMode; href?: string; selectedSort?: AgendaSortMode; refreshAt: number | null; appearance?: "calendar" | "map";
-}) {
+export function OpenNowFilter({ active, href, appearance = "events", disabled, selectedSort, refreshAt }: OpenNowFilterProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const button = useRef<HTMLButtonElement>(null);
   const refreshed = useRef<number | null>(null);
 
   useEffect(() => {
@@ -40,6 +39,8 @@ export function OutingTimeFilter({ mode, href, selectedSort, refreshAt, appearan
     // A hidden tab may miss an event cutoff or the change of outing date.
     const update = () => {
       if (document.hidden || Date.now() < refreshAt || refreshed.current === refreshAt) return;
+      // Discover renders separate mobile and desktop controls. Only the visible one refreshes.
+      if (!button.current?.getClientRects().length) return;
       refreshed.current = refreshAt;
       startTransition(() => router.refresh());
     };
@@ -53,106 +54,40 @@ export function OutingTimeFilter({ mode, href, selectedSort, refreshAt, appearan
     };
   }, [refreshAt, router]);
 
-  if (!href) return null;
   const onMap = appearance === "map";
-  const active = mode === "today" || mode === "late";
-  const late = mode === "late";
-  return (
-    <div data-calendar-time-filter={active} className={cn("flex items-center gap-2", onMap
-      ? "pointer-events-auto max-w-full rounded-2xl border border-border bg-card/95 text-[11px] leading-tight text-foreground shadow-lg"
-      : "mt-1 px-1 text-xs text-muted-foreground")}>
-      {late ? <span className={cn("flex items-center gap-2", onMap && "pl-2.5")}>
-        <Moon aria-hidden="true" size={15} className="shrink-0 text-primary" />
-        <PublicText text="Mesta rade posle 01:01" />
-      </span> : null}
-      <button type="button" aria-busy={pending}
-        className={cn("ml-auto inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-2xl font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-primary", onMap && "px-2.5")}
-        onClick={() => startTransition(() => router.replace(onMap ? href : calendarHoursHref(href, selectedSort), { scroll: false }))}>
-        {pending ? <Loader2 aria-hidden="true" size={15} className="animate-spin motion-reduce:animate-none" /> : null}
-        <PublicText text={active ? "Prikaži sve" : "Vrati filter"} />
-      </button>
-    </div>
-  );
-}
-
-export function OpenNowFilter({ active, href, appearance = "default", selectedSort }: OpenNowFilterProps) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-
-  useEffect(() => {
-    if (!active) {
-      return;
-    }
-    let timeout: ReturnType<typeof setTimeout>;
-    let stopped = false;
-
-    const updateClock = (refreshResults: boolean) => {
-      const currentNow = Date.now();
-      if (refreshResults && document.visibilityState !== "hidden") {
-        startTransition(() => router.refresh());
-      }
-      clearTimeout(timeout);
-      if (!stopped) {
-        timeout = setTimeout(() => updateClock(true), 60_000 - (currentNow % 60_000) + 25);
-      }
-    };
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        updateClock(true);
-      }
-    };
-
-    updateClock(false);
-    document.addEventListener("visibilitychange", onVisibilityChange);
-
-    return () => {
-      stopped = true;
-      clearTimeout(timeout);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
-  }, [active, router]);
-
   return (
     <LocalizedElement as="button"
+      ref={button}
+      disabled={disabled}
       aria-busy={pending}
-      aria-label={appearance === "events" ? "Otvoreno sada" : "Open now"}
       aria-pressed={active}
       className={cn(
-        "inline-flex flex-none items-center whitespace-nowrap rounded-full transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4",
-        appearance === "events" ? "border border-input bg-card text-foreground focus-visible:outline-primary"
-        : appearance === "chip"
-          ? cn("h-9 min-h-9 gap-1.5 border px-2.5 text-xs font-semibold leading-none", active
-            ? "border-[#10141F]/20 bg-[#D5F56B] text-[#10141F] focus-visible:outline-[#D5F56B]"
-            : "border-input bg-card text-foreground hover:border-primary/35 focus-visible:outline-primary")
-          : appearance === "map"
-          ? cn("h-8 min-h-8 gap-1.5 px-2.5 text-[11px] font-medium leading-none shadow-lg", active
+        "inline-flex items-center rounded-full transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4",
+        appearance === "discover"
+          ? cn("h-8 flex-none gap-1.5 border px-3 text-xs font-semibold focus-visible:outline-primary md:h-11 md:rounded-xl",
+            active ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card text-foreground")
+          : onMap
+          ? cn("min-h-8 gap-1.5 px-2.5 py-1 text-[11px] font-medium leading-tight shadow-lg", active
             ? "bg-[#D5F56B] text-[#10141F] ring-2 ring-inset ring-[#10141F]/20 focus-visible:outline-[#D5F56B]"
             : "bg-primary text-primary-foreground ring-1 ring-inset ring-primary-foreground/10 focus-visible:outline-primary")
-          : cn("min-h-11 gap-2 px-3.5 text-xs font-semibold leading-none shadow-[0_4px_16px_-7px_rgba(139,134,251,0.8)]", active
-            ? "bg-[#D5F56B] text-[#10141F] ring-2 ring-inset ring-[#10141F]/20 shadow-[0_4px_16px_-7px_rgba(125,211,168,0.7)] focus-visible:outline-[#D5F56B]"
-            : "bg-primary text-primary-foreground ring-1 ring-inset ring-primary-foreground/15 focus-visible:outline-primary"),
+          : "border border-input bg-card text-foreground focus-visible:outline-primary",
         pending && "cursor-wait",
       )}
       data-calendar-open-now="true"
       data-calendar-open-now-active={active ? "true" : "false"}
       onClick={() => {
-        const targetHref = appearance === "chip" || appearance === "events" ? calendarHoursHref(href, selectedSort) : href;
+        const targetHref = appearance === "events" ? calendarHoursHref(href, selectedSort) : href;
         startTransition(() => router.replace(targetHref, { scroll: false }));
       }}
       type="button"
     >
-      <span aria-hidden="true" className={cn("inline-flex flex-none items-center justify-center", appearance === "default" ? "size-4" : "size-3")}>
-        {pending ? (
-          <Loader2 className="size-full animate-spin motion-reduce:animate-none" />
-        ) : active ? (
-          <Check className="size-full" />
-        ) : appearance === "map" ? (
-          <span className="size-1.5 rounded-full bg-current" />
-        ) : (
-          <Clock3 className="size-full" />
-        )}
+      <span aria-hidden="true" className="inline-flex size-3.5 flex-none items-center justify-center">
+        {pending ? <Loader2 className="size-full animate-spin motion-reduce:animate-none" />
+          : active ? <Check className="size-full" /> : <Clock3 className="size-full" />}
       </span>
-      <span><PublicText text={appearance === "events" ? "Otvoreno sada" : "Open now"} /></span>
+      <span className="text-left leading-tight">
+        <PublicText text="Otvoreno sada" />
+      </span>
     </LocalizedElement>
   );
 }

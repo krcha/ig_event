@@ -117,8 +117,8 @@ assert.match(savedPageSource, /venues:getPublicVenuePage/, "Favourite next event
 assert.match(savedPageSource, /Math\.min\(4, ids\.length\)/, "Favourite lookups must stay bounded in concurrency.");
 assert.match(
   discoverPageLoaderSource,
-  /beforeDate: addDaysToDateKey\(date, 1\),\s*fromDate: date/,
-  "Discover should load an explicitly bounded one-day event window.",
+  /loadPublicCalendarEventsWindow\(view\?\.eventWindow \?\? \{\s*beforeDate: addDaysToDateKey\(date, 1\),\s*fromDate: date/,
+  "Discover should use the bounded outing window and keep a one-day fallback for legacy requests.",
 );
 assert.ok(
   packageJson.scripts["qa:public-event-windows"]?.includes("qa-public-event-windows.mjs"),

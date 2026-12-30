@@ -1,7 +1,7 @@
 import type { OpenNowEventState } from "@/lib/venues/venue-open-now";
 import { PublicText } from "@/components/i18n/public-text";
 
-export const OPEN_NOW_POSSIBLE_LABEL = "Possibly still on - end unconfirmed";
+export const OPEN_NOW_POSSIBLE_LABEL = "Proveri satnicu";
 
 export function OpenNowStatus({ eventId, state }: { eventId: string; state?: OpenNowEventState }) {
   if (state !== "possible") return null;

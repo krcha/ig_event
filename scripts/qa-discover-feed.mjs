@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import ts from "typescript";
 import * as cities from "../lib/events/event-city.ts";
+import * as outing from "../lib/events/outing-visibility.ts";
+import * as publicId from "../lib/convex/public-id.ts";
 import { getDiscoverPageCopy } from "../lib/discover/page-copy.ts";
 import * as dates from "../lib/events/nightlife-date.ts";
 import * as discoverImages from "../lib/discover/discover-image-source.ts";
@@ -44,6 +46,7 @@ function assertDoesNotInclude(source, value, message) {
 
 const discoverPageSource = read("app/(main)/discover/page.tsx");
 const discoverPageLoaderSource = read("lib/discover/feed-page.ts");
+const discoverPostsRouteSource = read("app/api/discover/posts/route.ts");
 {
   const date = "2026-11-17";
   const rows = Array.from({ length: 25 }, (_, i) => ({
@@ -57,12 +60,17 @@ const discoverPageLoaderSource = read("lib/discover/feed-page.ts");
     assert.equal(distinct.distinctListings([show, {...repost,...change}]).length,2);
   rows[4]=show;
   rows.splice(14,0,repost);
+  const reads = [];
   const imports = {
     "@/lib/events/event-city": cities,
+    "@/lib/events/outing-visibility": outing,
     "server-only": {}, "node:crypto": { createHash },
     "@/lib/discover/apify-posts": { enrichDiscoverEventsWithApifyPosts: async events => events },
     "@/lib/discover/discover-image-source": discoverImages, "@/lib/events/nightlife-date": dates,
-    "@/lib/events/public-events": { loadPublicCalendarEventsWindow: async () => ({ events: rows }) },
+    "@/lib/events/public-events": { loadPublicCalendarEventsWindow: async window => {
+      reads.push(window);
+      return { events: rows };
+    } },
     "@/lib/discover/distinct-listings": distinct,
     "@/lib/discover/mobile-event": mobileEvent, "@/lib/taxonomy/event-categories": categories,
     "@/lib/events/event-session": sessions, "@/lib/events/event-time-presentation": presentation,
@@ -71,6 +79,9 @@ const discoverPageLoaderSource = read("lib/discover/feed-page.ts");
   const code = ts.transpileModule(discoverPageLoaderSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   new Function("require", "exports", code)(name => imports[name], api);
   const first = await api.loadDiscoverEventsPage(date, 1);
+  assert.deepEqual(reads[0], { fromDate: date, beforeDate: "2026-11-18" });
+  assert.deepEqual(first.possibleEventIds, []);
+  assert.equal(first.refreshAt, null);
   const firstDesktop = await first.desktop;
   const cursor = firstDesktop.events.at(-1)._id;
   const second = await api.loadDiscoverEventsAfter(date, cursor, first.revision);
@@ -106,8 +117,87 @@ const discoverPageLoaderSource = read("lib/discover/feed-page.ts");
   assert.equal((await api.loadDiscoverEventsPage(date, 1, "nis")).totalEvents, 0);
   assert.match(getDiscoverPageCopy(date, date, "sr", "novi-sad").title, /Novi Sad/);
   assert.doesNotMatch(JSON.stringify(getDiscoverPageCopy(date, date, "en", "all")), /Belgrade/);
+
+  const tomorrow = "2026-11-18";
+  const hours = end => ({ hoursJson: JSON.stringify({
+    version: 1, source: "manual", timezone: "Europe/Belgrade",
+    weekly: [{ day: 2, closed: false, windows: [{ day: 2, start: "12:00", end, spansNextDay: true }] }],
+  }) });
+  const scheduled = { ...show, time: "14:00-05:00", venueHours: hours("06:00") };
+  const unknown = { ...show, _id: "unknown", time: undefined, timeStatus: "unknown" };
+  const starts = Array.from({ length: 11 }, (_, i) => ({
+    ...show, _id: String(i + 20).padStart(32, "0"), title: "Starts " + i, time: "14:00",
+  }));
+  const endOnly = { ...unknown, _id: "end-only", time: "do 01:15" };
+  const midnight = { ...show, _id: "midnight", date: tomorrow, time: "00:20" };
+  rows.splice(0, rows.length,
+    visitors[0], { ...scheduled, _id: "closed", venueHours: hours("01:00") }, scheduled,
+    { ...show, _id: "ended", time: "20:00-01:00" }, unknown, ...starts, endOnly,
+    { ...starts[0], _id: "repeat" }, midnight, { ...show, _id: "next-night", date: tomorrow });
+  let now = Date.parse("2026-11-18T01:05:00+01:00");
+  const view = outing.getOutingView(now, date);
+  const night = await api.loadDiscoverEventsPage(date, 1, "belgrade", view);
+  const desktop = await night.desktop;
+  const ids = events => events.map(event => event._id);
+  const expected = [scheduled, unknown, ...starts, endOnly, midnight];
+  assert.deepEqual(reads.at(-1), { fromDate: date, beforeDate: "2026-11-19" });
+  assert.equal(night.refreshAt, Date.parse("2026-11-18T01:15:00+01:00"));
+  assert.deepEqual(night.possibleEventIds, ids(expected.slice(1)), "Uncertainty covers all pages in the selected city.");
+  assert.equal(night.totalEvents, expected.length);
+  assert.equal(night.totalPages, 2);
+  assert.deepEqual(ids(night.mobileEvents), ids(expected));
+  assert.deepEqual(ids(desktop.distanceEvents), ids(expected));
+  assert.deepEqual(ids(desktop.events), ids(expected.slice(0, 12)),
+    "Filter before deduplication so a closed row cannot mask an eligible listing.");
+  const full = await api.loadDiscoverEventsPage(date, 1, "belgrade", outing.getOutingView(now, date, "all"));
+  assert.deepEqual(full.possibleEventIds, []);
+  assert.deepEqual(ids(full.mobileEvents), ["closed", "ended", ...ids(expected.slice(1))]);
+
+  const route = {};
+  const routeImports = {
+    ...imports, "next/server": { NextResponse: Response }, "@/lib/convex/public-id": publicId,
+    "@/lib/discover/feed-page": api, "@/lib/events/selected-city-server": { getSelectedCity: async city => city ?? "belgrade" },
+    "@/lib/http/compressed-json": { publicJsonResponse: data => Response.json(data) },
+  };
+  const routeCode = ts.transpileModule(discoverPostsRouteSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  new Function("require", "exports", "Date", routeCode)(name => routeImports[name], route, class extends Date { static now() { return now; } });
+  function batch(patch = {}) {
+    const searchParams = new URLSearchParams({ date, city: "belgrade", open: "now", after: desktop.events.at(-1)._id,
+      revision: night.revision, ...patch });
+    return route.GET({ nextUrl: { searchParams } });
+  }
+  const next = await batch();
+  assert.equal(next.status, 200);
+  assert.deepEqual(ids((await next.json()).events), ids(expected.slice(12)));
+  assert.deepEqual(reads.at(-1), view.eventWindow);
+  assert.equal((await batch({ open: "all" })).status, 409);
+  assert.equal((await batch({ open: "all", revision: full.revision, after: (await full.desktop).events.at(-1)._id })).status, 200);
+  const beforeInvalid = reads.length;
+  for (const invalid of [{ open: "later" }, { city: "invalid" }, { date: "2026-11-31" }, { after: "" }, { revision: "bad" }]) {
+    assert.equal((await batch(invalid)).status, 400);
+  }
+  assert.equal((await batch({ date: tomorrow })).status, 409);
+  assert.equal(reads.length, beforeInvalid, "Invalid requests and stale outing dates must not issue a read.");
+  const savedHours = scheduled.venueHours;
+  delete scheduled.venueHours;
+  assert.equal((await batch()).status, 409, "A change to uncertainty alone invalidates the initial labels.");
+  scheduled.venueHours = savedHours;
+  now = Date.parse("2026-11-18T01:15:00+01:00");
+  assert.equal((await batch()).status, 409, "An expiring programme invalidates a pending cursor.");
+
+  rows.splice(0, rows.length, { ...show, _id: "finished", time: "10:00-16:00" },
+    unknown, starts[0], { ...endOnly, time: "do 16:01" }, scheduled, midnight);
+  const dayNow = Date.parse("2026-11-17T16:00:00+01:00");
+  const day = await api.loadDiscoverEventsPage(date, 1, "belgrade", outing.getOutingView(dayNow, date));
+  const dayIds = ids([unknown, starts[0], endOnly, scheduled]);
+  assert.deepEqual(ids(day.mobileEvents), dayIds);
+  assert.deepEqual(ids((await day.desktop).events), dayIds);
+  assert.deepEqual(day.possibleEventIds, dayIds.slice(0, 3));
+  assert.equal(day.refreshAt, Date.parse("2026-11-17T16:01:00+01:00"));
+  const dayAll = await api.loadDiscoverEventsPage(date, 1, "belgrade", outing.getOutingView(dayNow, date, "all"));
+  assert.deepEqual(ids(dayAll.mobileEvents), ["finished", ...dayIds]);
+  assert.deepEqual(dayAll.possibleEventIds, []);
 }
-const discoverPostsRouteSource = read("app/api/discover/posts/route.ts");
 const discoverErrorSource = read("app/(main)/discover/error.tsx");
 const discoverFeedSource = read("components/discover/discover-feed.tsx");
 const desktopStyles = read("components/discover/desktop-discover.module.css");
@@ -221,7 +311,7 @@ assertIncludes(
 );
 assertIncludes(
   discoverPageLoaderSource,
-  "getDayRevision(result.events, city) !== revision",
+  "result.revision !== revision",
   "Discover should reject a changed day ordering rather than skip newly approved posts.",
 );
 assertIncludes(

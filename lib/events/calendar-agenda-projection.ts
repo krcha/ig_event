@@ -15,11 +15,12 @@ export function projectCalendarAgendaEvents(
   lateOutingDate?: string,
 ): CalendarAgendaEvent[] {
   return events.map(event => {
-    const presentation = resolveEventTimePresentation(event);
+    const openNowState = states.get(event._id);
+    const presentation = resolveEventTimePresentation(event, { inferEnd: !openNowState });
     const hours = presentation.kind === "unknown" ? presentation : resolveEventTimePresentation({
       date: lateOutingDate ?? event.date, venueHours: event.venueHours,
     });
-    const time = normalizeEventTime(event.time);
+    const time = presentation.kind === "event" ? normalizeEventTime(event.time) : undefined;
     const row = { ...event };
     delete row.description;
     delete row.venueHours;
@@ -35,11 +36,11 @@ export function projectCalendarAgendaEvents(
       venueHoursLabel: hours.venueHoursLabel ?? null,
       band: getCalendarTimeBandKey(event),
       presentation,
-      timeParts: {
+      timeParts: time ? {
         startLabel: event.displayTimeStart ?? time.startLabel,
-        endLabel: event.displayTimeStart ? event.displayTimeEnd ?? presentation.endLabel : time.endLabel ?? presentation.endLabel,
-      },
-      openNowState: states.get(event._id),
+        endLabel: event.displayTimeEnd ?? time.endLabel ?? presentation.endLabel,
+      } : {},
+      openNowState,
     };
   });
 }

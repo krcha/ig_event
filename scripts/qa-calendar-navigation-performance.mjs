@@ -123,7 +123,7 @@ function nodes(tree, predicate) {
     assert.equal(nodes(filter, node => node.props?.["data-city-filter"]).length, 0);
   }
   for (const expanded of [false, true, false]) {
-    const toolbar = EventsToolbar({ sortMode: "popularity", openNowActive: true, openNowHref: "/", hoursMode: "now", refreshAt: null, now: 0 });
+    const toolbar = EventsToolbar({ sortMode: "popularity", openNowActive: true, openNowHref: "/", refreshAt: null });
     const toggle = nodes(toolbar, node => node.props?.["aria-controls"])[0];
     assert.equal(toggle.props["aria-expanded"], expanded);
     assert.equal(Boolean(toggle.props["data-filters-active"]), params.has("venue"));
@@ -131,10 +131,8 @@ function nodes(tree, predicate) {
     const openNow = nodes(toolbar, node => node.type === "OpenNowFilter");
     assert.equal(openNow.length, 1);
     assert.equal(openNow[0].props.selectedSort, "popularity");
-    const late = nodes(toolbar, node => node.type === "OutingTimeFilter");
-    assert.equal(late.length, 1);
-    assert.equal(late[0].props.href, undefined);
-    assert.equal(late[0].props.selectedSort, "popularity");
+    assert.equal(openNow[0].props.active, true);
+    assert.equal(nodes(toolbar, node => node.type === "OutingTimeFilter").length, 0, "Only one time toggle.");
     const sort = nodes(toolbar, node => node.props?.["data-calendar-sort-select"])[0];
     assert.deepEqual(nodes(sort, node => node.type === "option").map(node => node.props.value), ["time", "popularity", "venue", "distance"]);
     assert.equal(nodes(toolbar, node => node.type === "CalendarVenueSelect").length, Number(expanded));
@@ -146,7 +144,7 @@ function nodes(tree, predicate) {
 
 {
   let target;
-  const { OpenNowFilter, OutingTimeFilter } = compile("components/calendar/open-now-filter.tsx", {
+  const { OpenNowFilter } = compile("components/calendar/open-now-filter.tsx", {
     react: { useEffect() {}, useRef: current => ({ current }), useTransition: () => [false, run => run()] },
     "@/components/i18n/public-text": {
       LocalizedElement: localizedComponents.LocalizedElement, PublicText: localizedComponents.PublicText,
@@ -163,22 +161,22 @@ function nodes(tree, predicate) {
     assert.equal(target.searchParams.get("city"), "novi-sad");
     assert.equal(target.searchParams.get("sort"), "popularity", "Open now retains a sort selection while navigation is pending.");
     globalThis.window.location = new URL("/?city=nis&category=party&sort=venue&q=dj", seo.SITE_ORIGIN);
-    assert.equal(OutingTimeFilter({ mode: "all" }), null);
     function labels(tree) {
       if (typeof tree === "string") return [tree];
       if (Array.isArray(tree)) return tree.flatMap(labels);
       return tree?.props?.children ? labels(tree.props.children) : [];
     }
-    for (const appearance of ["calendar", "map"]) {
-      for (const mode of ["today", "all", "late"]) {
-        const control = OutingTimeFilter({ appearance, mode, href: "/", refreshAt: null });
-        const action = mode === "all" ? "Vrati filter" : "Prikaži sve";
-        assert.equal(control.props.title, undefined);
-        assert.deepEqual(labels(control),
-          mode === "late" ? ["Mesta rade posle 01:01", action] : [action]);
+    for (const appearance of ["events", "map", "discover"]) {
+      for (const active of [true, false]) {
+        const href = (appearance === "events" ? "/" : "/" + appearance) + "?open=" + (active ? "all" : "now");
+        const control = OpenNowFilter({ appearance, active, href, refreshAt: null });
+        assert.equal(control.props["aria-pressed"], active);
+        assert.deepEqual(labels(control), ["Otvoreno sada"]);
+        control.props.onClick();
+        assert.equal(target.searchParams.get("open"), active ? "all" : "now");
       }
     }
-    const late = OutingTimeFilter({ mode: "today", href: "/?day=2026-10-31&open=all", selectedSort: "popularity" });
+    const late = OpenNowFilter({ active: true, href: "/?day=2026-10-31&open=all", selectedSort: "popularity" });
     nodes(late, node => node.type === "button")[0].props.onClick();
     assert.deepEqual(Object.fromEntries(target.searchParams), {
       day: "2026-10-31", open: "all", city: "nis", category: "party", q: "dj", sort: "popularity",
@@ -219,6 +217,7 @@ assert.equal(events[0].description, "For ages 5-8. Art workshop.", "Compact proj
     { _id: "split", venueHours: hours([{ day: 6, start: "10:00", end: "18:00" }, { day: 6, start: "20:00", end: "02:00", spansNextDay: true }]) },
     { _id: "all-day", venueHours: hours([{ day: 6, start: "00:00", end: "00:00", spansNextDay: true }]) },
     { _id: "missing-hours", title: "Coffee matinee", eventType: "nightlife" },
+    { _id: "end-only", displayTimeEnd: "03:00" },
     { _id: "different-weekday", date: "2026-11-01", venueHours: hours([{ day: 6, start: "20:00", end: "02:00", spansNextDay: true }]) },
     { _id: "announced", time: "21:00-23:00", timeStatus: "confirmed", venueHours: hours([{ day: 6, start: "20:00", end: "02:00", spansNextDay: true }]) },
     { _id: "start-only", time: "21:00", timeStatus: "confirmed", venueHours: hours([{ day: 6, start: "20:00", end: "02:00", spansNextDay: true }]) },
@@ -226,6 +225,13 @@ assert.equal(events[0].description, "For ages 5-8. Art workshop.", "Compact proj
     { _id: "first-session", time: "17:00", timeStatus: "confirmed", venueHours: hours([{ day: 6, start: "10:00", end: "18:00" }, { day: 6, start: "20:00", end: "02:00", spansNextDay: true }]) },
   ].map(event => ({ title: event._id, venue: "Place", venueLocation: "Beograd", date: "2026-10-31", timeStatus: "unknown", ...event }));
   const compact = projection.projectCalendarAgendaEvents(fallbackEvents, new Map(), new Map());
+  const filtered = projection.projectCalendarAgendaEvents(fallbackEvents, new Map(),
+    new Map([["first-session", "possible"], ["start-only", "possible"]]));
+  for (const id of ["first-session", "start-only"]) {
+    const row = filtered.find(event => event._id === id);
+    assert.equal(row.timeParts.endLabel, undefined, "Open now must not give a start-only event an inferred end.");
+    assert.equal(row.presentation.label, row.timeParts.startLabel);
+  }
   const VirtualAgendaList = Object.assign(({ items, children }) => items.map(children), { qaRender: true });
   const { CalendarAgenda } = compile("components/calendar/calendar-agenda.tsx", {
     react: { useMemo: cb => cb(), useState: value => [value, () => {}], useEffect: () => {} },
@@ -251,7 +257,7 @@ assert.equal(events[0].description, "For ages 5-8. Art workshop.", "Compact proj
     "Calendar payloads must omit guessed times, including parties without a start time.");
   assert.equal(nodes(tree, node => node.props?.["data-time-source"] === "estimate").length, 0);
   assert.doesNotMatch(text(row("missing-hours")), /Okvirno|nije potvrđena|09:00–12:00/iu);
-  assert.equal(timeBlock("hours").props["aria-label"], "Vreme nije najavljeno");
+  assert.equal(timeBlock("hours").props["aria-label"], "Početak nije najavljen");
   assert.equal(venueHours("hours"), "Radno vreme mesta: 20:00–02:00");
   assert.equal(venueHours("split"), "Radno vreme mesta: 10:00–18:00, 20:00–02:00");
   assert.equal(venueHours("all-day"), "Radno vreme mesta: 24 h");
@@ -262,6 +268,9 @@ assert.equal(events[0].description, "For ages 5-8. Art workshop.", "Compact proj
   for (const id of ["missing-hours", "different-weekday", "announced", "start-only"]) assert.equal(venueHours(id), "");
   assert.equal(timeBlock("announced").props["data-time-source"], "event");
   assert.equal(text(timeBlock("announced")), "21:0023:00");
+  assert.equal(text(timeBlock("end-only")), "do 03:00");
+  assert.equal(timeBlock("end-only").props["aria-label"], "do 03:00");
+  assert.equal(timeBlock("end-only").props["data-time-source"], "event");
   assert.equal(text(timeBlock("start-only")), "21:0002:00");
   assert.match(timeBlock("start-only").props["aria-label"], /Pretpostavljeni završetak.*02:00/);
   assert.equal(nodes(timeBlock("start-only"), node => node.props?.["data-inferred-end"] === "true").length, 1);
@@ -568,45 +577,53 @@ const canonicalAgenda = JSON.stringify(agendas[0].props.events);
       const props = type => nodes(tree, node => node.type === type)[0].props;
       const agenda = props("CalendarAgenda");
       const view = getEventMapView(Date.now(), params.day, params.open);
-      assert.equal(props("EventsToolbar").hoursMode, view.hoursMode);
+      assert.equal(props("EventsToolbar").openNowActive, view.openNowActive);
       assert.deepEqual(agenda.events.map(event => event._id).sort(),
         outing.selectOutingEvents(pageEvents, view).events.map(event => event._id).sort(),
         "Map and calendar must agree on which events qualify.");
       return { agenda, week: props("MobileWeekCalendar"), toolbar: props("EventsToolbar") };
     };
     const before = await renderAt("2026-10-31T22:30:59Z");
-    assert.equal(before.toolbar.hoursMode, "today");
+    assert.equal(before.toolbar.openNowActive, true);
     assert.equal(before.toolbar.refreshAt, Date.parse("2026-10-31T22:31:00Z"));
-    assert.deepEqual(before.agenda.events.map(event => event._id), ["matinee", "evening", "too-early", "venue-0101", "unknown"]);
-    for (const [instant, ids] of [
-      ["2026-10-31T22:31:00Z", ["evening", "unknown", "overnight"]],
-      ["2026-10-31T23:02:00Z", ["unknown", "overnight"]],
-      ["2026-11-01T01:00:00Z", []],
+    assert.equal(before.agenda.events.length, 5);
+    assert.equal((await renderAt("2026-10-31T22:30:59Z", { open: "all" })).agenda.events.length, 6);
+    for (const [instant, ids, refresh] of [
+      ["2026-10-31T22:31:00Z", ["matinee", "evening", "unknown", "venue-0101", "overnight"], "2026-11-01T00:00:00Z"],
+      ["2026-10-31T23:02:00Z", ["matinee", "evening", "unknown", "venue-0101", "overnight"], "2026-11-01T00:00:00Z"],
+      ["2026-11-01T00:00:00Z", ["matinee", "evening", "unknown", "venue-0101", "overnight"], "2026-11-01T00:01:00Z"],
+      ["2026-11-01T00:01:00Z", ["matinee", "evening", "unknown", "overnight"], "2026-11-01T00:02:00Z"],
+      ["2026-11-01T01:00:00Z", ["matinee", "unknown", "overnight"], "2026-11-01T02:00:00Z"],
+      ["2026-11-01T02:00:00Z", [], "2026-11-01T06:00:00Z"],
     ]) {
       const auto = await renderAt(instant);
       assert.deepEqual(dayReadWindows.at(-1), { fromDate: "2026-10-31", beforeDate: "2026-11-02", includeEventTaxonomy: true });
-      assert.equal(auto.toolbar.hoursMode, "late");
-      if (ids.length === 3) assert.equal(auto.toolbar.refreshAt, Date.parse("2026-10-31T23:02:00Z"));
+      assert.equal(auto.toolbar.openNowActive, true);
+      assert.equal(auto.toolbar.refreshAt, Date.parse(refresh));
       assert.equal(auto.week.selectedDayKey, "2026-10-31");
-      assert.deepEqual(auto.agenda.events.map(event => event._id), ids);
-      assert.ok(auto.agenda.events.every(event => event.venueHoursLabel === "18:00–03:00" && !event.venueHours));
+      assert.deepEqual(auto.agenda.events.map(event => event._id).sort(), [...ids].sort());
+      assert.ok(auto.agenda.events.every(event => event.venueHoursLabel === (event._id === "venue-0101" ? "18:00–01:01" : "18:00–03:00") && !event.venueHours));
+      for (const event of auto.agenda.events) assert.equal(event.openNowState, event._id === "evening" ? "active" : "possible");
       assert.equal(auto.agenda.hasActiveFilters, true);
-      assert.equal(auto.agenda.openNowActive, false);
+      assert.equal(auto.agenda.openNowActive, true);
+      assert.equal(auto.week.days.find(day => day.dayKey === "2026-10-31").eventCount, ids.length);
       assert.ok(auto.week.days.every(day => !new URL(day.href, seo.SITE_ORIGIN).searchParams.has("open")));
-      for (const href of [auto.toolbar.timeFilterHref, auto.agenda.clearFiltersHref]) {
+      for (const href of [auto.toolbar.openNowHref, auto.agenda.clearFiltersHref]) {
         const params = new URL(href, seo.SITE_ORIGIN).searchParams;
         assert.equal(params.get("open"), "all");
         const all = await renderAt(instant, Object.fromEntries(params));
-        assert.equal(all.agenda.events.length, 6);
-        assert.equal(all.toolbar.hoursMode, "all");
+        assert.equal(all.agenda.events.length, 7);
+        assert.ok(all.agenda.events.every(event => !event.openNowState));
+        assert.equal(all.toolbar.openNowActive, false);
+        assert.equal(new URL(all.toolbar.openNowHref, seo.SITE_ORIGIN).searchParams.get("open"), "now");
       }
       const tomorrow = await renderAt(instant, { month: "2026-11", day: "2026-11-01" });
-      assert.equal(tomorrow.toolbar.hoursMode, "day");
+      assert.equal(tomorrow.toolbar.openNowActive, false);
       assert.equal(tomorrow.agenda.events.length, 2);
-      assert.equal((await renderAt(instant, { open: "now" })).toolbar.hoursMode, "now");
+      assert.deepEqual((await renderAt(instant, { open: "now" })).agenda.events, auto.agenda.events);
     }
     const morning = await renderAt("2026-11-01T06:00:00Z");
-    assert.equal(morning.toolbar.hoursMode, "today");
+    assert.equal(morning.toolbar.openNowActive, true);
     assert.equal(morning.week.selectedDayKey, "2026-11-01");
   } finally { Date.now = savedNow; }
   pageEvents = events;

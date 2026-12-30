@@ -93,8 +93,8 @@ test("Google 24/7 stays open through the final minute and next midnight", () => 
   ]) {
     const now = Date.parse(instant);
     assert.equal(isVenueOpenNow(venueHours, now), true, instant);
-    assert.equal(matchesOpenNowEvent({ date: outingDate, time: "22:00-23:00", venueHours }, now), true,
-      `An always-open venue remains available after its announced event ending: ${instant}.`);
+    assert.equal(matchesOpenNowEvent({ date: outingDate, time: "22:00-23:00", venueHours }, now), false,
+      `An ended programme is filtered even at an always-open venue: ${instant}.`);
     assert.equal(matchesOpenNowEvent({ date: "2026-10-28", venueHours }, now), false,
       "A 24/7 schedule must not revive an earlier outing.");
   }

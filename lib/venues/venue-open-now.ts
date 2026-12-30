@@ -7,7 +7,7 @@ import {
   type VenueHoursCacheFields,
   type VenueHoursWindow,
 } from "@/lib/venues/venue-hours-cache";
-import { normalizeEventTime } from "../events/event-time.ts";
+import { normalizeEventTime, resolveEventTimeDisplay, type EventTimeDisplayInput } from "../events/event-time.ts";
 import {
   addDaysToDateKey,
   getNightlifeDefaultDateKey,
@@ -69,8 +69,10 @@ function spansMidnight(window: VenueHoursWindow): boolean {
   return window.spansNextDay === true || readMinutes(window.end) <= readMinutes(window.start);
 }
 
-function readOpeningHours(venueHours: VenueHoursCacheFields | null | undefined) {
-  const hours = parseVenueHoursJson(venueHours?.hoursJson);
+function readOpeningHours(
+  venueHours: VenueHoursCacheFields | null | undefined,
+  hours = parseVenueHoursJson(venueHours?.hoursJson),
+) {
   if (!hours || !keepsLastKnownHours(hours.source) ||
     (venueHours?.hoursSource && venueHours.hoursSource !== hours.source) ||
     hours.timezone !== BELGRADE_TIMEZONE ||
@@ -142,15 +144,36 @@ export function getProgrammeInterval(event: { date: string; time?: string }) {
   const date = readDateMinutes(event.date);
   const { startLabel, endLabel } = normalizeEventTime(event.time);
   if (date === null || !startLabel) return;
+  return programmeFromLabels(event.date, date, startLabel, endLabel);
+}
+
+function programmeFromLabels(dateKey: string, date: number, startLabel: string, endLabel?: string) {
   const startMinutes = readMinutes(startLabel);
   const start = resolveBelgradeInstant(date + startMinutes, "start");
   if (start === null) return;
   const outing = startMinutes < NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR * 60
-    ? addDaysToDateKey(event.date, -1) : event.date;
+    ? addDaysToDateKey(dateKey, -1) : dateKey;
   if (!endLabel) return { start, outing };
   const endMinutes = readMinutes(endLabel);
   const end = resolveBelgradeInstant(date + endMinutes + (endMinutes <= startMinutes ? DAY_MINUTES : 0), "end");
-  if (end !== null) return { start, end, outing };
+  return { start, end: end ?? undefined, outing };
+}
+
+export function getOutingProgramme(event: EventTimeDisplayInput): { outing: string; start?: number; end?: number } {
+  const date = readDateMinutes(event.date);
+  const { startLabel, endLabel } = resolveEventTimeDisplay(event);
+  if (date !== null && startLabel) {
+    const interval = programmeFromLabels(event.date, date, startLabel, endLabel);
+    if (interval) return interval;
+  }
+  if (date !== null && !startLabel && endLabel) {
+    // "Until 03:00" describes the end of the listed night, never a 03:00 start.
+    const minutes = readMinutes(endLabel);
+    const nextMorning = minutes <= NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR * 60;
+    const end = resolveBelgradeInstant(date + minutes + (nextMorning ? DAY_MINUTES : 0), "end");
+    return { outing: event.date, end: end ?? undefined };
+  }
+  return { outing: event.date };
 }
 
 function getOpeningIntervals(
@@ -253,20 +276,6 @@ function resolveVenueOpeningForEventStart(options: {
   }) ?? null;
 }
 
-function hasKnownHoursForDate(
-  venueHours: VenueHoursCacheFields | null | undefined,
-  date: string,
-): boolean {
-  const hours = readOpeningHours(venueHours);
-  const dateMinutes = readDateMinutes(date);
-  if (!hours || dateMinutes === null) {
-    return false;
-  }
-  const weekday = new Date(dateMinutes * 60_000).getUTCDay();
-  return hoursForMonth(hours, Number(date.slice(5, 7))).some((day) => day.day === weekday &&
-    (day.closed || day.windows.some((window) => window.day === weekday)));
-}
-
 function getOpeningState(
   venueHours: VenueHoursCacheFields | null | undefined,
   now: Date | number,
@@ -336,28 +345,29 @@ export function getLateOutingSchedule(now: number) {
   const night = readMinutes("23:31");
   const late = minuteOfDay >= night;
   const active = late || minuteOfDay < morning;
-  // The same outing uses the same local 01:01 on both sides of midnight.
+  // The same outing uses the same local 01:00 on both sides of midnight.
   const midnight = readDateMinutes(date)! + (late ? DAY_MINUTES : 0);
   return {
     active,
-    venueCutoff: active ? resolveBelgradeInstant(midnight + readMinutes("01:01"), "end") : null,
+    venueCutoff: active ? resolveBelgradeInstant(midnight + readMinutes("01:00"), "end") : null,
     refreshAt: resolveBelgradeInstant(midnight + (active ? morning : night), "start"),
   };
 }
 
 // A missing schedule is different from an explicitly closed venue. Keep
 // overnight shifts intact, even when a provider splits them at midnight.
-export function getOutingVenueIntervals(
+function getOutingVenueIntervals(
   venueHours: VenueHoursCacheFields | null | undefined,
   outing: string,
   now: number,
-): OpeningInterval[] | null {
-  const hours = readOpeningHours(venueHours);
+): { shifts: OpeningInterval[]; known: boolean } | "event-only" | null {
+  const raw = parseVenueHoursJson(venueHours?.hoursJson);
+  const status = getVenueOperatingStatus(raw, now);
+  if (status && status !== "needs_review") return { shifts: [], known: true };
+  const hours = readOpeningHours(venueHours, raw);
   const date = readDateMinutes(outing);
-  if (!hours || date === null) return null;
-  const status = getVenueOperatingStatus(hours, now);
-  if (status && status !== "needs_review") return [];
-  if (hours.eventOnly || status === "needs_review") return null;
+  if (!hours || date === null || status === "needs_review") return null;
+  if (hours.eventOnly) return "event-only";
 
   const morning = date + NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR * 60;
   const shifts: OpeningInterval[] = [];
@@ -365,54 +375,71 @@ export function getOutingVenueIntervals(
     if (interval.end <= morning || interval.start >= morning + DAY_MINUTES) continue;
     const start = resolveBelgradeInstant(interval.start, "start");
     const end = resolveBelgradeInstant(interval.end, "end");
-    if (start !== null && end !== null) shifts.push({ start, end });
+    if (start === null || end === null) return null;
+    shifts.push({ start, end });
   }
-  if (shifts.length) return shifts;
   const weekday = new Date(date * 60_000).getUTCDay();
-  const known = hoursForMonth(hours, Number(outing.slice(5, 7))).find(day => day.day === weekday);
-  return known?.closed || known?.windows.length ? [] : null;
+  const day = hoursForMonth(hours, Number(outing.slice(5, 7))).find(day => day.day === weekday);
+  // An adjacent day's shift only proves its own hours. For example, Friday
+  // until 08:00 tells us nothing about Saturday evening if Saturday is missing.
+  const known = Boolean(day?.closed || day?.windows.length || shifts.some(shift =>
+    shift.start <= now && getBelgradeNow(shift.start).date > outing));
+  return { shifts, known };
 }
 
 export type OpenNowEventState = "active" | "possible" | "inactive";
 
-export function getOpenNowEventState(
-  event: { date?: string | null; time?: string | null; venueHours?: VenueHoursCacheFields | null },
-  now: Date | number = Date.now(),
-): OpenNowEventState {
-  const nowTimestamp = now instanceof Date ? now.getTime() : now;
-  const dateMinutes = readDateMinutes(event.date);
-  if (!Number.isFinite(nowTimestamp) || dateMinutes === null) {
-    return "inactive";
-  }
+// Evaluate each distinct venue schedule once per result set. Unknown hours
+// keep the listing visible but never supply proof that a venue is open.
+export function createOpenNowFilter(now: number, outing: string, cutoff: number) {
+  const schedules = new Map<string, ReturnType<typeof getOutingVenueIntervals>>();
+  let nextChange = Infinity;
 
-  const eventTime = normalizeEventTime(event.time);
-  const eventNightlifeDate = eventTime.startLabel &&
-    readMinutes(eventTime.startLabel) < NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR * 60
-    ? addDaysToDateKey(event.date!, -1)
-    : event.date;
-  if (eventNightlifeDate !== getNightlifeDefaultDateKey(new Date(nowTimestamp))) {
-    return "inactive";
+  function stateFor(event: EventTimeDisplayInput): OpenNowEventState {
+    const { start, end, outing: programmeDate } = getOutingProgramme(event);
+    if (programmeDate !== outing || (end !== undefined && end <= cutoff)) return "inactive";
+
+    const hours = event.venueHours;
+    const key = JSON.stringify([hours?.hoursSource, hours?.hoursTimezone, hours?.hoursJson]);
+    if (!schedules.has(key)) schedules.set(key, getOutingVenueIntervals(hours, outing, now));
+    const schedule = schedules.get(key);
+    if (schedule === "event-only" && start !== undefined && start > now) {
+      nextChange = Math.min(nextChange, start);
+      return "inactive";
+    }
+    let confirmed = schedule === "event-only";
+    if (schedule && schedule !== "event-only") {
+      // Match the shift covering now, even for an early start or a reopening.
+      // A later shift cannot bridge a gap or extend an earlier closing.
+      const shift = schedule.shifts.find(window => window.end > now);
+      if (!shift || shift.start > now) {
+        if (shift) nextChange = Math.min(nextChange, shift.start);
+        if (schedule.known) return "inactive";
+      } else {
+        nextChange = Math.min(nextChange, shift.end);
+        if (shift.end <= cutoff) return "inactive";
+        confirmed = start !== undefined && start < shift.end;
+      }
+    }
+    if (end !== undefined) nextChange = Math.min(nextChange, end);
+    return confirmed && start !== undefined && end !== undefined ? "active" : "possible";
   }
-  const state = getOpeningState(event.venueHours, now);
-  if (state?.operatingStatus) {
-    return state.operatingStatus === "needs_review" ? "possible" : "inactive";
-  }
-  if (state?.eventOnly) {
-    const interval = getProgrammeInterval({ date: event.date!, time: event.time ?? undefined });
-    if (interval && (interval.start > nowTimestamp || (interval.end !== undefined && interval.end <= nowTimestamp))) return "inactive";
-    return interval?.end === undefined ? "possible" : "active";
-  }
-  if (state?.open) {
-    return "active";
-  }
-  return state && hasKnownHoursForDate(event.venueHours, state.current.date)
-    ? "inactive"
-    : "possible";
+  return { stateFor, get nextChange() { return nextChange; } };
 }
 
-export function matchesOpenNowEvent(
-  event: { date?: string | null; time?: string | null; venueHours?: VenueHoursCacheFields | null },
+type OpenNowEvent = Omit<EventTimeDisplayInput, "date"> & { date?: string | null };
+
+export function getOpenNowEventState(
+  event: OpenNowEvent,
   now: Date | number = Date.now(),
-): boolean {
-  return getOpenNowEventState(event, now) === "active";
+): OpenNowEventState {
+  const instant = Number(now);
+  if (!Number.isFinite(instant) || !event.date || readDateMinutes(event.date) === null) return "inactive";
+  const outing = getNightlifeDefaultDateKey(new Date(instant));
+  const cutoff = Math.max(instant, getLateOutingSchedule(instant).venueCutoff ?? instant);
+  return createOpenNowFilter(instant, outing, cutoff).stateFor({ ...event, date: event.date });
+}
+
+export function matchesOpenNowEvent(event: OpenNowEvent, now: Date | number = Date.now()): boolean {
+  return getOpenNowEventState(event, now) !== "inactive";
 }

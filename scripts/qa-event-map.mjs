@@ -53,11 +53,12 @@ assert.equal(buildEventMapHref(undefined), "/map");
 assert.equal(buildEventMapHref(undefined, { openNow: true }), "/map?open=now");
 assert.equal(buildEventMapHref(undefined, { showAll: true, city: "nis", session: "evening" }), "/map?open=all&city=nis&session=evening");
 for (const [instant, mode, date] of [
-  ["2026-10-16T23:30:59+02:00", "today", "2026-10-16"],
+  ["2026-10-16T12:00:00+02:00", "now", "2026-10-16"],
+  ["2026-10-16T23:30:59+02:00", "now", "2026-10-16"],
   ["2026-10-16T23:31:00+02:00", "late", "2026-10-16"],
   ["2026-10-17T00:30:00+02:00", "late", "2026-10-16"],
   ["2026-10-17T06:59:59+02:00", "late", "2026-10-16"],
-  ["2026-10-17T07:00:00+02:00", "today", "2026-10-17"],
+  ["2026-10-17T07:00:00+02:00", "now", "2026-10-17"],
 ]) {
   const now = Date.parse(instant);
   const view = getEventMapView(now);
@@ -65,10 +66,16 @@ for (const [instant, mode, date] of [
   assert.equal(view.selectedDate, date);
   assert.ok(view.refreshAt > now);
   assert.equal(getEventMapView(now, date).hoursMode, mode);
-  assert.equal(getEventMapView(now, "2026-10-18").hoursMode, "day");
-  assert.equal(getEventMapView(now, date, "all").hoursMode, "all");
-  assert.equal(getEventMapView(now, undefined, "now").hoursMode, "now");
-  assert.deepEqual(getEventMapView(now, undefined, "now").eventWindow, getOutingView(now, undefined, "now").eventWindow);
+  const other = getEventMapView(now, "2026-10-18");
+  assert.equal(other.hoursMode, "day");
+  assert.equal(other.openNowActive, false);
+  const all = getEventMapView(now, date, "all");
+  assert.equal(all.hoursMode, "all");
+  assert.equal(all.openNowActive, false);
+  assert.equal(view.openNowActive, true);
+  assert.deepEqual(view, getOutingView(now, undefined, "now"));
+  assert.deepEqual(view, getEventMapView(now, "2026-10-18", "now"),
+    "Open now always returns to the current outing, even from a different date.");
 }
 assert.equal(
   new URL(buildEventMapHref("2026-10-16&category=club"), "https://eventzeka.com").searchParams.get("date"),
@@ -111,16 +118,16 @@ for (const [instant, fromDate, beforeDate] of [
     "Open now must load civil yesterday and today across week, month, year, and DST boundaries.");
 }
 
-for (const [date, previous, next] of [
-  ["2026-10-19", "2026-10-18", "2026-10-20"],
-  ["2026-03-29", "2026-03-28", "2026-03-30"],
-  ["2026-10-25", "2026-10-24", "2026-10-26"],
-  ["2026-12-31", "2026-12-30", "2027-01-01"],
+for (const [date, next] of [
+  ["2026-10-19", "2026-10-20"],
+  ["2026-03-29", "2026-03-30"],
+  ["2026-10-25", "2026-10-26"],
+  ["2026-12-31", "2027-01-01"],
 ]) {
   assert.deepEqual(getEventMapView(Date.parse(date + "T12:00:00Z"), date).eventWindow, { fromDate: date, beforeDate: next },
     "Ordinary map browsing must load only the selected date, including DST and year boundaries.");
-  assert.deepEqual(getEventMapView(Date.parse(date + "T12:00:00Z"), date, "now").eventWindow, { fromDate: previous, beforeDate: next },
-    "Open now also reads the previous civil date.");
+  assert.deepEqual(getEventMapView(Date.parse(date + "T12:00:00Z"), date, "now").eventWindow, { fromDate: date, beforeDate: next },
+    "Daytime Open now only needs the current outing date.");
 }
 
 function makeEvent(overrides = {}) {
@@ -299,33 +306,56 @@ function mapNow(events, instant) {
   return selectOutingEvents(events, getEventMapView(Date.parse(instant), undefined, "now")).events;
 }
 {
+  const date = "2026-10-16";
+  const events = [
+    makeEvent({ _id: "ended", date, time: "14:00-16:00" }),
+    makeEvent({ _id: "no-hours", date, time: undefined }),
+    makeEvent({ _id: "only-start", date, time: "15:00" }),
+    makeEvent({ _id: "only-end", date, time: "do 16:01" }),
+  ];
+  const instant = "2026-10-16T16:00:00+02:00";
+  const filtered = selectOutingEvents(events, getEventMapView(Date.parse(instant)));
+  assert.deepEqual(filtered.events.map(event => event._id), ["no-hours", "only-start", "only-end"],
+    "The default daytime map excludes an event at its ending and keeps one ending a minute later.");
+  assert.deepEqual(filtered.events, mapNow(events, instant));
+  assert.equal(filtered.refreshAt, Date.parse("2026-10-16T16:01:00+02:00"));
+  const full = selectOutingEvents(events, getEventMapView(Date.parse(instant), date, "all"));
+  assert.deepEqual(full.events, events, "Opting out restores the full date during the day.");
+  assert.equal(full.openNowStates.size, 0);
+}
+{
   const hours = end => ({ hoursJson: overnightHours.hoursJson.replace("04:00", end) });
   const events = [
     ...openNowEvents,
-    makeEvent({ _id: "boundary", venueId: "closes-0101", date: "2026-10-16", venueHours: hours("01:01") }),
-    makeEvent({ _id: "late", venueId: "closes-0102", date: "2026-10-16", venueHours: hours("01:02") }),
+    makeEvent({ _id: "boundary", venueId: "closes-0100", date: "2026-10-16", venueHours: hours("01:00") }),
+    makeEvent({ _id: "late", venueId: "closes-0101", date: "2026-10-16", venueHours: hours("01:01") }),
     makeEvent({ _id: "after-midnight", date: "2026-10-17", time: "00:30", venueHours: overnightHours }),
     makeEvent({ _id: "matinee", date: "2026-10-16", time: "14:30", venueHours: overnightHours }),
-    makeEvent({ _id: "missing", date: "2026-10-16", venueLatitude: undefined, venueHours: hours("01:00") }),
+    makeEvent({ _id: "end-only", date: "2026-10-16", venueLatitude: undefined, time: "do 01:01" }),
+    makeEvent({ _id: "end-at-one", date: "2026-10-16", time: undefined, displayTimeEnd: "01:00" }),
   ];
-  const atNight = selectOutingEvents(events, getEventMapView(Date.parse("2026-10-16T23:31:00+02:00"))).events;
-  assert.deepEqual(atNight.map(event => event._id), ["ongoing", "ended", "no-start", "late", "after-midnight"],
-    "At 23:31 a programme ending at 01:00 still qualifies at a late venue, but a venue closing at 01:01 does not.");
-  assert.deepEqual(buildEventMapData(atNight).locations.map(location => location.venueId).sort(), ["branch-one", "closes-0102"]);
-  const filtered = selectOutingEvents(events, getEventMapView(Date.parse("2026-10-17T00:01:00+02:00"))).events;
-  assert.deepEqual(filtered.map(event => event._id), ["ongoing", "no-start", "late", "after-midnight"]);
-  const { locations, unmappedEvents } = buildEventMapData(filtered);
-  assert.deepEqual(locations.map(location => location.venueId).sort(), ["branch-one", "closes-0102"]);
-  assert.equal(unmappedEvents.length, 0);
-  assert.equal(locations.flatMap(location => location.events).length, filtered.length);
+  const ids = ["ongoing", "no-start", "unknown-hours", "late", "after-midnight", "matinee", "end-only"];
+  for (const instant of ["2026-10-16T23:31:00+02:00", "2026-10-17T00:01:00+02:00", "2026-10-17T01:00:59+02:00"]) {
+    const filtered = selectOutingEvents(events, getEventMapView(Date.parse(instant))).events;
+    assert.deepEqual(filtered.map(event => event._id), ids,
+      "Both programme and venue endings must be past 01:00. Earlier starts and incomplete hours remain eligible.");
+    assert.deepEqual(mapNow(events, instant), filtered);
+    const { locations, unmappedEvents } = buildEventMapData(filtered);
+    assert.deepEqual(locations.map(location => location.venueId).sort(), ["branch-one", "closes-0101"]);
+    assert.deepEqual(unmappedEvents.map(event => event._id), ["end-only"]);
+    assert.equal(locations.flatMap(location => location.events).length + unmappedEvents.length, filtered.length);
+  }
+  assert.deepEqual(mapNow(events, "2026-10-17T01:01:00+02:00").map(event => event._id),
+    ["ongoing", "no-start", "unknown-hours", "after-midnight", "matinee"],
+    "Once past 01:00 both known endings expire exactly at closing.");
 }
 const filteredOpenEvents = mapNow(openNowEvents, "2026-10-17T00:00:00Z");
-assert.deepEqual(filteredOpenEvents.map((event) => event._id), ["ongoing", "no-start"],
-  "The map excludes expired programmes even at open venues.");
-assert.deepEqual(buildEventMapData(filteredOpenEvents).locations[0].events.map((event) => event._id).sort(), ["no-start", "ongoing"],
+assert.deepEqual(filteredOpenEvents.map((event) => event._id), ["ongoing", "no-start", "unknown-hours"],
+  "The map excludes expired programmes and retains unannounced hours.");
+assert.deepEqual(buildEventMapData(filteredOpenEvents).locations[0].events.map((event) => event._id).sort(), ["no-start", "ongoing", "unknown-hours"],
   "Pins and popups must use the same filtered event set as the map lineup.");
-assert.deepEqual(mapNow(openNowEvents, "2026-10-17T02:00:00Z").map((event) => event._id), [],
-  "The exact venue closing boundary is excluded.");
+assert.deepEqual(mapNow(openNowEvents, "2026-10-17T02:00:00Z").map((event) => event._id), ["unknown-hours"],
+  "At a venue's exact closing time only the event with unknown hours remains.");
 assert.deepEqual(mapNow(openNowEvents, "2026-10-17T05:00:00Z"), [],
   "Closed venues and previous outings stay excluded in the next nightlife day.");
 assert.deepEqual(selectOutingEvents(openNowEvents, getEventMapView(Date.parse("2026-10-18T12:00:00Z"), "2026-10-16")).events,
@@ -348,7 +378,7 @@ assert.deepEqual(selectOutingEvents([
   makeEvent({ _id: "monday-start", date: "2026-10-19", time: "01:00-03:01", venueHours: sundayVenueHours }),
   makeEvent({ _id: "range-without-hours", date: "2026-10-18", time: "22:00-05:00" }),
 ], getEventMapView(mondayAfterMidnight, undefined, "now")).events
-  .map((event) => event._id), ["sunday-night", "monday-start"],
-"The previous display day retains both overnight and current-civil starts only at verified open venues.");
+  .map((event) => event._id), ["sunday-night", "monday-start", "range-without-hours"],
+"The previous display day retains both overnight and current-civil starts, including missing venue hours.");
 
 console.log("Event map QA passed.");

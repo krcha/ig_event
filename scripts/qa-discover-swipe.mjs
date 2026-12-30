@@ -106,6 +106,9 @@ for(const time of ["TBD","21:00","21:00-23:30"]){
 assert.equal(projectMobileDiscoverEvent({...fullEvent,date:"2026-12-15",time:"01:00",timeStatus:"confirmed"}).outingDate,"2026-12-14");
 assert.equal(projectMobileDiscoverEvent({...fullEvent,date:"2026-12-15",time:"21:00",timeStatus:"confirmed"}).outingDate,undefined);
 assert.equal(projected.timeLabel,"Time not announced","Opening windows are not an event start on mobile.");
+assert.equal(projectMobileDiscoverEvent({...fullEvent,time:undefined,displayTimeEnd:"03:30",timeStatus:"unknown"}).timeLabel,"–03:30");
+assert.equal(projectMobileDiscoverEvent({...fullEvent,time:"21:00"},{inferEnd:false}).timeLabel,"21:00",
+  "Open now never presents a venue closing as the announced event end.");
 assert.deepEqual(Object.keys(projected).sort(),["_id","date","keys","primaryCategory","tags","ticketPrice","timeLabel","title","venue"].sort(),"Mobile hydration carries only display values, compact signals and identity, never descriptions, artists, captions or hours JSON.");
 assert.equal(projectMobileDiscoverEvent({...fullEvent,imageStorageId:"poster-v2",updatedAt:100}).imageVersion,"poster-v2","A replaced original refreshes mobile browser image URLs without hydrating source URLs or captions.");
 assert.equal(projectMobileDiscoverEvent({...fullEvent,updatedAt:100}).imageVersion,100);

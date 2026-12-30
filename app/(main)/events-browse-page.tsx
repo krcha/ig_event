@@ -33,7 +33,6 @@ import { EVENT_PRIMARY_CATEGORIES, normalizeHiddenEventCategories } from "@/lib/
 import { cn } from "@/lib/utils";
 import { dateKeyToLocalNoonDate, getNightlifeDefaultDateKey } from "@/lib/events/nightlife-date";
 import { getOutingView, selectOutingEvents } from "@/lib/events/outing-visibility";
-import type { OpenNowEventState } from "@/lib/venues/venue-open-now";
 import { matchesPublicEventNameArtistOrVenue } from "@/lib/events/public-event-search";
 import { buildHomePageStructuredData } from "@/lib/seo/site";
 import {
@@ -219,24 +218,22 @@ export default async function CalendarPage({ searchParams, now = Date.now() }: C
   const locale = await getLocale();
   const resolvedSearchParams = await searchParams;
   const open = getSingleValue(resolvedSearchParams?.open);
-  const openNowActive = open === "now";
   const todayKey = getNightlifeDefaultDateKey(new Date(now));
   const today = dateKeyToLocalNoonDate(todayKey);
-  const requestedMonth = openNowActive ? todayKey.slice(0, 7) : getSingleValue(resolvedSearchParams?.month);
+  const requestedMonth = open === "now" ? todayKey.slice(0, 7) : getSingleValue(resolvedSearchParams?.month);
   const monthStart = parseMonthParam(requestedMonth, today);
   const monthParam = formatMonthParam(monthStart);
   const nextMonthStart = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1);
   const monthStartKey = formatDateKey(monthStart);
   const weekDateKeys = getMobileWeekDateKeys(todayKey);
-  const selectedDayKey = openNowActive ? todayKey : getSelectedDay(
+  const selectedDayKey = open === "now" ? todayKey : getSelectedDay(
     monthStart,
     getSingleValue(resolvedSearchParams?.day),
     todayKey,
   );
   const view = getOutingView(now, selectedDayKey, open);
-  const { hoursMode, eventWindow } = view;
+  const { hoursMode, eventWindow, openNowActive } = view;
   const lateOuting = hoursMode === "late";
-  const timeFiltered = lateOuting || hoursMode === "today";
   const selectedSearchQuery = getSingleValue(resolvedSearchParams?.q)?.trim() || undefined;
   const requestedVenue = getSingleValue(resolvedSearchParams?.venue)?.trim() || undefined;
   const [loaded, venueSelection, city] = await Promise.all([
@@ -249,9 +246,7 @@ export default async function CalendarPage({ searchParams, now = Date.now() }: C
     ?? loaded.events.find(event => matchesPublicEventVenueFilter(event, venueSelection.value))?.venue
     ?? venueSelection.label
     ?? "Mesto nije dostupno" : undefined;
-  const { events, refreshAt } = selectOutingEvents(loaded.events, view);
-  const openNowStates = new Map<string, OpenNowEventState>();
-  if (openNowActive) for (const event of events) openNowStates.set(event._id, "active");
+  const { events, refreshAt, openNowStates } = selectOutingEvents(loaded.events, view);
   const hiddenDayCategories = normalizeHiddenDayCategories(getSingleValue(resolvedSearchParams?.hide));
   const hiddenDayCategorySet = new Set(hiddenDayCategories);
   const selectedSortMode = normalizeAgendaSortMode(getSingleValue(resolvedSearchParams?.sort));
@@ -301,31 +296,25 @@ export default async function CalendarPage({ searchParams, now = Date.now() }: C
     genre: getSingleValue(resolvedSearchParams?.genre),
     format: getSingleValue(resolvedSearchParams?.format),
     sort: hiddenSort,
-    open: openNowActive || hoursMode === "all" ? open : undefined,
+    open: open === "now" || open === "all" ? open : undefined,
   };
   const dateNavigationFilters = { ...baseFilters, open: undefined };
-  const timeFilterHref = timeFiltered || hoursMode === "all" ? `/${buildQueryString({
-    ...baseFilters,
-    month: getSingleValue(resolvedSearchParams?.month),
-    day: getSingleValue(resolvedSearchParams?.day),
-    open: timeFiltered ? "all" : undefined,
-  })}` : undefined;
   const openNowHref = `/${buildQueryString({
     ...baseFilters,
-    month: openNowActive ? monthParam : todayKey.slice(0, 7),
-    day: openNowActive ? selectedDayKey : todayKey,
-    open: openNowActive ? undefined : "now",
+    month: todayKey.slice(0, 7),
+    day: todayKey,
+    open: openNowActive ? "all" : "now",
   })}`;
   const emptyCategoryCounts = createEmptyDayCategoryCounts();
   const mobileWeekDays = weekDateKeys.map((dayKey) => ({
     dayKey,
     href: `/${buildQueryString({ ...dateNavigationFilters, month: dayKey.slice(0, 7), day: dayKey })}`,
     label: publicDayLabel(locale, dayKey, todayKey),
-    eventCount: !openNowActive && dayKey === selectedDayKey ? selectedDayEventCount : 0,
-    categoryCounts: !openNowActive && dayKey === selectedDayKey ? selectedDayCategoryCounts : emptyCategoryCounts,
+    eventCount: dayKey === selectedDayKey ? selectedDayEventCount : 0,
+    categoryCounts: dayKey === selectedDayKey ? selectedDayCategoryCounts : emptyCategoryCounts,
     isWeekend: isWeekendDate(dateKeyToLocalNoonDate(dayKey)),
   }));
-  const hasActiveFilters = Boolean(selectedSearchQuery || venueSelection.value || hiddenSort || openNowActive || timeFiltered);
+  const hasActiveFilters = Boolean(selectedSearchQuery || venueSelection.value || hiddenSort || openNowActive);
   const dateLabel = formatPublicDate(locale, selectedDate, { weekday: "long", day: "numeric", month: "long" });
 
   return (
@@ -351,8 +340,7 @@ export default async function CalendarPage({ searchParams, now = Date.now() }: C
       </section>
       <MobileWeekCalendar days={mobileWeekDays} selectedDayKey={selectedDayKey} todayKey={todayKey} />
       <EventsToolbar selectedVenueLabel={selectedVenueLabel} query={selectedSearchQuery} sortMode={selectedSortMode}
-        openNowActive={openNowActive} openNowHref={openNowHref} now={now} hoursMode={hoursMode}
-        timeFilterHref={timeFilterHref} refreshAt={refreshAt} />
+        openNowActive={openNowActive} openNowHref={openNowHref} refreshAt={refreshAt} />
       {venueSelection.value ? <p className="mb-2 text-xs text-muted-foreground"><PublicText text={"Izabrano mesto: "} />{selectedVenueLabel} · <Link href={`/${buildQueryString({ ...baseFilters, month: monthParam, day: selectedDayKey, venue: undefined })}`} prefetch={false} scroll={false} data-calendar-client-navigation="true" className="text-primary underline underline-offset-4"><PublicText text={"Poništi"} /></Link></p> : null}
       {error ? <p className="py-4 text-sm text-destructive" role="alert"><PublicText text={error} /></p> : <CalendarAgenda
         key={JSON.stringify([selectedDayKey, venueSelection.value, selectedSearchQuery, hiddenCategoriesParam, selectedSortMode, hoursMode])}
@@ -372,8 +360,8 @@ export default async function CalendarPage({ searchParams, now = Date.now() }: C
             <p className="mt-3 text-sm leading-6 text-muted-foreground">
               <strong className="text-foreground"><PublicText text={"Događaji u Beogradu:"} /></strong><PublicText text={" izaberite datum, pretražite izvođača ili mesto i proverite detalje događaja pre polaska."} /></p>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Link className="button-secondary min-h-10 px-4 py-0" href="/discover"><PublicText text={"Discover tonight"} /></Link>
-              <Link className="button-secondary min-h-10 px-4 py-0" href="/map"><PublicText text={"Explore venues"} /></Link>
+              <Link className="button-secondary min-h-10 px-4 py-0" href={open === "now" || open === "all" ? `/discover?open=${open}` : "/discover"}><PublicText text={"Discover tonight"} /></Link>
+              <Link className="button-secondary min-h-10 px-4 py-0" href={open === "now" || open === "all" ? `/map?open=${open}` : "/map"}><PublicText text={"Explore venues"} /></Link>
             </div>
           </div>
 

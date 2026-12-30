@@ -1,5 +1,7 @@
 "use client";
 
+import { OpenNowFilter, type OpenNowFilterProps } from "@/components/calendar/open-now-filter";
+import { OpenNowStatus } from "@/components/events/open-now-status";
 import type { CityFilter } from "@/lib/events/event-city";
 import { useTaste } from "@/components/providers/taste-provider";
 import { discoverDeck } from "@/lib/taste/deck";
@@ -17,7 +19,7 @@ import {
   EventPriceChip,
 } from "@/components/events/event-meta";
 import { SaveEventButton } from "@/components/events/save-event-button";
-import { resolveEventTimeDisplay, type EventDayPeriod } from "@/lib/events/event-time";
+import { resolveEventTimeDisplay, type EventDayPeriod, type EventTimeStatus } from "@/lib/events/event-time";
 import { getEventSessionLabel } from "@/lib/events/event-session";
 import type { VenueHoursCacheFields } from "@/lib/venues/venue-hours-cache";
 import { EventZekaMark } from "@/components/brand/event-zeka-brand";
@@ -38,7 +40,7 @@ export type DiscoverFeedEvent = {
   date: string;
   description?: string;
   displayTimeLabel?: string;
-  timeStatus?: string;
+  timeStatus?: EventTimeStatus;
   eventType: string;
   imageUrl?: string;
   imageStorageId?: string;
@@ -88,6 +90,8 @@ type DiscoverFeedProps = {
   pagination: DiscoverPagination;
   revision: string;
   selectedDate: string;
+  hoursFilter: OpenNowFilterProps;
+  possibleEventIds: string[];
   subline: string;
 };
 
@@ -102,10 +106,7 @@ function getResolvedTime(event: DiscoverFeedEvent): {
   dayPeriod: EventDayPeriod;
   label: string;
 } {
-  const displayTime = resolveEventTimeDisplay({
-    date: event.date,
-    time: event.time,
-  });
+  const displayTime = resolveEventTimeDisplay(event);
   return {
     dayPeriod: displayTime.dayPeriod,
     label: event.displayTimeLabel ?? displayTime.label,
@@ -140,7 +141,7 @@ function getInstagramCaption(event: DiscoverFeedEvent): string | null {
   return event.sourceCaption?.trim() || null;
 }
 
-function DiscoverPost({ event }: { event: DiscoverFeedEvent }) {
+function DiscoverPost({ event, possible }: { event: DiscoverFeedEvent; possible: boolean }) {
   const [imageFailed, setImageFailed] = useState(false);
   const [inspected,setInspected] = useState(false);
   const [originalPost,setOriginalPost] = useState<PublicEventPostPreview|null>(null);
@@ -171,6 +172,7 @@ function DiscoverPost({ event }: { event: DiscoverFeedEvent }) {
             <h2>{event.title}</h2>
             {sessionLabel ? <p className={styles.sessionLabel}>{sessionLabel}</p> : null}
             <p className={styles.eventVenue}>{event.venue}</p>
+            {possible ? <OpenNowStatus eventId={event._id} state="possible" /> : null}
             <EventMetaChips event={event} />
             {instagramCaption ? <p className={styles.caption} data-discover-caption-source="instagram" lang="und">{instagramCaption}</p> : <p className={styles.caption} data-discover-caption-source="missing">{handleLabel}<PublicText text={" · caption unavailable from Instagram"} /></p>}
             <span className={styles.openDetails}><PublicText text={"Event details "} /><ExternalLink aria-hidden="true" size={14} /></span>
@@ -209,10 +211,14 @@ export function DesktopDiscoverFeed({
   pagination,
   revision,
   selectedDate,
+  hoursFilter,
+  possibleEventIds,
   subline,
 }: DiscoverFeedProps) {
   const locale = useLocale();
   const location = useUserLocation();
+  const possible = useMemo(() => new Set(possibleEventIds), [possibleEventIds]);
+  const open = hoursFilter.active ? "now" : "all";
   const [sort,setSort] = useState<"recommended"|"distance">("recommended");
   const {memory,ready}=useTaste();
   const order=useRef<string[]>([]);
@@ -242,8 +248,8 @@ export function DesktopDiscoverFeed({
     else if(sort==="recommended")order.current=displayedEvents.map(e=>e._id);
   },[displayedEvents,ready,sort]);
   const hasEvents = displayedEvents.length > 0;
-  const fallbackHref = `/discover?city=${city}&date=${encodeURIComponent(selectedDate)}&page=${nextPage}`;
-  const reloadHref = `/discover?city=${city}&date=${encodeURIComponent(selectedDate)}`;
+  const fallbackHref = `/discover?city=${city}&date=${encodeURIComponent(selectedDate)}&open=${open}&page=${nextPage}`;
+  const reloadHref = `/discover?city=${city}&date=${encodeURIComponent(selectedDate)}&open=${open}`;
 
   const loadMore = useCallback(async () => {
     if (!hasMore || !nextCursor || inFlight.current) {
@@ -254,7 +260,7 @@ export function DesktopDiscoverFeed({
     setLoading(true);
     setLoadError(null);
     try {
-      const query = new URLSearchParams({ city, date: selectedDate, after: nextCursor, revision });
+      const query = new URLSearchParams({ city, date: selectedDate, open, after: nextCursor, revision });
       const response = await fetch(`/api/discover/posts?${query}`, { cache: "no-store" });
       const batch = (await response.json()) as DiscoverBatchResponse;
       if (!response.ok) {
@@ -291,7 +297,7 @@ export function DesktopDiscoverFeed({
       inFlight.current = false;
       setLoading(false);
     }
-  }, [city, hasMore, nextCursor, revision, selectedDate]);
+  }, [city, hasMore, nextCursor, open, revision, selectedDate]);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -321,12 +327,13 @@ export function DesktopDiscoverFeed({
               <p className={styles.subline}>{subline}</p>
               <p className={styles.intro}>{introduction}</p>
             </div>
-            <Link aria-label="Search events" className={styles.search} href="/"><Search aria-hidden="true" size={18} /></Link>
+            <Link aria-label="Search events" className={styles.search} href={`/?city=${city}&open=${open}`}><Search aria-hidden="true" size={18} /></Link>
           </div>
           <div className={styles.controls}>
             <LocalizedElement as="nav" aria-label="Discover dates" className={styles.dates}>
               {dateTabs.map(tab => <LocalizedElement as="a" aria-current={tab.active ? "date" : undefined} className={styles.date} href={tab.href} key={tab.href}><strong><PublicText text={tab.label} /></strong><span><PublicText text={tab.sublabel} /></span></LocalizedElement>)}
             </LocalizedElement>
+            <OpenNowFilter {...hoursFilter} appearance="discover" />
             <label className={styles.sort}><span className="sr-only"><PublicText text="Sortiranje događaja" /></span>
               <LocalizedElement as="select" aria-label="Sortiranje događaja" data-discover-sort="true" value={sort} onChange={event=>{const next=event.target.value as "recommended"|"distance";setSort(next);if(next==="distance" && !location.position)location.requestLocation();}}>
                 <option value="recommended"><PublicText text="Preporučeno" /></option>
@@ -343,7 +350,7 @@ export function DesktopDiscoverFeed({
           data-discover-post-grid="true"
         >
           {displayedEvents.map((event) => (
-            <DiscoverPost event={event} key={event._id} />
+            <DiscoverPost event={event} key={event._id} possible={possible.has(event._id)} />
           ))}
         </section>
         {hasMore && !distanceOrigin ? (

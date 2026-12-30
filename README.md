@@ -60,8 +60,12 @@ The event map uses confirmed venue latitude/longitude. Add both coordinates in
 `/admin/venues` to place a venue on the map; events without coordinates remain
 visible in the day's lineup under "Location not mapped". The map uses the
 existing approved public calendar and Belgrade's nightlife-day rollover.
-Map Open now uses a 06:00 Europe/Belgrade date rollover, retaining the previous
-night's selected date after midnight while filtering by actual event hours.
+
+The calendar, Discover and map share one [Open now filter](docs/open-now-nightlife-2026-10-21.md).
+It is on by default for the current outing at all hours. From 23:31 to 01:00
+in `Europe/Belgrade`, known closing and end times must be later than 01:00.
+At other times, the first known closing or event end removes the listing. Eligible listings
+with missing hours or incomplete times carry the label `Proveri satnicu`.
 
 Public discovery uses four primary event categories: Zurke, Live music,
 Kultura, and Ostalo. Ostalo includes social and after-work gatherings,

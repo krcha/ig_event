@@ -113,6 +113,8 @@ const jsx = (type, props) => ({ type, props });
   const location = { status: "idle", position: null, requestLocation: () => { requests++; } };
   let requests = 0, sort = "recommended";
   const { DesktopDiscoverFeed } = compile("components/discover/discover-feed.tsx", {
+    "@/components/calendar/open-now-filter": { OpenNowFilter: "open-toggle" },
+    "@/components/events/open-now-status": { OpenNowStatus: "open-status" },
     "@/components/providers/taste-provider": {useTaste:()=>({ready:true,memory:{resetAt:0,facts:[]}})},
     "@/lib/taste/deck": await import("../lib/taste/deck.ts"),
     "react/jsx-runtime": { jsx, jsxs: jsx },
@@ -136,9 +138,13 @@ const jsx = (type, props) => ({ type, props });
   }
   function render() {
     const tree = DesktopDiscoverFeed({
+      hoursFilter: {active:true,href:"/discover?open=all",refreshAt:null}, possibleEventIds:["2"],
       dateTabs: [], events: events.slice(0, 12), distanceEvents: events, selectedDate: "2026-10-31",
       pagination: { nextHref: "/discover?page=2", currentPage: 1, totalEvents: events.length },
     });
+    const posts = find(tree, "data-discover-post-grid").props.children;
+    assert.deepEqual(Array.from(posts).filter(node => node.props.possible).map(node => node.props.event._id), ["2"]);
+    assert.equal(find(tree, "active")?.props.href, "/discover?open=all");
     return {
       ids: Array.from(find(tree, "data-discover-post-grid").props.children, node => node.props.event._id),
       next: find(tree, "data-discover-pagination"),
@@ -207,11 +213,16 @@ for (const [instant, expected] of [
     generatedAt:"2026-01-01T00:00:00.000Z",version:1,timezone:"Europe/Belgrade",source:"manual",
     weekly:[{day:nightDay,closed:false,windows:[{day:nightDay,start:"19:00",end,spansNextDay:true}]}],
   }) });
+  const mapped = { venue: "Club", venueLatitude: 44.81, venueLongitude: 20.46 };
   const events=[
     {_id:"today",date:expected,title:"Today",venue:"Venue",eventType:"live"},
-    {_id:"late",date:evening,time:"22:00",venueHours:hours("06:00")},
-    {_id:"early",date:evening,time:"22:00",venueHours:hours("01:01")},
-    {_id:"midnight",date:expected,time:"00:15",venueHours:hours("06:00")},
+    {...mapped,_id:"late",date:evening,time:"14:00-06:00",venueHours:hours("06:00")},
+    {...mapped,_id:"early",date:evening,time:"22:00",venueHours:hours("01:00")},
+    {...mapped,_id:"midnight",date:expected,time:"00:15-05:00",venueHours:hours("06:00")},
+    {...mapped,_id:"unknown",date:evening},
+    {...mapped,_id:"start-only",date:evening,time:"14:00",venueHours:hours("06:00")},
+    {_id:"end-only",date:evening,displayTimeEnd:"05:00",venue:"Venue without coordinates"},
+    {_id:"unknown-unmapped",date:evening,venue:"Another venue without coordinates"},
   ];
   class FixedDate extends Date { static now() { return Date.parse(instant); } }
   const pageModule=compile("app/(main)/map/page.tsx", {
@@ -237,12 +248,21 @@ for (const [instant, expected] of [
   assert.equal(result.props.todayDate,evening);
   assert.equal(readWindow.fromDate,evening);
   assert.equal(readWindow.beforeDate,dates.addDaysToDateKey(expected,1));
-  assert.deepEqual(result.props.events.map(event=>event._id),["late","midnight"]);
+  const possibleIds = ["unknown","start-only","end-only","unknown-unmapped"];
+  const activeIds = ["late","midnight",...possibleIds];
+  assert.deepEqual(result.props.events.map(event=>event._id),activeIds);
+  assert.deepEqual(result.props.possibleEventIds, possibleIds,
+    `Incomplete hours stay marked as possible on the map in ${locale} at ${instant}.`);
+  const { locations, unmappedEvents } = maps.buildEventMapData(result.props.events);
+  assert.deepEqual(locations.flatMap(location => location.events.map(event => event._id)).sort(),
+    ["late","midnight","start-only","unknown"]);
+  assert.deepEqual(unmappedEvents.map(event => event._id).sort(), ["end-only","unknown-unmapped"]);
   const weekday=dates.dateKeyToLocalNoonDate(evening).getDay();
   const expectedWeekStart=dates.addDaysToDateKey(evening,-((weekday+6)%7));
   assert.equal(readOverviewWindow.fromDate,expectedWeekStart,"Locale must not broaden the map count-read scope.");
   assert.equal(readOverviewWindow.beforeDate,dates.addDaysToDateKey(expectedWeekStart,7));
-  assert.equal(result.props.days.find(day => day.date === evening).eventCount, 2, "The selected chip counts only the relevant night.");
+  assert.equal(result.props.days.find(day => day.date === evening).eventCount, activeIds.length,
+    "The selected chip includes uncertain and unmapped listings for the same outing.");
   assert.ok(result.props.days.filter(day => day.date !== evening).every(day => day.eventCount === undefined), "Pending weekly counts must never pretend to be zero.");
   releaseOverview({ groups: [
     { date: expectedWeekStart, venueValue: "id:1", count: 2 },
@@ -252,13 +272,34 @@ for (const [instant, expected] of [
   assert.equal(resolvedDays[0].countsByCity["novi-sad"], 1);
   assert.equal(resolvedDays[0].countsByCity.belgrade, 2);
   assert.equal(resolvedDays.find(day => day.date === expectedWeekStart).eventCount, 3, "Actual weekly counts stream independently after pins are available.");
-  for (const [params,date,ids] of [[{date:expected},expected,["today","midnight"]],[{open:"all"},evening,["late","early"]]]) {
+  for (const [params,date,ids,possible] of [
+    [{date:expected},expected,["today","midnight"],[]],
+    [{open:"all"},evening,["late","early","midnight",...possibleIds],[]],
+    [{open:"now"},evening,activeIds,possibleIds],
+  ]) {
     const alternate=await pageModule.default({searchParams:Promise.resolve(params)});
     const map=await alternate.props.children.type(alternate.props.children.props);
     assert.equal(map.props.selectedDate,date);
     assert.equal(readWindow.fromDate,date);
-    assert.equal(readWindow.beforeDate,dates.addDaysToDateKey(date,1));
-    assert.deepEqual(map.props.events.map(event=>event._id),ids,"Explicit dates and Show all use one full date without adjacent listings.");
+    assert.equal(readWindow.beforeDate,dates.addDaysToDateKey(expected,1));
+    assert.deepEqual(map.props.events.map(event=>event._id),ids,
+      "Show all restores closed venues and keeps overnight starts without adding the next evening.");
+    assert.deepEqual(map.props.possibleEventIds, possible, "Only filtered listings carry uncertainty badges.");
+  }
+  FixedDate.now = () => Date.parse(evening + "T18:00:00Z");
+  events.push({ ...mapped, _id: "expired", date: evening, time: "10:00-11:00" });
+  const dayIds = ["late", "early", ...possibleIds];
+  for (const [params, mode, ids, possible] of [
+    [{}, "now", dayIds, ["early", ...possibleIds]],
+    [{ open: "all" }, "all", [...dayIds, "expired"], []],
+  ]) {
+    const daytime = await pageModule.default({ searchParams: Promise.resolve(params) });
+    const map = await daytime.props.children.type(daytime.props.children.props);
+    assert.equal(map.props.hoursMode, mode);
+    assert.equal(map.props.selectedDate, evening);
+    assert.equal(readWindow.beforeDate, expected);
+    assert.deepEqual(map.props.events.map(event => event._id), ids);
+    assert.deepEqual(map.props.possibleEventIds, possible);
   }
   const metadata=await pageModule.generateMetadata({searchParams:Promise.resolve({})});
   assert.equal(metadata.title,localizedSeo.SITE_COPY[locale].mapTitle);

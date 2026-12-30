@@ -481,6 +481,16 @@ function shouldExtractTextTimeForTimeField(value: string): boolean {
   return nonCueWords.length <= 1;
 }
 
+// The single clock in a standalone “until” field is never a start. Restrict
+// this to the whole field so captions and multi-session schedules stay intact.
+const END_ONLY_TIME = new RegExp(String.raw`^(?:do|до|until|till?|(?:TBD\s*)?[-–—])\s*(${EVENT_TIME_TOKEN_PATTERN})$`, "iu");
+
+function getEventEndOnlyLabel(value?: string | null): string | undefined {
+  const token = value?.trim().match(END_ONLY_TIME)?.[1];
+  if (!token || looksLikeBareDate(token)) return undefined;
+  return parseTimeToken(token, { allowBareHour: true });
+}
+
 export function normalizeEventTime(value: string | null | undefined): NormalizedEventTime {
   const trimmed = value?.trim();
   if (!trimmed) {
@@ -495,6 +505,9 @@ export function normalizeEventTime(value: string | null | undefined): Normalized
   if (looksLikeBareDate(trimmed)) {
     return { allDay: true };
   }
+
+  const endLabel = getEventEndOnlyLabel(trimmed);
+  if (endLabel) return { allDay: false, endLabel };
 
   const cleanTimeRange = parseCleanTimeRange(trimmed);
   if (cleanTimeRange) {
@@ -525,7 +538,7 @@ export function normalizeEventTime(value: string | null | undefined): Normalized
 export function getDisplayEventTime(value: string | null | undefined): string | undefined {
   const normalized = normalizeEventTime(value);
   if (!normalized.startLabel) {
-    return undefined;
+    return normalized.endLabel ? `–${normalized.endLabel}` : undefined;
   }
 
   return normalized.endLabel
@@ -556,21 +569,29 @@ export function getDayPeriodForStartTime(value: string | null | undefined): Even
   return minutes >= 8 * 60 && minutes < 18 * 60 ? "day" : "night";
 }
 
-export function resolveEventTimeDisplay(options: {
+export type EventTimeDisplayInput = {
   date: string;
   time?: string | null;
+  timeStatus?: EventTimeStatus | null;
+  displayTimeStart?: string | null;
+  displayTimeEnd?: string | null;
   venueHours?: VenueHoursCacheFields | null;
-}): ResolvedEventTimeDisplay {
+};
+
+export function resolveEventTimeDisplay(options: EventTimeDisplayInput): ResolvedEventTimeDisplay {
   const eventTime = normalizeEventTime(options.time);
-  if (eventTime.startLabel) {
+  const startLabel = eventTime.startLabel ?? (options.displayTimeStart && parseTimeToken(options.displayTimeStart));
+  const endLabel = eventTime.endLabel ?? (options.displayTimeEnd && parseTimeToken(options.displayTimeEnd));
+  if (!startLabel && endLabel) {
+    return { dayPeriod: "unknown", endLabel, label: `–${endLabel}`, source: "event" };
+  }
+  if (startLabel && options.timeStatus !== "unknown") {
     return {
-      dayPeriod: getDayPeriodForStartTime(eventTime.startLabel),
-      ...(eventTime.endLabel ? { endLabel: eventTime.endLabel } : {}),
-      label: eventTime.endLabel
-        ? `${eventTime.startLabel}–${eventTime.endLabel}`
-        : eventTime.startLabel,
+      dayPeriod: getDayPeriodForStartTime(startLabel),
+      ...(endLabel ? { endLabel } : {}),
+      label: endLabel ? `${startLabel}–${endLabel}` : startLabel,
       source: "event",
-      startLabel: eventTime.startLabel,
+      startLabel,
     };
   }
 

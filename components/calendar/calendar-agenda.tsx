@@ -57,8 +57,10 @@ function renderEventRow({ event, taxonomy }: AgendaItem, openNowActive: boolean,
   const shownLabels = new Set([formatLabel, ...taxonomy.genres.map(genre => genreLabels.get(genre))]
     .flatMap(label => label ? [label.toLowerCase()] : []));
   const secondaryTags = event.tags.filter(tag => !shownLabels.has(tag.trim().toLowerCase()));
-  const known = Boolean(event.timeParts.startLabel) && event.timeStatus !== "unknown";
-  const venueHours = (lateOuting || !known) && event.venueHoursLabel
+  const hasStart = Boolean(event.timeParts.startLabel) && event.timeStatus !== "unknown";
+  const endOnly = !hasStart && Boolean(event.timeParts.endLabel) && !event.presentation.inferredEnd;
+  const known = hasStart || endOnly;
+  const venueHours = (lateOuting || !hasStart) && event.venueHoursLabel
     ? event.venueHoursLabel === "Open 24 hours" ? "24 h" : event.venueHoursLabel
     : null;
   const timeDescription = !known
@@ -75,8 +77,10 @@ function renderEventRow({ event, taxonomy }: AgendaItem, openNowActive: boolean,
       venueHoursLabel={event.venueHoursLabel} venueName={venue} venueLatitude={event.venueLatitude} venueLongitude={event.venueLongitude}>
       <LocalizedElement as="span" className={styles.eventTime} title={timeDescription} aria-label={timeDescription}
         data-time-source={known ? "event" : "unknown"}>
-        <span>{known ? event.timeParts.startLabel : "—"}</span>
-        {known && event.timeParts.endLabel ? <small data-inferred-end={event.presentation.inferredEnd ? "true" : undefined}>{event.timeParts.endLabel}</small> : null}
+        {endOnly
+          ? <span className="text-center text-xs"><PublicText text={event.presentation.label} /></span>
+          : <span>{hasStart ? event.timeParts.startLabel : "—"}</span>}
+        {hasStart && event.timeParts.endLabel ? <small data-inferred-end={event.presentation.inferredEnd ? "true" : undefined}>{event.timeParts.endLabel}</small> : null}
       </LocalizedElement>
       <div className={styles.eventInfo}>
         <h3 className={styles.eventTitle}>{event.title}</h3>
