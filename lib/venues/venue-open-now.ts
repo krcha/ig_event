@@ -8,6 +8,8 @@ import {
   type VenueHoursWindow,
 } from "@/lib/venues/venue-hours-cache";
 import { normalizeEventTime, resolveEventTimeDisplay, type EventTimeDisplayInput } from "../events/event-time.ts";
+import { culturalVisibilityLimit, type ProgrammeDetails } from "../events/cultural-programme.ts";
+import { reviewedClosingHour } from "../events/reviewed-cultural-programmes.ts";
 import {
   addDaysToDateKey,
   getNightlifeDefaultDateKey,
@@ -388,14 +390,17 @@ function getOutingVenueIntervals(
 }
 
 export type OpenNowEventState = "active" | "possible" | "inactive";
+type OpenNowListing = EventTimeDisplayInput & ProgrammeDetails;
 
 // Evaluate each distinct venue schedule once per result set. Unknown hours
 // keep the listing visible but never supply proof that a venue is open.
 export function createOpenNowFilter(now: number, outing: string, cutoff: number) {
   const schedules = new Map<string, ReturnType<typeof getOutingVenueIntervals>>();
+  // From 23:31 the cutoff is already on the next civil day.
+  const late = getBelgradeNow(cutoff).date > outing;
   let nextChange = Infinity;
 
-  function stateFor(event: EventTimeDisplayInput): OpenNowEventState {
+  function stateFor(event: OpenNowListing): OpenNowEventState {
     const { start, end, outing: programmeDate } = getOutingProgramme(event);
     if (programmeDate !== outing || (end !== undefined && end <= cutoff)) return "inactive";
 
@@ -408,6 +413,7 @@ export function createOpenNowFilter(now: number, outing: string, cutoff: number)
       return "inactive";
     }
     let confirmed = schedule === "event-only";
+    let openThroughCutoff = false;
     if (schedule && schedule !== "event-only") {
       // Match the shift covering now, even for an early start or a reopening.
       // A later shift cannot bridge a gap or extend an earlier closing.
@@ -418,7 +424,18 @@ export function createOpenNowFilter(now: number, outing: string, cutoff: number)
       } else {
         nextChange = Math.min(nextChange, shift.end);
         if (shift.end <= cutoff) return "inactive";
+        openThroughCutoff = true;
         confirmed = start !== undefined && start < shift.end;
+      }
+    }
+    if (end === undefined && !openThroughCutoff) {
+      const hour = reviewedClosingHour(event.venueId, outing, event.title);
+      const visitorClosing = hour === undefined ? undefined
+        : resolveBelgradeInstant(readDateMinutes(outing)! + hour * 60, "end") ?? undefined;
+      const limit = culturalVisibilityLimit(event, start, late ? cutoff : undefined, visitorClosing);
+      if (limit !== undefined) {
+        if (limit <= cutoff) return "inactive";
+        nextChange = Math.min(nextChange, limit);
       }
     }
     if (end !== undefined) nextChange = Math.min(nextChange, end);
@@ -427,7 +444,7 @@ export function createOpenNowFilter(now: number, outing: string, cutoff: number)
   return { stateFor, get nextChange() { return nextChange; } };
 }
 
-type OpenNowEvent = Omit<EventTimeDisplayInput, "date"> & { date?: string | null };
+type OpenNowEvent = Omit<OpenNowListing, "date"> & { date?: string | null };
 
 export function getOpenNowEventState(
   event: OpenNowEvent,

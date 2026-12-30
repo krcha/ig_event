@@ -270,6 +270,88 @@ for (const [instant, active, next, cutoff] of [
   assert.equal(visibleAt("2026-10-25T02:45:00+02:00", autumn), true);
   assert.equal(visibleAt("2026-10-25T02:30:00+01:00", autumn), false);
 }
+{
+  const date = "2026-10-17";
+  const late = "2026-10-17T23:31:00+02:00";
+  const after = time => "2026-10-18T" + time + ":00+02:00";
+  const eventOnly = { hoursJson: JSON.stringify({ ...JSON.parse(venue([]).hoursJson), eventOnly: true }) };
+  const film = { date, title: "Filmska projekcija", eventType: "event" };
+  for (const evidence of [
+    { venue: "Gradsko pozorište" }, { title: "Премијера представе" },
+    { description: "Otvaranje izložbe" }, { eventType: "arts & culture" },
+    { venue: "Kulturni centar Čukarica", eventType: "event", venueHours: eventOnly },
+    { venueId: "k176mtx7mdj88e3kcyxknmgx2d8md393", title: "BTS WORLD TOUR ‘ARIRANG’ IN JAKARTA", eventType: "event" },
+  ]) {
+    const event = { date, ...evidence };
+    assert.equal(visibleAt("2026-10-17T23:30:59+02:00", event), true);
+    assert.equal(visibleAt(late, event), false, JSON.stringify(evidence));
+    assert.equal(visibleAt(after("02:30"), { ...event, time: "19:00" }, "now"), false);
+    assert.equal(visibleAt(after("02:30"), event, "all"), true);
+  }
+  for (const event of [
+    { date, venue: "Kulturni centar", venueCategory: "culture" },
+    { date, venue: "Cinema Bar", eventTaxonomy: { primaryCategory: "culture" } },
+    { date, venue: "Kvaka 22", eventType: "live music", title: "Otvaranje izložbe" },
+    { date, venue: "Jevrejski kulturni centar", eventType: "live music" },
+    { ...film, time: "do 03:00" }, { ...film, time: "19:00-04:00" },
+    { ...film, venueHours: saturdayOvernight }, { ...film, title: "Ponoćna projekcija filma" },
+    { ...film, description: "DJ set posle filma" }, { ...film, eventType: "live music" },
+    { ...film, eventType: "arts & culture", title: "Izložba i žurka" },
+  ]) assert.equal(visibleAt(after("02:30"), event), true, JSON.stringify(event));
+  assert.equal(visibleAt(late, { ...film, time: "21:00" }), false);
+  assert.equal(visibleAt(late, { ...film, time: "21:01" }), true);
+  for (const [dayKey, time, expiry] of [
+    [date, "22:30", "02:30"], [date, "23:30", "03:30"], ["2026-10-18", "00:15", "04:15"],
+  ]) {
+    const event = { ...film, _id: "film", date: dayKey, time };
+    const result = selectOutingEvents([event], getOutingView(Date.parse(after("02:15"))));
+    assert.deepEqual(result.events, [event]);
+    assert.equal(result.openNowStates.get("film"), "possible");
+    assert.equal(result.refreshAt, Date.parse(after(expiry)));
+    assert.equal(visibleAt(after(expiry), event), false);
+  }
+  const play = { date, venue: "Atelje 212", title: "Avgust u okrugu Osejdž", time: "22:30", venueHours: eventOnly };
+  assert.equal(visibleAt(late, play), true);
+  assert.equal(visibleAt(after("01:14"), play), true);
+  assert.equal(visibleAt(after("01:15"), play), false, "Use the reviewed 165-minute running time at the correct host.");
+  assert.equal(visibleAt(after("01:15"), { ...play, venueId: "another-host" }), true);
+  assert.equal(visibleAt(after("01:15"), { ...play, time: "22:30-03:00" }), true);
+  assert.equal(visibleAt(after("01:15"), { ...play, venueHours: alwaysOpen }), true);
+
+  const at = time => date + "T" + time + ":00+02:00";
+  const cinema = {
+    ...film, venueId: "k176mtx7mdj88e3kcyxknmgx2d8md393", title: "BTS WORLD TOUR ‘ARIRANG’ IN JAKARTA",
+    description: "Prenos koncerta", time: "18:00",
+  };
+  const screening = selectOutingEvents([cinema], getOutingView(Date.parse(at("21:00"))));
+  assert.deepEqual(screening.events, [cinema]);
+  assert.equal(screening.refreshAt, Date.parse(at("21:15")));
+  assert.equal(visibleAt(at("21:15"), cinema), false, "The exact production has a published duration even for a concert film.");
+  const parobrod = { ...film, venueId: "k1737pcxq0drd70881amjkswmx8mccvt", venueHours: eventOnly };
+  for (const time of [undefined, "20:00"]) {
+    const event = { ...parobrod, time };
+    const result = selectOutingEvents([event], getOutingView(Date.parse(at("21:59"))));
+    assert.deepEqual(result.events, [event]);
+    assert.equal(result.refreshAt, Date.parse(at("22:00")));
+    assert.equal(visibleAt(at("22:00"), event), false);
+    assert.equal(visibleAt(at("22:00"), event, "all"), true);
+  }
+  for (const event of [
+    { time: "21:45" }, { time: "22:30" }, { time: "20:00-03:00" }, { time: "do 03:00" },
+    { time: "20:00", eventType: "live music" }, { time: "20:00", title: "Filmski maraton do zore" },
+    { time: "20:00", venueId: "other-cinema" }, { time: "20:00", venueHours: alwaysOpen },
+    { time: "21:01", title: "Oče naš" },
+  ]) assert.equal(visibleAt(at("22:30"), { ...parobrod, ...event }), true, JSON.stringify(event));
+  assert.equal(visibleAt("2026-10-18T22:30:00+02:00", { ...parobrod, date: "2026-10-18", time: "20:00" }), true,
+    "Unspecified Sunday hours cannot close the venue.");
+  const gallery = { date, venueId: "k172xcmnd3qw4jqgcswwwrykw5896new", title: "Izložba slika", time: "11:00" };
+  assert.equal(visibleAt(at("16:00"), gallery), false);
+  assert.equal(visibleAt(at("16:00"), { ...gallery, title: "Film u dvorani" }), true);
+  const kc = { date, venueId: "k17c7vb4g90trweythhbbjhaxn8hxwtr", title: "Razgovor" };
+  assert.equal(visibleAt(at("22:15"), kc), true);
+  assert.equal(visibleAt("2026-10-16T22:15:00+02:00", { ...kc,date:"2026-10-16" }), false);
+  assert.equal(visibleAt(after("02:05"), { ...kc, title:"Ноћна представа" }), true);
+}
 for (const time of [undefined, "TBD", "23:00", "09:00-21:00"]) {
   assert.equal(matchesOpenNowEvent({ date: "2026-10-17", time, venueHours: alwaysOpen }, saturdayEvening), true,
     "A 24/7 venue needs no finite event ending to establish availability.");

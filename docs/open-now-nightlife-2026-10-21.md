@@ -27,6 +27,20 @@ the filter off restores the full selection, including early-morning starts.
   events, omitted weekdays, invalid schedules and closures awaiting review.
   A known end still applies.
 
+## Late cultural programmes
+
+With no announced end or verified open shift, a reviewed running time for
+the specific production and host can supply a display cutoff. Visitor hours
+can also limit ordinary programmes, except a start less than an hour before
+closing or later. See `lib/events/reviewed-cultural-programmes.ts` for sources
+and weekday coverage. Ticket office schedules do not establish a show end.
+
+From 23:31 until the outing changes, the filter allows up to four hours
+after the start of an ordinary performance, screening or exhibition if
+no better end is available. During this window it hides such listings with
+no start. Explicit late programmes, music and parties are exempt. These
+limits do not change the listing, saved events or the unfiltered schedule.
+
 ## Dates and refresh
 
 Tuesday's outing includes Wednesday starts before 07:00. An event listed
