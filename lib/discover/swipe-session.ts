@@ -1,5 +1,6 @@
 import { isPlausibleConvexPublicId } from "../convex/public-id";
 import { getEventPrimaryCategory, normalizeEventCategoryKey, type EventCategoryInput, type EventPrimaryCategory } from "../taxonomy/event-categories";
+import { guestEventSnapshot, type GuestSavedEvent } from "../user-library/guest-saved-events";
 
 export type DiscoverScope = "all" | EventPrimaryCategory;
 export type DiscoverChoice = {
@@ -7,6 +8,7 @@ export type DiscoverChoice = {
   category: EventPrimaryCategory;
   decision: "like" | "skip";
   autoSave?: true;
+  snapshot?: GuestSavedEvent;
 };
 export type DiscoverDayChoices = { choices: DiscoverChoice[]; completedScopes: DiscoverScope[]; acknowledgedIds?: string[] };
 export type DiscoverSessions = Record<string, DiscoverDayChoices>;
@@ -34,7 +36,12 @@ export function readDiscoverSessions(raw: string | null, claimOwner?: string): D
       for (const item of record.choices.slice(-500)) {
         if (!item || typeof item !== "object" || typeof item.eventId !== "string" || !isPlausibleConvexPublicId(item.eventId) || seen.has(item.eventId) || !["like", "skip"].includes(item.decision) || !DISCOVER_SCOPES.slice(1).includes(item.category)) continue;
         seen.add(item.eventId);
-        choices.push({eventId:item.eventId, category:item.category, decision:item.decision, ...(item.autoSave===true?{autoSave:true}:{})});
+        const snapshot = item.decision === "like" ? guestEventSnapshot(item.snapshot) : null;
+        choices.push({
+          eventId: item.eventId, category: item.category, decision: item.decision,
+          ...(item.autoSave === true ? { autoSave: true } : {}),
+          ...(snapshot && snapshot._id === item.eventId ? { snapshot } : {}),
+        });
       }
       const scopes = record.completedScopes;
       const completedScopes = Array.isArray(scopes)
@@ -115,7 +122,7 @@ export function mergeGuestDiscoverSessions(account:DiscoverSessions,guest:Discov
   for (const [date,day] of Object.entries(guest)) {
     const own = merged[date], guestIds = new Set(day.choices.map(choice=>choice.eventId));
     merged[date] = {
-      choices: [...(own?.choices ?? []).filter(choice => !guestIds.has(choice.eventId)), ...day.choices.map(({eventId,category,decision})=>({eventId,category,decision}))],
+      choices: [...(own?.choices ?? []).filter(choice => !guestIds.has(choice.eventId)), ...day.choices.map(({eventId,category,decision,snapshot})=>({eventId,category,decision,...(snapshot ? {snapshot} : {})}))],
       completedScopes: [...new Set([...(own?.completedScopes ?? []), ...day.completedScopes])],
       acknowledgedIds: [
         ...(own?.acknowledgedIds ?? []).filter(id => !guestIds.has(id)),
@@ -146,6 +153,8 @@ export function claimGuestDiscoverSessions(
 export function acknowledgeDiscoverSaves(sessions:DiscoverSessions,eventIds:readonly string[]):DiscoverSessions {
   const confirmed = new Set(eventIds);
   return Object.fromEntries(Object.entries(sessions).map(([date,day])=>[date,{
-    ...day,acknowledgedIds:[...new Set([...(day.acknowledgedIds ?? []),...day.choices.filter(choice=>choice.decision === "like" && confirmed.has(choice.eventId)).map(choice=>choice.eventId)])],
+    ...day,
+    choices: day.choices.map(choice => choice.snapshot && confirmed.has(choice.eventId) ? { ...choice, snapshot: undefined } : choice),
+    acknowledgedIds:[...new Set([...(day.acknowledgedIds ?? []),...day.choices.filter(choice=>choice.decision === "like" && confirmed.has(choice.eventId)).map(choice=>choice.eventId)])],
   }]));
 }

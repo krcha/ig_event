@@ -1,5 +1,7 @@
 "use client";
 
+import { LivePlans, type LiveState } from "@/lib/user-library/live-plans";
+import { PlanFeedback } from "@/components/saved/plan-feedback";
 import { eventOutingDate } from "@/lib/venues/venue-open-now";
 import { TasteProvider, useTasteStore } from "./taste-provider";
 
@@ -11,6 +13,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { getPublicTodayKey } from "@/lib/events/public-date";
 import { claimGuestDiscoverSessions } from "@/lib/discover/swipe-session";
@@ -81,6 +84,10 @@ type ToggleFavoriteVenueOptions = {
 
 type UserLibraryContextValue = {
   planStorageKey?: string;
+  plans: LivePlans;
+  live: LiveState;
+  privateSavedEventIds: ReadonlySet<string>;
+  setPrivateEvent: (eventId: string, saved: boolean, event?: unknown) => Promise<SetSavedEventResult>;
   savedNotices: SavedNotices;
   error: string | null;
   favoriteVenueIds: ReadonlySet<string>;
@@ -108,7 +115,12 @@ const emptySet = new Set<string>();
 const emptyNotices = { unavailable: 0, postponed: 0, cancelled: 0 };
 type SavedNotices = typeof emptyNotices;
 
+const emptyPlans = new LivePlans();
 const UserLibraryContext = createContext<UserLibraryContextValue>({
+  privateSavedEventIds: emptySet,
+  setPrivateEvent: async (id) => failedSavedEventResult(id, "Authentication required.", true),
+  plans: emptyPlans,
+  live: emptyPlans.serverSnapshot(),
   savedNotices: emptyNotices,
   error: null,
   favoriteVenueIds: emptySet,
@@ -221,6 +233,11 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
   const { isLoaded, isSignedIn, requireAuth, userId } = identity;
   const taste = useTasteStore(!isLoaded || (isSignedIn && !userId) ? undefined : isSignedIn ? userId : null);
   const { record } = taste;
+  const planStorageKey = isLoaded && (!isSignedIn || userId)
+    ? "eventzeka:plans:v1:" + (isSignedIn ? "owner:" + userId : "guest") : undefined;
+  const plans = useMemo(() => new LivePlans(planStorageKey), [planStorageKey]);
+  useEffect(() => plans.mount(), [plans]);
+  const live = useSyncExternalStore(plans.subscribe, plans.snapshot, plans.serverSnapshot);
   const [savedEventIds, setSavedEventIds] = useState<Set<string>>(new Set());
   const [favoriteVenueIds, setFavoriteVenueIds] = useState<Set<string>>(new Set());
   const [savedEvents, setSavedEvents] = useState<LibraryEvent[]>([]);
@@ -365,7 +382,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
     return () => window.removeEventListener("storage", onStorage);
   }, [refreshLibrary]);
 
-  const setSavedEvent = useCallback(
+  const setPrivateEvent = useCallback(
     (eventId: string, saved: boolean, snapshot?: unknown): Promise<SetSavedEventResult> => {
       const owner = authRef.current;
       if (!owner.isSignedIn || !owner.userId) {
@@ -427,6 +444,14 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
     [],
   );
 
+  const setSavedEvent = useCallback(
+    (id: string, saved: boolean, snapshot?: unknown): Promise<SetSavedEventResult> => {
+      const event = eventFromPayload(snapshot);
+      const date = event?._id === id ? event.date : undefined;
+      return plans.route(id, saved, date) ?? setPrivateEvent(id, saved, snapshot);
+    }, [plans, setPrivateEvent],
+  );
+
   const saveEvents = useCallback(
     (eventIds: readonly string[], events: readonly { _id: string }[] = []) => {
       const owner = authRef.current;
@@ -445,7 +470,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
     syncingOwners.current.add(owner);
     setIsSyncing(true);
     const currentOwner = () => authRef.current.isSignedIn && authRef.current.userId === owner;
-    void Promise.resolve().then(() => syncGuestSavedEvents(window.localStorage, owner, id => setSavedEvent(id, true), currentOwner,
+    void Promise.resolve().then(() => syncGuestSavedEvents(window.localStorage, owner, id => setPrivateEvent(id, true), currentOwner,
       id => explicitIntent.current.get(`${owner}:${id}`) !== false,
     )).then(result => {
       if (currentOwner() && result.savedEventIds.length === MAX_GUEST_SAVED_EVENTS) syncAgain.current.add(owner);
@@ -458,7 +483,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
       setIsSyncing(false);
       if (syncAgain.current.delete(owner)) setGuestVersion(value => value + 1);
     });
-  }, [guestVersion, isLibraryLoaded, isLoaded, isSignedIn, libraryUserId, setSavedEvent, userId]);
+  }, [guestVersion, isLibraryLoaded, isLoaded, isSignedIn, libraryUserId, setPrivateEvent, userId]);
 
   const toggleSavedEvent = useCallback(
     async (eventId: string, options: ToggleSavedEventOptions = {}) => {
@@ -548,10 +573,20 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
     };
   }, []);
 
-  const upcomingSavedEventCount = useMemo(
-    () => savedEvents.filter((event) => isUpcomingSavedEvent(event, savedEventIds, outingDate)).length,
-    [savedEventIds, savedEvents, outingDate],
-  );
+  // Keep private rows untouched. For an active date all screens read the
+  // same collective membership, including other participants' new bookmarks.
+  const visibleLibrary = useMemo(() => {
+    const dates = new Set(live.days.map(day => day.date));
+    const personal = savedEvents.filter(e => !e.date || !dates.has(e.date));
+    const ids = new Set(savedEventIds);
+    for (const event of savedEvents) if (event.date && dates.has(event.date)) ids.delete(event._id);
+    let count = personal.filter(event => isUpcomingSavedEvent(event, ids, outingDate)).length;
+    for (const day of live.days) {
+      for (const id of day.plan?.ids ?? []) ids.add(id);
+      if (day.date >= outingDate) count += day.plan?.ids.length ?? 0;
+    }
+    return { ids, personal, count };
+  }, [live.days, savedEvents, savedEventIds, outingDate]);
 
   const reloadLibrary = useCallback(async () => {
     const owner = authRef.current.userId;
@@ -568,34 +603,40 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
   }, [refreshLibrary]);
   const matchingOwner = libraryUserId === (isSignedIn ? userId : null);
 
+  const identityAtRender = authRef.current;
+  const privateAction = useCallback((id: string, saved: boolean, event?: unknown) =>
+    authRef.current === identityAtRender ? setPrivateEvent(id, saved, event)
+      : Promise.resolve(failedSavedEventResult(id, "Authentication required.", true)),
+    [identityAtRender, setPrivateEvent]);
+
   const value = useMemo<UserLibraryContextValue>(
     () => ({
       error,
-      planStorageKey: isLoaded && (!isSignedIn || userId) ? "eventzeka:plans:v1:" + (isSignedIn ? "owner:" + userId : "guest") : undefined,
+      planStorageKey, plans, live, setPrivateEvent: privateAction,
+      privateSavedEventIds: matchingOwner ? savedEventIds : emptySet,
       favoriteVenueIds: matchingOwner ? favoriteVenueIds : emptySet,
       favoriteVenues: matchingOwner ? favoriteVenues : [],
-      isEventPending: (eventId: string) => pendingSavedEventIds.has(eventId),
+      isEventPending: (eventId: string) => pendingSavedEventIds.has(eventId) || live.pending.has(eventId),
       isLibraryLoaded: isLibraryLoaded && libraryUserId === (isSignedIn ? userId : null),
       isSignedIn,
       isSyncing: isSignedIn && libraryUserId === userId && isSyncing,
       isVenuePending: (venueId: string) => pendingFavoriteVenueIds.has(venueId),
       refreshLibrary: reloadLibrary,
-      savedEventIds: matchingOwner ? savedEventIds : emptySet,
-      savedEvents: matchingOwner ? savedEvents : [],
+      savedEventIds: matchingOwner ? visibleLibrary.ids : emptySet,
+      savedEvents: matchingOwner ? visibleLibrary.personal : [],
       savedNotices: matchingOwner && isSignedIn ? savedNotices : emptyNotices,
       saveEvents,
       setSavedEvent,
       toggleFavoriteVenue,
       toggleSavedEvent,
       outingDate,
-      upcomingSavedEventCount: matchingOwner ? upcomingSavedEventCount : 0,
+      upcomingSavedEventCount: matchingOwner ? visibleLibrary.count : 0,
     }),
     [
       error,
       favoriteVenueIds,
       favoriteVenues,
       isLibraryLoaded,
-      isLoaded,
       isSignedIn,
       isSyncing,
       libraryUserId,
@@ -603,20 +644,19 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
       pendingSavedEventIds,
       reloadLibrary,
       matchingOwner,
-      savedEventIds,
-      savedEvents,
+      visibleLibrary,
       savedNotices,
       saveEvents,
       setSavedEvent,
       toggleFavoriteVenue,
       toggleSavedEvent,
       outingDate,
-      upcomingSavedEventCount,
+      live, plans, planStorageKey, privateAction, savedEventIds,
       userId,
     ],
   );
 
-  return <UserLibraryContext.Provider value={value}><TasteProvider value={taste}>{children}</TasteProvider></UserLibraryContext.Provider>;
+  return <UserLibraryContext.Provider value={value}><TasteProvider value={taste}>{children}{live.notice && <PlanFeedback notice={live.notice} plans={plans} />}</TasteProvider></UserLibraryContext.Provider>;
 }
 
 function AuthenticatedUserLibraryProvider({ children }: { children: React.ReactNode }) {

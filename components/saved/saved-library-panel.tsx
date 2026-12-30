@@ -2,14 +2,11 @@
 import { PublicText } from "@/components/i18n/public-text";
 
 
-import { Bookmark, ChevronRight, Heart, Loader2, MapPin, Users } from "lucide-react";
+import { Bookmark, ChevronRight, Heart, Loader2, Users } from "lucide-react";
 import { LocalizedLink as Link } from "@/components/i18n/public-text";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SavedUpdates, useGuestUpdates } from "./saved-updates";
 import type { SavedChange } from "@/lib/user-library/saved-changes";
-import { EventMetaRow } from "@/components/events/event-meta";
-import { EventSessionLabel } from "@/components/events/event-session-label";
-import { SaveEventButton } from "@/components/events/save-event-button";
 import { useSelectedCity } from "@/components/providers/city-provider";
 import { useLocale } from "@/i18n/client";
 import { matchesCity, resolveEventCity, type CityFilter } from "@/lib/events/event-city";
@@ -17,16 +14,14 @@ import { useUserLibrary } from "@/components/providers/user-library-provider";
 import { FavoriteVenueButton } from "@/components/venues/favorite-venue-button";
 import {
   getDisplayEventTime,
-  normalizeEventTime,
   type EventDayPeriod,
 } from "@/lib/events/event-time";
 import { nextEventsByVenue } from "@/lib/user-library/next-venue-events";
-import { cn } from "@/lib/utils";
 import { addDaysToDateKey } from "@/lib/events/public-date";
 import { formatEventCount, formatPublicDate } from "@/lib/i18n/display";
 import { dayHref, devicePlans, orderByTime, type DevicePlan } from "@/lib/user-library/day-plan";
 import { planCopy } from "@/lib/user-library/plan-copy";
-import { PlanActions } from "./plan-share";
+import { DaySchedule } from "./day-schedule";
 import styles from "./plans.module.css";
 
 export type SavedLibraryEvent = {
@@ -86,28 +81,6 @@ type FavoriteVenueWithNextEvent = {
   nextEvent: SavedLibraryEvent | null;
   venue: SavedLibraryVenue;
 };
-
-function VenueNameLink({
-  className,
-  event,
-}: {
-  className?: string;
-  event: Pick<SavedLibraryEvent, "venue" | "venueId">;
-}) {
-  if (!event.venueId) {
-    return <span className={className}>{event.venue}</span>;
-  }
-
-  return (
-    <Link
-      className={cn(className, "hover:text-primary focus-visible:text-primary focus-visible:outline-none")}
-      href={`/venues/${event.venueId}`}
-      prefetch={false}
-    >
-      {event.venue}
-    </Link>
-  );
-}
 
 function normalizeEvents(events: readonly unknown[]): SavedLibraryEvent[] {
   return events.filter((event): event is SavedLibraryEvent => {
@@ -178,18 +151,6 @@ function groupSavedEvents(events: SavedLibraryEvent[]) {
 
 function getResolvedDisplayTime(event: SavedLibraryEvent): string | undefined {
   return event.displayTimeLabel ?? getDisplayEventTime(event.time);
-}
-
-function getResolvedTimeParts(event: SavedLibraryEvent) {
-  if (event.displayTimeStart) {
-    return {
-      allDay: false,
-      endLabel: event.displayTimeEnd,
-      startLabel: event.displayTimeStart,
-    };
-  }
-
-  return normalizeEventTime(event.time);
 }
 
 function mergeDisplayTimeFields(
@@ -271,35 +232,6 @@ function LoadingCard() {
   );
 }
 
-export function ScheduleRow({ event, saved = false, action }: {
-  event: SavedLibraryEvent; saved?: boolean; action?: React.ReactNode;
-}) {
-  const t = planCopy(useLocale());
-  const parts = getResolvedTimeParts(event);
-  const start = event.timeStatus === "unknown" ? undefined : parts.startLabel;
-  const end = event.timeStatus === "unknown" ? undefined : parts.endLabel;
-  const other = !start && !end && event.timeStatus !== "unknown" ? getResolvedDisplayTime(event) : undefined;
-  const href = "/events/" + event._id;
-  return <li className={styles.row}>
-    <Link className={styles.time} href={href} prefetch={false} aria-label={(start || other || "—") + " " + event.title}>
-      <span>{start || "—"}</span>{end && <small>{end}</small>}
-    </Link>
-    <span className={styles.track} aria-hidden="true"><i /></span>
-    <div className={styles.info}>
-      <Link href={href} prefetch={false} className={styles.eventTitle}>{event.title}</Link>
-      <EventSessionLabel event={event}/>
-      <div className={styles.venue}><MapPin size={14} aria-hidden/><VenueNameLink event={event}/></div>
-      {event.venueLocation && event.venueLocation !== event.venue && <p className={styles.address}>{event.venueLocation}</p>}
-      {!start && !end && <p className={styles.address}>{other || t.noTime}</p>}
-      <EventMetaRow className="mt-1.5 flex-wrap" event={event}/>
-      {event.reviewedNotice && <p className={styles.note}>{event.reviewedNotice}</p>}
-    </div>
-    <div className={styles.rowAction}>
-      {action ?? <SaveEventButton defaultSaved={saved} eventId={event._id} event={event} eventTitle={event.title} variant="icon" />}
-    </div>
-  </li>;
-}
-
 function PlaceRow({ item: { venue, nextEvent } }: { item: FavoriteVenueWithNextEvent }) {
   const locale = useLocale();
   const t = planCopy(locale);
@@ -319,6 +251,7 @@ function PlaceRow({ item: { venue, nextEvent } }: { item: FavoriteVenueWithNextE
 function RememberedGroups({ storageKey }: { storageKey: string }) {
   const locale = useLocale();
   const t = planCopy(locale);
+  const { live } = useUserLibrary();
   const [items, setItems] = useState<DevicePlan[]>([]);
   useEffect(() => {
     const refresh = () => setItems(devicePlans(storageKey));
@@ -332,11 +265,12 @@ function RememberedGroups({ storageKey }: { storageKey: string }) {
       window.removeEventListener("pageshow", refresh);
     };
   }, [storageKey]);
-  if (!items.length) return null;
+  const other = items.filter(item => !live.days.some(d => d.token === item.token));
+  if (!other.length) return null;
   return <details className={styles.remembered}>
-    <summary><Users size={17} />{t.groups} · {items.length}<ChevronRight size={17} /></summary>
-    {items.map((item, i) => <a key={item.token} href={dayHref(locale, item)}>
-      {formatPublicDate(locale, item.date, { weekday: "short", month: "long", day: "numeric" })} · {t.together} {items.length - i}
+    <summary><Users size={17} />{t.otherPlans} · {other.length}<ChevronRight size={17} /></summary>
+    {other.map((item, i) => <a key={item.token} href={dayHref(locale, item)}>
+      {formatPublicDate(locale, item.date, { weekday: "short", month: "long", day: "numeric" })} · {t.together} {other.length - i}
       <ChevronRight size={16} />
     </a>)}
   </details>;
@@ -347,8 +281,11 @@ function Schedule({ groups, today, initialDate }: {
 }) {
   const locale = useLocale();
   const t = planCopy(locale);
+  const { live } = useUserLibrary();
   const [day, setDay] = useState(initialDate);
+  useEffect(() => { setDay(initialDate); }, [initialDate]);
   const current = groups.find(group => group.date === day) ?? groups[0];
+  const active = live.days.find(item => item.date === current.date);
   const tabs = useRef<HTMLDivElement>(null);
   const tomorrow = addDaysToDateKey(today, 1);
   useEffect(() => {
@@ -368,23 +305,15 @@ function Schedule({ groups, today, initialDate }: {
     window.history.replaceState(window.history.state, "", url);
   }
   return <div className={styles.schedule}>
-    <div className={styles.days} ref={tabs} role="group" aria-label={t.selectDay}>
+    {groups.length > 1 && <div className={styles.days} ref={tabs} role="group" aria-label={t.selectDay}>
       {groups.map(({ date, events }) => <button key={date} type="button" aria-pressed={date === current.date}
-        onClick={() => select(date)} aria-label={formatPublicDate(locale, date, { dateStyle: "full" }) + ", " + formatEventCount(locale, events.length)}>
+        onClick={() => select(date)} aria-label={formatPublicDate(locale, date, { dateStyle: "full" }) + ", " + formatEventCount(locale, live.days.find(d => d.date === date)?.plan?.ids.length ?? events.length)}>
+        {live.days.some(d => d.date === date) && <Users size={14} aria-label={t.together}/>}
         <strong>{date === today ? t.today : date === tomorrow ? t.tomorrow : formatPublicDate(locale, date, { weekday: "short" })}</strong>
         <small>{formatPublicDate(locale, date, { day: "numeric", month: "short" })}</small>
       </button>)}
-    </div>
-    <div className={styles.dayHead}>
-      <div aria-live="polite">
-        <h2>{formatPublicDate(locale, current.date, { weekday: "long", month: "long", day: "numeric" })}</h2>
-        <p>{formatEventCount(locale, current.events.length)}</p>
-      </div>
-      <PlanActions date={current.date} events={current.events} key={current.date}/>
-    </div>
-    <ol className={styles.timeline} aria-label={t.schedule}>
-      {current.events.map(event => <ScheduleRow event={event} key={event._id} saved />)}
-    </ol>
+    </div>}
+    <DaySchedule key={current.date} date={current.date} active={active} personal={current.events}/>
   </div>;
 }
 
@@ -402,7 +331,7 @@ export function SavedLibraryPanel({
   const t = planCopy(useLocale());
   const {
     error: libraryError,
-    planStorageKey,
+    planStorageKey, live,
     favoriteVenueIds,
     favoriteVenues,
     isLibraryLoaded,
@@ -453,11 +382,16 @@ export function SavedLibraryPanel({
     () => getUpcomingSavedEvents(hydratedSavedEvents, activeSavedIds, outingDate),
     [activeSavedIds, hydratedSavedEvents, outingDate],
   );
-  const upcomingSavedEvents = useMemo(
-    () => allUpcomingSavedEvents.filter(event => matchesSavedCity(event, city)),
-    [allUpcomingSavedEvents, city],
-  );
-  const savedEventGroups = useMemo(() => groupSavedEvents(upcomingSavedEvents), [upcomingSavedEvents]);
+  // A day is shared in full, even if the last search was limited to a city.
+  const savedEventGroups = useMemo(() => {
+    const groups = groupSavedEvents(allUpcomingSavedEvents);
+    for (const item of live.days) {
+      if (item.date >= outingDate && !groups.some(g => g.date === item.date)) groups.push({ date: item.date, events: [] });
+    }
+    return groups.sort((a, b) => a.date.localeCompare(b.date));
+  }, [allUpcomingSavedEvents, live.days, outingDate]);
+  const eventCount = allUpcomingSavedEvents.length + live.days.reduce((n, d) =>
+    n + (d.date >= outingDate ? d.plan?.ids.length ?? 0 : 0), 0);
   const favoriteVenueItems = useMemo<FavoriteVenueWithNextEvent[]>(() => {
     const next = nextEventsByVenue(
       hydratedFavoriteVenues,
@@ -500,7 +434,7 @@ export function SavedLibraryPanel({
         <h1><PublicText text="Saved" /></h1>
         <div className={styles.tabs}>
           {([
-            ["events", "Events", upcomingSavedEvents.length, Bookmark],
+            ["events", "Events", eventCount, Bookmark],
             ["places", "Places", favoriteVenueItems.length, Heart],
           ] as const).map(([key, label, count, Icon]) => (
             <button key={key} type="button" aria-pressed={activeSegment === key} onClick={() => setActiveSegment(key)}>
@@ -512,18 +446,17 @@ export function SavedLibraryPanel({
       {error && <p className={styles.note} role="alert">
         <PublicText text={error} /> <button className="underline" onClick={() => void refreshLibrary()} type="button">{t.retry}</button>
       </p>}
-      {planStorageKey && <RememberedGroups key={planStorageKey} storageKey={planStorageKey} />}
       <SavedUpdates guest={{ ...guest, events: guest.events.filter(event => matchesSavedCity(event, city)) }} notices={savedNotices} />
       {activeSegment === "events" ? (
         savedEventGroups.length ? <Schedule groups={savedEventGroups} today={outingDate} initialDate={returnPath?.split("?date=")[1]}/>
-          : allUpcomingSavedEvents.length ? <EmptyCity returnPath={returnPath}/>
           : <EmptyState body={t.emptyEventsBody} cta={t.browse} href="/" title={t.emptyEvents}/>
       ) : favoriteVenueItems.length ? (
         <div>{favoriteVenueItems.map(item => <PlaceRow item={item} key={item.venue._id}/>)}</div>
       ) : hydratedFavoriteVenues.some(venue => activeFavoriteIds.has(venue._id)) ? (
         <EmptyCity returnPath={returnPath} />
       ) : <EmptyState body={t.emptyPlacesBody} cta={t.browseVenues} href="/venues/directory" title={t.emptyPlaces}/>}
-      {!isSignedIn ? <p className={styles.guest} data-guest-saved-notice="true">
+      {activeSegment === "events" && planStorageKey && <RememberedGroups key={planStorageKey} storageKey={planStorageKey} />}
+      {!isSignedIn && !live.days.length ? <p className={styles.guest} data-guest-saved-notice="true">
         <PublicText text="Saved on this device. "/>
         {authEnabled && <Link href={"/sign-in?redirect_url=" + encodeURIComponent(returnPath ?? "/saved")}><PublicText text="Sign in to sync your saved events."/></Link>}
       </p> : isSyncing && <p className={styles.note} role="status"><PublicText text="Syncing device saves..."/></p>}

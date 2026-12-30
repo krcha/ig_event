@@ -2,6 +2,7 @@
 
 import { OpenNowFilter, type OpenNowFilterProps } from "@/components/calendar/open-now-filter";
 import { OpenNowStatus } from "@/components/events/open-now-status";
+import { LiveDayIndicator } from "@/components/events/live-day-indicator";
 import type { CityFilter } from "@/lib/events/event-city";
 import { useTaste } from "@/components/providers/taste-provider";
 import { discoverDeck } from "@/lib/taste/deck";
@@ -323,7 +324,11 @@ export function DesktopDiscoverFeed({
           <div className={styles.profile}>
             <div className={styles.avatar}><EventZekaMark /></div>
             <div className={styles.profileCopy}>
-              <div className={styles.profileTitle}><h1><PublicText text={city === "belgrade" ? "Discover Belgrade" : "Discover"} /></h1><span className={styles.count}><strong>{pagination.totalEvents}</strong>{" "}{eventNoun(locale, pagination.totalEvents)}</span></div>
+              <div className={styles.profileTitle}>
+                <h1><PublicText text={city === "belgrade" ? "Discover Belgrade" : "Discover"} /></h1>
+                <span className={styles.count}><strong>{pagination.totalEvents}</strong>{" "}{eventNoun(locale, pagination.totalEvents)}</span>
+                <LiveDayIndicator date={selectedDate} />
+              </div>
               <p className={styles.subline}>{subline}</p>
               <p className={styles.intro}>{introduction}</p>
             </div>

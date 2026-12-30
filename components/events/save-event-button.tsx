@@ -4,7 +4,7 @@ import { PublicText } from "@/components/i18n/public-text";
 import { LocalizedElement } from "@/components/i18n/public-text";
 
 
-import { Bookmark } from "lucide-react";
+import { Bookmark, Users } from "lucide-react";
 import { useState } from "react";
 import { useUserLibrary } from "@/components/providers/user-library-provider";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 type SaveEventButtonProps = {
   className?: string;
   defaultSaved?: boolean;
+  inSchedule?: boolean;
   eventId: string;
   event?: unknown;
   eventTitle?: string;
@@ -21,15 +22,18 @@ type SaveEventButtonProps = {
 export function SaveEventButton({
   className,
   defaultSaved = false,
+  inSchedule = false,
   eventId,
   event,
   eventTitle,
   variant = "full",
 }: SaveEventButtonProps) {
-  const { error: libraryError, isEventPending, isLibraryLoaded, savedEventIds, toggleSavedEvent } =
+  const { live, error: libraryError, isEventPending, isLibraryLoaded, savedEventIds, toggleSavedEvent } =
     useUserLibrary();
   const [localError, setLocalError] = useState<string | null>(null);
-  const isBusy = isEventPending(eventId);
+  const date = (event as { date?: string } | undefined)?.date;
+  const group = live?.days.find(day => day.date === date);
+  const isBusy = isEventPending(eventId) || Boolean(group && !group.plan && !group.failed);
   const isSaved = isLibraryLoaded ? savedEventIds.has(eventId) : savedEventIds.has(eventId) || defaultSaved;
   const actionLabel = isSaved ? "Unsave" : "Save";
   const label = `${actionLabel}${eventTitle ? ` ${eventTitle}` : " event"}`;
@@ -66,6 +70,8 @@ export function SaveEventButton({
         )}
         data-auth-action="save-event"
         data-save-event="true"
+        data-team={group ? "true" : undefined}
+        aria-disabled={isBusy}
         data-pending={isBusy ? "true" : "false"}
         data-saved={isSaved ? "true" : "false"}
         onClick={(click) => {
@@ -75,7 +81,10 @@ export function SaveEventButton({
         }}
         type="button"
       >
-        <Bookmark className={cn("h-4 w-4", isSaved ? "fill-[#D5F56B] text-[#D5F56B]" : "fill-transparent")} />
+        <span className="relative inline-flex">
+          <Bookmark className={cn("h-4 w-4", isSaved ? "fill-[#D5F56B] text-[#D5F56B]" : "fill-transparent")} />
+          {group && !inSchedule && <Users size={12} strokeWidth={2.5} aria-hidden className="absolute -bottom-1.5 -right-1.5 rounded-sm bg-background text-primary"/>}
+        </span>
         {variant === "full" ? <span>{displayLabel}</span> : null}
       </LocalizedElement>
       {error ? (

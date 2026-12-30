@@ -13,6 +13,7 @@ import { venueWithCity, matchesCity, matchesSession, resolveEventCity, sessionSe
 import { calendarBandLabels, musicIntents, useCalendarDiscoveryFilters, type DiscoveryCategory, type DiscoveryGenre } from "./calendar-discovery-state";
 import { replaceCalendarDiscoveryFilters } from "./calendar-discovery-query";
 import { EventMetaRow } from "@/components/events/event-meta";
+import { LiveDayIndicator } from "@/components/events/live-day-indicator";
 import { OpenNowStatus } from "@/components/events/open-now-status";
 import { SaveEventButton } from "@/components/events/save-event-button";
 import { CALENDAR_TIME_BANDS } from "@/lib/events/calendar-time-band-definitions";
@@ -163,7 +164,10 @@ export function CalendarAgenda({ events, selectedDay, openNowActive, lateOuting,
     {selectedDay?.endsWith("-12-31") ? <CalendarSessionFilter session={session} /> : null}
     <CalendarDiscoveryFilters categories={categories} categoryCounts={categoryCounts} allCount={allCount} hasLegacyFilter={hiddenCategories.length > 0}
       genre={genre} genreCounts={genreCounts} unknownGenreCount={unknownGenreCount} format={format} standUpCount={standUpCount} />
-    <p className={styles.resultCount} role="status"><span data-calendar-visible-event-count="true"><PublicEventCount count={visible.length} /></span> · <PublicText text={sortLabel} /></p>
+    <div className="flex items-center justify-between gap-2">
+      <p className={styles.resultCount} role="status"><span data-calendar-visible-event-count="true"><PublicEventCount count={visible.length} /></span> · <PublicText text={sortLabel} /></p>
+      <LiveDayIndicator date={selectedDay} />
+    </div>
     {sortMode === "distance" && !position ? <div className={styles.locationSort} data-calendar-distance-location="true">
       <p role="status"><PublicText text={locationError ? "Lokacija nije dostupna. Dozvoli lokaciju i pokušaj ponovo." : "Uključi lokaciju za najbliže događaje. Do tada su poređani po vremenu."} /></p>
       <button disabled={locationStatus === "loading"} onClick={requestLocation} type="button"><PublicText text={locationStatus === "loading" ? "Tražimo lokaciju…" : "Koristi moju lokaciju"} /></button>

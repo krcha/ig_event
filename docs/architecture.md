@@ -247,3 +247,25 @@ Explicit city links take precedence over the saved eventzeka_city preference.
 The first visit defaults to Belgrade. Selecting all cities also includes
 unresolved places. Exact links to an event or a venue remain accessible.
 The city must be part of any cache key for a city-specific response.
+
+## Sharing a saved day
+
+A date's first explicit share or copy creates a shared plan from all public
+bookmarks for that civil date. Copying Instagram post links alone leaves the
+day private. A subsequent share reuses the same invitation. The opaque edit
+token lives in the URL fragment and device storage scoped by account or guest.
+Opening a verified invitation activates it for that date on that device. A
+different plan for the same date requires an explicit switch. Earlier snapshot
+and view-only URLs retain their original permissions.
+
+The library provider routes new bookmarks on active dates to the shared
+plan, including likes in Discover. A participant can return to their own
+private list from Share. Existing personal saves, account imports, device
+retries and other dates stay separate. The browser remembers the invitation
+for later access. Another device can join using that same link.
+
+Convex validates the event date and publication state and applies one
+versioned edit at a time. Each browser serializes its own writes per plan,
+rereads on conflicts and reconciles uncertain replies. Visible pages refresh
+membership in the background. Only the displayed schedule requests listing
+details. The existing 100-event limit and seven-day expiry still apply.

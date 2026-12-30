@@ -24,7 +24,7 @@ const calendarScrollRestorationSource = readFileSync(
 const eventDetailSource = readFileSync("app/(main)/events/[eventId]/page.tsx", "utf8");
 const eventMetaSource = readFileSync("components/events/event-meta.tsx", "utf8");
 const saveEventButtonSource = readFileSync("components/events/save-event-button.tsx", "utf8");
-const savedLibraryPanelSource = readFileSync("components/saved/saved-library-panel.tsx", "utf8");
+const savedLibraryPanelSource = readFileSync("components/saved/schedule-row.tsx", "utf8");
 const publicEventUiSources = [
   ["events browse page", calendarSource],
   ["calendar redirect page", readFileSync("app/(main)/calendar/page.tsx", "utf8")],

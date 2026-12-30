@@ -83,11 +83,12 @@ const deferred = () => { let resolve; const promise = new Promise(r => { resolve
   assert.equal(guests.readGuestSavedEvents(storage, "A").length, 1, "An account switch fences a late response and retains an idempotent retry.");
 }
 
-function providerHarness(storage, transport, initial = { isLoaded: true, isSignedIn: false, userId: null }, discoverEvents) {
+function providerHarness(storage, transport, initial = { isLoaded: true, isSignedIn: false, userId: null }, discoverEvents, live = {}) {
   let identity = initial, slots = [], cursor = 0, dirty = true, effects = [], snapshot, selections;
   let mobileActive = true;
   const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
   const hooks = {
+    useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
     createContext: () => ({ Provider: "provider" }), useContext: () => snapshot,
     useState(initial) {
       const i = cursor++; if (!(i in slots)) slots[i] = typeof initial === "function" ? initial() : initial;
@@ -106,6 +107,14 @@ function providerHarness(storage, transport, initial = { isLoaded: true, isSigne
     Set, Map, Date, Promise, fetch: transport,
     require(name) {
       if (name === "react") return hooks;
+      if (name.endsWith("plan-feedback")) return { PlanFeedback: "feedback" };
+      if (name.endsWith("live-plans")) return { LivePlans: class {
+        snapshot = () => ({days: live.days ?? [], pending: new Set(), ready: true});
+        serverSnapshot = this.snapshot;
+        mount() {}
+        find(date) { return live.days?.find(day => day.date === date); }
+        route(id, saved, date) { return live.route?.(id, saved, date); }
+      } };
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
       if (name.endsWith("public-date")) return dates;
       if (name.endsWith("swipe-session")) return swipe;
@@ -192,6 +201,71 @@ function providerHarness(storage, transport, initial = { isLoaded: true, isSigne
 }
 const account = id => ({ isLoaded: true, isSignedIn: true, userId: id });
 const library = events => Response.json({ savedEventIds: events.map(e => e._id), savedEvents: events, favoriteVenueIds: [], favoriteVenues: [] });
+{
+  const id = "3".repeat(32), night = "2099-10-31";
+  const card = { ...event(id), time: "01:30", outingDate: night, sourceCaption: "PRIVATE" };
+  const choice = { eventId: id, category: "club", decision: "like" };
+  const swipeLike = test => test.selections.decide(night, choice, "all", [id]);
+  const storage = new MemoryStorage();
+  const guestKey = swipe.discoverSessionStorageKey(null);
+  const offline = () => { throw Error("Unexpected guest network request"); };
+  const first = providerHarness(storage, offline, undefined, [card]);
+  await first.settle();
+  swipeLike(first);
+  const stored = storage.getItem(guestKey);
+  assert.doesNotMatch(stored, /PRIVATE/);
+  assert.equal(swipe.readDiscoverSessions(stored)[night].choices[0].snapshot.date, card.date);
+  const writes = [];
+  const live = {
+    days: [{ date: card.date, token: "secret-A", plan: { ids: [id] } }],
+    route(eventId, saved, date) {
+      writes.push([eventId, saved, date]);
+      return Promise.resolve({ ...success(eventId), saved });
+    },
+  };
+  const retry = providerHarness(storage, offline, undefined, [], live);
+  await retry.settle();
+  assert.equal(guests.readGuestSavedEvents(storage)[0]?.event.date, card.date, "An offscreen pending swipe remains private even when the new plan has the same event.");
+  assert.equal(swipe.readDiscoverSessions(storage.getItem(guestKey))[night].choices[0].snapshot, undefined);
+  assert.deepEqual(writes, []);
+  live.days[0].plan.ids = [];
+  const joined = providerHarness(storage, offline, undefined, [card], live);
+  await joined.settle();
+  joined.selections.restart(night, "all");
+  await joined.settle();
+  swipeLike(joined);
+  assert.deepEqual(writes, [[id, true, card.date]], "A shared like uses the public event date immediately, even during an overnight outing.");
+  await joined.settle();
+  assert.doesNotMatch(storage.getItem(guestKey), /secret-A|snapshot|autoSave/);
+  joined.selections.undo(night, "all");
+  await joined.settle();
+  assert.deepEqual(writes.at(-1), [id, false, card.date]);
+  assert.equal(guests.readGuestSavedEvents(storage).length, 1, "Shared undo leaves a matching private save untouched.");
+  swipeLike(joined);
+  await joined.settle();
+  guests.writeGuestSavedEvent(storage, id, false);
+  const left = providerHarness(storage, offline, undefined, [card]);
+  await left.settle();
+  assert.equal(guests.readGuestSavedEvents(storage).length, 0, "A previous plan's swipe cannot become a private save.");
+  assert.equal(writes.length, 3);
+  for (const change of ["plan", "account"]) {
+    const hold = deferred(), edits = [];
+    const group = {
+      days: [{ date: card.date, token: "old", plan: { ids: [] } }],
+      route(eventId, saved, date) { edits.push([eventId, saved, date]); return hold.promise; },
+    };
+    const test = providerHarness(new MemoryStorage(), () => library([]), account("A"), [card], group);
+    await test.settle();
+    swipeLike(test);
+    test.selections.undo(night, "all");
+    if (change === "plan") group.days[0].token = "new";
+    else test.identity(account("B"));
+    await test.settle();
+    hold.resolve(success(id));
+    await test.settle();
+    assert.deepEqual(edits, [[id, true, card.date]], `A late undo cannot follow a ${change} switch.`);
+  }
+}
 {
   const storage = new MemoryStorage();
   const id = "1".repeat(32);

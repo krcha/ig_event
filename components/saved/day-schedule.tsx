@@ -1,0 +1,103 @@
+"use client";
+
+import { CalendarPlus, LockKeyhole, Users } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useLocale } from "@/i18n/client";
+import { LocalizedLink as Link } from "@/components/i18n/public-text";
+import { useUserLibrary } from "@/components/providers/user-library-provider";
+import { formatEventCount, formatPublicDate } from "@/lib/i18n/display";
+import { loadSelection, projectDay } from "@/lib/user-library/day-plan";
+import type { LiveDay } from "@/lib/user-library/live-plans";
+import type { PlanEvent } from "@/lib/user-library/plan-events";
+import { planCopy } from "@/lib/user-library/plan-copy";
+import { PlanActions } from "./plan-share";
+import { ScheduleRow } from "./schedule-row";
+import styles from "./plans.module.css";
+
+export function dayCalendar(date: string) {
+  return "/?day=" + date + "&month=" + date.slice(0, 7) + "&open=all";
+}
+
+type Props = {
+  date: string;
+  personal?: PlanEvent[];
+  active?: LiveDay;
+  readOnly?: { url: string; ids: string[] };
+  invitation?: boolean;
+  onLeave?: () => void;
+};
+
+export function DaySchedule({ date, personal = [], active, readOnly, invitation, onLeave }: Props) {
+  const locale = useLocale();
+  const t = planCopy(locale);
+  const { plans } = useUserLibrary();
+  const [data, setData] = useState<{ key: string; rows: PlanEvent[] }>();
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const ids = active?.plan?.ids ?? readOnly?.ids;
+  const key = ids?.join(".");
+  useEffect(() => {
+    if (key === undefined) return;
+    const controller = new AbortController();
+    setError(false);
+    let running = false;
+    async function refresh() {
+      if (document.hidden || key === undefined || running) return;
+      running = true;
+      try {
+        const rows = await loadSelection(date, key ? key.split(".") : [], controller.signal);
+        if (!controller.signal.aborted) { setData({ key, rows }); setError(false); }
+      } catch {
+        if (!controller.signal.aborted) setError(true);
+      } finally { running = false; }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 120000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      controller.abort();
+      document.removeEventListener("visibilitychange", refresh);
+      window.clearInterval(timer);
+    };
+  }, [key, date, attempt]);
+
+  const count = ids?.length ?? personal.length;
+  const rows = active || readOnly ? projectDay(data?.rows ?? [], date, ids ?? []) : personal;
+  const loading = Boolean(active || readOnly) && (!data || data.key !== key);
+  const missing = !loading && ids?.find(id => !rows.some(row => row._id === id));
+  const label = formatPublicDate(locale, date, { weekday: "long", day: "numeric", month: "long" });
+  const failed = error || active?.failed;
+  return <>
+    <div className={styles.dayHead}>
+      <div className={styles.daySummary}>
+        <h2>{label}</h2>
+        <p aria-live="polite">
+          <span>{formatEventCount(locale, count)}</span>
+          {active ? <span className={styles.team}><Users size={14}/>{t.team}</span> :
+            <span><LockKeyhole size={13}/>{readOnly ? t.sharedRead : t.personal}</span>}
+        </p>
+      </div>
+      <div className={styles.actions}>
+        {!readOnly && !invitation && <Link className={styles.calendar} href={dayCalendar(date)} prefetch={false}
+          title={t.seeDay} aria-label={t.add + " · " + label}><CalendarPlus size={19}/></Link>}
+        <PlanActions date={date} events={rows} active={active} readOnlyUrl={readOnly?.url} onLeave={onLeave}/>
+      </div>
+    </div>
+    {invitation && active && <Link href={dayCalendar(date)} prefetch={false} className={styles.browse}>
+      <CalendarPlus size={19}/><span><strong>{t.seeDay}</strong><small>{t.liveSaves}</small></span>
+    </Link>}
+    {failed && <p className={styles.note} role="alert">{t.failed}{" "}
+      <button type="button" onClick={() => { if (active) void plans.refresh(active); setAttempt(n => n + 1); }}>{t.retry}</button>
+    </p>}
+    {missing && <p className={styles.note}>{t.missing}{" "}
+      {active && <button type="button" onClick={() => void plans.route(missing, false, date)}>{t.remove}</button>}
+    </p>}
+    {loading && !failed && !rows.length && <p className={styles.note} role="status">{t.loading}</p>}
+    {rows.length > 0 && <ol className={styles.timeline} aria-label={t.schedule} aria-busy={loading}>
+      {rows.map(event => <ScheduleRow key={event._id} event={event} saved={!readOnly}/>)}
+    </ol>}
+    {!rows.length && !loading && !missing && !failed && <p className={styles.note}>
+      {readOnly ? t.emptySearch : <Link className={styles.emptyPlan} href={dayCalendar(date)}>{t.emptyPlan}</Link>}
+    </p>}
+  </>;
+}

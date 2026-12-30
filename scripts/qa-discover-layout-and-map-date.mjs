@@ -107,12 +107,36 @@ for (const reduced of [false, true]) {
 
 const jsx = (type, props) => ({ type, props });
 {
+  const copy = await import("../lib/user-library/plan-copy.ts");
+  const date = "2026-10-31";
+  let live, locale;
+  const { LiveDayIndicator } = compile("components/events/live-day-indicator.tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "lucide-react": { Users: "people" },
+    "@/components/i18n/public-text": { LocalizedLink: "localized-link" },
+    "@/components/providers/user-library-provider": { useUserLibrary: () => ({ live }) },
+    "@/i18n/client": { useLocale: () => locale },
+    "@/lib/user-library/plan-copy": copy,
+  });
+  assert.equal(LiveDayIndicator({ date }), null);
+  live = { days: [{ date: "2026-11-01" }] };
+  assert.equal(LiveDayIndicator({ date }), null);
+  live.days.push({ date, token: "secret" });
+  for (locale of LOCALES) {
+    const link = LiveDayIndicator({ date });
+    assert.equal(link.type, "localized-link");
+    assert.equal(link.props.href, "/saved?date=2026-10-31");
+    assert.equal(link.props.children[1], copy.planCopy(locale).together);
+  }
+}
+{
   const events = Array.from({ length: 73 }, (_, index) => ({
     _id: String(index), venueLatitude: 44 + (72 - index) / 1000, venueLongitude: 20,
   }));
   const location = { status: "idle", position: null, requestLocation: () => { requests++; } };
   let requests = 0, sort = "recommended";
   const { DesktopDiscoverFeed } = compile("components/discover/discover-feed.tsx", {
+    "@/components/events/live-day-indicator": { LiveDayIndicator: "live-day" },
     "@/components/calendar/open-now-filter": { OpenNowFilter: "open-toggle" },
     "@/components/events/open-now-status": { OpenNowStatus: "open-status" },
     "@/components/providers/taste-provider": {useTaste:()=>({ready:true,memory:{resetAt:0,facts:[]}})},
@@ -145,6 +169,7 @@ const jsx = (type, props) => ({ type, props });
     const posts = find(tree, "data-discover-post-grid").props.children;
     assert.deepEqual(Array.from(posts).filter(node => node.props.possible).map(node => node.props.event._id), ["2"]);
     assert.equal(find(tree, "active")?.props.href, "/discover?open=all");
+    assert.equal(find(tree, "date")?.props.date, "2026-10-31");
     return {
       ids: Array.from(find(tree, "data-discover-post-grid").props.children, node => node.props.event._id),
       next: find(tree, "data-discover-pagination"),

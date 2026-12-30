@@ -150,8 +150,8 @@ export function SavedUpdates({ guest, notices }: {
   }
 
   return (
-    <div role="status" className="space-y-2 text-sm empty:hidden">
-      {guest.checking ? <p>{text.checking}</p> : null}
+    <div role="status" className={hasUpdates || guest.failed ? "space-y-2 text-sm" : "sr-only"}>
+      {guest.checking ? <p className="sr-only">{text.checking}</p> : null}
       {guest.failed ? <p>{text.failed} <button type="button" className="underline" onClick={guest.retry}>{text.retry}</button></p> : null}
       {hasUpdates ? (
         <section className="space-y-2 rounded-2xl border border-primary/35 bg-primary/5 p-4">
