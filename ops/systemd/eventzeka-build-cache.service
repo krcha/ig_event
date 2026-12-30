@@ -1,0 +1,18 @@
+[Unit]
+Description=Limit stale regular build cache on dedicated Event Zeka host
+After=docker.service
+ConditionPathExists=/run/docker.sock
+ConditionPathExists=/opt/eventzeka/compose.json
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/flock -n -E 75 /run/lock/eventzeka-backup.lock /usr/bin/flock -n -E 75 /run/lock/eventzeka-reviewed-release.lock /usr/bin/flock -n -E 75 /run/lock/eventzeka-karmakoma-release.lock /usr/bin/docker buildx prune --builder default --filter type=regular --filter until=168h --reserved-space=4GB --force
+SuccessExitStatus=75
+TimeoutStartSec=10min
+Nice=15
+IOSchedulingClass=idle
+CPUQuota=40%
+MemoryMax=384M
+NoNewPrivileges=true
+PrivateTmp=true

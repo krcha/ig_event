@@ -319,6 +319,12 @@ for (const [instant, active, next, cutoff] of [
   assert.equal(visibleAt(after("01:15"), { ...play, venueHours: alwaysOpen }), true);
 
   const at = time => date + "T" + time + ":00+02:00";
+  for (const title of ["Krcko Oraščić", "Krcka Oraščića", "Крцка Орашчића"]) {
+    const show = { date, venueId: "k177cby57143wkhs02n0q9d6rn896fff", time: "19:30", title };
+    assert.equal(visibleAt(at("20:59"), show), true);
+    assert.equal(visibleAt(at("21:00"), show), false);
+    assert.equal(visibleAt(at("21:00"), { ...show, venue: "Narodno pozorište u Beogradu", venueId: undefined }), true);
+  }
   const cinema = {
     ...film, venueId: "k176mtx7mdj88e3kcyxknmgx2d8md393", title: "BTS WORLD TOUR ‘ARIRANG’ IN JAKARTA",
     description: "Prenos koncerta", time: "18:00",

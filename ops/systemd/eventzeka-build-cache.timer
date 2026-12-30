@@ -1,0 +1,10 @@
+[Unit]
+Description=Twice weekly Event Zeka build cache maintenance
+
+[Timer]
+OnCalendar=Thu,Sun *-*-* 04:45:00 Europe/Belgrade
+RandomizedDelaySec=180
+Persistent=false
+
+[Install]
+WantedBy=timers.target

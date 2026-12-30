@@ -1,0 +1,8 @@
+[Unit]
+Description=Event Zeka public web and API
+
+[Slice]
+MemoryAccounting=yes
+MemoryHigh=2560M
+CPUAccounting=yes
+CPUWeight=120

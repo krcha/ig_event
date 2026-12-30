@@ -25,6 +25,7 @@ const byName = new Map(Object.entries(hosts).map(([id, name]) => [normalizeTaxon
 const durations = new Map<string, number>([
   // https://operatheatremadlenianum.com/krcko-orascic
   ["k177cby57143wkhs02n0q9d6rn896fff:krcko orascic", 90],
+  ["k177cby57143wkhs02n0q9d6rn896fff:krcka orascica", 90],
   // https://atelje212.rs/predstave/avgust-u-okrugu-osejdz/?pismo=lat
   ["k176wj235d0z03vv24hja92zd1897v0a:avgust u okrugu osejdz", 165],
   // https://teatarvuk.rs/dzepovi-puni-kamenja/?prostorterminid=1015

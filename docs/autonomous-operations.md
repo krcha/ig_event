@@ -20,3 +20,26 @@ Install the three production Python files under /usr/local/lib/eventzeka and the
 - After each healthy rollout run `python3 -B /usr/local/lib/eventzeka/retire_releases.py --register FULL_GIT_SHA` once. Without arguments the script reports eligible releases. At 05:45 Belgrade time eventzeka-retire checks the archive age, restore receipt, container references, release hashes and image labels. It protects active images and two prior registered versions. Only verified unchanged releases older than seven days are eligible. It does not prune backups, volumes or unregistered files.
 
 Review failures with systemctl status and the corresponding journal. For rollback, retain the previous private Compose file, proxy routes, source tree and tagged image. Verify the previous image and backend compatibility before switching traffic back. Never restore data over a live database to roll back a web release.
+
+## Dedicated VPS resource policy
+
+The production host uses cgroup v2 with the Docker systemd driver. Install
+`ops/systemd/system-eventzeka{web,social}.slice` under `/etc/systemd/system`.
+Set `cgroup_parent` on the web and social services in the private manifest
+to `system-eventzekaweb.slice` and `system-eventzekasocial.slice` respectively.
+Keep both units in the recovery inventory. Verify the assigned process groups
+and the values in `/sys/fs/cgroup/system.slice/<unit>/` in a canary before
+activating a release. The 2560 and 2048 MiB thresholds initiate reclaim under
+memory pressure. CPU weights 120 and 50 favor web requests during contention.
+Both services can burst. Check `memory.events`, render time and public latency
+before tuning these values. Database and scheduler settings remain separate.
+
+Install the eventzeka-build-cache service and timer under `/etc/systemd/system`,
+reload systemd and enable the timer. It targets the dedicated host's default
+builder on Thursday and Sunday at 04:45 Belgrade time. It only selects regular
+cache records unused for seven days and reserves 4 GB. It skips a busy backup
+or release lock. Keep this policy separate from registered release retirement.
+
+Install `ops/systemd/70-eventzeka-budget.conf` under
+`/etc/systemd/journald.conf.d/`. The system journal targets 2 GiB and 30 days
+with 10 GiB of free space reserved. Docker logs rotate independently.

@@ -1,0 +1,8 @@
+[Unit]
+Description=Event Zeka background renderer
+
+[Slice]
+MemoryAccounting=yes
+MemoryHigh=2048M
+CPUAccounting=yes
+CPUWeight=50
