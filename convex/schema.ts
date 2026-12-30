@@ -136,6 +136,8 @@ export default defineSchema({
     activatedAt: v.number(),
     deactivatedAt: v.optional(v.number()),
     lastSeenFollowingAt: v.optional(v.number()),
+    manualDaily: v.optional(v.boolean()),
+    followingEndedAt: v.optional(v.number()),
     lastFetchAttemptAt: v.optional(v.number()),
     lastSuccessfulFetchThroughAt: v.optional(v.number()),
     lastFetchCompletedAt: v.optional(v.number()),
@@ -1291,6 +1293,19 @@ export default defineSchema({
       "sourceOccurrenceKey",
     ])
     .index("by_event", ["migrationKey", "eventId"]),
+  sharedPlans: defineTable({
+    date: v.string(),
+    ids: v.array(v.id("events")),
+    version: v.number(),
+    viewHash: v.string(),
+    editHash: v.string(),
+    creatorDigest: v.string(),
+    expiresOn: v.string(),
+  })
+    .index("by_viewHash", ["viewHash"])
+    .index("by_editHash", ["editHash"])
+    .index("by_creatorDigest", ["creatorDigest"])
+    .index("by_expiresOn", ["expiresOn"]),
   issueReports: defineTable({
     ...issueSummary,
     reporterDigest: v.string(),

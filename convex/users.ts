@@ -10,6 +10,7 @@ import { isAdminSubject, requireViewerIdentity } from "./authz";
 import { projectPublicEvent } from "./publicEventProjection";
 import { programmeDisplay } from "./eventDomain/programme";
 import { isEventPubliclyVisible } from "./publicationPolicy";
+import { canonicalizeSourceUrlOrEmpty } from "../lib/domain/source-url";
 import { savedEventRepository } from "./repositories/savedEvents";
 
 type ViewerLibraryUser = {
@@ -145,6 +146,7 @@ export const checkPublicSavedListings = query({
   returns: v.array(v.union(v.null(), v.object({
     _id: v.id("events"), title: v.string(), date: v.string(), time: v.optional(v.string()),
     eventType: v.string(), venue: v.string(), venueId: v.optional(v.id("venues")),
+    instagramPostUrl: v.optional(v.string()),
     venueLocation: v.optional(v.string()), ticketPrice: v.optional(v.string()), reviewedNotice: v.optional(v.string()),
   }))),
   handler: async (ctx, { ids }) => {
@@ -158,7 +160,9 @@ export const checkPublicSavedListings = query({
       if (!event) return null;
       const listing = await currentListing(ctx, event, event.venueId ? venues.get(event.venueId) : undefined);
       const { title, date, eventType, venue, venueId, venueLocation, ticketPrice, reviewedNotice, time } = listing;
-      return { _id: ids[index], title, date, eventType, venue, venueId, venueLocation, ticketPrice, reviewedNotice, time };
+      const instagramPostUrl = canonicalizeSourceUrlOrEmpty("instagram", listing.instagramPostUrl);
+      return { _id: ids[index], title, date, eventType, venue, venueId, venueLocation, ticketPrice, reviewedNotice, time,
+        ...(instagramPostUrl ? { instagramPostUrl } : {}) };
     }));
   },
 });

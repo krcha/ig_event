@@ -137,6 +137,7 @@ assert.equal(mine.savedEvents[0].venueLocation, venue.location);
 const listing = (await checkPublicSavedListings._handler(guest, { ids: [id] }))[0];
 assert.equal(listing.reviewedNotice, "Sold out");
 assert.equal(listing.sourceCaption, undefined);
+assert.equal(listing.instagramPostUrl, event.instagramPostUrl);
 assert.equal(listing.moderationNote, undefined);
 const old = { ...event, _id: "other", reviewedDuplicateOf: event._id, title: "Old headline", publicationState: "hidden" };
 tables.events.push(old);

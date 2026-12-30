@@ -41,13 +41,14 @@ export function buildConfiguredVenueNamesByHandle(
   return { ...canonicalVenueNamesByHandle };
 }
 
-// A complete following sync stamps every member in one transaction and
-// deactivates absent accounts. Catalog imports alone have no following stamp.
+// Validate the genuine following snapshot before adding explicit daily venues.
+// Catalog imports alone are never eligible for the daily queue.
 export async function loadFollowedInstagramSourceHandles(
   client: ConvexHttpClient,
   serviceSecret: string,
 ): Promise<string[]> {
   const handles = new Set<string>();
+  const manual = new Set<string>();
   let snapshotAt: number | undefined;
   let cursor: string | null = null;
   for (let pageIndex = 0; pageIndex < MAX_ACTIVE_SOURCE_PAGES; pageIndex += 1) {
@@ -55,20 +56,29 @@ export async function loadFollowedInstagramSourceHandles(
       listActiveInstagramSourcesPageQuery,
       withServiceSecret({ paginationOpts: { numItems: ACTIVE_SOURCE_PAGE_SIZE, cursor } }, serviceSecret),
     ) as Omit<HandlePage, "page"> & {
-      page: { handle: string; active: boolean; lastSeenFollowingAt?: number }[];
+      page: { handle: string; active: boolean; lastSeenFollowingAt?: number; manualDaily?: boolean; followingEndedAt?: number }[];
     };
     for (const source of result.page) {
-      if (!source.active || source.lastSeenFollowingAt === undefined) continue;
+      const followedAt = source.followingEndedAt === undefined ? source.lastSeenFollowingAt : undefined;
+      if (!source.active || (followedAt === undefined && !source.manualDaily)) continue;
       const handle = normalizeHandle(source.handle);
-      snapshotAt ??= source.lastSeenFollowingAt;
-      if (!handle || !Number.isSafeInteger(snapshotAt) || snapshotAt <= 0 ||
-          snapshotAt !== source.lastSeenFollowingAt || handles.has(handle)) {
+      snapshotAt ??= followedAt;
+      if (!handle || handles.has(handle) || manual.has(handle) ||
+          (followedAt !== undefined && (!Number.isSafeInteger(followedAt) || followedAt <= 0 || followedAt !== snapshotAt))) {
         throw new Error("Following snapshot changed or is inconsistent. Retry before queueing.");
       }
-      handles.add(handle);
+      if (source.manualDaily) manual.add(handle);
+      else handles.add(handle);
     }
     if (result.isDone) {
-      if (!handles.size) throw new Error("No complete Instagram following snapshot available.");
+      if (snapshotAt === undefined) throw new Error("No complete Instagram following snapshot available.");
+      // Only manual enrollments need the extra bounded venue checks. A paused,
+      // hidden or reassigned venue cannot enter via its previous opt-in.
+      const contexts = await loadInstagramIngestionContextsForHandles(client, serviceSecret, [...manual]);
+      for (const context of contexts) {
+        if (context.manualDailyEligible && manual.has(context.handle)) handles.add(context.handle);
+      }
+      if (!handles.size) throw new Error("No active Instagram sources eligible for daily ingestion.");
       return [...handles].sort((left, right) => left.localeCompare(right));
     }
     if (!result.continueCursor || result.continueCursor === cursor) {

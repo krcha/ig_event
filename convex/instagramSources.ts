@@ -83,6 +83,8 @@ function toSourceView(source: Doc<"instagramSources">, venue?: Doc<"venues"> | n
     venueId: source.venueId,
     venueName: source.role === "venue" ? venue?.name : undefined,
     active: source.active,
+    ...(source.manualDaily !== undefined ? { manualDaily: source.manualDaily } : {}),
+    ...(source.followingEndedAt !== undefined ? { followingEndedAt: source.followingEndedAt } : {}),
     lastSeenFollowingAt: source.lastSeenFollowingAt,
     lastFetchAttemptAt: source.lastFetchAttemptAt,
     lastSuccessfulFetchThroughAt: source.lastSuccessfulFetchThroughAt,
@@ -442,6 +444,11 @@ export const getIngestionContextsByHandles = query({
         return {
           handle,
           role,
+          ...(source?.manualDaily && source.active && source.role === "venue" &&
+              indexedVenue && indexedVenue._id === source.venueId &&
+              normalizeInstagramHandle(indexedVenue.instagramHandle) === handle &&
+              isVenueScrapeActive(indexedVenue) && roleForLegacyVenue(indexedVenue) === "venue"
+            ? { manualDailyEligible: true } : {}),
           canonicalVenueName: handleVenue?.name,
           canonicalVenueAliases: handleVenue?.aliases ?? [],
           ...(source?.observedDisplayName
@@ -467,6 +474,84 @@ export const getByHandle = query({
       .unique();
     if (!source) return null;
     return toSourceView(source, source.venueId ? await ctx.db.get(source.venueId) : null);
+  },
+});
+
+// Explicit venue enrollment is separate from evidence that an account was
+// followed. Never manufacture a following timestamp or change another source.
+export const setManualDailyVenue = mutation({
+  args: {
+    handle: v.string(),
+    venueId: v.id("venues"),
+    enabled: v.boolean(),
+    expectedVenueUpdatedAt: v.number(),
+    expectedSourceUpdatedAt: v.union(v.number(), v.null()),
+    serviceSecret: v.string(),
+  },
+  returns: v.object({ sourceId: v.id("instagramSources"), updated: v.boolean(), updatedAt: v.number() }),
+  handler: async (ctx, args) => {
+    const auth = await requireAdminOrServiceSecret(ctx, args.serviceSecret);
+    if (auth.kind !== "service") throw new Error("Service authorization required.");
+    const handle = normalizeInstagramHandle(args.handle);
+    if (!/^(?!\.)(?!.*\.\.)(?!.*\.$)[a-z0-9._]{1,30}$/.test(handle)) {
+      throw new Error("Invalid Instagram handle.");
+    }
+    const venue = await ctx.db.get(args.venueId);
+    const source = await ctx.db.query("instagramSources").withIndex("by_handle", q => q.eq("handle", handle)).unique();
+    if (!venue || venue.updatedAt !== args.expectedVenueUpdatedAt ||
+        (source?.updatedAt ?? null) !== args.expectedSourceUpdatedAt) {
+      throw new Error("Venue or source changed after review.");
+    }
+    const now = Math.max(Date.now(), (source?.updatedAt ?? 0) + 1);
+    if (!args.enabled) {
+      if (!source || source.venueId !== venue._id || source.manualDaily === undefined) {
+        throw new Error("No matching manual enrollment.");
+      }
+      if (!source.manualDaily) return { sourceId: source._id, updated: false, updatedAt: source.updatedAt };
+      const followed = source.lastSeenFollowingAt !== undefined && source.followingEndedAt === undefined;
+      await ctx.db.patch(source._id, {
+        manualDaily: false, updatedAt: now,
+        ...(!followed && source.active ? { active: false, deactivatedAt: now } : {}),
+      });
+      return { sourceId: source._id, updated: true, updatedAt: now };
+    }
+    if (!isVenueScrapeActive(venue) || roleForLegacyVenue(venue) !== "venue" ||
+        normalizeInstagramHandle(venue.instagramHandle) !== handle) {
+      throw new Error("A matching published, scrape-active physical venue is required.");
+    }
+    const [normalized, exact, identities] = await Promise.all([
+      ctx.db.query("venues").withIndex("by_normalizedInstagramHandle", q => q.eq("normalizedInstagramHandle", handle)).take(2),
+      ctx.db.query("venues").withIndex("by_instagramHandle", q => q.eq("instagramHandle", handle)).take(2),
+      ctx.db.query("venueIdentities").withIndex("by_provider_normalized", q =>
+        q.eq("provider", "instagram").eq("normalizedValue", handle)).take(MAX_ACCOUNT_IDENTITY_CLAIMS + 1),
+    ]);
+    const matches = [...normalized, ...exact];
+    if (!matches.length || matches.some(row => row._id !== venue._id) ||
+        identities.length > MAX_ACCOUNT_IDENTITY_CLAIMS ||
+        identities.some(row => row.active && row.kind === "provider_account" && row.venueId !== venue._id)) {
+      throw new Error("Ambiguous Instagram venue identity.");
+    }
+    const enrollment = { active: true, role: "venue" as const, venueId: venue._id, manualDaily: true, updatedAt: now };
+    if (source) {
+      if (source.role === "promoter" || (source.venueId && source.venueId !== venue._id) ||
+          (!source.active && source.manualDaily !== false)) {
+        throw new Error("Cannot override an inactive or conflicting source.");
+      }
+      if (source.manualDaily && source.role === "venue" && source.venueId === venue._id) {
+        return { sourceId: source._id, updated: false, updatedAt: source.updatedAt };
+      }
+      await ctx.db.patch(source._id, {
+        ...enrollment,
+        ...(!source.active ? { activatedAt: now, deactivatedAt: undefined } : {}),
+        ...(!source.active && source.lastSeenFollowingAt !== undefined
+          ? { followingEndedAt: source.followingEndedAt ?? source.deactivatedAt ?? now } : {}),
+      });
+      return { sourceId: source._id, updated: true, updatedAt: now };
+    }
+    const sourceId = await ctx.db.insert("instagramSources", {
+      ...enrollment, handle, discoveredAt: now, activatedAt: now, createdAt: now,
+    });
+    return { sourceId, updated: true, updatedAt: now };
   },
 });
 
@@ -542,11 +627,13 @@ export const syncFollowingSnapshot = mutation({
           .withIndex("by_handle", (q) => q.eq("handle", handle))
           .unique();
         if (existing) {
+          if (existing.manualDaily && !existing.active) continue;
           const reactivated = !existing.active;
           await ctx.db.patch(existing._id, {
             active: true,
             ...(reactivated ? { activatedAt: now, deactivatedAt: undefined } : {}),
             lastSeenFollowingAt: now,
+            ...(existing.followingEndedAt !== undefined ? { followingEndedAt: undefined } : {}),
             ...(observedDisplayName
               ? {
                   observedDisplayName,
@@ -581,6 +668,13 @@ export const syncFollowingSnapshot = mutation({
       }
       for (const source of activeSources) {
         if (presentHandles.has(source.handle)) continue;
+        if (source.manualDaily) {
+          // Preserve the genuine last observation but exclude it from the new snapshot.
+          if (source.lastSeenFollowingAt !== undefined && source.followingEndedAt === undefined) {
+            await ctx.db.patch(source._id, { followingEndedAt: now, updatedAt: now });
+          }
+          continue;
+        }
         await ctx.db.patch(source._id, {
           active: false,
           deactivatedAt: now,
@@ -700,6 +794,9 @@ export const setRole = mutation({
     }
     if (args.role === "venue" && !args.venueId) {
       throw new Error("A venue source requires a canonical venue mapping.");
+    }
+    if (source.manualDaily && (args.role !== "venue" || source.venueId !== args.venueId)) {
+      throw new Error("Remove manual daily enrollment before reassigning its venue.");
     }
     const updatedAt = Math.max(Date.now(), source.updatedAt + 1);
     await ctx.db.patch(source._id, {

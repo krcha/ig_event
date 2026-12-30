@@ -80,6 +80,7 @@ type ToggleFavoriteVenueOptions = {
 };
 
 type UserLibraryContextValue = {
+  planStorageKey?: string;
   savedNotices: SavedNotices;
   error: string | null;
   favoriteVenueIds: ReadonlySet<string>;
@@ -570,6 +571,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
   const value = useMemo<UserLibraryContextValue>(
     () => ({
       error,
+      planStorageKey: isLoaded && (!isSignedIn || userId) ? "eventzeka:plans:v1:" + (isSignedIn ? "owner:" + userId : "guest") : undefined,
       favoriteVenueIds: matchingOwner ? favoriteVenueIds : emptySet,
       favoriteVenues: matchingOwner ? favoriteVenues : [],
       isEventPending: (eventId: string) => pendingSavedEventIds.has(eventId),
@@ -593,6 +595,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
       favoriteVenueIds,
       favoriteVenues,
       isLibraryLoaded,
+      isLoaded,
       isSignedIn,
       isSyncing,
       libraryUserId,

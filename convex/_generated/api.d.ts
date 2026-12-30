@@ -168,6 +168,7 @@ import type * as reviewedPromoterScheduleFold from "../reviewedPromoterScheduleF
 import type * as reviewedVenueLinksNovember2026Repairs from "../reviewedVenueLinksNovember2026Repairs.js";
 import type * as reviewedVinylTavanNovember2026Split from "../reviewedVinylTavanNovember2026Split.js";
 import type * as scrapedPosts from "../scrapedPosts.js";
+import type * as sharedPlans from "../sharedPlans.js";
 import type * as sourceConflictReviews from "../sourceConflictReviews.js";
 import type * as sourceOccurrences from "../sourceOccurrences.js";
 import type * as upcomingVenueRepairs from "../upcomingVenueRepairs.js";
@@ -353,6 +354,7 @@ declare const fullApi: ApiFromModules<{
   reviewedVenueLinksNovember2026Repairs: typeof reviewedVenueLinksNovember2026Repairs;
   reviewedVinylTavanNovember2026Split: typeof reviewedVinylTavanNovember2026Split;
   scrapedPosts: typeof scrapedPosts;
+  sharedPlans: typeof sharedPlans;
   sourceConflictReviews: typeof sourceConflictReviews;
   sourceOccurrences: typeof sourceOccurrences;
   upcomingVenueRepairs: typeof upcomingVenueRepairs;

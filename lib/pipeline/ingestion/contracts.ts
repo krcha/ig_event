@@ -169,6 +169,7 @@ export type HandlePage = {
 
 export type InstagramIngestionSourceContext = {
   handle: string;
+  manualDailyEligible?: boolean;
   role: "venue" | "promoter" | "unknown";
   canonicalVenueName?: string;
   canonicalVenueAliases?: string[];
