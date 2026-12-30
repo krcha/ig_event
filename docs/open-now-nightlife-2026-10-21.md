@@ -27,6 +27,22 @@ the filter off restores the full selection, including early-morning starts.
   events, omitted weekdays, invalid schedules and closures awaiting review.
   A known end still applies.
 
+## Event-night estimates
+
+These venue-ID rules apply only to a listed event with event-only or missing
+hours. Vinyl defaults to 22:00–04:00. Kvaka 22 defaults to an end of 01:00.
+Jewish Cultural Center defaults to midnight Monday through Thursday and 01:00
+Friday through Sunday, using the date the outing began in Belgrade.
+[Merak on December 29](https://provedi.se/sr/activities/bg/vinyl-33-1-3-29-decembar-merak-u5wgsgbzg69yax6sn9ftjr)
+uses the local 22:00–03:00 range in the announcement for that occurrence only.
+[Other Vinyl nights](https://provedi.se/en/activities/bg/vinyl-33-1-3-cetvrtak-17-decembar-humanitarna-zurka-za-baric-65a8rs2jjvqysuyrgzg334)
+and [Kvaka programmes](https://linkup.am/events/haus-parti-kvaka-22--4f670647-1cd8-4b51-bdd4-a7985a1d8178)
+have different hours. The [Winter Sessions announcement](https://jobeograd.org/najave/hannukah-sessions-2026)
+only supplies a start time. The estimates are browsing rules, never confirmed
+opening hours. An announced start or end takes precedence on its own side.
+A confirmed exact quote containing a single time range can complete a matching
+start-only record. A later start cannot be cut short by an earlier estimate.
+
 ## Late cultural programmes
 
 With no announced end or verified open shift, a reviewed running time for

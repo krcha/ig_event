@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  createOpenNowFilter,
   getBelgradeNow,
   getLateOutingSchedule,
   getOpenNowEventState,
@@ -357,6 +358,65 @@ for (const [instant, active, next, cutoff] of [
   assert.equal(visibleAt(at("22:15"), kc), true);
   assert.equal(visibleAt("2026-10-16T22:15:00+02:00", { ...kc,date:"2026-10-16" }), false);
   assert.equal(visibleAt(after("02:05"), { ...kc, title:"Ноћна представа" }), true);
+}
+{
+  const eventOnly = { hoursJson: JSON.stringify({ ...JSON.parse(venue([]).hoursJson), eventOnly: true }) };
+  const date = "2026-12-29";
+  const vinyl = { _id: "vinyl", date, venueId: "k17bp4t9435fgrfxkbpjb7ax3h897rjd", venueHours: eventOnly };
+  const kvaka = { ...vinyl, _id: "kvaka", venueId: "k171tp54a7bcdnjmchb42cjca9897h0r", eventType: "live music" };
+  const jkc = { ...kvaka, _id: "jkc", venueId: "k17fw12g0wc3s3yg5bk4vrnn0s897kst" };
+  const at = time => date + "T" + time + ":00+01:00";
+  const after = time => "2026-12-30T" + time + ":00+01:00";
+  const before = selectOutingEvents([vinyl], getOutingView(Date.parse(at("21:00"))));
+  assert.equal(before.events.length, 0);
+  assert.equal(before.refreshAt, Date.parse(at("22:00")));
+  assert.equal(visibleAt(at("22:00"), vinyl), true);
+  const night = selectOutingEvents([vinyl, kvaka, jkc], getOutingView(Date.parse(after("02:00"))));
+  assert.deepEqual(night.events, [vinyl]);
+  assert.equal(night.refreshAt, Date.parse(after("04:00")));
+  assert.equal(night.openNowStates.get("vinyl"), "possible");
+  assert.equal(visibleAt(after("04:00"), vinyl), false);
+  assert.equal(visibleAt(after("04:00"), { ...vinyl, venueId: "elsewhere", venue: "Vinyl" }), true);
+  const merak = { ...vinyl, _id: "j571yxqmv696a9x2ys9j8yq6j18kntah" };
+  assert.equal(visibleAt(after("02:59"), merak), true);
+  assert.equal(visibleAt(after("03:00"), merak), false);
+  assert.equal(visibleAt(after("03:00"), { ...merak, time: "22:00-05:00" }), true);
+  assert.equal(visibleAt(at("14:00"), { ...vinyl, time: "13:00-16:00" }), true);
+  assert.equal(visibleAt(at("14:00"), { ...vinyl, time: "do 16:00" }), true);
+  assert.equal(visibleAt(at("22:30"), { ...vinyl, time: "23:00" }), false);
+  for (const host of [vinyl, kvaka, jkc]) {
+    assert.equal(visibleAt(after("05:00"), host, "all"), true);
+    assert.equal(visibleAt(after("04:30"), { ...host, time: "do 05:00" }), true);
+    assert.equal(visibleAt(after("04:30"), { ...host, time: "21:00-05:00" }), true);
+    assert.equal(visibleAt(after("04:30"), { ...host, time: "21:00", displayTimeEnd: "05:00" }), true);
+    assert.equal(visibleAt(after("02:00"), { ...host, time: "20:00", venueHours: undefined }), host === vinyl);
+    assert.equal(visibleAt(after("02:00"), { ...host, time: "20:00", venueHours: venue([day(2, [], true)]) }), false);
+    const poster = { ...host, time: "21:00", timeSource: "poster", timeStatus: "confirmed", timeEvidenceText: "21–05h" };
+    assert.equal(visibleAt(after("04:30"), poster), true);
+    assert.equal(visibleAt(after("05:00"), poster), false);
+    for (const exception of [
+      { timeEvidenceText: "22–05h" }, { timeEvidenceText: "21–05h / 22–06h" },
+      { timeStatus: "inferred" }, { timeEvidenceKind: "doors_open_only" }, { time: "21:00-03:00" },
+    ]) assert.equal(visibleAt(after("04:30"), { ...poster, ...exception }), false);
+  }
+  assert.equal(visibleAt(at("23:30"), kvaka), true);
+  assert.equal(visibleAt(at("23:31"), kvaka), false, "Closing exactly at 01:00 fails the late cutoff.");
+  assert.equal(visibleAt(after("02:30"), { ...kvaka, date: "2026-12-30", time: "02:00" }), true);
+  for (const [dayKey, hour] of [["2026-12-28", 0], ["2026-12-31", 0], ["2027-01-01", 1], ["2027-01-02", 1], ["2027-01-03", 1]]) {
+    const now = Date.parse(dayKey + "T22:00:00+01:00");
+    for (const [host, expected] of [[jkc, hour], [kvaka, 1]]) {
+      const filter = createOpenNowFilter(now, dayKey, now);
+      assert.equal(filter.stateFor({ ...host, date: dayKey, time: "20:00" }), "possible");
+      assert.equal(filter.nextChange, now + (2 + expected) * 3600000);
+    }
+  }
+  for (const [nightDate, lastMinute, closing] of [
+    ["2026-03-28", "2026-03-29T03:59:00+02:00", "2026-03-29T04:00:00+02:00"],
+    ["2026-10-24", "2026-10-25T03:59:00+01:00", "2026-10-25T04:00:00+01:00"],
+  ]) {
+    assert.equal(visibleAt(lastMinute, { ...vinyl, date: nightDate }), true);
+    assert.equal(visibleAt(closing, { ...vinyl, date: nightDate }), false);
+  }
 }
 for (const time of [undefined, "TBD", "23:00", "09:00-21:00"]) {
   assert.equal(matchesOpenNowEvent({ date: "2026-10-17", time, venueHours: alwaysOpen }, saturdayEvening), true,

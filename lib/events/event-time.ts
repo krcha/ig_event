@@ -570,6 +570,9 @@ export function getDayPeriodForStartTime(value: string | null | undefined): Even
 }
 
 export type EventTimeDisplayInput = {
+  timeSource?: string | null;
+  timeEvidenceText?: string | null;
+  timeEvidenceKind?: string | null;
   date: string;
   time?: string | null;
   timeStatus?: EventTimeStatus | null;
@@ -578,10 +581,24 @@ export type EventTimeDisplayInput = {
   venueHours?: VenueHoursCacheFields | null;
 };
 
+// Some confirmed rows store only the start, even though their exact poster
+// or caption quote is a complete interval. Never search a full post or mix
+// slots, doors, unconfirmed times, or a range with a different start.
+function matchingEvidenceEnd(event: EventTimeDisplayInput, start: string) {
+  const quote = event.timeEvidenceText?.trim();
+  if (!quote || quote.length > 48 || event.timeStatus !== "confirmed" ||
+    (event.timeEvidenceKind && event.timeEvidenceKind !== "start_time_stated") ||
+    !["poster", "alt_text", "caption", "schedule_entry"].includes(event.timeSource ?? "")) return;
+  if (!/^(?:(?:od|from)\s+)?\d{1,2}(?::\d{2})?\s*h?\s*(?:[-–—]|do|to)\s*\d{1,2}(?::\d{2})?\s*h?$/iu.test(quote)) return;
+  const range = normalizeEventTime(quote.replace(/(?<![\d:])24(?::00)?\s*h?$/iu, "00:00"));
+  if (range.startLabel === start && range.endLabel !== start) return range.endLabel;
+}
+
 export function resolveEventTimeDisplay(options: EventTimeDisplayInput): ResolvedEventTimeDisplay {
   const eventTime = normalizeEventTime(options.time);
   const startLabel = eventTime.startLabel ?? (options.displayTimeStart && parseTimeToken(options.displayTimeStart));
-  const endLabel = eventTime.endLabel ?? (options.displayTimeEnd && parseTimeToken(options.displayTimeEnd));
+  const endLabel = eventTime.endLabel ?? (options.displayTimeEnd && parseTimeToken(options.displayTimeEnd)) ??
+    (startLabel ? matchingEvidenceEnd(options, startLabel) : undefined);
   if (!startLabel && endLabel) {
     return { dayPeriod: "unknown", endLabel, label: `–${endLabel}`, source: "event" };
   }

@@ -9,6 +9,7 @@ import {
 } from "@/lib/venues/venue-hours-cache";
 import { normalizeEventTime, resolveEventTimeDisplay, type EventTimeDisplayInput } from "../events/event-time.ts";
 import { culturalVisibilityLimit, type ProgrammeDetails } from "../events/cultural-programme.ts";
+import { reviewedEventHours } from "../events/reviewed-event-hours.ts";
 import { reviewedClosingHour } from "../events/reviewed-cultural-programmes.ts";
 import {
   addDaysToDateKey,
@@ -390,7 +391,7 @@ function getOutingVenueIntervals(
 }
 
 export type OpenNowEventState = "active" | "possible" | "inactive";
-type OpenNowListing = EventTimeDisplayInput & ProgrammeDetails;
+type OpenNowListing = EventTimeDisplayInput & ProgrammeDetails & { _id?: string };
 
 // Evaluate each distinct venue schedule once per result set. Unknown hours
 // keep the listing visible but never supply proof that a venue is open.
@@ -408,6 +409,26 @@ export function createOpenNowFilter(now: number, outing: string, cutoff: number)
     const key = JSON.stringify([hours?.hoursSource, hours?.hoursTimezone, hours?.hoursJson]);
     if (!schedules.has(key)) schedules.set(key, getOutingVenueIntervals(hours, outing, now));
     const schedule = schedules.get(key);
+    // Only fill missing edges on event nights. An explicit shift or closure
+    // still controls the venue. A posted start outside the usual window wins.
+    const defaults = !schedule || schedule === "event-only" ? reviewedEventHours(event, outing) : undefined;
+    if (defaults) {
+      const day = readDateMinutes(outing)!;
+      const opening = defaults.openingHour === undefined ? undefined
+        : resolveBelgradeInstant(day + defaults.openingHour * 60, "start") ?? undefined;
+      const closing = resolveBelgradeInstant(day + DAY_MINUTES + defaults.nextDayClosingHour * 60, "end");
+      const startsAt = start ?? (opening !== undefined && (end === undefined || end > opening) ? opening : undefined);
+      if (startsAt !== undefined && startsAt > now) {
+        nextChange = Math.min(nextChange, startsAt);
+        return "inactive";
+      }
+      if (end === undefined && closing !== null && (start === undefined || start < closing)) {
+        if (closing <= cutoff) return "inactive";
+        nextChange = Math.min(nextChange, closing);
+      }
+      if (end !== undefined) nextChange = Math.min(nextChange, end);
+      return schedule === "event-only" && start !== undefined && end !== undefined ? "active" : "possible";
+    }
     if (schedule === "event-only" && start !== undefined && start > now) {
       nextChange = Math.min(nextChange, start);
       return "inactive";
