@@ -323,6 +323,37 @@ const fabricatedQuote = prepare([row({ title: "Joint Party", textEvidence: [{ so
 assert.equal(events(fabricatedQuote)[0].status, "pending");
 assert.ok(fabricatedQuote.results[0].normalizedFields.moderationPendingReasons.includes("carousel_unbound_text_evidence"));
 
+const deckLine = "Open decks at QA Venue · 17.10.2026 from 13:00";
+const signup = "Want to play? Sign up by 16.10 at 16:00. Want to listen? Just show up";
+const deckQuote = `${deckLine}. ${signup}`;
+const deckCaption = `‼️${deckLine}\n\u2028${signup.replace(". Want", ".\u2028Want")} 🙌`;
+const deckRow = row({ title: "Open decks", time: "13:00", source: "caption", sourceText: deckLine,
+  textEvidence: [{ source: "caption", text: deckQuote }] });
+deckRow.time_evidence.exact_text = "from 13:00";
+for (const separator of ["\n", "\r\n", "\u2028", "\n\u2028"]) {
+  const source = post(deckCaption.replace("\n\u2028", separator));
+  const decks = prepare([deckRow], source);
+  assertApproved(decks, 1);
+  assert.equal(events(decks)[0].sourceCaption, source.caption);
+  assert.equal(events(decks)[0].rawExtractionJson, decks.raw);
+  const evidence = decks.results[0].normalizedFields.extractionScorecard.fieldEvidence;
+  assert.ok(evidence.every((field) => field.evidenceSnippets.every((s) => source.caption.includes(s.text))),
+    "A punctuated supporting excerpt must never supply facts or a second time.");
+}
+for (const [captionText, quote, source = "caption"] of [
+  [deckCaption.replace("\n\u2028", " "), deckQuote],
+  [deckCaption, deckQuote.replace("13:00", "13:01")],
+  [deckCaption, deckQuote.replace("16.10", "17.10")],
+  [deckCaption, deckQuote.replace("play?", "play!")],
+  [deckCaption, deckQuote.replace("13:00.", "13:00!")],
+  [deckCaption, deckQuote.slice(5)],
+  [deckCaption, deckQuote, "alt_text"],
+]) {
+  const held = prepare([{ ...deckRow, text_evidence: [{ source, text: quote }] }], { ...post(captionText), altText: captionText });
+  assert.equal(events(held)[0].status, "pending");
+  assert.ok(held.results[0].normalizedFields.moderationPendingReasons.includes("carousel_unbound_text_evidence"));
+}
+
 const credits = prepare([row({ title: "Joint Party", artists: ["Photographer One"],
   sourceText: "17.10.2026 Joint Party 22:00", posterEvidence: [
     { slide_index: 0, text: "17.10.2026 Joint Party 22:00" },

@@ -19,6 +19,20 @@ function exactTextIsBound(text: string, source: string | null | undefined): bool
   return Boolean(quote && source && comparableQuote(source).includes(quote));
 }
 
+function isRedundantClockLineExcerpt(row: Row, snippet: Snippet, caption: string | null | undefined): boolean {
+  if (!caption || snippet.source !== "caption" || row.date_evidence.source !== "caption" ||
+      row.time_evidence.source !== "caption") return false;
+  const line = comparableQuote(row.source_text);
+  const time = comparableQuote(row.time_evidence.exact_text);
+  const quote = comparableQuote(snippet.text);
+  if (!/\b(?:[01]\d|2[0-3]):[0-5]\d$/u.test(time) || !line.endsWith(time) ||
+      !exactTextIsBound(row.date_evidence.exact_text, line) || !quote.startsWith(`${line}. `)) return false;
+  const lines = caption.normalize("NFC").replace(/\s+/gu, (space) =>
+    /[\r\n\u2028\u2029]/u.test(space) ? "\n" : " ");
+  const start = lines.replaceAll("\n", " ").indexOf(line + quote.slice(line.length + 1));
+  return start >= 0 && lines[start + line.length] === "\n";
+}
+
 function uniqueNumbers(values: number[]): number[] {
   return [...new Set(values)].sort((left, right) => left - right);
 }
@@ -70,7 +84,7 @@ function buildScopedRow(post: InstagramScrapedPost, extracted: ExtractedEventDat
   for (const snippet of row.text_evidence ?? []) {
     const source = snippet.source === "caption" ? post.caption : post.altText;
     if (exactTextIsBound(snippet.text, source)) textSnippets.push(snippet);
-    else unboundTextEvidence = true;
+    else if (!isRedundantClockLineExcerpt(row, snippet, post.caption)) unboundTextEvidence = true;
   }
   for (const evidence of [row.date_evidence, row.time_evidence]) {
     if ((evidence.source === "caption" || evidence.source === "alt_text") &&

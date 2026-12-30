@@ -39,7 +39,7 @@ const CHILDREN = [
 ];
 const DETAILED_CAROUSEL = { ...BASIC_CAROUSEL, childPosts: CHILDREN };
 
-async function scenario(basicRows, detailedRows, options = {}, onCall, log) {
+async function scenario(basicRows, detailedRows, options = {}, onCall, log, expectedWindow) {
   const calls = [];
   const receipts = new Map();
   const datasets = new Map();
@@ -98,10 +98,10 @@ async function scenario(basicRows, detailedRows, options = {}, onCall, log) {
       assert.ok(settledUsage + call.cap <= (options.maxTotalChargeUsd ?? 0.01) + extra + 1e-9,
         "each phase plus settled prior charges must fit the original per-handle reservation");
       settledUsage += call.usage;
-      assert.equal(call.input.skipPinnedPosts, true);
-      assert.equal(call.input.onlyPostsNewerThan,
+      assert.equal(call.input.skipPinnedPosts, expectedWindow?.skipPinnedPosts ?? true);
+      assert.equal(call.input.onlyPostsNewerThan, expectedWindow?.cutoff ?? (
         options.onlyPostsNewerThan && Date.parse(options.onlyPostsNewerThan) > Date.parse(CUTOFF)
-          ? options.onlyPostsNewerThan : CUTOFF);
+          ? options.onlyPostsNewerThan : CUTOFF));
     }
     checks += 1;
   }
@@ -187,6 +187,33 @@ try {
   assert.deepEqual(ineligible.posts, []);
   assert.equal(ineligible.calls.length, 1, "old, undated, stale pins and foreign-owner sources must never trigger paid enrichment");
   assert.equal(getInstagramScrapeRawItemCount(ineligible.posts), 7);
+
+  {
+    const cutoff = "2026-10-15T12:00:00.000Z";
+    const pin = { isPinned: true, timestamp: "2026-10-16T09:02:00.000Z" };
+    const accepted = [];
+    const daily = {
+      dailyPinCoverage: true, skipPinnedPosts: false, pinnedPostPolicy: "include_recent",
+      onApifyRunAccepted: async (phase, _run, boundary) => accepted.push([phase, boundary]),
+    };
+    const basic = { ...BASIC_CAROUSEL, ...pin };
+    const result = await scenario([
+      basic, fixture(71000080, { ...pin, timestamp: "2026-10-15T11:59:59.999Z", type: "Sidecar" }),
+      fixture(71000081, { ...pin, ownerUsername: "other" }), SINGLE,
+    ], [{ ...DETAILED_CAROUSEL, ...pin }], daily, undefined, undefined, { skipPinnedPosts: false, cutoff });
+    assert.deepEqual(result.posts.map(p => p.postId), [SINGLE.id, BASIC_CAROUSEL.id]);
+    assert.deepEqual(result.calls[1].input.username, [basic.url], "hydrate only the verified new pin");
+    assert.deepEqual(accepted, [["basic", cutoff], ["details", cutoff]]);
+    const boundary = "2026-10-16T09:02:00.001Z";
+    const narrowed = await scenario([basic], [], { ...daily, onlyPostsNewerThan: boundary },
+      undefined, undefined, { skipPinnedPosts: false, cutoff: boundary });
+    assert.equal(narrowed.posts.length, 0);
+    assert.equal(narrowed.calls.length, 1, "a saved pin before the boundary needs no paid detail");
+    for (const override of [{ onApifyRunAccepted: undefined }, { selectAllEligiblePosts: false },
+      { skipPinnedPosts: true }, { pinnedPostPolicy: "exclude_all" }, { dailyPinCoverage: false }]) {
+      assert.equal((await scenario([basic], [], { ...daily, ...override })).posts.length, 0);
+    }
+  }
 
   const authors = [{ username: "another" }, { username: OWNER.toUpperCase() }];
   const collab = { ...BASIC_CAROUSEL, ownerUsername: "performer", coauthorProducers: authors };
@@ -565,7 +592,7 @@ try {
   assert.equal(both.importedPosts, 2);
   assert.equal(both.importedPostsByHandle.performer[0].postId, historicalSingle.id);
   checks += 3;
-  console.log(`Apify recent-media QA passed: ${checks} mocked scenarios; strict 24h, basic first, verified complete carousels, shared charge caps and history preservation.`);
+  console.log(`Apify recent-media QA passed: ${checks} mocked scenarios; 24h default and scoped 48h pins, basic first, verified complete carousels, shared charge caps and history preservation.`);
 } finally {
   Date.now = originalNow;
   globalThis.fetch = originalFetch;

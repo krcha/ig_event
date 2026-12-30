@@ -25,6 +25,7 @@ const complete = "durableIngestionRuns:completeReceipt" as unknown as FunctionRe
 const retry = "durableIngestionRuns:releaseReceiptForRetry" as unknown as FunctionReference<"mutation">;
 const probe = "durableIngestionRuns:probeRun" as unknown as FunctionReference<"query">;
 const markProviderAttempt = "durableIngestionRuns:markReceiptProviderAttemptStarted" as unknown as FunctionReference<"mutation">;
+const latestSavedPost = "scrapedPosts:getLatestIngestionBoundaryByHandle" as unknown as FunctionReference<"query">;
 const reserveDetailSupplement = "durableIngestionRuns:reserveDetailSupplement" as unknown as FunctionReference<"mutation">;
 const checkpointApify = "durableIngestionRuns:recordApifyAcquisitionPhase" as unknown as FunctionReference<"mutation">;
 const markPostsPersisted = "durableIngestionRuns:markReceiptPostsPersisted" as unknown as FunctionReference<"mutation">;
@@ -345,7 +346,20 @@ export async function POST(request: Request) {
         processingPending: true,
       }, { status: 202 });
     }
+    const dailyPinCoverage = claimed.mode === "daily" && claimed.supportsApifyRecovery &&
+      claimed.controls.pinnedPostPolicy === "include_recent" && !claimed.controls.skipPinnedPosts &&
+      getInstagramScraperProvider() === "apify" &&
+      (process.env.APIFY_DAILY_PINNED_HANDLES ?? "").toLowerCase().split(/[,\s]+/u)
+        .some((handle) => handle.replace(/^@/u, "") === claimed.handle);
+    let onlyPostsNewerThan: string | undefined;
     if (!alreadyFetched) {
+      if (dailyPinCoverage) {
+        const latest = await convex.query(latestSavedPost, { handle: claimed.handle, serviceSecret }) as string | null;
+        if (latest) {
+          const afterSaved = Date.parse(latest) + 1;
+          onlyPostsNewerThan = new Date(Math.min(afterSaved, Date.now() - 86_400_000)).toISOString();
+        }
+      }
       if (getInstagramScraperProvider() === "instaloader") {
         let ready = false;
         let paused = false;
@@ -401,6 +415,7 @@ export async function POST(request: Request) {
         collectorReadinessChecked: getInstagramScraperProvider() === "instaloader",
         handle: claimed.handle,
         resultsLimit: claimed.controls.resultsLimit,
+        ...(dailyPinCoverage ? { dailyPinCoverage, onlyPostsNewerThan } : {}),
         ...(claimed.controls.daysBack === undefined ? {} : { daysBack: claimed.controls.daysBack }),
         noAgeCutoff: claimed.controls.noAgeCutoff ?? claimed.controls.daysBack === undefined,
         skipPinnedPosts: claimed.controls.skipPinnedPosts,

@@ -186,6 +186,7 @@ const successfulCleanupSummary = {
 
 function loadRouteWithMocks({
   authorized = true,
+  pinnedHandles = "",
   provider = "apify",
   collectorReady = async () => ({ ready: true, paused: false }),
   mutation,
@@ -260,6 +261,7 @@ function loadRouteWithMocks({
   ]);
   const routeModule = { exports: {} };
   const sandbox = {
+    process: { env: { APIFY_DAILY_PINNED_HANDLES: pinnedHandles } },
     Error,
     URL,
     Request,
@@ -769,6 +771,43 @@ for (const state of [
   assert.equal(attempts, 0, "unready collector must not consume a durable acquisition attempt");
   assert.equal(crawls, 0);
   assert.equal(releases, 1);
+}
+
+for (const [mode, handle, enabled] of [
+  ["daily", "target", true], ["daily", "target_other", false],
+  ["canary", "target", false], ["catch_up", "target", false],
+]) {
+  const calls = [];
+  const POST = loadRouteWithMocks({
+    pinnedHandles: "other, @Target",
+    query: async (ref, args) => {
+      assert.equal(ref, "scrapedPosts:getLatestIngestionBoundaryByHandle");
+      assert.equal(args.handle, handle);
+      assert.equal(args.serviceSecret, "qa-service-secret");
+      calls.push("boundary");
+      return "2000-01-01T00:00:00.000Z";
+    },
+    mutation: async ref => {
+      if (ref === claimProcessingReference) return null;
+      if (ref === claimFetchReference) return { receiptId: "pin-receipt", handle, mode,
+        supportsApifyRecovery: true, providerAttemptCount: 0,
+        controls: { resultsLimit: 6, daysBack: 1, costPerProfileMicros: 10_000,
+          skipPinnedPosts: false, pinnedPostPolicy: "include_recent" } };
+      if (ref === markProviderAttemptReference) { calls.push("reserve"); return { started: true }; }
+      if (ref === markPostsPersistedReference || ref === "durableIngestionRuns:completeReceipt") return { complete: false };
+      assert.fail("Unexpected pin test mutation: " + ref);
+    },
+    scrape: async options => {
+      calls.push("fetch");
+      assert.equal(!!options.dailyPinCoverage, enabled);
+      assert.equal(options.onlyPostsNewerThan, enabled ? "2000-01-01T00:00:00.001Z" : undefined);
+      assert.equal(options.maxTotalChargeUsd, 0.01);
+      return [];
+    },
+    persist: async () => [],
+  });
+  assert.equal((await executeRequest(POST)).status, 200);
+  assert.deepEqual(calls, enabled ? ["boundary", "reserve", "fetch"] : ["reserve", "fetch"]);
 }
 
 for (const test of ["provider_log_unavailable", "apify_circuit_open"]) {

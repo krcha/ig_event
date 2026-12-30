@@ -7,10 +7,13 @@ each returned row carries its own date, time, venue, category, price, conflicts,
 poster slide indexes and exact text fragments. Separate dates, sessions, rooms
 and physical branches retain separate occurrence identities.
 
-Paid Apify profile acquisition always starts with `basicData`, an absolute
-cutoff at most 24 hours old, and `skipPinnedPosts=true`. A newer persisted
-watermark narrows that cutoff further. Older `daysBack`, `noAgeCutoff`,
-`detailedData`, or pinned-post env settings cannot widen this paid boundary.
+Paid Apify profile acquisition starts with `basicData`. By default it skips
+pinned posts and looks back at most 24 hours. A newer persisted watermark can
+narrow that window. For selected daily accounts, `APIFY_DAILY_PINNED_HANDLES`
+allows recent pins and up to 48 hours to cover shifts in the fetch time.
+Only the extra day is shortened to start after the latest saved post. The
+accepted cutoff also applies to local filtering and dataset recovery.
+Legacy age, detail and pin settings cannot widen the window.
 Local owner/date checks discard old, undated and foreign-owner rows before
 considering additional details. Arbitrary paid direct-post requests are blocked
 because their age cannot be verified before payment. Existing dataset imports

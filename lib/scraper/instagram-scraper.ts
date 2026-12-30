@@ -103,6 +103,7 @@ type ScrapeInstagramAccountOptions = {
   skipPinnedPosts?: boolean;
   pinnedPostPolicy?: InstagramPinnedPostPolicy;
   selectAllEligiblePosts?: boolean;
+  dailyPinCoverage?: boolean;
   maxTotalChargeUsd?: number;
   onlyPostsNewerThan?: string;
   abortAtMs?: number;
@@ -369,6 +370,7 @@ export function buildApifyInstagramScrapeRequest(options: {
   maxTotalChargeUsd?: number;
   env?: Record<string, string | undefined>;
   nowMs?: number;
+  dailyPinCoverage?: boolean;
 }): ApifyInstagramScrapeRequest {
   const env = options.env ?? process.env;
   const resultsLimit = normalizeResultsLimit(options.resultsLimit);
@@ -376,7 +378,7 @@ export function buildApifyInstagramScrapeRequest(options: {
     ? Date.parse(options.onlyPostsNewerThan)
     : Number.NaN;
   const cutoffMs = Math.max(
-    (options.nowMs ?? Date.now()) - APIFY_RECENT_WINDOW_MS,
+    (options.nowMs ?? Date.now()) - APIFY_RECENT_WINDOW_MS * (options.dailyPinCoverage ? 2 : 1),
     Number.isFinite(parsedOnlyPostsNewerThan) ? parsedOnlyPostsNewerThan : Number.NEGATIVE_INFINITY,
   );
   const onlyPostsNewerThan = new Date(cutoffMs).toISOString();
@@ -386,7 +388,7 @@ export function buildApifyInstagramScrapeRequest(options: {
       username: [options.actorUsernameInput],
       resultsLimit,
       onlyPostsNewerThan,
-      skipPinnedPosts: true,
+      skipPinnedPosts: !options.dailyPinCoverage,
       dataDetailLevel: DEFAULT_APIFY_DATA_DETAIL_LEVEL,
     },
     runOptions: {
@@ -1288,6 +1290,8 @@ export async function scrapeInstagramAccount(
   }
   const requestSettings = buildApifyInstagramScrapeRequest({
     actorUsernameInput: target.actorUsernameInput,
+    dailyPinCoverage: options.dailyPinCoverage === true && options.pinnedPostPolicy === "include_recent" &&
+      options.skipPinnedPosts === false && options.selectAllEligiblePosts === true && !!options.onApifyRunAccepted,
     resultsLimit: options.resultsLimit,
     daysBack: options.daysBack,
     onlyPostsNewerThan: options.onlyPostsNewerThan,
