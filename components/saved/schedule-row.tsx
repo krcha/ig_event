@@ -46,8 +46,8 @@ function getResolvedTimeParts(event: SavedLibraryEvent) {
   return normalizeEventTime(event.time);
 }
 
-export function ScheduleRow({ event, saved = false, action }: {
-  event: SavedLibraryEvent; saved?: boolean; action?: React.ReactNode;
+export function ScheduleRow({ event, readOnly }: {
+  event: SavedLibraryEvent; readOnly: boolean;
 }) {
   const t = planCopy(useLocale());
   const parts = getResolvedTimeParts(event);
@@ -71,8 +71,8 @@ export function ScheduleRow({ event, saved = false, action }: {
       {!start && !end && <p className={styles.address}>{other || t.noTime}</p>}
       {event.reviewedNotice && <p className={styles.note}>{event.reviewedNotice}</p>}
     </div>
-    <div className={styles.rowAction}>
-      {action ?? <SaveEventButton defaultSaved={saved} eventId={event._id} event={event} eventTitle={event.title} variant="icon" inSchedule />}
-    </div>
+    {!readOnly && <div className={styles.rowAction}>
+      <SaveEventButton defaultSaved eventId={event._id} event={event} eventTitle={event.title} variant="icon" inSchedule />
+    </div>}
   </li>;
 }

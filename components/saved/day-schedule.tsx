@@ -94,7 +94,7 @@ export function DaySchedule({ date, personal = [], active, readOnly, invitation,
     </p>}
     {loading && !failed && !rows.length && <p className={styles.note} role="status">{t.loading}</p>}
     {rows.length > 0 && <ol className={styles.timeline} aria-label={t.schedule} aria-busy={loading}>
-      {rows.map(event => <ScheduleRow key={event._id} event={event} saved={!readOnly}/>)}
+      {rows.map(event => <ScheduleRow key={event._id} event={event} readOnly={Boolean(readOnly)}/>)}
     </ol>}
     {!rows.length && !loading && !missing && !failed && <p className={styles.note}>
       {readOnly ? t.emptySearch : <Link className={styles.emptyPlan} href={dayCalendar(date)}>{t.emptyPlan}</Link>}
