@@ -290,8 +290,16 @@ The schedule stays chronological. The Route view computes an itinerary on
 the device from public event coordinates and time windows. Known event
 times take precedence over estimated venue bounds. Missing coordinates
 break the map line and do not contribute walking time. A stop allows
-roughly 30 minutes. Road distance is estimated using the existing walking
-factor, and directions open in Google Maps only on request. A group shares
-its route mode and manual order, with new additions appended. A private
-order stays on the device until the day is shared. Starting from the current
-time affects only the local preview.
+roughly 30 minutes. A group shares its route mode and manual order, with new
+additions appended. A private order stays on the device until the day is
+shared. The starting time and device location affect only the local preview.
+
+The Route tab posts coordinates to `/api/travel/walking`. A private OSRM
+instance on the same Docker network provides directed walking costs and
+street geometry from the OpenStreetMap Serbia extract. The client uses the
+matrix to choose a sequence and then requests paths for connected sections.
+The API does not store GPS in plans, URLs or response caches. A missing
+connection leaves a gap and makes arrival times beyond it unknown.
+Google Maps links are opened on request. Each includes up to nine
+intermediate points and one destination, with shorter sections for mobile
+browsers. The end of each section is the origin of the next.

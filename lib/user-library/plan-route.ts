@@ -8,6 +8,13 @@ type Options = {
   votes?: Record<string, { up: number; down: number; mine: -1 | 0 | 1 }>;
   order?: readonly string[];
   startMinutes?: number;
+  origin?: Coordinates;
+  /** Directed rows in input order, preceded by the origin when present. */
+  streets?: {
+    distances: readonly (readonly (number | null)[])[];
+    durations: readonly (readonly (number | null)[])[];
+  };
+  streetOnly?: boolean;
 };
 
 type Stop = {
@@ -57,9 +64,56 @@ function position(event: PlanEvent): Coordinates | undefined {
   return isCoordinates(point) ? point : undefined;
 }
 
-type Cost = { conflicts: number; score: number };
-const better = (a: Cost, b: Cost) => a.conflicts < b.conflicts ||
-  (a.conflicts === b.conflicts && a.score < b.score - 1e-6);
+type Cost = { gaps: number; conflicts: number; prefix: number; score: number; distance: number };
+function better(a: Cost, b: Cost) {
+  // A missing street connection must never win by looking like a free shortcut.
+  if (a.gaps !== b.gaps) return a.gaps < b.gaps;
+  if (a.conflicts !== b.conflicts) return a.conflicts < b.conflicts;
+  if (a.prefix !== b.prefix) return a.prefix > b.prefix;
+  if (Math.abs(a.score - b.score) > 1e-6) return a.score < b.score;
+  return a.distance < b.distance - 1e-6;
+}
+
+function walkingCosts(visits: { point?: Coordinates; event: PlanEvent }[], options: Options) {
+  const { origin, streets } = options;
+  const streetOnly = options.streetOnly || streets !== undefined;
+  // Keep event indices stable for manual reordering and optimizer permutations.
+  // Internally the origin occupies a final source row. It is never a destination.
+  const offset = origin ? 1 : 0;
+  const originIndex = origin ? visits.length : -1;
+  const count = visits.length + offset;
+  const matrix = () => Array.from({ length: count }, () => new Float64Array(visits.length).fill(Infinity));
+  const meters = matrix(), minutes = matrix();
+  const table = streets?.distances.length === count && streets.durations.length === count ? streets : undefined;
+  for (let from = 0; from < count; from++) {
+    const source = from === originIndex ? origin : visits[from].point;
+    if (!isCoordinates(source)) continue;
+    const row = from === originIndex ? 0 : from + offset;
+    for (let to = 0; to < visits.length; to++) {
+      const destination = visits[to].point;
+      if (from === to || !destination) continue;
+      if (streetOnly) {
+        const distance = table?.distances[row]?.[to + offset];
+        const seconds = table?.durations[row]?.[to + offset];
+        if (distance == null || seconds == null || !Number.isFinite(distance) || !Number.isFinite(seconds) ||
+          distance < 0 || seconds < 0 || (distance === 0) !== (seconds === 0)) continue;
+        meters[from][to] = distance;
+        minutes[from][to] = seconds / 60;
+      } else if (from > to) {
+        const venue = visits[from]?.event.venueId;
+        const leg = venue && venue === visits[to].event.venueId
+          ? { meters: 0, walkMinutes: 0 } : estimateTravel(source, destination);
+        meters[from][to] = leg.meters;
+        minutes[from][to] = leg.meters === 0 ? 0 : leg.walkMinutes;
+        if (from !== originIndex) {
+          meters[to][from] = meters[from][to];
+          minutes[to][from] = minutes[from][to];
+        }
+      }
+    }
+  }
+  return { streetOnly, meters, minutes, originIndex };
+}
 
 function optimize(seed: number[], cost: (path: number[]) => Cost, meters: Float64Array[]) {
   // Small outings are cheap enough to compare in full (at most 5,040 orders).
@@ -134,7 +188,8 @@ function optimize(seed: number[], cost: (path: number[]) => Cost, meters: Float6
 }
 
 /** A single Belgrade outing. Arrival is the estimated time of entry, including
- * waits, on a 07:00–30:59 clock. Totals cover only adjacent mapped venues. */
+ * waits, on a 07:00–30:59 clock. Totals include available legs from the origin
+ * through the last venue. Street arrivals stop at the first missing connection. */
 export function planRoute(events: readonly PlanEvent[], options: Options) {
   const visits = events.map(event => {
     const vote = options.mode === "votes" ? options.votes?.[event._id] : undefined;
@@ -143,21 +198,12 @@ export function planRoute(events: readonly PlanEvent[], options: Options) {
   });
   const missing = visits.filter(visit => !visit.point).length;
   const seed = visits.map((_, index) => index);
-  const meters = visits.map(() => new Float64Array(visits.length));
-  const walking = visits.map(() => new Int32Array(visits.length));
+  const { streetOnly, meters, minutes: walking, originIndex } = walkingCosts(visits, options);
   let first = Infinity;
   let deadline = Infinity;
-  for (const [i, a] of visits.entries()) {
+  for (const a of visits) {
     if (a.start !== undefined) first = Math.min(first, a.start);
     else if (a.end !== undefined) deadline = Math.min(deadline, a.end);
-    if (!a.point) continue;
-    for (let j = 0; j < i; j++) {
-      const b = visits[j];
-      if (!b.point || (a.event.venueId && a.event.venueId === b.event.venueId)) continue;
-      const leg = estimateTravel(a.point, b.point);
-      meters[i][j] = meters[j][i] = leg.meters;
-      walking[i][j] = walking[j][i] = leg.meters === 0 ? 0 : leg.walkMinutes;
-    }
   }
 
   const start = options.startMinutes;
@@ -167,22 +213,29 @@ export function planRoute(events: readonly PlanEvent[], options: Options) {
 
   function evaluate(path: number[], stops?: Stop[]): Cost {
     let clock = anchor ?? ROLLOVER;
-    let conflicts = 0, score = 0, previousPoint = -1;
+    let conflicts = 0, score = 0, previousPoint = originIndex;
+    let gaps = 0, prefix = path.length, distance = 0;
     for (let i = 0; i < path.length; i++) {
       const index = path[i];
       const visit = visits[index];
-      const previous = path[i - 1];
+      const previous = i ? path[i - 1] : originIndex;
       const stop: Stop | undefined = stops ? { event: visit.event } : undefined;
-      if (visit.point && previousPoint !== -1) {
-        // Unknown coordinates cannot shortcut two known locations. Use their
-        // separation for scheduling but never display it as an unmeasured leg.
-        const distance = meters[previousPoint][index];
-        const walk = walking[previousPoint][index];
-        clock += walk;
-        score += distance / 60;
-        if (stop && previous === previousPoint) {
-          stop.distanceMeters = Math.round(distance);
-          stop.walkMinutes = walk;
+      const from = streetOnly ? previous : previousPoint;
+      if (from !== -1 && (streetOnly || visit.point)) {
+        const length = meters[from][index];
+        const duration = walking[from][index];
+        if (Number.isFinite(duration)) {
+          const walk = Math.ceil(duration);
+          clock += walk;
+          distance += length;
+          score += streetOnly ? duration : length / 60;
+          if (stop && from === previous) {
+            stop.distanceMeters = streetOnly ? length : Math.round(length);
+            stop.walkMinutes = walk;
+          }
+        } else {
+          if (!gaps) prefix = i;
+          gaps++;
         }
       }
       if (visit.point) previousPoint = index;
@@ -199,13 +252,13 @@ export function planRoute(events: readonly PlanEvent[], options: Options) {
       if (visit.end !== undefined && closed) score += arrival - visit.end;
       score += visit.votes * i * 8;
       if (stop && stops) {
-        if (anchor !== undefined) stop.arrival = arrival;
+        if (anchor !== undefined && !gaps) stop.arrival = arrival;
         if (closed) stop.conflict = true;
         stops.push(stop);
       }
       clock = closed ? arrival : Math.min(arrival + VISIT, visit.end ?? Infinity);
     }
-    return { conflicts, score };
+    return { conflicts, score, distance, gaps, prefix };
   }
 
   let path: number[];

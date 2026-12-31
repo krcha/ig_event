@@ -1,0 +1,75 @@
+import { maxPoints, validCosts, validLine, type Point, type Streets } from "./walking-network";
+
+async function fetchRoute(task: "matrix" | "path", points: Point[], signal: AbortSignal) {
+  const response = await fetch("/api/travel/walking", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    credentials: "omit", cache: "no-store", referrerPolicy: "strict-origin",
+    body: JSON.stringify({ task, points }), signal: AbortSignal.any([signal, AbortSignal.timeout(9500)]),
+  });
+  if (!response.ok) throw new Error("Routing unavailable");
+  return response.json();
+}
+
+// Deduplicate venues for OSRM, but keep one row for every scheduled event,
+// including entries with no location. The optimizer indexes the original list.
+export async function walkingTable(points: (Point | null)[], signal: AbortSignal): Promise<Streets> {
+  const distinct: Point[] = [];
+  const positions = new Map<string, number>();
+  const indices = points.map(point => {
+    if (!point) return -1;
+    const key = point.join(",");
+    if (!positions.has(key)) {
+      positions.set(key, distinct.length);
+      distinct.push(point);
+    }
+    return positions.get(key)!;
+  });
+  const size = distinct.length;
+  const blank = () => Array.from({ length: size }, () => Array<number | null>(size).fill(null));
+  const meters = blank(), seconds = blank();
+  // A shared plan fits in one call. Large private collections get bounded
+  // overlapping windows rather than a single, unbounded quadratic request.
+  for (let offset = 0; offset < size; offset += maxPoints - 1) {
+    const batch = distinct.slice(offset, offset + maxPoints);
+    if (batch.length < 2) {
+      if (size === 1) meters[0][0] = seconds[0][0] = 0;
+      break;
+    }
+    const data = await fetchRoute("matrix", batch, signal);
+    if (!validCosts(data?.distances, batch.length) || !validCosts(data?.durations, batch.length)) throw new Error("Invalid costs");
+    for (let i = 0; i < batch.length; i++) {
+      for (let j = 0; j < batch.length; j++) {
+        meters[i+offset][j+offset] = data.distances[i][j];
+        seconds[i+offset][j+offset] = data.durations[i][j];
+      }
+    }
+  }
+  const expand = (values: (number | null)[][]) => indices.map(i => indices.map(j =>
+    i < 0 || j < 0 ? null : values[i][j]));
+  return { distances: expand(meters), durations: expand(seconds) };
+}
+
+type Leg = { point: Point | null; connected: boolean };
+export function walkingSegments(legs: Leg[]) {
+  const groups: Point[][] = [];
+  let current: Point[] = [];
+  for (const { point, connected } of legs) {
+    if (!point || !connected || current.length === maxPoints) {
+      if (current.length > 1) groups.push(current);
+      current = point && connected && current.length ? [current[current.length - 1]] : [];
+    }
+    if (point && point.join(",") !== current.at(-1)?.join(",")) current.push(point);
+  }
+  if (current.length > 1) groups.push(current);
+  return groups;
+}
+
+export async function walkingPaths(groups: Point[][], signal: AbortSignal) {
+  const paths: Point[][] = [];
+  for (const points of groups) {
+    const data = await fetchRoute("path", points, signal);
+    if (!validLine(data?.path)) throw new Error("Invalid path");
+    paths.push(data.path);
+  }
+  return paths;
+}

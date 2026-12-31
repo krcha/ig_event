@@ -173,6 +173,8 @@ const checks = [
   { script: "qa:live-plan-storage", timeoutMs: 60_000 },
   { script: "qa:live-plans", timeoutMs: 60_000 },
   { script: "qa:plan-route", timeoutMs: 60_000 },
+  { script: "qa:plan-directions", timeoutMs: 60_000 },
+  { script: "qa:walking-network", timeoutMs: 60_000 },
   { script: "qa:plan-events", timeoutMs: 60_000 },
   { script: "qa:shared-plans", timeoutMs: 60_000 },
   { script: "qa:saved-event-repository", timeoutMs: 60_000 },

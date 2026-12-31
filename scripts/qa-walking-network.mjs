@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { walkingHandler } from "../lib/travel/walking-service.ts";
+import { routingPoint, venuePoint } from "../lib/travel/walking-network.ts";
+import { walkingTable, walkingSegments, walkingPaths } from "../lib/travel/walking-client.ts";
+import { planRoute } from "../lib/user-library/plan-route.ts";
+
+const origin = {latitude: 44.813926, longitude: 20.445912};
+const a = routingPoint(origin);
+const b = [20.45811,44.81351], c = [20.43799,44.82024];
+const pts = [a,b,c];
+assert.deepEqual(a, [20.44591,44.81393]);
+assert.equal(venuePoint({}), null);
+assert.equal(routingPoint({ latitude: 51,longitude: 0 }),null);
+const request = (body, source = "https://eventzeka.com", query = "") => new Request("https://eventzeka.com/api/travel/walking" + query,
+  {method:"POST",headers:{host:"eventzeka.com",origin:source,"Content-Type":"application/json"},body:JSON.stringify(body)});
+const task = { task:"matrix",points:pts };
+const control = new AbortController();
+const signal = control.signal;
+const waypoint = location => ({location, distance: 12});
+const valid = () => ({
+  code:"Ok", sources:pts.map(waypoint), destinations:pts.map(waypoint),
+  durations:[[0,1200,310],[1240,0,1500],[320,1500,0]], distances:[[0,1500,400],[1520,0,1750],[422,1760,0]],
+});
+const calls = [];
+const api = walkingHandler(async path => {
+  calls.push(path);
+  if (path.startsWith("/table/")) return valid();
+  return {code:"Ok",waypoints:pts.map(waypoint),routes:[{legs:[{},{}],
+    geometry:{type:"LineString",coordinates:[a,[20.4481,44.8132],b,c]}}]};
+});
+assert.equal((await api(request(task,"https://outside.test"))).status,403);
+assert.equal((await api(request(task,undefined,"?point=1"))).status,400);
+for (const body of [{...task, token:"secret"}, {...task,task:"drive"}, {...task,points:[a]}, {...task,points:[a,[20,"44"]]},
+    {...task,points:[a,[50,20]]},{...task,points:[a,[20,44,1]]},{...task,points:Array(102).fill(a)}]) {
+  assert.equal((await api(request(body))).status,400);
+}
+assert.equal(calls.length,0);
+const result = await api(request(task));
+assert.equal(result.status,200);
+assert.match(result.headers.get("cache-control"),/no-store/);
+assert.deepEqual(Object.keys(await result.json()).sort(),["distances","durations"]);
+assert.match(calls[0],/^\/table\/v1\/foot\/20\.44591,44\.81393;.*annotations=duration,distance/);
+const far = valid();
+far.sources[1].distance = 510;
+const incomplete = await (await walkingHandler(async()=>far)(request(task))).json();
+assert.equal(incomplete.distances[0][1],null);
+assert.equal(incomplete.durations[1][2],null);
+assert.equal(incomplete.distances[2][0],422);
+for (const fixture of [{code:"NoRoute"}, {...valid(), distances:[[null]]}, {...valid(), durations:[]}, {}]) {
+  assert.equal((await walkingHandler(async()=>fixture)(request(task))).status,502);
+}
+const old = globalThis.fetch;
+try {
+  globalThis.fetch=async (url,opts)=>{
+    assert.equal(url,"/api/travel/walking");
+    assert.equal(opts.method,"POST");
+    assert.equal(opts.cache,"no-store");
+    assert.equal(opts.credentials,"omit");
+    const data=JSON.parse(opts.body);
+    assert.deepEqual(data.points,pts);
+    return api(request(data));
+  };
+  const estimates=await walkingTable([a,b,c],signal);
+  const events=[b,c].map(([venueLongitude,venueLatitude],i)=>({_id:String(i),date:"2026-12-31",title:String(i),venue:String(i),venueLatitude,venueLongitude}));
+  const plan=planRoute(events,{mode:"walk",streetOnly:true,streets:estimates,origin});
+  assert.deepEqual(plan.stops.map(s=>s.event._id),["1","0"]);
+  assert.equal(plan.distanceMeters,2160);
+  assert.equal(plan.walkMinutes,31);
+  const expanded=await walkingTable([a,b,null,c,c],signal);
+  assert.deepEqual(expanded.distances[0],[0,1500,null,400,400]);
+  assert.deepEqual(expanded.durations[2],Array(5).fill(null));
+  assert.equal(expanded.distances[3][4],0);
+  const segments=walkingSegments([a,b,b,c,null,c,b].map((point,i)=>({point,connected:!!point && i!==5})));
+  assert.deepEqual(segments,[[a,b,c],[c,b]]);
+  const paths=await walkingPaths([segments[0]],signal);
+  assert.deepEqual(paths[0],[a,[20.4481,44.8132],b,c]);
+  assert.match(calls.at(-1),/^\/route\/v1\/foot\/.+overview=full&geometries=geojson/);
+  const split=walkingSegments(Array.from({length:104},(_,i)=>({point:i%2 ? b:a,connected:i>0})));
+  assert.equal(split[0].length,101);
+  assert.deepEqual(split[0].at(-1),split[1][0]);
+  assert.equal(split[1].length,4);
+  globalThis.fetch=async()=>new Response(null,{status:503});
+  await assert.rejects(walkingTable(pts,signal));
+  await assert.rejects(walkingPaths([pts],signal));
+} finally { globalThis.fetch=old; }
+console.log("Walking network QA passed for private POSTs, constrained inputs, street-based order, geometry, duplicates and unavailable legs.");

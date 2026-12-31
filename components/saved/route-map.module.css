@@ -49,6 +49,41 @@
 .map :global(.leaflet-control-zoom) a:global(.leaflet-disabled) { color: var(--muted-foreground); background: var(--card); }
 .reset { position: absolute; top: 103px; right: 10px; }
 .line { filter: drop-shadow(0 1px 2px #000); }
+.origin {
+  border-radius: 50%;
+  border: 3px solid white;
+  background: #3275dc;
+  box-shadow: 0 0 0 5px #60a5fa55, 0 2px 7px #0009;
+}
+.origin::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  bottom: 13px;
+  height: 19px;
+  width: 2px;
+  background: #91c6ff;
+}
+.origin span {
+  position: absolute;
+  bottom: 30px;
+  left: -6px;
+  width: max-content;
+  max-width: 106px;
+  overflow: hidden;
+  padding: 3px 7px;
+  border-radius: 7px;
+  border: 1px solid #91c6ff;
+  background: #143467;
+  color: white;
+  font-size: .6875rem;
+  line-height: 1.25;
+  font-weight: 650;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 7px #0005;
+}
+.origin span.alignRight { left: auto; right: -6px; }
 .marker { background: transparent; border: 0; }
 .pin {
   display: flex;

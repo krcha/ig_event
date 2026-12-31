@@ -1,13 +1,13 @@
 "use client";
 
-import type { LatLngTuple, Map as LeafletMap } from "leaflet";
+import type { LatLngBounds, LatLngTuple, Map as LeafletMap } from "leaflet";
 import { Expand, LoaderCircle, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale } from "@/i18n/client";
 import { formatEventCount } from "@/lib/i18n/display";
 import { publicText } from "@/lib/i18n/public-messages";
 import { loadLeaflet } from "@/lib/maps/leaflet-loader";
-import { isCoordinates } from "@/lib/travel/location";
+import { isCoordinates, type Coordinates } from "@/lib/travel/location";
 import type { PlanEvent } from "@/lib/user-library/plan-events";
 import "leaflet/dist/leaflet.css";
 import styles from "./route-map.module.css";
@@ -17,14 +17,25 @@ type Props = {
   onSelect: (id: string) => void;
   label: string;
   unavailable: string;
+  origin?: Coordinates;
+  originLabel?: string;
+  paths?: readonly [number, number][][];
 };
 
 type Stop = { id: string; number: number; name: string; point: LatLngTuple };
+type Route = Pick<Props, "origin" | "originLabel" | "paths">;
 
-function fit(map: LeafletMap, stops: Stop[]) {
-  map.fitBounds(stops.map(stop => stop.point), {
-    paddingTopLeft: [30, 30], paddingBottomRight: [82, 48], maxZoom: 16, animate: false,
+function fit(map: LeafletMap, bounds: LatLngBounds, hasOrigin: boolean) {
+  map.fitBounds(bounds, {
+    paddingTopLeft: [30, hasOrigin ? 52 : 30], paddingBottomRight: [82, 48], maxZoom: 16, animate: false,
   });
+}
+
+function samePaths(a: Route["paths"] = [], b: Route["paths"] = []) {
+  return a === b || (a.length === b.length && a.every((path, i) => path === b[i] ||
+    (Array.isArray(path) && Array.isArray(b[i]) && path.length === b[i].length &&
+      path.every((point, j) => Array.isArray(point) && point.length === 2 && b[i][j]?.length === 2 &&
+        point[0] === b[i][j][0] && point[1] === b[i][j][1]))));
 }
 
 // Group overlapping tap targets at the current zoom, without moving any coordinates.
@@ -39,7 +50,7 @@ function pinGroups(map: LeafletMap, stops: Stop[]) {
   return groups;
 }
 
-export function RouteMap({ events, label, unavailable, onSelect }: Props) {
+export function RouteMap({ events, label, unavailable, onSelect, origin, originLabel, paths }: Props) {
   const locale = useLocale();
   // Live plans refresh in the background. Keep the user's zoom on unchanged stops.
   const snapshot = JSON.stringify(events.flatMap((event, index) => {
@@ -50,14 +61,23 @@ export function RouteMap({ events, label, unavailable, onSelect }: Props) {
   }));
   const stops = useMemo(() => JSON.parse(snapshot) as Stop[], [snapshot]);
   const container = useRef<HTMLDivElement>(null);
-  const instance = useRef<LeafletMap | null>(null);
+  const reset = useRef<(() => void) | null>(null);
+  const drawRoute = useRef<((route: Route) => void) | null>(null);
+  const route = useRef<Route>({});
   const firstChoice = useRef<HTMLButtonElement>(null);
   const [choice, setChoice] = useState<{ items: Stop[]; trigger: HTMLButtonElement }>();
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const select = useRef(onSelect);
   useEffect(() => { select.current = onSelect; }, [onSelect]);
 
-  useEffect(() => {
+  // Only the current geometry is kept in the mounted map. An empty update
+  // removes the previous path before paint, including during a new request.
+  useLayoutEffect(() => {
+    route.current = { origin: isCoordinates(origin) ? origin : undefined, originLabel, paths };
+    drawRoute.current?.(route.current);
+  }, [origin, originLabel, paths]);
+
+  useLayoutEffect(() => {
     if (!stops.length || !container.current) return;
     const node = container.current;
     let cancelled = false;
@@ -74,11 +94,50 @@ export function RouteMap({ events, label, unavailable, onSelect }: Props) {
         zoomControl: false, scrollWheelZoom: false, fadeAnimation: false, zoomAnimation: false,
         markerZoomAnimation: false, maxZoom: 19,
       });
-      map = instance.current = view;
+      map = view;
       view.attributionControl.setPrefix(false);
       L.control.zoom({ position: "topright", zoomInTitle: publicText(locale, "Zoom in"),
         zoomOutTitle: publicText(locale, "Zoom out") }).addTo(view);
-      fit(view, stops);
+      const streets = L.layerGroup().addTo(view);
+      let previous: Route | undefined;
+      let bounds: LatLngBounds;
+      const refit = () => fit(view, bounds, Boolean(previous?.origin));
+      reset.current = refit;
+      drawRoute.current = next => {
+        const start = next.origin;
+        const same = previous && previous.origin?.latitude === start?.latitude &&
+          previous.origin?.longitude === start?.longitude && samePaths(previous.paths, next.paths);
+        if (same && previous?.originLabel === next.originLabel) return;
+        streets.clearLayers();
+        previous = next;
+        bounds = L.latLngBounds(stops.map(stop => stop.point));
+        // GeoJSON supplies longitude first. Reject an entire malformed leg
+        // instead of joining points across a gap in the routing response.
+        for (const path of next.paths ?? []) {
+          if (!Array.isArray(path) || path.length < 2 || !path.every(point => Array.isArray(point) && point.length === 2 &&
+            isCoordinates({ longitude: point[0], latitude: point[1] }))) continue;
+          const street = L.polyline(path.map(([lon, lat]): LatLngTuple => [lat, lon]), {
+            interactive: false, color: "var(--primary)", weight: 4, opacity: 1, className: styles.line,
+          }).addTo(streets);
+          bounds.extend(street.getBounds());
+        }
+        if (start) {
+          const point: LatLngTuple = [start.latitude, start.longitude];
+          bounds.extend(point);
+          const badge = document.createElement("span");
+          badge.textContent = next.originLabel?.trim() || publicText(locale, "Your location");
+          badge.title = badge.textContent;
+          badge.setAttribute("role", "img");
+          badge.setAttribute("aria-label", badge.textContent);
+          L.marker(point, {
+            interactive: false, keyboard: false, zIndexOffset: -1000,
+            icon: L.divIcon({ html: badge, className: styles.origin, iconSize: [18, 18] }),
+          }).addTo(streets);
+          if (point[1] > bounds.getCenter().lng) badge.className = styles.alignRight;
+        }
+        if (!same) refit();
+      };
+      drawRoute.current(route.current);
 
       const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -94,20 +153,6 @@ export function RouteMap({ events, label, unavailable, onSelect }: Props) {
       });
       tiles.once("load", failed);
       tiles.addTo(view);
-
-      // Each segment is an estimate between two consecutive stops. A missing
-      // location breaks the chain and keeps its number in the timeline.
-      const legs: LatLngTuple[][] = [];
-      stops.forEach((stop, i) => {
-        const previous = stops[i - 1];
-        if (previous && stop.number === previous.number + 1 &&
-          (stop.point[0] !== previous.point[0] || stop.point[1] !== previous.point[1])) {
-          legs.push([previous.point, stop.point]);
-        }
-      });
-      if (legs.length) L.polyline(legs, {
-        interactive: false, color: "var(--primary)", weight: 3, opacity: 1, dashArray: "5 7", className: styles.line,
-      }).addTo(view);
 
       const pins = L.layerGroup().addTo(view);
       function drawPins() {
@@ -145,7 +190,7 @@ export function RouteMap({ events, label, unavailable, onSelect }: Props) {
         const { x, y } = view.getSize();
         if (cancelled || !node.clientWidth || !node.clientHeight || (x === node.clientWidth && y === node.clientHeight)) return;
         view.invalidateSize({ pan: false, animate: false });
-        fit(view, stops);
+        refit();
       });
       observer.observe(node);
     }
@@ -156,7 +201,8 @@ export function RouteMap({ events, label, unavailable, onSelect }: Props) {
       window.clearTimeout(deadline);
       observer?.disconnect();
       map?.remove();
-      instance.current = null;
+      drawRoute.current = null;
+      reset.current = null;
     };
   }, [stops, locale]);
 
@@ -172,7 +218,7 @@ export function RouteMap({ events, label, unavailable, onSelect }: Props) {
     <div className={styles.map} ref={container} inert={Boolean(choice) || failed}/>
     {status === "loading" && <LoaderCircle className={styles.spinner} size={22} aria-hidden="true"/>}
     {!failed && !choice && <button type="button" className={styles.reset} aria-label={publicText(locale, "Show all pins")}
-      onClick={() => { if (instance.current) fit(instance.current, stops); }}><Expand size={17} aria-hidden="true"/></button>}
+      onClick={() => reset.current?.()}><Expand size={17} aria-hidden="true"/></button>}
     {(choice || failed) && <div className={styles.options} onKeyDown={event => {
       if (choice && event.key === "Escape") { event.stopPropagation(); close(); }
     }}>

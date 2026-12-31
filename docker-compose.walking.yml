@@ -1,0 +1,59 @@
+# Separate project. Updating the map must not recreate the web or database stack.
+name: eventzeka-walking
+services:
+  walking:
+    image: ghcr.io/project-osrm/osrm-backend@sha256:e1929ae2818226284d7ef007329098a30851c11528ab3712bc9c8d68da78278b
+    container_name: eventzeka-foot
+    restart: unless-stopped
+    networks: [eventzeka]
+    read_only: true
+    user: "65534:65534"
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1152m
+    memswap_limit: 1152m
+    cpus: 1.0
+    pids_limit: 64
+    volumes:
+      - type: bind
+        source: ${EVENTZEKA_WALK_GRAPH:-/opt/eventzeka/data/walking/current}
+        target: /data
+        read_only: true
+        bind:
+          create_host_path: false
+    command:
+      - osrm-routed
+      - --algorithm
+      - mld
+      - --mmap
+      - --verbosity
+      - WARNING
+      - --threads
+      - "2"
+      - --max-table-size
+      - "101"
+      - --max-viaroute-size
+      - "101"
+      - /data/serbia.osrm
+    logging:
+      driver: local
+      options:
+        max-size: 5m
+        max-file: "2"
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/5000 &&
+          printf 'GET /nearest/v1/foot/20.4581,44.8142 HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 &&
+          head -n1 <&3 | grep -q ' 200 '
+      interval: 30s
+      timeout: 4s
+      start_period: 8s
+      retries: 3
+networks:
+  eventzeka:
+    name: eventzeka
+    external: true

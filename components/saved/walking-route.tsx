@@ -1,21 +1,23 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, CircleAlert, Footprints, MapPinOff, Navigation, ThumbsDown, ThumbsUp } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, CircleAlert, Footprints, LocateFixed, MapPinOff, Navigation, ThumbsDown, ThumbsUp } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useLocale } from "@/i18n/client";
 import { LocalizedLink } from "@/components/i18n/public-text";
 import { useUserLibrary } from "@/components/providers/user-library-provider";
 import { addDaysToDateKey, NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR } from "@/lib/events/nightlife-date";
 import { normalizeEventTime } from "@/lib/events/event-time";
 import { getBelgradeNow } from "@/lib/venues/venue-open-now";
-import { isCoordinates } from "@/lib/travel/location";
+import { isCoordinates, type Coordinates } from "@/lib/travel/location";
 import { PlanRequestError, type RouteMode } from "@/lib/user-library/day-plan";
 import { itineraryCopy } from "@/lib/user-library/itinerary-copy";
 import type { LiveDay } from "@/lib/user-library/live-plans";
+import { googlePlaceLink } from "@/lib/user-library/plan-directions";
 import { planCopy } from "@/lib/user-library/plan-copy";
 import type { PlanEvent } from "@/lib/user-library/plan-events";
-import { planRoute } from "@/lib/user-library/plan-route";
+import { useWalkingRoutes } from "./use-walking-routes";
+import { MapsDirections } from "./maps-directions";
 import { privateOrder, storePrivateOrder } from "@/lib/user-library/route-preferences";
 import { PlanSheet } from "./plan-share";
 import styles from "./plans.module.css";
@@ -39,13 +41,14 @@ function coords(event?: PlanEvent) {
   return isCoordinates(p) ? p.latitude + "," + p.longitude : undefined;
 }
 
-function directions(event: PlanEvent, previous?: PlanEvent) {
+function directions(event: PlanEvent, previous?: PlanEvent, here?: Coordinates) {
   const destination = coords(event);
   if (!destination) return;
-  const origin = coords(previous);
+  const origin = here ? here.latitude + "," + here.longitude : coords(previous);
+  if (!origin) return googlePlaceLink(destination);
   if (origin === destination) return;
   return "https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=" + destination +
-    (origin ? "&origin=" + origin : "");
+    "&origin=" + origin;
 }
 
 function timing(event: PlanEvent, t: ReturnType<typeof itineraryCopy>) {
@@ -79,7 +82,8 @@ export function WalkingRoute({ date, events, active, readOnly, incomplete }: Pro
   const votes = active?.plan?.votes;
   const today = now.minuteOfDay < NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR * 60 ? addDaysToDateKey(now.date, -1) : now.date;
   const startMinutes = today === date && startNow ? now.minuteOfDay : undefined;
-  const route = useMemo(() => planRoute(events, { mode, votes, order, startMinutes }), [events, mode, votes, order, startMinutes]);
+  const walking = useWalkingRoutes(events, { mode, votes, order, startMinutes });
+  const { route, origin } = walking;
   const arranged = route.stops.map(s => s.event);
   const ids = events.map(e => e._id).sort().join(".");
   const stale = draft && (ids !== draft.ids || incomplete || draft.original?.plan?.mode !== active?.plan?.mode ||
@@ -118,7 +122,7 @@ export function WalkingRoute({ date, events, active, readOnly, incomplete }: Pro
   }
 
   const mapped = events.length - route.missing;
-  const canEstimate = route.stops.some(stop => stop.walkMinutes !== undefined);
+
   return <div className={ui.route} aria-busy={saving}>
     {events.length > 1 && <div className={ui.tools}>
       {editable && (active || mode === "manual") ? <label className={ui.mode}>
@@ -128,37 +132,58 @@ export function WalkingRoute({ date, events, active, readOnly, incomplete }: Pro
           {mode === "manual" && <option value="manual">{t.manual}</option>}
         </select><ChevronDown size={15} aria-hidden/>
       </label> : <span>{t.walk}</span>}
-      {editable && <button type="button" className={ui.edit} disabled={saving} onClick={() => {
+      {editable && <button type="button" className={ui.edit} disabled={saving || walking.busy} onClick={() => {
         setError(""); setDraft({ rows: arranged, original: active, ids });
       }}><ArrowUpDown size={15} aria-hidden/>{t.edit}</button>}
     </div>}
     {!draft && error && <p className={styles.note} role="alert">{error}</p>}
-    {mapped > 0 ? <div ref={map} className={ui.map}>
-      <RouteMap label={t.mapLabel} unavailable={t.mapError} events={arranged} onSelect={select}/>
-    </div> : <p className={styles.note}>{t.noCoords}</p>}
-    <div className={ui.summary}>
-      {canEstimate && <strong><Footprints aria-hidden size={17}/>≈ {route.walkMinutes} min {t.walking}</strong>}
+    {mapped > 0 ? <>
+      <div ref={map} className={ui.map}>
+        <RouteMap label={t.mapLabel} unavailable={t.mapError} events={arranged} onSelect={select}
+          paths={walking.paths} origin={origin} originLabel={t.here}/>
+      </div>
+      <div className={ui.summary}>
+        <button className={ui.origin} type="button" aria-pressed={!!origin} onClick={walking.toggleOrigin}
+          disabled={walking.locating} title={t.locateHint}>
+          <LocateFixed size={15} aria-hidden/>{origin ? t.here : walking.locating ? t.locating : t.locate}
+        </button>
+        <span aria-live="polite">
+          {walking.busy ? t.calculating : walking.hasDistance ?
+            <strong><Footprints aria-hidden size={16}/>{distance(route.distanceMeters, locale)} · ≈ {route.walkMinutes} min</strong> : null}
+        </span>
+      </div>
+      {!origin && !walking.locating && <p className={styles.note}>
+        {walking.outside ? t.outside : walking.locationError} {t.notLocated}
+      </p>}
+      {walking.failed && <p className={styles.note} role="alert">{t.unavailable}{" "}
+        <button type="button" onClick={walking.retry}>{copy.retry}</button>
+      </p>}
+      {!walking.failed && !walking.busy && walking.partial && <p className={styles.note}>{t.partial}</p>}
+      {!walking.busy && <MapsDirections events={arranged} origin={origin}/>}
+    </> : <p className={styles.note}>{t.noCoords}</p>}
+    <div className={ui.routeFooter}>
+      <details className={ui.details}>
+        <summary>{t.info}</summary>
+        <p>{t.estimate} {t.locateHint} {active && <>{t.voteRoute} {t.groupEdit}</>}</p>
+        <a target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/fixthemap">{t.fixMap}</a>
+      </details>
       {today === date && <button type="button" aria-pressed={startNow} onClick={() => {
         setNow(getBelgradeNow()); setStartNow(!startNow);
       }}>{startNow ? t.wholeDay : t.now}</button>}
     </div>
-    {route.missing > 0 && mapped > 0 && <p className={styles.note}>{t.partial}</p>}
-    <details className={ui.details}>
-      <summary>{t.info}</summary>
-      <p>{t.estimate} {active && <>{t.voteRoute} {t.groupEdit}</>}</p>
-    </details>
     <ol className={ui.stops} aria-label={t.route}>
       {route.stops.map((stop, i) => {
         const { event, arrival, walkMinutes, distanceMeters, conflict } = stop;
-        const url = directions(event, arranged[i - 1]);
+        const url = directions(event, arranged[i - 1], i === 0 ? origin : undefined);
         const tally = votes?.[event._id];
         const label = timing(event, t);
         const eta = arrival === undefined || conflict ? undefined : clock(arrival);
         return <li key={event._id} id={"stop-" + event._id} tabIndex={-1} data-highlight={event._id === highlight}
           onBlur={() => { if (highlight === event._id) setHighlight(""); }}>
-          {i > 0 && walkMinutes !== undefined && <p className={ui.leg}>
+          {walkMinutes !== undefined && <p className={ui.leg}>
+            {i === 0 && <span>{t.fromHere} · </span>}
             <Footprints size={14} aria-hidden/>{walkMinutes === 0 ? t.same :
-              "≈ " + walkMinutes + " min · " + distance((distanceMeters ?? 0) * 1.25, locale)}
+              "≈ " + walkMinutes + " min · " + distance(distanceMeters ?? 0, locale)}
           </p>}
           <div className={ui.entry}>
             <span className={ui.num}>{i + 1}</span>

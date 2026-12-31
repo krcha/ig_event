@@ -1233,3 +1233,23 @@ does not change the underlying event or venue. Saved listings compare public
 facts captured at save time when the visitor opens Saved. Older saves can lack
 a comparison snapshot. No notification provider or additional scheduler is
 required.
+
+## Update pedestrian routing
+
+The separate `eventzeka-walking` Compose project uses a private Docker peer
+on the `eventzeka` network. No host port or database credentials are needed.
+Use a dated Serbia extract listed by [Geofabrik](https://download.geofabrik.de/europe/serbia.html).
+On the VPS, run `bash ops/vps/prepare-walking-graph.sh YYMMDD` from a release
+source directory. The script checks for disk and memory headroom and stages
+a new foot graph in `/opt/eventzeka/data/walking/serbia-YYMMDD`. A failure
+leaves the working directory for inspection. The active graph stays in use.
+
+Keep the previous graph and Compose file for rollback. After the build,
+install `docker-compose.walking.yml` in `/opt/eventzeka/data/walking`.
+From that directory, verify the new graph has a `ready` file, then run
+`ln -s serbia-YYMMDD current.next && mv -Tf current.next current` and
+`docker compose -f docker-compose.walking.yml up -d --force-recreate --wait`.
+Check that `eventzeka-foot` is healthy and use Planer to check a route across
+the Sava. To revert, restore the previous Compose file, point the symlink
+back to the previous graph and repeat the Compose command. Keep graph
+updates separate from application releases.

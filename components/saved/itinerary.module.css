@@ -67,7 +67,7 @@
 .summary { padding-block: 6px 0; min-height: 36px; }
 .summary:empty { display: none; }
 .summary strong { gap: 6px; font-size: .9375rem; font-weight: 630; }
-.details { padding: 3px 0 9px; color: var(--muted-foreground); }
+.details { padding: 3px 0; border: 0; flex: 1; color: var(--muted-foreground); }
 .details summary { min-height: 32px; font-size: .8125rem; line-height: 32px; }
 .details p { margin-bottom: 5px; }
 .map, .placeholder { scroll-margin-top: 80px; }
@@ -119,4 +119,41 @@
 }
 @media (hover: hover) {
   .tabs button:hover, .ballots button:hover, .sortList button:not(:disabled):hover, .navigate:hover { color: var(--primary); }
+}
+
+.summary .origin, .routeFooter, .mapsLink, .parts a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.summary { padding: 1px 0; font-size: .8125rem; }
+.summary > span { color: var(--muted-foreground); }
+.summary strong { color: var(--foreground); font-variant-numeric: tabular-nums; font-size: .875rem; }
+.summary .origin[aria-pressed="true"] { color: var(--foreground); font-weight: 550; }
+.origin[aria-pressed="true"] svg { color: #81c6ff; }
+.mapsLink {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-radius: 11px;
+  justify-content: center;
+  text-align: center;
+  font-size: .9375rem;
+  font-weight: 670;
+  padding: 9px;
+  min-height: 44px;
+}
+.routeFooter { justify-content: space-between; border-bottom: 1px solid var(--border); align-items: baseline; }
+.routeFooter > button { color: var(--primary); font-weight: 600; min-height: 40px; }
+.routeFooter details[open] + button { align-self: flex-start; }
+.details a, .parts a { color: var(--primary); }
+.directions p { margin: 5px 0 8px; font-size: .8125rem; line-height: 1.5; color: var(--muted-foreground); }
+.parts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(15rem,100%),1fr)); gap: 4px 12px; }
+.parts a { min-height: 42px; justify-content: space-between; padding-inline: 10px; border: 1px solid var(--border); border-radius: 9px; }
+.parts a span:nth-of-type(2) { margin-left: auto; color: var(--foreground); }
+.shortTrips summary { padding: 9px 0 3px; font-size: .8125rem; }
+.shortTrips { display: none; }
+@media (pointer: coarse), (max-width: 900px) { .shortTrips { display: block; } }
+@media (max-width: 360px) {
+  .summary strong, .summary .origin { font-size: .75rem; gap: 4px; }
+  .summary strong svg { display: none; }
 }

@@ -139,4 +139,94 @@ assert.equal(single.stops[0].walkMinutes, undefined);
   assert.ok(result.stops.every((item, i, list) => !i || item.arrival >= list[i-1].arrival));
 }
 
-console.log("Plan route QA passed for walking, votes, manual order, partial schedules, overnight trips and 100 stops.");
+const origin = { latitude: 44.81, longitude: 20.43 };
+const streets = (distances, durations = distances) => ({ distances, durations });
+{
+  assert.deepEqual(route([], { origin, streets: streets([[0]]) }), route([]));
+  const events = [event("one", 4, "–01:00")];
+  const startMinutes = 1498;
+  const first = route(events, { origin, startMinutes, streets: streets([[0, 123.5], [999, 0]], [[0, 61], [900, 0]]) });
+  assert.equal(first.walkMinutes, 2);
+  assert.equal(first.distanceMeters, 123.5);
+  assert.deepEqual(first.stops[0], { event: events[0], distanceMeters: 123.5, walkMinutes: 2, arrival: 1500, conflict: true });
+  const same = route(events, { origin, startMinutes, streets: streets([[0, 0], [0, 0]]) });
+  assert.equal(same.stops[0].walkMinutes, 0, "An explicitly measured zero leg is valid.");
+  assert.equal(same.stops[0].arrival, startMinutes);
+  assert.deepEqual(conflicts(same), []);
+  const estimate = route(events, { origin, startMinutes });
+  assert.equal(estimate.walkMinutes, estimateTravel(origin, { latitude: 44.81, longitude: 20.434 }).walkMinutes);
+  assert.equal(estimate.stops[0].arrival, startMinutes + estimate.walkMinutes);
+}
+
+{
+  const events = [event("near", 1), event("far", 8)];
+  // The closest point across the river requires a long detour to a bridge.
+  const costs = streets([[0, 1800, 700], [990, 0, 500], [300, 450, 0]],
+    [[0, 1400, 540], [900, 0, 400], [240, 360, 0]]);
+  const fromHere = { origin, streets: costs, startMinutes: 1200 };
+  assert.deepEqual(ids(route(events, { origin })), ["near", "far"]);
+  const bridge = route(events, fromHere);
+  assert.deepEqual(ids(bridge), ["far", "near"]);
+  assert.deepEqual(bridge.stops.map(s => [s.distanceMeters, s.walkMinutes, s.arrival]), [[700, 9, 1209], [450, 6, 1245]]);
+  assert.equal(bridge.distanceMeters, 1150);
+  assert.equal(bridge.walkMinutes, 15);
+  const reversed = route(events, { ...fromHere, ...manual, order: ["near", "far"], streetOnly: true });
+  assert.deepEqual(reversed.stops.map(s => [s.distanceMeters, s.walkMinutes]), [[1800, 24], [500, 7]]);
+  assert.equal(reversed.walkMinutes, 31);
+  const timed = route([{ ...events[0], time: "–20:30" }, events[1]], fromHere);
+  assert.deepEqual(ids(timed), ["near", "far"], "Allow extra walking to reach a deadline from the current position.");
+  assert.deepEqual(conflicts(timed), []);
+  const noOrigin = route(events, { streets: streets([[0, 200], [200, 0]], [[0, 310], [250, 0]]) });
+  assert.deepEqual(ids(noOrigin), ["far", "near"], "Directed durations break equal-distance ties.");
+  assert.equal(noOrigin.stops[0].walkMinutes, undefined);
+  assert.equal(noOrigin.stops[1].walkMinutes, 5);
+  assert.equal(noOrigin.distanceMeters, 200);
+}
+
+{
+  const events = [event("a", 0, "19:00"), event("b", 12), event("c", 4)];
+  const pending = route(events, { origin, streetOnly: true, startMinutes: 1140 });
+  assert.ok(pending.stops.every(s => s.walkMinutes === undefined && s.distanceMeters === undefined && s.arrival === undefined));
+  const disconnected = streets([[0, null, 800], [50, 0, 70], [null, 700, 0]]);
+  const feasible = route(events, { streets: disconnected, mode: "votes", votes: { a: vote(150, 0) } });
+  assert.deepEqual(ids(feasible), ["a", "c", "b"]);
+  assert.equal(feasible.distanceMeters, 1500);
+  const partial = route(events, { ...manual, streets: disconnected });
+  assert.equal(partial.missing, 0, "A road gap does not change the count of geocoded events.");
+  assert.equal(partial.stops[0].arrival, 1140);
+  assert.equal(partial.stops[1].walkMinutes, undefined);
+  assert.equal(partial.stops[1].distanceMeters, undefined);
+  assert.equal(partial.stops[2].distanceMeters, 70);
+  assert.equal(partial.stops[2].walkMinutes, 2);
+  assert.equal(partial.distanceMeters, 70);
+  assert.equal(partial.walkMinutes, 2);
+  assert.ok(partial.stops.slice(1).every(s => s.arrival === undefined), "A missing transfer invalidates subsequent arrival estimates.");
+  const unseen = route([event("a", 0), event("unknown"), event("b", 1)], { ...manual, streets: disconnected });
+  assert.equal(unseen.missing, 1);
+  assert.ok(unseen.stops.every(s => s.walkMinutes === undefined));
+  for (const [meters, seconds] of [[null, 1], [1, null], [1, 0], [0, 1], [1, -1], [-1, 2], [NaN, 1], [1, Infinity]]) {
+    const result = route(events.slice(0, 2), {
+      ...manual, streets: streets([[0, meters], [20, 0]], [[0, seconds], [90, 0]]),
+    });
+    assert.equal(result.stops[1].walkMinutes, undefined);
+    assert.equal(result.stops[1].distanceMeters, undefined);
+    assert.equal(result.stops[1].arrival, undefined);
+  }
+  const shifted = route(events, { ...manual, origin, streets: disconnected });
+  assert.ok(shifted.stops.every(s => s.walkMinutes === undefined), "A stale matrix without its origin must not shift input indices.");
+}
+
+{
+  const events = Array.from({ length: 100 }, (_, i) => event(String(i), i));
+  const cells = Array.from({ length: 101 }, (_, from) =>
+    Array.from({ length: 101 }, (_, to) => from === to ? 0 : 30 + Math.abs(to - from) * (to < from ? 3 : 2)));
+  const settings = { origin, streets: streets(cells), streetOnly: true, startMinutes: 1200 };
+  const result = route(events, settings);
+  assert.deepEqual(result, route(events, settings));
+  assert.equal(new Set(ids(result)).size, 100);
+  assert.ok(result.stops.every(stop => stop.walkMinutes > 0));
+  assert.equal(result.distanceMeters, result.stops.reduce((sum, s) => sum + s.distanceMeters, 0));
+  assert.equal(result.walkMinutes, result.stops.reduce((sum, s) => sum + s.walkMinutes, 0));
+}
+
+console.log("Plan route QA passed for directed street walks, origin, missing links, votes, manual order, schedules and 100 stops.");
