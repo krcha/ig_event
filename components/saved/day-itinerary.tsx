@@ -1,32 +1,33 @@
 "use client";
 
-import { CalendarClock, Route, ThumbsDown, ThumbsUp } from "lucide-react";
-import { useState } from "react";
+import { ArrowUpDown, CalendarClock, ChevronDown, CircleHelp, Route, ThumbsDown, ThumbsUp } from "lucide-react";
+import { useRef, useState } from "react";
 import { useLocale } from "@/i18n/client";
 import { useUserLibrary } from "@/components/providers/user-library-provider";
-import { PlanRequestError, type Ballot, type Tally } from "@/lib/user-library/day-plan";
+import { PlanRequestError, type Ballot, type SharedDay, type Tally } from "@/lib/user-library/day-plan";
 import { itineraryCopy } from "@/lib/user-library/itinerary-copy";
 import type { LiveDay } from "@/lib/user-library/live-plans";
 import { planCopy } from "@/lib/user-library/plan-copy";
 import type { PlanEvent } from "@/lib/user-library/plan-events";
+import { byVotes, onRoute, routeRows } from "@/lib/user-library/route-ballots";
 import { ScheduleRow } from "./schedule-row";
 import { WalkingRoute } from "./walking-route";
 import styles from "./plans.module.css";
 import ui from "./itinerary.module.css";
 
-type Section = "schedule" | "votes" | "route";
+type Section = "schedule" | "route";
 const empty: Tally = { up: 0, down: 0, mine: 0 };
 
-function Ballots({ event, day, expanded }: { event: PlanEvent; day: LiveDay; expanded: boolean }) {
+function Ballots({ event, day, tally }: { event: PlanEvent; day?: LiveDay; tally: Tally }) {
   const locale = useLocale();
   const { plans } = useUserLibrary();
   const t = itineraryCopy(locale);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const tally = day.plan?.votes?.[event._id] ?? empty;
+  const included = onRoute(tally);
 
   async function vote(value: Ballot) {
-    if (busy) return;
+    if (!day || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -43,46 +44,94 @@ function Ballots({ event, day, expanded }: { event: PlanEvent; day: LiveDay; exp
         const Icon = yes ? ThumbsUp : ThumbsDown;
         const count = yes ? tally.up : tally.down;
         const label = yes ? t.yes : t.no;
+        if (!day) return <span className={ui.total} key={value}><Icon aria-hidden size={15}/>
+          <span className="sr-only">{label} </span>{count}</span>;
         return <button type="button" key={value} disabled={busy}
           data-ballot={value} title={label} aria-label={label + " · " + count + " · " + event.title}
           aria-pressed={tally.mine === value} onClick={() => void vote(value)}>
-          <Icon aria-hidden size={15}/>{expanded && label} <b>{count}</b>
+          <Icon aria-hidden size={15}/><b>{count}</b>
         </button>;
       })}
+      <span className={ui.membership} data-included={included} aria-live="polite">
+        {included ? t.onRoute : t.offRoute}
+      </span>
     </div>
     {error && <p role="alert" className={styles.note}>{error}</p>}
   </>;
 }
 
-type Props = { date: string; rows: PlanEvent[]; active?: LiveDay; readOnly: boolean; incomplete: boolean };
+type Props = {
+  date: string; rows: PlanEvent[]; active?: LiveDay; readOnly: boolean; incomplete: boolean;
+  shared?: Pick<SharedDay, "votes" | "order" | "mode">;
+};
 
-export function DayItinerary({ date, rows, active, readOnly, incomplete }: Props) {
+export function DayItinerary({ date, rows, active, shared, readOnly, incomplete }: Props) {
   const [section, setSection] = useState<Section>("schedule");
+  const [ranked, setRanked] = useState(false);
+  const [explaining, setExplaining] = useState(false);
+  const tabs = useRef<HTMLDivElement>(null);
   const t = itineraryCopy(useLocale());
-  const tally = (item: PlanEvent) => active?.plan?.votes?.[item._id] ?? empty;
-  const ranked = section === "votes";
-  const sorted = ranked ? [...rows].sort((a, b) =>
-    tally(b).up - tally(a).up || tally(a).down - tally(b).down) : rows;
-  const tabs: Section[] = active ? ["schedule", "votes", "route"] : ["schedule", "route"];
+  // Only shared days have ballots. Snapshots and personal bookmarks always keep every stop.
+  const votes = shared ? shared.votes ?? {} : undefined;
+  const stops = routeRows(rows, votes);
+  const sorted = ranked && votes ? byVotes(rows, votes) : rows;
+
+  function switchView(view: Section) {
+    setSection(view);
+    const button = tabs.current?.querySelector<HTMLButtonElement>("[data-planner-view=" + view + "]");
+    button?.focus({ preventScroll: true });
+    if (tabs.current && tabs.current.getBoundingClientRect().top < 70) {
+      tabs.current.scrollIntoView({ block: "start" });
+    }
+  }
 
   return <div className={ui.itinerary}>
-    <div className={ui.tabs} role="group" aria-label={t.schedule + " / " + t.route}>
-      {tabs.map(tab => {
-        const Icon = tab === "route" ? Route : tab === "votes" ? ThumbsUp : CalendarClock;
+    <div className={ui.tabs} ref={tabs} role="group" aria-label={t.schedule + " / " + t.route}>
+      {(["schedule", "route"] as const).map(tab => {
+        const Icon = tab === "route" ? Route : CalendarClock;
         return <button key={tab} aria-pressed={section === tab} type="button" data-planner-view={tab}
-          onClick={() => setSection(tab)}><Icon aria-hidden size={15} />{t[tab]}</button>;
+          onClick={() => switchView(tab)}><Icon aria-hidden size={15} />{t[tab]}
+          {shared && <span className={ui.count}>{tab === "route" ? stops.length : rows.length}</span>}
+        </button>;
       })}
     </div>
-    {section === "route" ? <WalkingRoute date={date} events={rows} active={active} readOnly={readOnly} incomplete={incomplete} /> :
+    {section === "route" ? (stops.length
+      ? <WalkingRoute date={date} events={stops} active={active} shared={shared} readOnly={readOnly} incomplete={incomplete} />
+      : <div className={ui.noStops}>
+          <Route size={24} aria-hidden />
+          <h3>{t.emptyRoute}</h3>
+          <p>{t.routeRule}</p>
+          <button type="button" className={styles.secondary} onClick={() => switchView("schedule")}>
+            {readOnly ? t.schedule : t.backSchedule}
+          </button>
+        </div>) :
       <>
-        {ranked && <div className={ui.explain}>
-          <p>{t.voteHint}</p><small>{t.rankHint}</small>
-        </div>}
-        <ol className={styles.timeline} aria-label={t[section]} aria-busy={incomplete}>
-          {sorted.map(event => <ScheduleRow key={event._id} event={event} readOnly={readOnly}>
-            {active && <Ballots event={event} day={active} expanded={ranked} />}
+        {votes && <>
+          <div className={ui.scheduleTools}>
+            <label className={ui.mode}>
+              <ArrowUpDown size={14} aria-hidden/>
+              <select value={ranked ? "votes" : "time"} aria-label={t.sortSchedule}
+                onChange={e => setRanked(e.target.value === "votes")}>
+                <option value="time">{t.byTime}</option>
+                <option value="votes">{t.byVotes}</option>
+              </select>
+              <ChevronDown size={14} aria-hidden/>
+            </label>
+            <button type="button" aria-expanded={explaining} onClick={() => setExplaining(v => !v)}>
+              <CircleHelp size={15} aria-hidden/>{t.info}
+            </button>
+          </div>
+          {explaining && <p className={ui.explain}>{t.routeRule} {active && t.voteHint}</p>}
+        </>}
+        <ol className={styles.timeline} aria-label={t.schedule} aria-busy={incomplete}>
+          {sorted.map(event => <ScheduleRow key={event._id} event={event} readOnly={readOnly}
+            included={votes ? onRoute(votes[event._id]) : undefined}>
+            {votes && <Ballots event={event} day={active} tally={votes[event._id] ?? empty} />}
           </ScheduleRow>)}
         </ol>
+        {rows.length > 3 && stops.length > 0 && <button type="button" className={ui.showRoute} onClick={() => switchView("route")}>
+          <Route size={17} aria-hidden/>{t.showRoute} · {stops.length}
+        </button>}
       </>}
   </div>;
 }

@@ -1,19 +1,22 @@
 "use client";
 
-import { Check, Users } from "lucide-react";
-import { LocalizedLink as Link } from "@/components/i18n/public-text";
+import { Bookmark, Check, Users } from "lucide-react";
+import { LocalizedLink as Link, PublicText } from "@/components/i18n/public-text";
 import { useUserLibrary } from "@/components/providers/user-library-provider";
 import { useLocale } from "@/i18n/client";
 import { planCopy } from "@/lib/user-library/plan-copy";
 
 export function LiveDayIndicator({ date, compact = false }: { date: string; compact?: boolean }) {
-  const { live } = useUserLibrary();
+  const { live, savedEvents, savedEventIds, outingDate } = useUserLibrary();
   const locale = useLocale();
-  if (!live?.days.some(item => item.date === date)) return null;
+  const shared = live?.days.find(item => item.date === date);
+  const count = shared ? shared.plan?.ids.length : savedEvents?.filter(event =>
+    event.date === date && date >= outingDate && (!event.status || event.status === "approved") && savedEventIds.has(event._id)).length;
+  if (!shared && !count) return null;
 
   const t = planCopy(locale);
-  const added = compact && live.notice?.type === "added" && live.notice.day.date === date;
-  const Icon = added ? Check : Users;
+  const added = shared && compact && live.notice?.type === "added" && live.notice.day.date === date;
+  const Icon = added ? Check : shared ? Users : Bookmark;
 
   return (
     <Link
@@ -21,11 +24,12 @@ export function LiveDayIndicator({ date, compact = false }: { date: string; comp
       href={`/saved?date=${date}`}
       prefetch={false}
       aria-live={compact ? "polite" : undefined}
-      aria-label={compact ? (added ? t.added + " · " : "") + t.together : undefined}
+      aria-label={shared && compact ? (added ? t.added + " · " : "") + t.together : undefined}
       data-day-confirmed={added || undefined}
     >
       <Icon aria-hidden="true" size={15} />
-      {compact ? (added ? t.added : t.team) : t.together}
+      {shared ? compact ? (added ? t.added : t.team) : t.together : <PublicText text="Planner"/>}
+      {count && !added ? <span className="tabular-nums">{count}</span> : null}
     </Link>
   );
 }

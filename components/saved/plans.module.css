@@ -115,6 +115,8 @@
 .row:last-child .track::before { bottom: calc(100% - 25px); }
 .track i { position: relative; width: 9px; height: 9px; border-radius: 50%; background: var(--background); border: 2px solid var(--primary); }
 .row:first-child .track i { background: var(--primary); }
+.row[data-on-route="false"] .track i { border-color: var(--muted-foreground); background: var(--background); }
+.row[data-on-route="false"] .time { color: var(--muted-foreground); }
 .rowAction { padding-top: 2px; display: flex; justify-content: center; align-items: center; min-height: 53px; }
 .info { min-width: 0; padding-block: 13px; }
 .info:last-child { grid-column-end: -1; grid-column-start: 3; }

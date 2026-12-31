@@ -1,3 +1,4 @@
+import { onRoute } from "./route-ballots";
 import { deviceVoter, privateOrder } from "./route-preferences";
 import { type DevicePlan, type SharedDay, type Ballot, type RouteMode, requestPlan, PlanRequestError } from "./day-plan";
 import { activateDay, activeDays, leaveDay, LIVE_DAYS_CHANGED, liveDaysStorageKey } from "./live-plan-storage";
@@ -187,7 +188,9 @@ export class LivePlans {
           if (!current.ids.includes(change.id)) throw new PlanRequestError(409);
           if (current.votes?.[change.id]?.mine === change.value) return;
         } else if (current.mode !== item.plan.mode || current.order?.join(".") !== item.plan.order?.join(".") ||
-            current.ids.join(".") !== item.plan.ids.join(".")) throw new PlanRequestError(409);
+            current.ids.join(".") !== item.plan.ids.join(".") ||
+            (change.mode === "manual" && current.ids.some(id =>
+              onRoute(current.votes?.[id]) !== onRoute(item.plan?.votes?.[id])))) throw new PlanRequestError(409);
         try {
           const response = await requestPlan({ ...change, token, voter, version: current.version }, signal);
           if (signal.aborted || !this.matches(item)) throw new PlanRequestError(403);

@@ -6,7 +6,7 @@ import { useLocale } from "@/i18n/client";
 import { LocalizedLink as Link } from "@/components/i18n/public-text";
 import { useUserLibrary } from "@/components/providers/user-library-provider";
 import { formatEventCount, formatPublicDate } from "@/lib/i18n/display";
-import { loadSelection, projectDay } from "@/lib/user-library/day-plan";
+import { loadSelection, projectDay, type SharedDay } from "@/lib/user-library/day-plan";
 import type { LiveDay } from "@/lib/user-library/live-plans";
 import type { PlanEvent } from "@/lib/user-library/plan-events";
 import { planCopy } from "@/lib/user-library/plan-copy";
@@ -22,7 +22,7 @@ type Props = {
   date: string;
   personal?: PlanEvent[];
   active?: LiveDay;
-  readOnly?: { url: string; ids: string[] };
+  readOnly?: { url: string; ids: string[]; shared?: SharedDay };
   invitation?: boolean;
   onLeave?: () => void;
 };
@@ -94,7 +94,7 @@ export function DaySchedule({ date, personal = [], active, readOnly, invitation,
     </p>}
     {loading && !failed && !rows.length && <p className={styles.note} role="status">{t.loading}</p>}
     {rows.length > 0 && <DayItinerary key={active?.token ?? date} date={date} rows={rows}
-      active={active} readOnly={Boolean(readOnly)} incomplete={Boolean(loading || missing || failed)} />}
+      active={active} shared={active?.plan ?? readOnly?.shared} readOnly={Boolean(readOnly)} incomplete={Boolean(loading || missing || failed)} />}
     {!rows.length && !loading && !missing && !failed && <p className={styles.note}>
       {readOnly ? t.emptySearch : <Link className={styles.emptyPlan} href={dayCalendar(date)}>{t.emptyPlan}</Link>}
     </p>}

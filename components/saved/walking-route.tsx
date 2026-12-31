@@ -10,7 +10,7 @@ import { addDaysToDateKey, NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR } from "@/lib/ev
 import { normalizeEventTime } from "@/lib/events/event-time";
 import { getBelgradeNow } from "@/lib/venues/venue-open-now";
 import { isCoordinates, type Coordinates } from "@/lib/travel/location";
-import { PlanRequestError, type RouteMode } from "@/lib/user-library/day-plan";
+import { PlanRequestError, type RouteMode, type SharedDay } from "@/lib/user-library/day-plan";
 import { itineraryCopy } from "@/lib/user-library/itinerary-copy";
 import type { LiveDay } from "@/lib/user-library/live-plans";
 import { googlePlaceLink } from "@/lib/user-library/plan-directions";
@@ -18,6 +18,7 @@ import { planCopy } from "@/lib/user-library/plan-copy";
 import type { PlanEvent } from "@/lib/user-library/plan-events";
 import { useWalkingRoutes } from "./use-walking-routes";
 import { MapsDirections } from "./maps-directions";
+import { mergeRouteOrder } from "@/lib/user-library/route-ballots";
 import { privateOrder, storePrivateOrder } from "@/lib/user-library/route-preferences";
 import { PlanSheet } from "./plan-share";
 import styles from "./plans.module.css";
@@ -60,10 +61,13 @@ function timing(event: PlanEvent, t: ReturnType<typeof itineraryCopy>) {
   return [published, hours && t.hours + " " + hours].filter(Boolean).join(" · ") || t.unknown;
 }
 
-type Props = { date: string; events: PlanEvent[]; active?: LiveDay; readOnly: boolean; incomplete: boolean };
+type Props = {
+  date: string; events: PlanEvent[]; active?: LiveDay; readOnly: boolean; incomplete: boolean;
+  shared?: Pick<SharedDay, "votes" | "order" | "mode">;
+};
 type Draft = { rows: PlanEvent[]; original?: LiveDay; ids: string };
 
-export function WalkingRoute({ date, events, active, readOnly, incomplete }: Props) {
+export function WalkingRoute({ date, events, active, shared, readOnly, incomplete }: Props) {
   const locale = useLocale();
   const t = itineraryCopy(locale);
   const copy = planCopy(locale);
@@ -77,9 +81,9 @@ export function WalkingRoute({ date, events, active, readOnly, incomplete }: Pro
   const [now, setNow] = useState(() => getBelgradeNow());
   const map = useRef<HTMLDivElement>(null);
   const editable = !readOnly && !incomplete && !!planStorageKey && events.length > 1;
-  const mode = active?.plan?.mode ?? (privateIds.length ? "manual" : "walk");
-  const order = active ? active.plan?.order : privateIds;
-  const votes = active?.plan?.votes;
+  const mode = shared?.mode ?? (privateIds.length ? "manual" : "walk");
+  const order = shared ? shared.order : privateIds;
+  const votes = shared?.votes;
   const today = now.minuteOfDay < NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR * 60 ? addDaysToDateKey(now.date, -1) : now.date;
   const startMinutes = today === date && startNow ? now.minuteOfDay : undefined;
   const walking = useWalkingRoutes(events, { mode, votes, order, startMinutes });
@@ -108,7 +112,11 @@ export function WalkingRoute({ date, events, active, readOnly, incomplete }: Pro
     setSaving(true);
     try {
       if (active) {
-        await plans.updateRoute(draft?.original ?? active, { action: "order", mode: next, ids: nextIds });
+        const source = draft?.original ?? active;
+        if (!source.plan) return;
+        // Manual edits affect visible stops only. Keep excluded proposals in the shared order.
+        const ids = next === "manual" ? mergeRouteOrder(source.plan.ids, source.plan.order, nextIds) : [];
+        await plans.updateRoute(source, { action: "order", mode: next, ids });
       } else {
         storePrivateOrder(planStorageKey, date, nextIds);
         setPrivateIds(nextIds);
@@ -131,7 +139,7 @@ export function WalkingRoute({ date, events, active, readOnly, incomplete }: Pro
           {active && <option value="votes">{t.popular}</option>}
           {mode === "manual" && <option value="manual">{t.manual}</option>}
         </select><ChevronDown size={15} aria-hidden/>
-      </label> : <span>{t.walk}</span>}
+      </label> : <span>{mode === "manual" ? t.manual : mode === "votes" ? t.popular : t.walk}</span>}
       {editable && <button type="button" className={ui.edit} disabled={saving || walking.busy} onClick={() => {
         setError(""); setDraft({ rows: arranged, original: active, ids });
       }}><ArrowUpDown size={15} aria-hidden/>{t.edit}</button>}
@@ -164,7 +172,7 @@ export function WalkingRoute({ date, events, active, readOnly, incomplete }: Pro
     <div className={ui.routeFooter}>
       <details className={ui.details}>
         <summary>{t.info}</summary>
-        <p>{t.estimate} {t.locateHint} {active && <>{t.voteRoute} {t.groupEdit}</>}</p>
+        <p>{shared && t.routeRule} {t.estimate} {t.locateHint} {mode === "votes" && t.voteRoute} {active && t.groupEdit}</p>
         <a target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/fixthemap">{t.fixMap}</a>
       </details>
       {today === date && <button type="button" aria-pressed={startNow} onClick={() => {

@@ -109,24 +109,35 @@ const jsx = (type, props) => ({ type, props });
 {
   const copy = await import("../lib/user-library/plan-copy.ts");
   const date = "2026-10-31";
-  let live, locale;
+  let live, locale, savedEvents;
   const { LiveDayIndicator } = compile("components/events/live-day-indicator.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx },
-    "lucide-react": { Users: "people", Check: "check" },
-    "@/components/i18n/public-text": { LocalizedLink: "localized-link" },
-    "@/components/providers/user-library-provider": { useUserLibrary: () => ({ live }) },
+    "lucide-react": { Users: "people", Check: "check", Bookmark: "bookmark" },
+    "@/components/i18n/public-text": { LocalizedLink: "localized-link", PublicText: "translated" },
+    "@/components/providers/user-library-provider": {
+      useUserLibrary: () => ({ live, outingDate: date, savedEvents, savedEventIds: new Set(["first", "second", "third"]) }),
+    },
     "@/i18n/client": { useLocale: () => locale },
     "@/lib/user-library/plan-copy": copy,
   });
   assert.equal(LiveDayIndicator({ date }), null);
   live = { days: [{ date: "2026-11-01" }] };
   assert.equal(LiveDayIndicator({ date }), null);
-  live.days.push({ date, token: "secret" });
+  savedEvents = [{ date, _id: "first" }, { date, _id: "removed" }, { date, _id: "second", status: "denied" },
+    { date: "2026-11-01", _id: "third" }];
+  locale = "sr";
+  const privateDay = LiveDayIndicator({ date });
+  assert.equal(privateDay.props.href, "/saved?date=" + date);
+  assert.equal(privateDay.props.children[1].props.text, "Planner");
+  assert.equal(privateDay.props.children[2].props.children, 1);
+  assert.equal(LiveDayIndicator({ date: "2026-11-02" }), null);
+  live.days.push({ date, token: "secret", plan: { ids: ["a", "b"] } });
   for (locale of LOCALES) {
     const link = LiveDayIndicator({ date });
     assert.equal(link.type, "localized-link");
     assert.equal(link.props.href, "/saved?date=2026-10-31");
     assert.equal(link.props.children[1], copy.planCopy(locale).together);
+    assert.equal(link.props.children[2].props.children, 2);
     live.notice = { type: "added", day: { date: "2026-11-01" } };
     assert.equal(LiveDayIndicator({ date, compact: true }).props.children[1], copy.planCopy(locale).team);
     live.notice.day.date = date;

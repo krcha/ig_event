@@ -206,7 +206,15 @@ try {
   await bob.updateRoute(bob.find(date), vote(1, 0));
   assert.deepEqual(bob.find(date).plan.votes[id(1)], { up: 0, down: 1, mine: 0 });
 
-  // A changed tally permits reordering, a competing sort or membership
+  // A manual editor must not apply a draft after another voter changes which stops qualify.
+  const beforeTie = bob.find(date);
+  await alice.updateRoute(alice.find(date), vote(3, 0));
+  await assert.rejects(bob.updateRoute(beforeTie, manual(prior)), { status: 409 });
+  assert.equal(server.order, undefined);
+  await alice.updateRoute(alice.find(date), vote(3, 1));
+  await bob.refresh(link);
+
+  // A change in vote totals alone permits reordering. A competing sort or membership
   // change does not. Keep the fresh state even when the requested edit fails.
   const reversed = [...prior].reverse();
   const stale = bob.find(date);

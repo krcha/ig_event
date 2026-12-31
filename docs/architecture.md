@@ -282,11 +282,17 @@ their entries without attributing old saves to an unknown person.
 Creating a plan votes for the initial selection. Adding a listing votes for
 that listing. A vote for or against replaces the previous choice, and
 pressing the selected vote clears it. Removing an event also removes its
-votes. A negative vote keeps the event on the group's list. The Votes view
-sorts by positive votes, breaking ties by fewer negative votes. Choosing
-vote priority for a route uses net support within the time constraints.
+votes. The schedule contains every proposal and its ballots. It defaults
+to chronological order and can sort by net votes, breaking ties by positive
+votes and then schedule order. Both editor and view-only links include only
+stops with more positive than negative votes on the route, including in
+manual mode and Google Maps exports. A tie keeps the proposal in the
+schedule, where a new vote can restore it to the route. Personal days and
+static snapshots have no voting and keep every stop.
 
-The schedule stays chronological. The Route view computes an itinerary on
+Manual edits preserve the slots of excluded proposals in the full shared
+order. A draft becomes stale when another vote changes the eligible set.
+The Route view computes an itinerary on
 the device from public event coordinates and time windows. Known event
 times take precedence over estimated venue bounds. Missing coordinates
 break the map line and do not contribute walking time. A stop allows

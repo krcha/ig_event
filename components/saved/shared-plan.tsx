@@ -86,7 +86,7 @@ function PlanContent({ link }: { link: DayLink }) {
     <header className={styles.top}><h1>{t.shared}</h1></header>
     {error && <p role="status" className={styles.note}>{error}</p>}
     <DaySchedule date={day.date} active={active} invitation
-      readOnly={active ? undefined : { ids: day.ids, url: window.location.href }}
+      readOnly={active ? undefined : { ids: day.ids, url: window.location.href, shared: token ? group : undefined }}
       onLeave={() => window.location.replace(localizeHref("/saved?date=" + day.date, locale))}/>
   </>;
 }

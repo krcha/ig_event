@@ -46,8 +46,8 @@ function getResolvedTimeParts(event: SavedLibraryEvent) {
   return normalizeEventTime(event.time);
 }
 
-export function ScheduleRow({ event, readOnly, children }: {
-  event: SavedLibraryEvent; readOnly: boolean; children?: React.ReactNode;
+export function ScheduleRow({ event, readOnly, included, children }: {
+  event: SavedLibraryEvent; readOnly: boolean; included?: boolean; children?: React.ReactNode;
 }) {
   const t = planCopy(useLocale());
   const parts = getResolvedTimeParts(event);
@@ -55,7 +55,7 @@ export function ScheduleRow({ event, readOnly, children }: {
   const end = event.timeStatus === "unknown" ? undefined : parts.endLabel;
   const other = !start && !end && event.timeStatus !== "unknown" ? event.displayTimeLabel ?? getDisplayEventTime(event.time) : undefined;
   const href = "/events/" + event._id;
-  return <li className={styles.row}>
+  return <li className={styles.row} data-on-route={included}>
     <Link className={styles.time} href={href} prefetch={false} aria-label={(start || other || "—") + " " + event.title}>
       <span>{start || (end ? "–" + end : "—")}</span>{start && end && <small>{end}</small>}
     </Link>
