@@ -121,6 +121,9 @@ async function post(body, status = 200, origin = "https://example.test") {
     if (value.mode === "manual") {
       fields.push("order");
       assert.deepEqual([...value.order].sort(), [...value.ids].sort());
+    } else if (value.firstId) {
+      fields.push("firstId");
+      assert.ok(value.ids.includes(value.firstId));
     }
   }
   assert.deepEqual(Object.keys(value).sort(), fields.sort());
@@ -248,6 +251,22 @@ assert.deepEqual(walking.votes, automatic.votes);
 const handpicked = await post({ ...create, mode: "manual", ids: [b, a], voter: alice });
 assert.deepEqual(handpicked.order, [b, a]);
 assert.notEqual(plans.at(-1).ballots[0].voterHash, aliceHash, "A voter cannot be linked across plans.");
+await post({ ...create, voter: alice, firstId: b }, 400);
+await post({ ...create, voter: alice, firstId: a, mode: "manual" }, 400);
+const pinned = await post({ ...create, voter: alice, ids: [a, b], firstId: b });
+assert.equal(pinned.firstId, b);
+assert.equal((await post(read(pinned.viewToken))).firstId, b);
+const pin = { ...order, token: pinned.editToken, mode: "walk", ids: [], firstId: a };
+await post({ ...pin, token: pinned.viewToken }, 403);
+await post({ ...pin, firstId: c }, 400);
+assert.equal((await post(pin)).firstId, a);
+assert.equal((await post({ ...pin, version: 2 })).version, 2);
+assert.equal((await post({ ...vote, version: 2, token: pinned.editToken })).firstId, undefined, "A tie releases the first stop.");
+await post({ ...pin, version: 3 }, 400);
+assert.equal((await post({ ...pin, version: 3, firstId: b, mode: "votes" })).firstId, b);
+assert.equal((await post({ ...order, version: 4, token: pinned.editToken })).firstId, undefined);
+assert.equal((await post({ ...pin, version: 5, firstId: b })).firstId, b);
+assert.equal((await post({ ...change, action: "remove", version: 6, token: pinned.editToken })).firstId, undefined);
 for (const raw of [alice, bob, token, pair.viewToken, visitorIp]) {
   assert.ok(!JSON.stringify([plans, calls]).includes(raw), "Raw browser credentials must stay outside Convex.");
 }

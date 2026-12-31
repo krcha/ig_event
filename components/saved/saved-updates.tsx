@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Bell } from "lucide-react";
-import { LocalizedLink } from "@/components/i18n/public-text";
+import { PlanPost } from "./plan-post";
 import { useLocale } from "@/i18n/client";
 import { formatPublicDate } from "@/lib/i18n/display";
 import { savedFacts } from "@/lib/user-library/saved-changes";
@@ -161,7 +161,7 @@ export function SavedUpdates({ guest, notices }: {
           {changed.length ? <ul className="divide-y divide-border">
             {changed.map(event => (
               <li className="break-words py-2" key={event._id}>
-                <LocalizedLink className="font-semibold underline underline-offset-4" href={"/events/" + event._id} prefetch={false}>{event.title}</LocalizedLink>
+                <PlanPost className="text-left font-semibold underline underline-offset-4" event={event}/>
                 <p className="mt-1 text-muted-foreground">{details(event)}</p>
               </li>
             ))}

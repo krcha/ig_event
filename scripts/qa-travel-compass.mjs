@@ -306,6 +306,7 @@ async function checkCompassChoices(scenario = "default") {
     "@/lib/travel/copy": travelCopy, "@/lib/travel/duration": { formatTravelDuration },
     "@/lib/travel/outing-request": outingRequest,
     "@/components/providers/user-library-provider": { useUserLibrary: () => ({ savedEventIds: new Set(), favoriteVenueIds: new Set() }) },
+    "@/components/calendar/event-post-button": { EventPostButton: "post-button" },
     "./compass-location-step": { CompassLocationStep: "geolocation" },
     "./compass-plan": { CompassPlanResults: "plan-results" }, "@/lib/travel/compass-plan": plans,
     "@/components/providers/taste-provider": {useTaste:()=>({memory,record})},

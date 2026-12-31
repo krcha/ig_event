@@ -14,6 +14,7 @@ export type Tally = { up: number; down: number; mine: Ballot };
 export type SharedDay = {
   votes?: Record<string, Tally>;
   order?: string[];
+  firstId?: string;
   mode?: RouteMode;
   date: string;
   ids: string[];
@@ -115,6 +116,7 @@ export async function requestPlan(body: PlanRequest, signal?: AbortSignal,
   if (!response.ok) throw new PlanRequestError(response.status);
   const result: SharedDay = await response.json();
   if (!isDate(result.date) || !Array.isArray(result.ids) || !result.ids.every(isPlausibleConvexPublicId) ||
+    (result.firstId !== undefined && (!result.ids.includes(result.firstId) || result.mode === "manual")) ||
     !tokenPattern.test(result.viewToken) || (body.action === "create" && !tokenPattern.test(result.editToken ?? ""))) {
     throw new Error("Invalid response");
   }

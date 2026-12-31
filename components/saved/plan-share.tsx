@@ -22,7 +22,7 @@ export function PlanSheet({ title, close, children }: { title: string; close: ()
     return () => { dialog.close(); document.body.style.overflow = overflow; };
   }, []);
   return <dialog ref={ref} aria-label={title} className={styles.sheet}
-    onCancel={close} onClick={event => { if (event.target === event.currentTarget) close(); }}>
+    onCancel={event => { event.preventDefault(); close(); }} onClick={event => { if (event.target === event.currentTarget) close(); }}>
     <section>
       <header className={styles.sheetHeader}>
         <h2>{title}</h2>
@@ -45,8 +45,8 @@ export function PlanActions(props: ShareProps) {
   const t = planCopy(useLocale());
   const [open, setOpen] = useState(false);
   return <>
-    <button type="button" className={styles.share} aria-label={t.share} onClick={() => setOpen(true)}>
-      <Share2 size={16} aria-hidden />{t.shareShort}
+    <button type="button" className={styles.share} aria-label={t.share} title={t.share} onClick={() => setOpen(true)}>
+      <Share2 size={17} aria-hidden /><span>{t.shareShort}</span>
     </button>
     {open && <ShareSheet {...props} close={() => setOpen(false)} />}
   </>;

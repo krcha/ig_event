@@ -5,11 +5,12 @@ import { once } from "node:events";
 import { createServer, get } from "node:http";
 import { brotliDecompressSync, gunzipSync, inflateSync } from "node:zlib";
 import { setTimeout as delay } from "node:timers/promises";
-import { getCalendarDateKeyInTimeZone, getNightlifeDefaultDateKey } from "../lib/events/nightlife-date.ts";
+import { getCalendarDateKeyInTimeZone, addDaysToDateKey } from "../lib/events/nightlife-date.ts";
 import { publicJsonResponse } from "../lib/http/compressed-json.ts";
 
 const calendarDate = getCalendarDateKeyInTimeZone();
-const discoverDate = getNightlifeDefaultDateKey();
+// Use a future day so venue hours and midnight cannot change the compression fixture.
+const discoverDate = addDaysToDateKey(calendarDate, 2);
 const id = index => String(index + 1).padStart(32, "a");
 const venues = Array.from({ length: 20 }, (_, i) => ({
   _id: id(i), name: `QA public venue ${i}`, location: "Beograd", instagramHandle: `public_${i}`, latitude: 44.81, longitude: 20.46,
@@ -19,7 +20,7 @@ const events = Array.from({ length: 8 }, (_, i) => ({
   status: "approved", date: discoverDate, eventType: "live music", venue: venues[0].name, venueId: venues[0]._id, venueLocation: venues[0].location, artists: [], createdAt: 1, updatedAt: 1,
 }));
 const page = rows => ({ page: rows, isDone: true, continueCursor: "", scanLimitReached: false, rawPageCount: 1 });
-const revision = createHash("sha256").update("belgrade").update(events.map(event => JSON.stringify([event._id, event.updatedAt]) + "\n").join("")).digest("hex");
+const revision = createHash("sha256").update("belgrade").update(JSON.stringify([discoverDate, "day", []])).update(events.map(event => JSON.stringify([event._id, event.updatedAt]) + "\n").join("")).digest("hex");
 
 function queryResult(path, args) {
   switch (path) {

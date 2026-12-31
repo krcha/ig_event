@@ -2,6 +2,7 @@ import "server-only";
 
 import { ConvexHttpClient } from "convex/browser";
 import type { FunctionReference } from "convex/server";
+import { canonicalizeSourceUrlOrEmpty } from "@/lib/domain/source-url";
 import {
   getDisplayEventTime,
   resolveEventTimeDisplay,
@@ -73,6 +74,25 @@ export type PublicVenueStats = {
   recentApprovedCount: number;
   recentWindowDays: number;
 };
+
+/** One gallery tile per announcement, keeping the next date before any history. */
+export function venuePostGallery(upcoming: readonly PublicVenueEvent[], history: readonly PublicVenueEvent[]) {
+  const seen = new Set<string>();
+  const posts: { event: PublicVenueEvent; upcoming: boolean }[] = [];
+  for (const events of [upcoming, history]) {
+    for (const event of events) {
+      const keys = [`event:${event._id}`];
+      const postId = event.instagramPostId?.trim();
+      const url = event.instagramPostUrl && canonicalizeSourceUrlOrEmpty("instagram", event.instagramPostUrl);
+      if (postId) keys.push(`post:${postId}`);
+      if (url) keys.push(`url:${url}`);
+      if (event.imageStorageId) keys.push(`image:${event.imageStorageId}`);
+      if (!keys.some(key => seen.has(key))) posts.push({ event, upcoming: events === upcoming });
+      for (const key of keys) seen.add(key);
+    }
+  }
+  return posts;
+}
 
 export type PublicInstagramPost = {
   _id: string;
@@ -179,6 +199,7 @@ export async function loadPublicVenuePage(
   venueId: string,
   options: {
     historyLimit?: number;
+    includeRecentInstagramPosts?: boolean;
     today?: string;
     upcomingLimit?: number;
   } = {},
@@ -233,10 +254,9 @@ export async function loadPublicVenuePage(
       venue: page.venue,
       upcomingEvents,
       historyEvents,
-      recentInstagramPosts: await loadRecentInstagramPosts(
-        convex,
-        page.venue.instagramHandle,
-      ),
+      recentInstagramPosts: options.includeRecentInstagramPosts === false
+        ? []
+        : await loadRecentInstagramPosts(convex, page.venue.instagramHandle),
       stats: page.stats,
     };
   } catch (error) {

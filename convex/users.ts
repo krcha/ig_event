@@ -11,6 +11,7 @@ import { projectPublicEvent } from "./publicEventProjection";
 import { programmeDisplay } from "./eventDomain/programme";
 import { isEventPubliclyVisible } from "./publicationPolicy";
 import { canonicalizeSourceUrlOrEmpty } from "../lib/domain/source-url";
+import { getPublicTodayKey } from "../lib/events/public-date";
 import { planEventTimes } from "../lib/user-library/plan-event-times";
 import { savedEventRepository } from "./repositories/savedEvents";
 
@@ -175,22 +176,22 @@ export const checkPublicSavedListings = query({
   },
 });
 
-async function loadLibraryForUser(ctx: QueryCtx, userId: string) {
-  const userRecord = await ctx.db
+async function loadLibraryForUser(ctx: QueryCtx, userId: string, access = { shareEvents: true, shareVenues: true }) {
+  const userRecord = access.shareEvents ? await ctx.db
     .query("users")
     .withIndex("by_clerkId", (q) => q.eq("clerkId", userId))
-    .unique();
+    .unique() : null;
   const [savedReferenceList, favoriteRefs] = await Promise.all([
-    savedEventRepository.listForSubject(ctx, {
+    access.shareEvents ? savedEventRepository.listForSubject(ctx, {
       legacyUserId: userRecord?._id ?? null,
       limit: MAX_USER_LIBRARY_REFERENCE_SCAN,
       subject: userId,
-    }),
-    ctx.db
+    }) : { references: [], truncated: false, scanLimitReached: false },
+    access.shareVenues ? ctx.db
       .query("favoriteVenues")
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .order("desc")
-      .take(MAX_USER_LIBRARY_REFERENCES),
+      .take(MAX_USER_LIBRARY_REFERENCES) : [],
   ]);
   const savedEventIds = savedReferenceList.references.map((item) => item.eventId);
   const records = await Promise.all(savedEventIds.map((eventId) => ctx.db.get(eventId)));
@@ -207,6 +208,12 @@ async function loadLibraryForUser(ctx: QueryCtx, userId: string) {
   const allApprovedSavedEvents = approvedSavedEventCandidates.filter(
     (_, index) => savedEventGrounding[index],
   );
+  // Keep upcoming personal saves in the bounded library before older dates.
+  // Preserve save order within each group for both the owner and shared view.
+  if (allApprovedSavedEvents.length > MAX_USER_LIBRARY_REFERENCES) {
+    const today = getPublicTodayKey();
+    allApprovedSavedEvents.sort((a, b) => Number(a.date < today) - Number(b.date < today));
+  }
   const approvedSavedEvents = allApprovedSavedEvents.slice(
     0,
     MAX_USER_LIBRARY_REFERENCES,
@@ -238,6 +245,19 @@ async function loadLibraryForUser(ctx: QueryCtx, userId: string) {
       allApprovedSavedEvents.length > MAX_USER_LIBRARY_REFERENCES,
     favoriteVenueIds: favoriteVenues.map((venue) => venue._id),
     favoriteVenues,
+  };
+}
+
+// Internal helper. Visibility is read from the owner's persisted profile, never
+// supplied by a client. Do not return private changes, moderation data or notes.
+export async function publishedLibrary(ctx: QueryCtx, profile: Doc<"socialProfiles">, today: string) {
+  if (!profile.listed || (!profile.shareEvents && !profile.shareVenues)) return { events: null, venues: null };
+  const library = await loadLibraryForUser(ctx, profile.owner, profile);
+  return {
+    events: profile.shareEvents ? library.savedEvents.filter(row => row.date >= today)
+      .map(({ _id, title, date, venue, eventType, venueId, time, timeStatus, venueLatitude, venueLongitude }) =>
+        ({ _id, title, date, venue, eventType, venueId, time, timeStatus, venueLatitude, venueLongitude })) : null,
+    venues: profile.shareVenues ? library.favoriteVenues.map(({ _id, name, location }) => ({ _id, name, location })) : null,
   };
 }
 

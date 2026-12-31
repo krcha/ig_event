@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isPlausibleConvexPublicId } from "@/lib/convex/public-id";
 import { isCityFilter } from "@/lib/events/event-city";
-import { getOutingView } from "@/lib/events/outing-visibility";
+import { getDiscoverView } from "@/lib/events/outing-visibility";
 import { getSelectedCity } from "@/lib/events/selected-city-server";
 import { loadDiscoverEventsAfter } from "@/lib/discover/feed-page";
 import { publicJsonResponse } from "@/lib/http/compressed-json";
 import {
   addDaysToDateKey,
   formatUtcDateKey,
-  getNightlifeDefaultDateKey,
+  getCalendarDateKeyInTimeZone,
   parseDateKeyToUtcNoon,
 } from "@/lib/events/nightlife-date";
 
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
   const requestedCity = params.get("city");
   const parsedDate = parseDateKeyToUtcNoon(date);
   const now = Date.now();
-  const today = getNightlifeDefaultDateKey(new Date(now));
+  const today = getCalendarDateKeyInTimeZone(new Date(now));
 
   if (
     ["date", "after", "revision", "city", "open"].some(key => params.getAll(key).length > 1) ||
@@ -51,8 +51,8 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  const view = open === null ? undefined : getOutingView(now, date, open);
-  if (view && view.selectedDate !== date) return feedChangedResponse();
+  const view = getDiscoverView(now, date);
+  if (open && (open === "now") !== view.openNowActive) return feedChangedResponse();
   const city = await getSelectedCity(requestedCity ?? undefined);
   const batch = await loadDiscoverEventsAfter(date, after, revision, city, view);
   if (batch.error) {

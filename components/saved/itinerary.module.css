@@ -16,7 +16,7 @@
 .tabs button {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 38px;
+  min-height: 42px;
   justify-content: center;
   gap: 6px;
   padding: 4px 3px;
@@ -26,7 +26,8 @@
   line-height: 1.15;
   border-radius: 9px;
 }
-.tabs button[aria-pressed="true"] { color: var(--primary); background: color-mix(in srgb, var(--primary) 11%, var(--card)); }
+.tabs button[aria-pressed="true"] { color: var(--foreground); background: var(--raised); }
+.tabs button[aria-pressed="true"] svg { color: var(--primary); }
 .count { font-size: .8125rem; font-variant-numeric: tabular-nums; font-weight: 520; }
 .scheduleTools, .scheduleTools button, .membership, .total, .showRoute { display: flex; align-items: center; }
 .scheduleTools {
@@ -65,14 +66,15 @@
 .noStops h3 { font-weight: 650; }
 .noStops p { color: var(--muted-foreground); max-width: 32ch; font-size: .875rem; line-height: 1.5; }
 .noStops button { margin-top: 12px; }
-.ballots { gap: 6px; margin: 5px 0 -7px; flex-wrap: wrap; }
+.ballots { gap: 6px; margin: 3px 0 0; flex-wrap: wrap; }
 .total { font-variant-numeric: tabular-nums; gap: 5px; font-size: .8125rem; margin-right: 8px; min-height: 32px; }
 .membership { gap: 5px; margin-left: auto; font-size: .75rem; line-height: 1.25; color: var(--muted-foreground); font-weight: 510; }
 .membership[data-included=true] { color: var(--primary); }
 .ballots button {
+  background: var(--card);
   gap: 6px;
   justify-content: center;
-  min-height: 38px;
+  min-height: 42px;
   min-width: 56px;
   padding-inline: 9px;
   font-size: .8125rem;
@@ -90,8 +92,98 @@
 .details { font-size: .875rem; line-height: 1.45; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .details p { display: block; color: var(--muted-foreground); font-size: .8125rem; margin-top: 5px; }
 .route { font-size: .875rem; min-width: 0; }
-.tools, .summary { justify-content: space-between; flex-wrap: wrap; gap: 0 8px; padding-block: 4px; }
-.tools > span { min-height: 38px; display: flex; align-items: center; font-weight: 600; }
+.summary { justify-content: space-between; flex-wrap: wrap; gap: 0 8px; padding-block: 4px; }
+.tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 8px;
+  margin: 12px 0;
+}
+.start, .departure {
+  position: relative;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  padding: 7px 32px 7px 12px;
+  line-height: 1.35;
+  text-align: left;
+  min-width: 0;
+}
+.start > span, .departure > span { color: var(--muted-foreground); font-size: .8125rem; }
+.start > strong, .departure select {
+  font-weight: 650;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.start > svg, .departure > svg {
+  position: absolute;
+  right: 9px;
+  align-self: center;
+  pointer-events: none;
+  color: var(--primary);
+}
+.departure select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 17px 30px 0 12px;
+  color: inherit; background: transparent; cursor: pointer; appearance: none; }
+.departure { align-content: start; min-height: 56px; }
+.departure option { color: var(--foreground); background: var(--card); }
+.departure { cursor: pointer; }
+.departure:focus-within { outline: 2px solid var(--detail); outline-offset: 2px; }
+.departure select:focus-visible { outline: none; }
+.choices {
+  max-height: 56dvh;
+  overflow-y: auto;
+  margin: 14px 0 4px;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.choices button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 5px;
+  text-align: left;
+  min-height: 48px;
+  line-height: 1.35;
+  border-top: 1px solid var(--border);
+}
+.choices button:focus-visible { outline-offset: -2px; }
+.choices button > :first-child { margin-right: auto; }
+.choices button[aria-pressed=true] { color: var(--primary); }
+.choices strong { font-size: .9375rem; font-weight: 620; }
+.choices small { display: block; color: var(--muted-foreground); font-size: .8125rem; margin-top: 2px; }
+.choices button > small { max-width: 38%; flex-shrink: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.choices button span { min-width: 0; }
+.choices button span small { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.routeLayout > * { min-width: 0; }
+.loadingLink { min-height: 44px; background: var(--card); border-radius: 11px; }
+.eventName { display: block; text-align: left; font-size: .875rem; line-height: 1.4; }
+.routeFooter > span { font-size: .875rem; font-weight: 550; }
+@media (hover: hover) {
+  .start:is(button):hover, .departure:hover { border-color: var(--input); }
+  .eventName:hover, .choices button:not(:disabled):hover { color: var(--primary); }
+}
+@media (max-width: 359px) {
+  .tools { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .start, .departure, .departure select { padding-inline: 8px 24px; font-size: .8125rem; }
+  .start > svg, .departure > svg { right: 5px; }
+}
+@media (min-width: 860px) {
+  .routeLayout[data-mapped=true] { display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); gap: 30px; }
+  .overview { position: sticky; top: 86px; align-self: start; }
+  .routeLayout .routeFooter { margin-top: 0; }
+}
 .mode { position: relative; color: var(--foreground); max-width: 100%; }
 .mode select, .position input {
   cursor: pointer;
@@ -118,7 +210,8 @@
 .stops li { position: relative; scroll-margin-block: 90px; padding-top: 11px; }
 .stops li::before { content: ""; position: absolute; left: 15px; top: 0; bottom: 0; border-left: 1px dashed var(--border); }
 .stops li:first-child::before { top: 32px; }
-.stops li:last-child::before { display: none; }
+.stops li:last-child::before { height: 35px; }
+.stops li:only-child::before { display: none; }
 .stops li:focus { outline: none; }
 .stops li[data-highlight="true"] .entry, .stops li:focus-visible .entry { background: color-mix(in srgb, var(--primary) 8%, var(--background)); }
 .entry { position: relative; display: grid; grid-template-columns: 32px minmax(0,1fr) auto; align-items: start; gap: 12px; padding-block: 9px; border-radius: 10px; }
@@ -127,8 +220,8 @@
 .navigate { width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--border); color: var(--primary); background: var(--card); }
 .leg, .when, .tally { color: var(--muted-foreground); font-size: .8125rem; flex-wrap: wrap; gap: 5px; font-variant-numeric: tabular-nums; }
 .leg { margin-left: 44px; padding-bottom: 3px; }
-.when { margin-bottom: 3px; gap: 3px 12px; }
-.when b { color: var(--primary); font-size: .9375rem; }
+.when { margin-bottom: 3px; gap: 3px 12px; color: var(--foreground); font-size: 1rem; }
+.when b { color: var(--primary); white-space: nowrap; font-size: .9375rem; }
 .tally { margin-top: 4px; }
 .tally svg:nth-of-type(2) { margin-left: 7px; }
 .body > p { margin-top: 4px; line-height: 1.35; }
@@ -186,7 +279,7 @@
   padding: 9px;
   min-height: 44px;
 }
-.routeFooter { justify-content: space-between; border-bottom: 1px solid var(--border); align-items: baseline; }
+.routeFooter { justify-content: space-between; border-bottom: 1px solid var(--border); flex-wrap: wrap; min-height: 42px; margin-top: 8px; }
 .routeFooter > button { color: var(--primary); font-weight: 600; min-height: 40px; }
 .routeFooter details[open] + button { align-self: flex-start; }
 .details a, .parts a { color: var(--primary); }

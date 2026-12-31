@@ -7,6 +7,8 @@ type Options = {
   mode: "walk" | "votes" | "manual";
   votes?: Record<string, { up: number; down: number; mine: -1 | 0 | 1 }>;
   order?: readonly string[];
+  /** Keep this eligible stop first while optimizing all subsequent visits. */
+  firstId?: string;
   startMinutes?: number;
   origin?: Coordinates;
   /** Directed rows in input order, preceded by the origin when present. */
@@ -274,7 +276,13 @@ export function planRoute(events: readonly PlanEvent[], options: Options) {
         b.votes - a.votes || Number(!!b.point) - Number(!!a.point) ||
         (a.event._id < b.event._id ? -1 : a.event._id > b.event._id ? 1 : 0);
     });
-    path = optimize(seed, evaluate, meters);
+    const fixed = options.firstId && seed.find(i => visits[i].event._id === options.firstId);
+    // Evaluate every candidate with the fixed prefix, including its travel,
+    // waiting and visit time. Moving a stop after optimization can miss a
+    // deadline or strand the rest of the walk on the wrong side of a river.
+    path = typeof fixed === "number"
+      ? [fixed, ...optimize(seed.filter(i => i !== fixed), tail => evaluate([fixed, ...tail]), meters)]
+      : optimize(seed, evaluate, meters);
   }
 
   const stops: Stop[] = [];

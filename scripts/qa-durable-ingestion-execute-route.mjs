@@ -774,22 +774,17 @@ for (const state of [
 }
 
 for (const [mode, handle, enabled] of [
-  ["daily", "target", true], ["daily", "target_other", false],
+  ["daily", "target", true], ["daily", "target_other", true],
   ["canary", "target", false], ["catch_up", "target", false],
 ]) {
   const calls = [];
+  const dailyWindowStart = "2026-12-28T08:00:00.000Z";
   const POST = loadRouteWithMocks({
     pinnedHandles: "other, @Target",
-    query: async (ref, args) => {
-      assert.equal(ref, "scrapedPosts:getLatestIngestionBoundaryByHandle");
-      assert.equal(args.handle, handle);
-      assert.equal(args.serviceSecret, "qa-service-secret");
-      calls.push("boundary");
-      return "2000-01-01T00:00:00.000Z";
-    },
+    query: async () => assert.fail("Daily collection must not query per-handle history"),
     mutation: async ref => {
       if (ref === claimProcessingReference) return null;
-      if (ref === claimFetchReference) return { receiptId: "pin-receipt", handle, mode,
+      if (ref === claimFetchReference) return { receiptId: "pin-receipt", handle, mode, dailyWindowStart,
         supportsApifyRecovery: true, providerAttemptCount: 0,
         controls: { resultsLimit: 6, daysBack: 1, costPerProfileMicros: 10_000,
           skipPinnedPosts: false, pinnedPostPolicy: "include_recent" } };
@@ -800,14 +795,15 @@ for (const [mode, handle, enabled] of [
     scrape: async options => {
       calls.push("fetch");
       assert.equal(!!options.dailyPinCoverage, enabled);
-      assert.equal(options.onlyPostsNewerThan, enabled ? "2000-01-01T00:00:00.001Z" : undefined);
+      assert.equal(options.onlyPostsNewerThan, enabled ? dailyWindowStart : undefined);
+      assert.equal(options.resultsLimit, 6);
       assert.equal(options.maxTotalChargeUsd, 0.01);
       return [];
     },
     persist: async () => [],
   });
   assert.equal((await executeRequest(POST)).status, 200);
-  assert.deepEqual(calls, enabled ? ["boundary", "reserve", "fetch"] : ["reserve", "fetch"]);
+  assert.deepEqual(calls, ["reserve", "fetch"]);
 }
 
 for (const test of ["provider_log_unavailable", "apify_circuit_open"]) {

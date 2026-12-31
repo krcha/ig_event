@@ -7,12 +7,12 @@ each returned row carries its own date, time, venue, category, price, conflicts,
 poster slide indexes and exact text fragments. Separate dates, sessions, rooms
 and physical branches retain separate occurrence identities.
 
-Paid Apify profile acquisition starts with `basicData`. By default it skips
-pinned posts and looks back at most 24 hours. A newer persisted watermark can
-narrow that window. For selected daily accounts, `APIFY_DAILY_PINNED_HANDLES`
-allows recent pins and up to 48 hours to cover shifts in the fetch time.
-Only the extra day is shortened to start after the latest saved post. The
-accepted cutoff also applies to local filtering and dataset recovery.
+Paid Apify profile acquisition starts with `basicData`. Daily ingestion uses
+one batch cutoff for every account, including recent pins. It starts 24 hours
+before admission or at the previous batch's dispatch if earlier, with a
+48-hour maximum at request time. Other modes skip pins and look back at most
+24 hours. A newer persisted watermark can narrow their window.
+The accepted cutoff also applies to local filtering and dataset recovery.
 Legacy age, detail and pin settings cannot widen the window.
 Local owner/date checks discard old, undated and foreign-owner rows before
 considering additional details. Arbitrary paid direct-post requests are blocked
@@ -30,6 +30,9 @@ absence of older posts. Reading an accepted run uses its frozen cutoff.
 The manual adapter rejects unhandled provider errors before a checkpoint
 can advance.
 
+Repeated post IDs with the same Instagram shortcode use a single result slot
+even across /p/ and /reel/ variants. A complete copy can replace a paid detail
+lookup only after the usual owner, time, identity and slide checks.
 Basic rows with the caption field, post type, primary image and complete
 explicit carousel children need no detailed request. An ordered basic `images`
 array also suffices when an independent declared count matches every image.

@@ -194,6 +194,7 @@ try {
     const accepted = [];
     const daily = {
       dailyPinCoverage: true, skipPinnedPosts: false, pinnedPostPolicy: "include_recent",
+      onlyPostsNewerThan: "2026-10-10T12:00:00.000Z",
       onApifyRunAccepted: async (phase, _run, boundary) => accepted.push([phase, boundary]),
     };
     const basic = { ...BASIC_CAROUSEL, ...pin };
@@ -208,7 +209,20 @@ try {
     const narrowed = await scenario([basic], [], { ...daily, onlyPostsNewerThan: boundary },
       undefined, undefined, { skipPinnedPosts: false, cutoff: boundary });
     assert.equal(narrowed.posts.length, 0);
-    assert.equal(narrowed.calls.length, 1, "a saved pin before the boundary needs no paid detail");
+    assert.equal(narrowed.calls.length, 1, "a pin before the batch boundary needs no paid detail");
+    const newPin = fixture(71000082, { isPinned: true });
+    for (const onlyPostsNewerThan of [undefined, "invalid"]) {
+      const fallback = await scenario([basic, newPin], [], { ...daily, onlyPostsNewerThan },
+        undefined, undefined, { skipPinnedPosts: false, cutoff: CUTOFF });
+      assert.deepEqual(fallback.posts.map(p => p.postId), [newPin.id]);
+      assert.equal(fallback.calls.length, 1, "missing batch cutoff stays at 24h for every profile");
+    }
+    const queueBoundary = "2026-10-16T08:59:00.000Z";
+    const sorted = await scenario([basic, ...burstRows], [], {
+      ...daily, onlyPostsNewerThan: queueBoundary, resultsLimit: 6,
+    }, undefined, undefined, { skipPinnedPosts: false, cutoff: queueBoundary });
+    assert.deepEqual(sorted.posts.map(post => post.postId), burstRows.map(post => post.id));
+    assert.equal(sorted.calls.length, 1, "an older pin cannot displace a newer regular post or trigger extra details");
     for (const override of [{ onApifyRunAccepted: undefined }, { selectAllEligiblePosts: false },
       { skipPinnedPosts: true }, { pinnedPostPolicy: "exclude_all" }, { dailyPinCoverage: false }]) {
       assert.equal((await scenario([basic], [], { ...daily, ...override })).posts.length, 0);
@@ -257,6 +271,34 @@ try {
   const alreadyComplete = await scenario([DETAILED_CAROUSEL], []);
   assert.equal(alreadyComplete.calls.length, 1, "a complete ordered basic-data manifest already has every slide");
   assert.equal(alreadyComplete.posts[0].imageSlideCount, 3);
+
+  const alias = { ...BASIC_CAROUSEL, url: BASIC_CAROUSEL.url.replace("/p/", "/reel/") };
+  const cover = fixture(71000002, { url: alias.url });
+  for (const rows of [[cover, DETAILED_CAROUSEL], [DETAILED_CAROUSEL, cover]]) {
+    const deduped = await scenario(rows, []);
+    assert.equal(deduped.calls.length, 1, "a complete carousel needs no extra detail call");
+    assert.equal(deduped.posts.length, 1);
+    assert.equal(deduped.posts[0].postType, "sidecar");
+    assert.equal(deduped.posts[0].imageSlideCount, 3, "a plain cover cannot displace the full carousel");
+    assert.deepEqual(deduped.posts[0].imageSlides.map(slide => slide.imageUrls[0]), CHILDREN.map(child => child.displayUrl));
+  }
+  const mismatched = await scenario([cover, { ...DETAILED_CAROUSEL, timestamp: "2026-10-17T11:01:00.000Z" }], []);
+  assert.equal(mismatched.posts[0].postType, "image", "a mismatched timestamp cannot upgrade a complete cover");
+  for (const rows of [[alias, DETAILED_CAROUSEL], [DETAILED_CAROUSEL, alias]]) {
+    const deduped = await scenario([...rows, SINGLE], [], { resultsLimit: 2 });
+    assert.equal(deduped.calls.length, 1, "a verified complete duplicate avoids the paid detail phase");
+    assert.deepEqual(deduped.posts.map(post => post.postId), [BASIC_CAROUSEL.id, SINGLE.id]);
+    assert.equal(deduped.posts[0].imageSlideCount, 3);
+    assert.equal(getInstagramScrapeRawItemCount(deduped.posts), 3);
+  }
+  const repeated = await scenario([alias, BASIC_CAROUSEL], [DETAILED_CAROUSEL]);
+  assert.deepEqual(repeated.calls[1].input.username, [BASIC_CAROUSEL.url]);
+  assert.equal(repeated.posts.length, 1);
+  const conflicting = await scenario([BASIC_CAROUSEL, {
+    ...DETAILED_CAROUSEL, timestamp: "2026-10-17T11:01:00.000Z",
+  }], [DETAILED_CAROUSEL]);
+  assert.equal(conflicting.calls.length, 2, "a conflicting timestamp cannot replace paid verification");
+  assert.equal(conflicting.posts[0].postedAt, FRESH);
 
   const completeWithoutCount = await scenario([{ ...DETAILED_CAROUSEL,
     carouselMediaCount: undefined, childPostsCount: undefined }], []);
@@ -592,7 +634,7 @@ try {
   assert.equal(both.importedPosts, 2);
   assert.equal(both.importedPostsByHandle.performer[0].postId, historicalSingle.id);
   checks += 3;
-  console.log(`Apify recent-media QA passed: ${checks} mocked scenarios; 24h default and scoped 48h pins, basic first, verified complete carousels, shared charge caps and history preservation.`);
+  console.log(`Apify recent-media QA passed: ${checks} mocked scenarios; shared daily cutoff and recent pins, basic first, verified complete carousels, shared charge caps and history preservation.`);
 } finally {
   Date.now = originalNow;
   globalThis.fetch = originalFetch;

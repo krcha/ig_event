@@ -13,6 +13,7 @@ export type MobileDiscoverEvent = {
   outingDate?: string;
   title: string;
   venue: string;
+  venueId?: string;
   venueLatitude?: number;
   venueLongitude?: number;
   ticketPrice?: string;
@@ -33,6 +34,7 @@ export function projectMobileDiscoverEvent(event: PublicEvent, options?: { infer
     ...(outingDate !== event.date ? { outingDate } : {}),
     title:event.title,
     venue:event.venue,
+    ...(event.venueId ? {venueId:event.venueId} : {}),
     ...(event.venueLatitude !== undefined ? {venueLatitude:event.venueLatitude} : {}),
     ...(event.venueLongitude !== undefined ? {venueLongitude:event.venueLongitude} : {}),
     ...(event.ticketPrice ? {ticketPrice:event.ticketPrice} : {}),

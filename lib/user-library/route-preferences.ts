@@ -17,16 +17,27 @@ export function deviceVoter(identity: string) {
 
 // Only private itineraries live on this device. A group always reads the
 // order attached to its invitation, even when another plan has the same date.
-export function privateOrder(identity: string, date: string): string[] {
+export type PrivateRoute = { order: string[]; firstId?: string };
+
+export function privateRoute(identity: string, date: string): PrivateRoute {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(identity + ":route:" + date) ?? "[]");
-    if (!Array.isArray(saved) || saved.length > 500 || !saved.every(id => typeof id === "string" && isPlausibleConvexPublicId(id))) return [];
-    return [...new Set<string>(saved)];
-  } catch { return []; }
+    // Existing arrays remain manual orders. A single ID is a fixed first
+    // visit in automatic mode, stored atomically under the same key.
+    if (typeof saved === "string" && isPlausibleConvexPublicId(saved)) return { order: [], firstId: saved };
+    if (Array.isArray(saved) && saved.length <= 500 && saved.every(id => typeof id === "string" && isPlausibleConvexPublicId(id))) {
+      return { order: [...new Set<string>(saved)] };
+    }
+  } catch { /* A blocked storage API still permits automatic routing. */ }
+  return { order: [] };
 }
 
-export function storePrivateOrder(identity: string, date: string, ids: string[]) {
+export function privateOrder(identity: string, date: string) {
+  return privateRoute(identity, date).order;
+}
+
+export function storePrivateOrder(identity: string, date: string, ids: string[], firstId?: string) {
   const key = identity + ":route:" + date;
-  if (ids.length) localStorage.setItem(key, JSON.stringify(ids));
+  if (ids.length || firstId) localStorage.setItem(key, JSON.stringify(ids.length ? ids : firstId));
   else localStorage.removeItem(key);
 }

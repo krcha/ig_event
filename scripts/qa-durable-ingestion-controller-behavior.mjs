@@ -300,6 +300,35 @@ async function linkPersistedPost(db, runId, receiptId, scrapedPostId) {
 const handles = Array.from({ length: 632 }, (_, index) => `venue_${String(index).padStart(3, "0")}`);
 
 {
+  const originalNow = Date.now;
+  try {
+    const db = new MemoryDb();
+    const start = Date.parse("2026-12-20T08:00:00Z");
+    Date.now = () => start;
+    const previous = await queue(db, "daily", ["prior"]);
+    const first = await claim(db, previous, "worker");
+    assert.equal(first.dailyWindowStart, "2026-12-19T08:00:00.000Z");
+    await db.patch(previous, { status: "completed" });
+    // Late timer, a fresh set of accounts and workers in different slots.
+    Date.now = () => start + 25 * 3_600_000;
+    const current = await queue(db, "daily", ["f", "g"]);
+    assert.equal((await db.get(current)).dailyWindowStart, start);
+    db.reads.length = 0;
+    const early = await claim(db, current, "worker0");
+    Date.now = () => start + 26 * 3_600_000;
+    const late = await claim(db, current, "worker1");
+    assert.notEqual(early.handle, late.handle);
+    assert.equal(early.dailyWindowStart, new Date(start).toISOString());
+    assert.equal(late.dailyWindowStart, early.dailyWindowStart);
+    assert.deepEqual(early.controls, late.controls);
+    assert.ok(!db.reads.some(row => row.table === "scrapedPosts" || row.index === "by_mode_createdAt"),
+      "daily workers need no per-account history or previous-run lookups");
+  } finally {
+    Date.now = originalNow;
+  }
+}
+
+{
   const db = new MemoryDb();
   const client = {
     mutation: (name, args) => {

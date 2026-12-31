@@ -172,6 +172,7 @@ const checks = [
   { script: "qa:live-plan-edits", timeoutMs: 60_000 },
   { script: "qa:live-plan-storage", timeoutMs: 60_000 },
   { script: "qa:live-plans", timeoutMs: 60_000 },
+  { script: "qa:profiles", timeoutMs: 60_000 },
   { script: "qa:plan-route", timeoutMs: 60_000 },
   { script: "qa:route-ballots", timeoutMs: 60_000 },
   { script: "qa:plan-directions", timeoutMs: 60_000 },

@@ -1,3 +1,4 @@
+import { EventPostButton } from "@/components/calendar/event-post-button";
 import { PageBackLink } from "@/components/navigation/page-back-link";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import type { Metadata } from "next";
@@ -106,9 +107,11 @@ async function RecommendationResults({ city, reference, window, now, locale }: {
                 const time = event.timeStatus === "unknown" ? undefined : getDisplayEventTime(event.time);
                 return (
                   <li key={event._id} className="grid gap-3 rounded-xl border border-border bg-card p-3 sm:p-4">
-                    <Link className="group flex items-start justify-between gap-2 font-semibold hover:text-primary focus-visible:text-primary" href={localizeHref(`/events/${event._id}`, locale)} prefetch={false}>
+                    <EventPostButton className="group flex items-start justify-between gap-2 text-left font-semibold hover:text-primary focus-visible:text-primary"
+                      eventId={event._id} title={event.title} venue={event.venue} venueId={event.venueId} date={event.date} time={time}
+                      snapshot={event}>
                       <span className="break-words">{event.title}</span><ArrowUpRight aria-hidden="true" size={18} className="shrink-0 text-muted-foreground group-hover:text-primary" />
-                    </Link>
+                    </EventPostButton>
                     <p className="text-sm text-muted-foreground">
                       {event.venue} · {dateLabel(event.date)}{time ? ` · ${time}` : ""}
                     </p>

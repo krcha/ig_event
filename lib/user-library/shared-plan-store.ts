@@ -18,19 +18,22 @@ export function validPlanIds(value: unknown): value is string[] {
 }
 
 export type PlanRequest =
-  | { action: "create"; date: string; ids: string[]; voter?: string; mode?: "manual" }
+  | { action: "create"; date: string; ids: string[]; voter?: string; mode?: "manual"; firstId?: string }
   | { action: "read"; token: string; voter?: string }
   | { action: "add" | "remove"; token: string; version: number; id: string; voter?: string }
   | { action: "vote"; token: string; version: number; id: string; value: -1 | 0 | 1; voter: string }
-  | { action: "order"; token: string; version: number; mode: "walk" | "votes" | "manual"; ids: string[]; voter: string };
+  | { action: "order"; token: string; version: number; mode: "walk" | "votes" | "manual"; ids: string[]; voter: string; firstId?: string };
 
 export function parsePlanRequest(input: unknown): PlanRequest | null {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
-  const { action, token, version, id, date, ids, voter, value, mode } = input as Record<string, unknown>;
+  const { action, token, version, id, date, ids, voter, value, mode, firstId } = input as Record<string, unknown>;
   if (voter !== undefined && (typeof voter !== "string" || !credential.test(voter))) return null;
+  if (firstId !== undefined && (typeof firstId !== "string" || !isPlausibleConvexPublicId(firstId) ||
+      !voter || mode === "manual" || (action !== "create" && action !== "order"))) return null;
   if (action === "create") {
     if (mode !== undefined && mode !== "manual") return null;
-    return validPlanDate(date) && validPlanIds(ids) ? { action, date, ids, voter, mode } : null;
+    return validPlanDate(date) && validPlanIds(ids) && (!firstId || ids.includes(firstId))
+      ? { action, date, ids, voter, mode, firstId } : null;
   }
   if (typeof token !== "string" || !credential.test(token)) return null;
   if (action === "read") return { action, token, voter };
@@ -38,7 +41,7 @@ export function parsePlanRequest(input: unknown): PlanRequest | null {
   if (action === "order") {
     if (!voter || (mode !== "walk" && mode !== "votes" && mode !== "manual") || !Array.isArray(ids) ||
         (ids.length && (mode !== "manual" || !validPlanIds(ids)))) return null;
-    return { action, token, version, mode, ids, voter };
+    return { action, token, version, mode, ids, voter, firstId };
   }
   if (typeof id !== "string" || !isPlausibleConvexPublicId(id)) return null;
   if (action === "vote" && voter && (value === 1 || value === -1 || value === 0)) {

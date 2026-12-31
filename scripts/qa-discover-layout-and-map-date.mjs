@@ -156,7 +156,7 @@ const jsx = (type, props) => ({ type, props });
   let requests = 0, sort = "recommended";
   const { DesktopDiscoverFeed } = compile("components/discover/discover-feed.tsx", {
     "@/components/events/live-day-indicator": { LiveDayIndicator: "live-day" },
-    "@/components/calendar/open-now-filter": { OpenNowFilter: "open-toggle" },
+    "@/components/calendar/event-post-button": { EventPostButton: "post-button" },
     "@/components/events/open-now-status": { OpenNowStatus: "open-status" },
     "@/components/providers/taste-provider": {useTaste:()=>({ready:true,memory:{resetAt:0,facts:[]}})},
     "@/lib/taste/deck": await import("../lib/taste/deck.ts"),
@@ -181,13 +181,13 @@ const jsx = (type, props) => ({ type, props });
   }
   function render() {
     const tree = DesktopDiscoverFeed({
-      hoursFilter: {active:true,href:"/discover?open=all",refreshAt:null}, possibleEventIds:["2"],
+      openNow:true, possibleEventIds:["2"],
       dateTabs: [], events: events.slice(0, 12), distanceEvents: events, selectedDate: "2026-10-31",
       pagination: { nextHref: "/discover?page=2", currentPage: 1, totalEvents: events.length },
     });
     const posts = find(tree, "data-discover-post-grid").props.children;
     assert.deepEqual(Array.from(posts).filter(node => node.props.possible).map(node => node.props.event._id), ["2"]);
-    assert.equal(find(tree, "active")?.props.href, "/discover?open=all");
+    assert.equal(find(tree, "active"), undefined, "Discover never exposes an hours toggle.");
     assert.equal(find(tree, "date")?.props.date, "2026-10-31");
     return {
       ids: Array.from(find(tree, "data-discover-post-grid").props.children, node => node.props.event._id),

@@ -3,6 +3,7 @@ import { PublicText, LocalizedElement } from "@/components/i18n/public-text";
 import { useLocale } from "@/i18n/client";
 import { useSearchParams } from "next/navigation";
 import { CalendarSessionFilter } from "@/components/calendar/calendar-session-filter";
+import { EventPostButton } from "@/components/calendar/event-post-button";
 import { useSelectedCity } from "@/components/providers/city-provider";
 import { cityLabel, matchesCity, matchesSession, resolveEventCity, sessionSelection, type CityFilter } from "@/lib/events/event-city";
 import { formatPublicDate, formatEventCount } from "@/lib/i18n/display";
@@ -67,18 +68,26 @@ function preserveDayFocus(event: KeyboardEvent<HTMLAnchorElement>, date: string)
 function MapEventRow({ event, openNowState }: { event: PublicEvent; openNowState?: OpenNowEventState }) {
   const time = resolveEventTimePresentation(event, { inferEnd: !openNowState });
   return (
-    <Link aria-label={`${event.title} at ${event.venue}, ${getEventSessionLabel(event) || time.label}`} className="group flex items-start gap-3 rounded-xl px-3 py-3 hover:bg-white/[0.045] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" data-event-map-event-id={event._id} href={`/events/${event._id}`} prefetch={false}>
+    <article className="group relative flex items-start gap-3 rounded-xl px-3 py-3 hover:bg-white/[0.045]" data-event-map-event-id={event._id}>
       <Clock3 aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none text-primary" />
       <div className="min-w-0 flex-1">
         <p className={cn("text-xs text-muted-foreground", time.kind === "unknown" ? "font-normal" : "font-medium")}><PublicText text={time.label} /></p>
-        <h3 className="mt-1 text-sm font-semibold leading-5 text-foreground group-hover:text-primary">{event.title}</h3>
+        <h3 className="mt-1 text-sm font-semibold leading-5 text-foreground group-hover:text-primary">
+          <EventPostButton eventId={event._id} title={event.title} date={event.date} snapshot={event}
+            venue={event.venue} venueId={event.venueId} venueLatitude={event.venueLatitude} venueLongitude={event.venueLongitude}
+            time={event.timeStatus === "unknown" ? undefined : event.displayTimeLabel ?? event.time}
+            aria-label={[event.title, event.venue, getEventSessionLabel(event) || time.label].join(" · ")}
+            className="cursor-pointer text-left after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:outline-primary">
+            {event.title}
+          </EventPostButton>
+        </h3>
         <EventSessionLabel event={event} />
         <EventMetaRow className="mt-1" event={event} />
         {time.venueHoursLabel ? <p className="mt-1 text-xs text-muted-foreground"><PublicText text={`Radno vreme mesta: ${time.venueHoursLabel}`} /></p> : null}
         <OpenNowStatus eventId={event._id} state={openNowState} />
       </div>
       <ArrowRight aria-hidden="true" className="mt-1 h-4 w-4 flex-none text-muted-foreground group-hover:text-primary" />
-    </Link>
+    </article>
   );
 }
 

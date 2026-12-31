@@ -131,6 +131,7 @@ function createHarness({ fetchPost, ids = ["event-a", "event-b"], locale = "en",
         if (name === "@/components/i18n/public-text") return publicTextComponents;
         if (name === "lucide-react") return Object.fromEntries(["Clock3", "ChevronDown", "ExternalLink", "ImageOff", "Instagram", "LoaderCircle", "Maximize2", "X"].map((key) => [key, key]));
         if (name === "next/image") return { default: "next-image" };
+        if (name === "@/components/events/save-event-button") return { SaveEventButton: "save-event-button" };
         if (name === "@/components/events/responsive-event-image") return { ResponsiveEventImage: "next-image" };
         if (name === "next/link") return { default: "next-link" };
         if (name === "@/components/ui/read-more-text") return { ReadMoreText: "read-more-text" };
@@ -216,7 +217,7 @@ function createHarness({ fetchPost, ids = ["event-a", "event-b"], locale = "en",
       render();
     },
     imageLoaded: (currentSrc) => {
-      find(panel?.tree, (node) => node.type === "next-image").props.onLoad({ currentTarget: { currentSrc, getBoundingClientRect: () => ({ width: 390, height: 487 }) } });
+      find(panel?.tree, (node) => node.type === "next-image").props.onLoad({ currentTarget: { currentSrc, naturalWidth: 390, naturalHeight: 487 } });
       render();
     },
     activeId: () => provider.tree.props.value.activeId,
@@ -238,7 +239,7 @@ function createHarness({ fetchPost, ids = ["event-a", "event-b"], locale = "en",
       const lastLink = { getClientRects: () => [{}], focus() { document.activeElement = this; } };
       native.querySelectorAll = () => [closeButton, lastLink];
       const component = loadModule("components/calendar/event-poster-dialog.tsx").default;
-      const popup = scope(component, { eventId: "event-a", title: "Title event-a", venue: "Venue", imageUrl: "/api/discover/images/event-a",
+      const popup = scope(component, { eventId: "event-a", title: "Title event-a", venue: "Venue", venueId: "venue-a", venueLatitude: 44.8, venueLongitude: 20.5, imageUrl: "/api/discover/images/event-a",
         post: content, error, onRetry: () => { retried++; }, returnFocus: { current: opener }, onClose: () => { closed++; } });
       const render = () => {
         popup.render();
@@ -523,7 +524,7 @@ for (const [locale, showLabel, prefix] of [
   await tick(); h.render();
   assert.equal(find(h.panel(), (node) => node.props["data-calendar-event-post-close"]), undefined);
   assert.ok(find(h.panel(), (node) => node.props["data-calendar-poster-open"]).props["aria-label"].includes("Title event-a"));
-  assert.equal(find(h.panel(), (node) => node.type === "next-link").props.href, `${prefix}/events/event-a`);
+  assert.equal(find(h.panel(), node => node.props.href === `${prefix}/events/event-a`), undefined);
   assert.equal(find(h.panel(), (node) => node.type === "read-more-text").props.text, "Original caption event-a");
   assert.equal(find(h.panel(), (node) => node.type === "next-image").props.src, "/api/discover/images/event-a");
   assert.equal(h.calls[0].url, "/api/events/event-a/post", `${locale}: locale changes must not rewrite source/media API identities.`);
@@ -575,7 +576,12 @@ for (const phase of ["before-timer", "before-idle"]) {
   const fullCaption = "Original source line.\n".repeat(250);
   const d = h.mountDialog({ post: post("event-a", { caption: fullCaption }) });
   assert.equal(d.native.open, true, "The actual popup opens as a native modal with protected keyboard focus.");
-  assert.match(find(d.tree(), node => node.props["data-calendar-event-link"] === "true").props.href, /\/events\/event-a$/, "The full poster's detail link must register for calendar return navigation.");
+  assert.equal(find(d.tree(), node => node.props["data-calendar-event-link"]), undefined);
+  assert.match(find(d.tree(), node => node.type === "next-link").props.href, /\/venues\/venue-a$/);
+  assert.equal(find(d.tree(), node => node.type === "yandex-taxi-button").props.longitude, 20.5);
+  const dialogCss = readFileSync("components/calendar/event-poster-dialog.module.css", "utf8");
+  assert.match(dialogCss, /max-height: 100dvh/);
+  assert.match(dialogCss, /grid-template-rows: minmax\(0, 1fr\) auto/);
   assert.equal(d.overflow(), "hidden");
   assert.equal(d.closeButton.focusCalls.length, 1);
   let tabsPrevented = 0;
@@ -585,7 +591,7 @@ for (const phase of ["before-timer", "before-idle"]) {
   assert.equal(d.active(), d.closeButton, "Tab wraps back to the first control instead of escaping to the page or browser chrome.");
   assert.equal(tabsPrevented, 2);
   assert.equal(find(d.tree(), node => node.props["data-calendar-full-caption-source"]).props.children, fullCaption,
-    "The popup exposes the complete original caption without clamping or a read-more control.");
+    "The popup exposes the complete original caption in the DOM even when visually collapsed.");
   assert.equal(find(d.tree(), node => node.type === "read-more-text"), undefined);
   assert.equal(find(d.tree(), node => node.type === "next-image").props.src, "/api/discover/images/event-a");
   d.tree().props.onClose({ currentTarget: { open: true } });

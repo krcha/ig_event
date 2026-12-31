@@ -1,0 +1,37 @@
+import { LOCALES, type Locale } from "@/i18n/config";
+
+const phrases = {
+  profile: ["Moj profil", "My profile", "Мой профиль", "Mein Profil", "Mon profil", "Mi perfil", "Il mio profilo"],
+  guest: ["Gost", "Guest", "Гость", "Gast", "Invité", "Invitado", "Ospite"],
+  saved: ["Sačuvano", "Saved", "Сохранено", "Gemerkt", "Enregistrés", "Guardados", "Salvati"],
+  venues: ["Mesta", "Places", "Места", "Orte", "Lieux", "Lugares", "Luoghi"],
+  people: ["Ljudi", "People", "Люди", "Leute", "Membres", "Personas", "Persone"],
+  followers: ["Pratioci", "Followers", "Подписчики", "Follower", "Abonnés", "Seguidores", "Follower"],
+  following: ["Pratim", "Following", "Подписки", "Gefolgt", "Abonnements", "Siguiendo", "Seguiti"],
+  follow: ["Prati", "Follow", "Подписаться", "Folgen", "Suivre", "Seguir", "Segui"],
+  unfollow: ["Otprati", "Unfollow", "Отписаться", "Entfolgen", "Ne plus suivre", "Dejar de seguir", "Non seguire"],
+  back: ["Nazad", "Back", "Назад", "Zurück", "Retour", "Volver", "Indietro"],
+  mutual: ["Pratite se", "Mutuals", "Взаимно", "Gegenseitig", "Réciproque", "Mutuo", "Reciproco"],
+  search: ["Pronađi ljude", "Find people", "Найти людей", "Leute finden", "Rechercher", "Buscar personas", "Cerca persone"],
+  edit: ["Uredi profil", "Edit profile", "Изменить профиль", "Profil bearbeiten", "Modifier le profil", "Editar perfil", "Modifica profilo"],
+  alias: ["Korisničko ime", "Username", "Имя пользователя", "Benutzername", "Nom d’utilisateur", "Usuario", "Nome utente"],
+  invalid: ["Unesi 3–24 znaka (a–z, 0–9, _).", "Use 3–24 characters (a–z, 0–9, _).", "Введите 3–24 символа (a–z, 0–9, _).", "3–24 Zeichen (a–z, 0–9, _).", "3 à 24 caractères (a–z, 0–9, _).", "Usa 3–24 caracteres (a–z, 0–9, _).", "Usa 3–24 caratteri (a–z, 0–9, _)."],
+  taken: ["Ime je zauzeto. Izaberi drugo.", "That username is taken. Try another.", "Это имя занято. Выберите другое.", "Name vergeben. Wähle einen anderen.", "Ce nom est déjà pris. Choisis-en un autre.", "Ese nombre ya existe. Elige otro.", "Nome già in uso. Scegline un altro."],
+  visible: ["Dozvoli da me drugi pronađu i prate", "Let people find and follow me", "Разрешить находить меня и подписываться", "Andere dürfen mich finden und mir folgen", "Autoriser les autres à me trouver et me suivre", "Permitir que me encuentren y me sigan", "Consenti agli altri di trovarmi e seguirmi"],
+  public: ["Prijavljeni korisnici vide tvoje korisničko ime i samo ono što označiš.", "Signed-in users can see your username and only the lists you choose.", "Пользователи увидят имя и только выбранные списки.", "Angemeldete sehen deinen Namen und ausgewählte Listen.", "Les membres voient ton pseudo et les listes cochées.", "Los miembros ven tu usuario y las listas que marques.", "Gli iscritti vedono il tuo nome utente e le liste selezionate."],
+  hidden: ["Postojeće veze ostaju. Liste su privatne.", "Existing connections stay. Both lists are private.", "Связи сохраняются. Списки скрыты.", "Kontakte bleiben. Beide Listen sind privat.", "Tes contacts restent. Les listes sont privées.", "Conservas tus contactos. Las listas son privadas.", "Conservi i contatti. Le liste sono private."],
+  shareVenues: ["Mesta koja pratim", "Places I follow", "Мои места", "Orte, denen ich folge", "Lieux suivis", "Lugares que sigo", "Luoghi che seguo"],
+  shareEvents: ["Događaji koje lično sačuvam", "Events I save myself", "Мои сохранённые события", "Von mir gespeicherte Events", "Mes événements enregistrés", "Eventos que guardo yo", "Eventi che salvo io"],
+  enable: ["Izaberi korisničko ime i uključi vidljivost da biste mogli da se pratite.", "Choose a username and enable discovery to follow each other.", "Выберите имя и включите видимость для подписок.", "Wähle einen Namen und erlaube anderen, dich zu finden.", "Choisis ton pseudo et rends ton profil visible pour suivre des membres.", "Elige tu usuario y activa la visibilidad para seguir a otros.", "Scegli uno username e attiva la visibilità per seguire altre persone."],
+  hint: ["Unesi bar dva znaka korisničkog imena.", "Enter at least two characters of a username.", "Введите хотя бы два символа имени.", "Mindestens zwei Zeichen eingeben.", "Saisis au moins deux caractères du pseudo.", "Escribe al menos dos caracteres del usuario.", "Inserisci almeno due caratteri del nome utente."],
+  private: ["Ovaj profil ne deli liste.", "This profile has no public lists.", "У этого профиля нет открытых списков.", "Keine öffentlichen Listen.", "Ce profil ne partage aucune liste.", "Este perfil no comparte listas.", "Questo profilo non condivide liste."],
+  more: ["Prikaži još", "Show more", "Показать ещё", "Mehr anzeigen", "Voir plus", "Mostrar más", "Mostra altro"],
+  save: ["Sačuvaj", "Save", "Сохранить", "Speichern", "Enregistrer", "Guardar", "Salva"],
+  failed: ["Ne možemo da učitamo podatke.", "Couldn’t load data.", "Не удалось загрузить данные.", "Laden fehlgeschlagen.", "Chargement impossible.", "Error al cargar los datos.", "Dati non disponibili."],
+  upcoming: ["Uskoro", "Upcoming", "Предстоящие", "Demnächst", "À venir", "Próximos", "In arrivo"],
+  settings: ["Podešavanja", "Settings", "Настройки", "Einstellungen", "Réglages", "Ajustes", "Impostazioni"],
+  planner: ["Planer", "Planner", "Планер", "Planer", "Planning", "Planificador", "Agenda"],
+  welcome: ["Prijavi se da pratiš ljude i mesta i da ti događaji budu dostupni na svim uređajima.", "Sign in to follow people and places and keep your events on all devices.", "Войдите, чтобы подписываться на людей и места и видеть события на всех устройствах.", "Melde dich an, um Leuten und Orten zu folgen und Events zu synchronisieren.", "Connecte-toi pour suivre des membres et des lieux et synchroniser tes événements.", "Inicia sesión para seguir a personas y lugares y sincronizar tus eventos.", "Accedi per seguire persone e luoghi e sincronizzare i tuoi eventi."],
+} satisfies Record<string, [string,string,string,string,string,string,string]>;
+
+export const profileCopy = (locale: Locale) => (key: keyof typeof phrases) => phrases[key][LOCALES.indexOf(locale)];

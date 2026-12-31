@@ -146,17 +146,3 @@ export function CalendarSelectedDayTotal() {
 export function BelgradeGuide({ children }: { children: ReactNode }) {
   return useSelectedCity() === "belgrade" ? children : null;
 }
-
-export function CalendarVenueSelect({ className, selected, selectedLabel }: {
-  className?: string;
-  selected?: string;
-  selectedLabel?: string;
-}) {
-  const overview = useContext(OverviewContext);
-  const venues = overview?.venues ?? [];
-  return <select className={className} defaultValue={selected ?? ""} key={selected ?? ""} name="venue">
-    <option value=""><PublicText text={"All venues"} /></option>
-    {selected && selectedLabel && !venues.some(venue => venue.value === selected) ? <option value={selected}>{selectedLabel}</option> : null}
-    {venues.map(venue => <option key={venue.value} value={venue.value}>{venue.label}</option>)}
-  </select>;
-}

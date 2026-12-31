@@ -7,6 +7,11 @@ type Translation = Record<Locale, string>;
 const extra = {
   ...additional,
   ...supplement,
+  "Program": { sr:"Program", en:"Upcoming", ru:"Афиша", de:"Programm", fr:"À venir", es:"Agenda", it:"Programma" },
+  "O mestu": { sr:"O mestu", en:"About", ru:"О месте", de:"Infos", fr:"Infos", es:"Información", it:"Info" },
+  "Novi izbor u 0:00": {sr:"Novi izbor u 0:00",en:"New picks at midnight",ru:"Новая подборка в 0:00",de:"Neue Auswahl um 0:00",fr:"Nouvelle sélection à minuit",es:"Nueva selección a medianoche",it:"Nuova selezione a mezzanotte"},
+  "Odluke za ostale kategorije ostaju.": {sr:"Odluke za ostale kategorije ostaju.",en:"Your picks in other categories stay the same.",ru:"Выбор в остальных категориях сохранится.",de:"Deine Auswahl in anderen Kategorien bleibt erhalten.",fr:"Tes choix dans les autres catégories restent inchangés.",es:"Se mantienen tus selecciones en otras categorías.",it:"Le scelte nelle altre categorie rimangono invariate."},
+  "Ponovo biraš sve kategorije za ovaj dan.": {sr:"Ponovo biraš sve kategorije za ovaj dan.",en:"Start over in all categories for this day.",ru:"Начни заново во всех категориях этого дня.",de:"Starte für diesen Tag in allen Kategorien neu.",fr:"Recommence pour toutes les catégories de cette journée.",es:"Vuelve a elegir en todas las categorías de este día.",it:"Ricomincia in tutte le categorie per questo giorno."},
   "Tickets": { sr: "Ulaznice", en: "Tickets", ru: "Билеты", de: "Tickets", fr: "Billets", es: "Entradas", it: "Biglietti" },
   "Loading events...": { sr: "Učitavamo događaje…", en: "Loading events…", ru: "Загружаем события…", de: "Events werden geladen…", fr: "Chargement des événements…", es: "Cargando eventos…", it: "Caricamento eventi…" },
   "Loading event counts...": { sr: "Učitavamo broj događaja…", en: "Loading event counts…", ru: "Загружаем число событий…", de: "Eventanzahl wird geladen…", fr: "Calcul du nombre d’événements…", es: "Contando eventos…", it: "Conteggio eventi…" },

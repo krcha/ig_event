@@ -23,7 +23,7 @@
 .date span { font-size:11px; }
 .grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
 .post { position:relative; min-width:0; aspect-ratio:4/5; overflow:hidden; background:var(--card); border-radius:3px; content-visibility:auto; contain-intrinsic-size:auto 360px; }
-.posterLink { position:absolute; inset:0; display:block; }
+.posterLink { position:absolute; inset:0; display:block; width:100%; height:100%; text-align:left; cursor:zoom-in; }
 .poster { object-fit:cover; transition:filter 200ms ease; }
 .missingImage { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:20px; text-align:center; color:var(--foreground); }
 .missingImage span:last-child { color:var(--muted-foreground); font-size:12px; }

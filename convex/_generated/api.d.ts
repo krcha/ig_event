@@ -143,6 +143,7 @@ import type * as performerDirectory from "../performerDirectory.js";
 import type * as performerRegistry from "../performerRegistry.js";
 import type * as performerRegistryEvidence from "../performerRegistryEvidence.js";
 import type * as performerRegistryValues from "../performerRegistryValues.js";
+import type * as profiles from "../profiles.js";
 import type * as programmeReview from "../programmeReview.js";
 import type * as publicCalendarOverview from "../publicCalendarOverview.js";
 import type * as publicCalendarOverviewAction from "../publicCalendarOverviewAction.js";
@@ -329,6 +330,7 @@ declare const fullApi: ApiFromModules<{
   performerRegistry: typeof performerRegistry;
   performerRegistryEvidence: typeof performerRegistryEvidence;
   performerRegistryValues: typeof performerRegistryValues;
+  profiles: typeof profiles;
   programmeReview: typeof programmeReview;
   publicCalendarOverview: typeof publicCalendarOverview;
   publicCalendarOverviewAction: typeof publicCalendarOverviewAction;

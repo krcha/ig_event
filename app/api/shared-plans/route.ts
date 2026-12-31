@@ -60,6 +60,7 @@ export async function POST(request: Request) {
         serviceSecret, date: input.date, ids: input.ids, creatorDigest,
         editHash: tokenHash(editToken), viewHash: tokenHash(viewToken),
         ...(input.mode ? { mode: input.mode } : {}),
+        ...(input.firstId ? { firstId: input.firstId } : {}),
         ...ballotKey(serviceSecret, editToken, input.voter),
       });
       if (typeof plan === "string") return failure(status[plan]);
@@ -70,7 +71,7 @@ export async function POST(request: Request) {
       ? await client.query(api.sharedPlans.read, key)
       : await client.mutation(api.sharedPlans.change, {
         ...key, action: input.action, version: input.version,
-        ...(input.action === "order" ? { mode: input.mode, ids: input.ids } :
+        ...(input.action === "order" ? { mode: input.mode, ids: input.ids, ...(input.firstId && { firstId: input.firstId }) } :
           input.action === "vote" ? { id: input.id, value: input.value } : { id: input.id }),
       });
     if (typeof plan === "string") return failure(status[plan]);

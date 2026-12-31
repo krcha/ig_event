@@ -339,7 +339,7 @@ export default async function CalendarPage({ searchParams, now = Date.now() }: C
         <p className={mobileStyles.selectedDate}>{dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1)}</p>
       </section>
       <MobileWeekCalendar days={mobileWeekDays} selectedDayKey={selectedDayKey} todayKey={todayKey} />
-      <EventsToolbar selectedVenueLabel={selectedVenueLabel} query={selectedSearchQuery} sortMode={selectedSortMode}
+      <EventsToolbar query={selectedSearchQuery} sortMode={selectedSortMode}
         openNowActive={openNowActive} openNowHref={openNowHref} refreshAt={refreshAt} />
       {venueSelection.value ? <p className="mb-2 text-xs text-muted-foreground"><PublicText text={"Izabrano mesto: "} />{selectedVenueLabel} · <Link href={`/${buildQueryString({ ...baseFilters, month: monthParam, day: selectedDayKey, venue: undefined })}`} prefetch={false} scroll={false} data-calendar-client-navigation="true" className="text-primary underline underline-offset-4"><PublicText text={"Poništi"} /></Link></p> : null}
       {error ? <p className="py-4 text-sm text-destructive" role="alert"><PublicText text={error} /></p> : <CalendarAgenda

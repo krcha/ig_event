@@ -1,4 +1,4 @@
-import { addDaysToDateKey, getNightlifeDefaultDateKey } from "./nightlife-date.ts";
+import { addDaysToDateKey, getNightlifeDefaultDateKey, getCalendarDateKeyInTimeZone } from "./nightlife-date.ts";
 import {
   createOpenNowFilter,
   getLateOutingSchedule,
@@ -10,11 +10,16 @@ import type { EventTimeDisplayInput } from "./event-time.ts";
 type OutingEvent = EventTimeDisplayInput & { _id?: string };
 export type OutingMode = "day" | "all" | "now" | "late";
 
-export function getOutingView(now: number, date?: string, open?: string) {
-  const todayDate = getNightlifeDefaultDateKey(new Date(now));
+// Discover changes its selection at civil midnight. The calendar, map and
+// route planner still follow the city's overnight programme until 07:00.
+export function getDiscoverView(now: number, date?: string) {
+  return getOutingView(now, date, undefined, getCalendarDateKeyInTimeZone(new Date(now)));
+}
+
+export function getOutingView(now: number, date?: string, open?: string, todayDate = getNightlifeDefaultDateKey(new Date(now))) {
   const selectedDate = open === "now" ? todayDate : date ?? todayDate;
   const schedule = getLateOutingSchedule(now);
-  const overnight = selectedDate === todayDate && schedule.active;
+  const overnight = selectedDate === todayDate && schedule.active && todayDate === getNightlifeDefaultDateKey(new Date(now));
   const hoursMode: OutingMode = selectedDate !== todayDate ? "day"
     : open === "all" ? "all"
     : overnight ? "late" : "now";

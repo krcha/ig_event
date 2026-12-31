@@ -9,6 +9,8 @@ const event = {
   status: "approved",
   title: "Analog Night",
   venue: "20/44",
+  venueLatitude: 44.81,
+  venueLongitude: 20.46,
   venueInstagramHandle: "physical.venue",
   sourceCaption: "Original caption\nwith its original line breaks.",
   description: "Generated event description.",
@@ -44,6 +46,8 @@ assert.deepEqual(await read(await fromOriginal(...request()), 200), {
   eventId,
   title: "Analog Night",
   venue: "20/44",
+  venueLatitude: 44.81,
+  venueLongitude: 20.46,
   instagramHandle: null,
   instagramPostUrl: "https://www.instagram.com/p/SourcePost_1/",
   imageUrl: `/api/discover/images/${eventId}`,
@@ -51,6 +55,13 @@ assert.deepEqual(await read(await fromOriginal(...request()), 200), {
   captionSource: "instagram",
 });
 assert.equal(sourceCalls, 0, "Original captions must not trigger another source query.");
+
+const missingCoordinate = createPublicEventPostHandler({
+  loadEvent: async () => ({ ...event, venueLongitude: null }),
+  loadSourcePost: async () => null,
+});
+const partial = await read(await missingCoordinate(...request()), 200);
+assert.ok(!("venueLatitude" in partial || "venueLongitude" in partial), "A taxi destination needs both coordinates.");
 
 let eventCalls = 0;
 const invalid = createPublicEventPostHandler({

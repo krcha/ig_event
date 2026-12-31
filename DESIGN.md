@@ -153,7 +153,7 @@ The frontmatter records the desktop hierarchy. Below 768px the Events heading us
 
 Shared navigation is 46px on mobile and 50px on desktop. The Events heading is 124px on mobile and 150px on desktop; the date strip overlaps its bottom by 16px and 20px respectively. Date buttons are 54px and 58px. The supplied panorama remains behind the heading with its implemented masking and opacity.
 
-Events uses a centered 1240px maximum width, desktop side gutters of 32px, mobile gutters of 16px, and narrow-screen gutters of 12px. Search and disclosure controls are 46px on mobile and 48px on desktop. Expanded filters contain exactly two equal-width controls: Open now and sorting. Venue names are part of the main search; there is no separate venue field.
+Events uses a centered 1240px maximum width, desktop side gutters of 32px, mobile gutters of 16px, and narrow-screen gutters of 12px. Search is 46px on mobile and 48px on desktop. Open now and sorting are always visible, 38px high on phones and 42px on desktop. Venue names are part of the main search; there is no separate venue field.
 
 Category tabs follow the toolbar and remain sticky. Event content has a 244px overview rail and 30px gap above 1100px; below that it uses one column. Event headers are at least 94px high on desktop and 104px on mobile. Time blocks, save actions, and chevrons retain separate space. Mobile bottom navigation clearance includes the safe area.
 
@@ -175,25 +175,31 @@ Events controls use the control radius and compact mobile variant. Event rows us
 
 The desktop navigation centers its public links inside the compact outlined panel and uses a lime active underline. Mobile retains the compact brand/profile header and fixed bottom navigation. Selected mobile links use lime with a small marker. Development-only Next.js indicators visible in review captures are not product components.
 
-Search and filter disclosure sit on one row. The disclosure reports `aria-expanded`, controls the two-column panel, and shows an indicator when Open now or a non-default sort is active. The preserved search helper matches event titles, artist names, and venue aliases; it auto-applies after a 300ms debounce. The existing placeholder also mentions genre, without adding a new search field. Preserve the shared date, category, search, Open now, and sorting URL behavior.
+Search uses the full width on phones with a compact pair of controls underneath. On wide screens all three controls share a row. The preserved search helper matches event titles, artist names, and venue aliases; it auto-applies after a 300ms debounce. The existing placeholder also mentions genre, without adding a new search field. Preserve the shared date, category, search, Open now, and sorting URL behavior.
 
 ### Events sorting and rows
 
-The four sort values are `time`, `late`, `title`, and `venue`, labelled Po vremenu, Kasnije prvo, Po nazivu, and Po imenu mesta. Title and venue sorts use one alphabetical result section. The complete matching set is sorted stably with `sr-Latn` comparison before virtualization; sort order must not depend on which rows are currently rendered.
+The four sort values are `time`, `popularity`, `venue`, and `distance`. Venue sorting uses an alphabetical result section. The complete matching set is sorted stably with `sr-Latn` comparison before virtualization; sort order must not depend on which rows are currently rendered.
 
 Rows preserve their time block, title, linked venue, category dot, session and event metadata, Save button, and expand control. Expanded rows use a lavender boundary. Category labels and accessible states supplement color. Open now indicates venue operating hours and never confirms that a programme has begun.
 
 ### Original post and Save
 
-Keep the existing inline Instagram accordion, original image/caption fetching, loading and failure states, caption expansion, source link, event-detail link, Escape behavior, focus return, and scroll anchoring. The row and chevron close the inline view without an overlaid X. Tapping the poster opens its uncropped image and complete caption in a focus-protected dialog with an explicit close control. Image and caption are side by side on desktop and stacked on mobile. Save remains a separate action; keep the existing guest-local persistence and sign-in synchronization behavior.
+Keep the existing inline Instagram accordion, original image/caption fetching, loading and failure states, caption expansion, source link, Escape behavior, focus return, and scroll anchoring. The row and chevron close the inline view without an overlaid X. Tapping the poster opens a dialog that keeps the full image, title, venue, date, close and save controls in the viewport. Instagram and Yandex Go sit together when their destinations are available. A long caption expands in a separate scrolling region. Image and caption are side by side on desktop and stacked on mobile. Save remains a separate action; keep the existing guest-local persistence and sign-in synchronization behavior.
+
+### Profiles and planner
+
+A venue profile leads with its name, photo, follow and share actions. The gallery shows one tile per post. The programme retains every date and the information view groups address and hours. Personal profiles separate saved events, followed venues and people. Let members share each list independently. Keep interests in a secondary disclosure.
+
+Planer groups saved events by date. Raspored and Ruta share the same day's selection. In Ruta, the first stop control shows the current choice and lets the user return to automatic ordering. Keep route order, the map and the directions link in sync.
 
 ### Discover and Map
 
-Apply the shared palette and font while preserving Discover's poster actions, swipe/save/skip/undo/details behavior, and existing motion preferences. Preserve Map's date and Open now filters, location controls, venue pins, popups, pan, zoom, directions, and links to venue/event details. Do not import the old HTML proposal's snapshot dates or demo storage namespace into application contracts.
+Apply the shared palette and font while preserving Discover's poster actions, swipe/save/skip/undo and post viewing, and existing motion preferences. Preserve Map's date and Open now filters, location controls, venue pins, popups, pan, zoom, directions, links to venues and direct post viewing. Discover resets at Belgrade midnight. The current day applies opening hours automatically. Do not import the old HTML proposal's snapshot dates or demo storage namespace into application contracts.
 
 ### Mobile outing refinements
 
-Expanded Events retain a complete uncropped poster ten pixels narrower than its available slot, with proportional height. Factual venue hours sit on the upper dark fade; caption, compact approximate travel times and source/details actions continue over the lower poster fade. Collapsed cards use the solid card surface and retain their time/type hierarchy. Poster images load on expansion. Desktop original-post columns remain intact.
+Expanded Events retain a complete uncropped poster ten pixels narrower than its available slot, with proportional height. Factual venue hours sit on the upper dark fade; caption, compact approximate travel times and source and taxi actions continue over the lower poster fade. Collapsed cards use the solid card surface and retain their time/type hierarchy. Poster images load on expansion. Desktop original-post columns remain intact.
 
 Mobile Discover contains the full original poster while retaining its header and Like/Skip controls within the viewport. Metadata and actions overlay the lower fade. The central Gde dalje compass rises above the bottom bar in a 48px lime circle with space for its full Serbian, English or Russian label. Yandex uses its 32px square Go asset inside a transparent 44px target, without a text wordmark. Motion respects reduced-motion and pauses in background tabs.
 
@@ -206,7 +212,7 @@ The compass is on by default with no separate enable action below its needle. De
 ### Do:
 
 - **Do** use the approved palette, self-hosted fonts, and supplied panorama.
-- **Do** preserve the compact Events dimensions and equal-width expanded controls.
+- **Do** preserve the compact Events dimensions and compact single-row filter pair.
 - **Do** sort the complete result set before virtualization, including venue-name sorting.
 - **Do** preserve original post context, time uncertainty, Save, and account synchronization.
 - **Do** preserve Discover and Map interactions when changing their theme.

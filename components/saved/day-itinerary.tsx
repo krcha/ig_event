@@ -62,11 +62,12 @@ function Ballots({ event, day, tally }: { event: PlanEvent; day?: LiveDay; tally
 
 type Props = {
   date: string; rows: PlanEvent[]; active?: LiveDay; readOnly: boolean; incomplete: boolean;
-  shared?: Pick<SharedDay, "votes" | "order" | "mode">;
+  shared?: Pick<SharedDay, "votes" | "order" | "mode" | "firstId">;
 };
 
 export function DayItinerary({ date, rows, active, shared, readOnly, incomplete }: Props) {
   const [section, setSection] = useState<Section>("schedule");
+  const [departure, setDeparture] = useState("");
   const [ranked, setRanked] = useState(false);
   const [explaining, setExplaining] = useState(false);
   const tabs = useRef<HTMLDivElement>(null);
@@ -96,7 +97,8 @@ export function DayItinerary({ date, rows, active, shared, readOnly, incomplete 
       })}
     </div>
     {section === "route" ? (stops.length
-      ? <WalkingRoute date={date} events={stops} active={active} shared={shared} readOnly={readOnly} incomplete={incomplete} />
+      ? <WalkingRoute date={date} events={stops} active={active} shared={shared} readOnly={readOnly} incomplete={incomplete}
+          departure={departure} setDeparture={setDeparture} />
       : <div className={ui.noStops}>
           <Route size={24} aria-hidden />
           <h3>{t.emptyRoute}</h3>

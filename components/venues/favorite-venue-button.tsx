@@ -88,7 +88,7 @@ export function FavoriteVenueButton({
         type="button"
       >
         <Heart className={cn("h-4 w-4", isFavorite && "fill-current")} />
-        {variant === "full" ? <span>{displayLabel}</span> : null}
+        {variant === "full" ? <span><PublicText text={displayLabel} /></span> : null}
       </LocalizedElement>
       {variant === "full" && error ? (
         <span className="text-xs leading-5 text-destructive"><PublicText text={error} /></span>

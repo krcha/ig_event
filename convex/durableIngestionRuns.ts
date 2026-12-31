@@ -31,6 +31,7 @@ const MAX_CONCURRENCY = 6;
 const CANARY_SOURCE_RESULTS_LIMIT = 4;
 const SOURCE_RESULTS_LIMIT = 6;
 const COST_PER_PROFILE_MICROS = 10_000;
+const DAY_MS = 86_400_000;
 const LEASE_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 3;
 const MAX_PROCESSING_ATTEMPTS = 3;
@@ -339,7 +340,7 @@ function assertModeScope(mode: RunMode, handles: string[], controls: ReturnType<
     throw new Error("Catch-up runs must not have an age cutoff.");
   }
   if (mode === "daily" && controls.daysBack !== 1) {
-    throw new Error("Daily runs must have exactly a 24-hour window.");
+    throw new Error("Daily runs must use the one-day base window.");
   }
   if (handles.length * controls.costPerProfileMicros > controls.budgetMicros) {
     throw new Error("Selected profiles exceed this run's frozen budget.");
@@ -726,11 +727,20 @@ async function insertDurableRun(
   },
 ) {
   const now = Date.now();
+  // One indexed lookup per batch. The earliest possible previous fetch is
+  // safer than a per-worker rolling cutoff when today's queue runs late.
+  const previous = options.mode === "daily"
+    ? await ctx.db.query("ingestionRuns")
+        .withIndex("by_mode_createdAt", q => q.eq("mode", "daily")).order("desc").first()
+    : null;
   const runId = await ctx.db.insert("ingestionRuns", {
     mode: options.mode,
     status: "building",
     sourceSnapshotKey: options.sourceSnapshotKey,
     ...(options.dailyDayKey ? { dailyDayKey: options.dailyDayKey } : {}),
+    ...(options.mode === "daily" ? {
+      dailyWindowStart: Math.max(now - 2 * DAY_MS, Math.min(now - DAY_MS, previous?.dispatchReadyAt ?? now)),
+    } : {}),
     selectedHandles: options.handles,
     queueBuildCursor: 0,
     selectedHandleCount: options.handles.length,
@@ -1405,14 +1415,7 @@ export const executeNext = mutation({
       )
       .order("asc")
       .first();
-    if (!receipt) {
-      receipt = (
-        await ctx.db
-          .query("ingestionRunHandleReceipts")
-          .withIndex("by_run_status_executionSlot", (q) => q.eq("runId", args.runId).eq("status", "queued").eq("executionSlot", workerSlot))
-          .take(MAX_HANDLES_PER_RUN)
-      ).find((candidate) => candidate.retryNotBeforeAt === undefined) ?? null;
-    }
+    if (!receipt) receipt = lane.find((candidate) => candidate.retryNotBeforeAt === undefined) ?? null;
     if (!receipt) {
       receipt = await ctx.db
         .query("ingestionRunHandleReceipts")
@@ -1442,6 +1445,9 @@ export const executeNext = mutation({
       receiptId: receipt._id,
       handle: receipt.handle,
       mode: run.mode,
+      ...(run.mode === "daily" && !receipt.apifyAcquisition ? {
+        dailyWindowStart: new Date(run.dailyWindowStart ?? run.dispatchReadyAt - DAY_MS).toISOString(),
+      } : {}),
       controls: run.controls,
       providerAttemptCount: receipt.providerAttemptCount ?? 0,
       supportsApifyRecovery: true,

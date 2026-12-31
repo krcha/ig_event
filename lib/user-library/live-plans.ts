@@ -1,5 +1,5 @@
 import { onRoute } from "./route-ballots";
-import { deviceVoter, privateOrder } from "./route-preferences";
+import { deviceVoter, privateRoute } from "./route-preferences";
 import { type DevicePlan, type SharedDay, type Ballot, type RouteMode, requestPlan, PlanRequestError } from "./day-plan";
 import { activateDay, activeDays, leaveDay, LIVE_DAYS_CHANGED, liveDaysStorageKey } from "./live-plan-storage";
 import { editLivePlan } from "./live-plan-edits";
@@ -154,9 +154,11 @@ export class LivePlans {
       this.reload();
       const bound = this.find(date);
       if (bound) return bound;
-      const order = privateOrder(this.key!, date).filter(id => ids.includes(id));
+      const prefs = privateRoute(this.key!, date);
+      const order = prefs.order.filter(id => ids.includes(id));
       const manual = order.length > 0 && !!this.voter;
       const plan = await requestPlan({ action: "create", date, voter: this.voter,
+        ...(this.voter && prefs.firstId && ids.includes(prefs.firstId) && { firstId: prefs.firstId }),
         ...(manual ? { mode: "manual" as const, ids: [...order, ...ids.filter(id => !order.includes(id))] } : { ids }),
       }, signal);
       signal.throwIfAborted();
@@ -174,7 +176,7 @@ export class LivePlans {
   // reapply its explicit value. A stale order must never overwrite a friend's edit.
   updateRoute = (item: LiveDay, change:
     | { action: "vote"; id: string; value: Ballot }
-    | { action: "order"; mode: RouteMode; ids: string[] }
+    | { action: "order"; mode: RouteMode; ids: string[]; firstId?: string }
   ): Promise<void> => {
     const token = item.token;
     const signal = this.controller.signal;
@@ -187,7 +189,9 @@ export class LivePlans {
         if (change.action === "vote") {
           if (!current.ids.includes(change.id)) throw new PlanRequestError(409);
           if (current.votes?.[change.id]?.mine === change.value) return;
-        } else if (current.mode !== item.plan.mode || current.order?.join(".") !== item.plan.order?.join(".") ||
+        } else if (current.mode !== item.plan.mode || current.firstId !== item.plan.firstId ||
+            (change.firstId && !onRoute(current.votes?.[change.firstId])) ||
+            current.order?.join(".") !== item.plan.order?.join(".") ||
             current.ids.join(".") !== item.plan.ids.join(".") ||
             (change.mode === "manual" && current.ids.some(id =>
               onRoute(current.votes?.[id]) !== onRoute(item.plan?.votes?.[id])))) throw new PlanRequestError(409);

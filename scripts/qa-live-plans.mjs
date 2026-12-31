@@ -3,7 +3,7 @@ import { addDaysToDateKey, getPublicTodayKey } from "../lib/events/public-date.t
 import { dayHref, devicePlans } from "../lib/user-library/day-plan.ts";
 import { activeDays, liveDaysStorageKey } from "../lib/user-library/live-plan-storage.ts";
 import { LivePlans } from "../lib/user-library/live-plans.ts";
-import { privateOrder, storePrivateOrder } from "../lib/user-library/route-preferences.ts";
+import { privateOrder, privateRoute, storePrivateOrder } from "../lib/user-library/route-preferences.ts";
 import { parsePlanRequest } from "../lib/user-library/shared-plan-store.ts";
 
 const date = addDaysToDateKey(getPublicTodayKey(), 2);
@@ -55,6 +55,7 @@ async function transport(url, init) {
     if (server) return fail(400);
     server = { date: body.date, version: 1, ids: [...body.ids], viewToken, mode: body.mode ?? "walk" };
     if (body.mode === "manual") server.order = [...body.ids];
+    if (body.firstId) server.firstId = body.firstId;
     for (const event of server.ids) ballots.set(event, new Map([[voter, 1]]));
     return Response.json({ ...personalized(voter), editToken });
   }
@@ -92,6 +93,8 @@ async function transport(url, init) {
       server.order = [...body.ids];
     } else delete server.order;
     server.mode = body.mode;
+    if (body.firstId) server.firstId = body.firstId;
+    else delete server.firstId;
   } else return fail(400);
   server.version++;
   return Response.json(personalized(voter));
@@ -328,6 +331,25 @@ try {
   assert.deepEqual(restored.find(otherDate).plan.order, [...ordered].reverse());
   assert.deepEqual(privateOrder(bobKey, otherDate), [id(1), id(99), id(2)]);
   assert.deepEqual(privateOrder(aliceKey, otherDate), [id(2), id(1)]);
+  assert.ok(restored.leave(shared), "Release the fake server's single token before creating a third day.");
+  server = undefined;
+  ballots.clear();
+  const thirdDate = addDaysToDateKey(date, 2);
+  storePrivateOrder(bobKey, thirdDate, [], id(2));
+  assert.deepEqual(privateRoute(bobKey, thirdDate), { order: [], firstId: id(2) });
+  const pinned = await restored.share(thirdDate, [id(1), id(2)]);
+  assert.equal(pinned.plan.firstId, id(2));
+  assert.equal(pinned.plan.mode, "walk");
+  assert.ok((await restored.route(id(4), true, thirdDate)).success);
+  assert.equal(restored.find(thirdDate).plan.firstId, id(2));
+  const beforePin = restored.find(thirdDate);
+  await restored.updateRoute(beforePin, { action: "order", mode: "votes", ids: [], firstId: id(4) });
+  assert.equal(restored.find(thirdDate).plan.firstId, id(4));
+  await assert.rejects(restored.updateRoute(beforePin, manual([id(1), id(2), id(4)])), { status: 409 });
+  await restored.updateRoute(restored.find(thirdDate), { action: "order", mode: "walk", ids: [] });
+  assert.equal(restored.find(thirdDate).plan.firstId, undefined);
+  storePrivateOrder(bobKey, thirdDate, []);
+  assert.deepEqual(privateRoute(bobKey, thirdDate), { order: [] });
   assert.ok(!JSON.stringify(calls).includes(id(99)));
   assert.ok(calls.every(call => call.url === "/api/shared-plans" && call.method === "POST" && call.credentials === "omit"));
 } finally {

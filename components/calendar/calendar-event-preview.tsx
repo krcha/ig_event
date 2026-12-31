@@ -135,6 +135,7 @@ export function CalendarEventPreviewRow({
   venueLatitude,
   venueLongitude,
   venueName,
+  ...context
 }: {
   children: ReactNode;
   eventId: string;
@@ -144,6 +145,10 @@ export function CalendarEventPreviewRow({
   venueLatitude?: number;
   venueLongitude?: number;
   venueName?: string;
+  venueId?: string;
+  date?: string;
+  time?: string;
+  snapshot?: unknown;
 }) {
   const { activeId, close, toggle } = useCalendarEventPreview();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -193,7 +198,7 @@ export function CalendarEventPreviewRow({
       <div aria-labelledby={triggerId} hidden={!open} id={panelId} role="region">
         {open ? (
           <Suspense fallback={<CalendarPostLoading />}>
-            <EventPostPreview eventId={eventId} onClose={closePost} title={title} venueHoursLabel={venueHoursLabel}
+            <EventPostPreview {...context} eventId={eventId} onClose={closePost} title={title} venueHoursLabel={venueHoursLabel}
               venueLatitude={venueLatitude} venueLongitude={venueLongitude} venueName={venueName} />
           </Suspense>
         ) : null}

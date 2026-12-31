@@ -7,15 +7,15 @@ import { localizedMetadata, SITE_COPY } from "@/lib/i18n/seo";
 import { PublicText, LocalizedElement } from "@/components/i18n/public-text";
 import type { Metadata } from "next";
 import { cache } from "react";
-import { LocalizedLink as Link } from "@/components/i18n/public-text";
 import { notFound } from "next/navigation";
-import {
-  CalendarDays,
-  Grid3X3,
-  ImageIcon,
-  Instagram,
-  MapPin,
-} from "lucide-react";
+import { ArrowUpRight, CalendarDays, Instagram, MapPin } from "lucide-react";
+import { VenueContent, VenueShare } from "@/components/venues/venue-profile";
+import { YandexTaxiButton } from "@/components/travel/yandex-taxi-button";
+import { EventPostButton } from "@/components/calendar/event-post-button";
+import { SaveEventButton } from "@/components/events/save-event-button";
+import { getCalendarDateKeyInTimeZone } from "@/lib/events/nightlife-date";
+import { formatVenueHoursWindow, getVenueHoursWindowsForDate, getVenueOperatingStatus, parseVenueHoursJson } from "@/lib/venues/venue-hours-cache";
+import styles from "@/components/venues/venue-profile.module.css";
 import { FavoriteVenueButton } from "@/components/venues/favorite-venue-button";
 import { VenueWeeklyHours } from "@/components/venues/venue-weekly-hours";
 import { PageBackLink } from "@/components/navigation/page-back-link";
@@ -24,6 +24,7 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { ResponsiveEventImage } from "@/components/events/responsive-event-image";
 import {
   loadPublicVenuePage,
+  venuePostGallery,
   type PublicVenue,
   type PublicVenueEvent,
 } from "@/lib/venues/public-venue-pages";
@@ -33,7 +34,6 @@ import {
 } from "@/lib/discover/discover-image-source";
 import { isPlausibleConvexPublicId } from "@/lib/convex/public-id";
 import { getDisplayEventTime } from "@/lib/events/event-time";
-import { getPublicEventVenueFilterValue } from "@/lib/events/public-event-venue-filter";
 import { getVenueCoordinates } from "@/lib/venues/coordinates";
 import { getVenueBranches } from "@/lib/venues/branch-addresses";
 
@@ -42,7 +42,6 @@ import {
   buildVenueStructuredData,
   clipText,
 } from "@/lib/seo/site";
-import { cn } from "@/lib/utils";
 
 import { venueCard } from "@/lib/taste/profiles";
 import { MUSIC_GENRES } from "@/lib/taxonomy/event-discovery";
@@ -57,14 +56,10 @@ type VenuePageProps = {
 const loadVenuePage = cache((venueId: string) =>
   loadPublicVenuePage(venueId, {
     historyLimit: 50,
+    includeRecentInstagramPosts: false,
     upcomingLimit: 50,
   }),
 );
-
-type VenueEventPost = PublicVenueEvent & {
-  postStatus: "past" | "upcoming";
-  sortDate: string;
-};
 
 function formatCompactNumber(value: number | null | undefined, locale: Locale): string {
   if (typeof value !== "number" || !Number.isFinite(value)) {
@@ -88,10 +83,6 @@ function formatPostEventDate(value: string, locale: Locale): string {
     month: "short",
     day: "numeric",
   });
-}
-
-function formatVenueCategory(value: string | null | undefined): string {
-  return value?.trim() || "Venue";
 }
 
 function getLocationLabel(venue: PublicVenue): string {
@@ -136,230 +127,33 @@ function getVenueAvatarText(name: string): string {
   return getVenueInitials(name);
 }
 
-function buildEventPosts(
-  upcomingEvents: PublicVenueEvent[],
-  historyEvents: PublicVenueEvent[],
-): VenueEventPost[] {
-  return [
-    ...upcomingEvents.map((event) => ({
-      ...event,
-      postStatus: "upcoming" as const,
-      sortDate: event.date,
-    })),
-    ...historyEvents.map((event) => ({
-      ...event,
-      postStatus: "past" as const,
-      sortDate: event.date,
-    })),
-  ].sort((left, right) => {
-    const dateOrder = right.sortDate.localeCompare(left.sortDate);
-    if (dateOrder !== 0) {
-      return dateOrder;
-    }
-    return left.title.localeCompare(right.title, undefined, { sensitivity: "base" });
-  });
+
+function eventProps(event: PublicVenueEvent, venue: PublicVenue) {
+  const point = getVenueCoordinates(venue.latitude, venue.longitude);
+  const time = getDisplayEventTime(event.time) ?? undefined;
+  const venueLatitude = point?.latitude;
+  const venueLongitude = point?.longitude;
+  const snapshot = {
+    _id: event._id, date: event.date, title: event.title, time, venue: venue.name,
+    venueId: venue._id, venueLatitude, venueLongitude, venueLocation: venue.location,
+    eventType: event.eventType, ticketPrice: event.ticketPrice, artists: event.artists,
+  };
+  return { eventId: event._id, date: event.date, title: event.title, venueId: venue._id,
+    venue: venue.name, time, venueLatitude, venueLongitude, snapshot };
 }
 
-function PublicImage({
-  alt,
-  className,
-  priority = false,
-  sizes,
-  src,
-  version,
-}: {
-  alt: string;
-  className?: string;
-  priority?: boolean;
-  sizes: string;
-  src: string;
-  version?: string;
+function EventPostTile({ event, locale, venue, upcoming, priority }: {
+  event: PublicVenueEvent; locale: Locale; venue: PublicVenue; upcoming: boolean; priority: boolean;
 }) {
-  return (
-    <ResponsiveEventImage
-      alt={alt}
-      className={className}
-      fill
-      priority={priority}
-      sizes={sizes}
-      src={src}
-      version={version}
-    />
-  );
-}
-
-function ProfileStat({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="min-w-0 text-center">
-      <p className="truncate text-lg font-semibold leading-6 text-foreground sm:text-2xl">
-        <PublicText text={value} />
-      </p>
-      <p className="mt-0.5 truncate text-[11px] font-medium leading-4 text-muted-foreground">
-        <PublicText text={label} />
-      </p>
-    </div>
-  );
-}
-
-function VenueAvatar({
-  venue,
-}: {
-  venue: PublicVenue;
-}) {
-  return (
-    <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-border/80 bg-card text-lg font-semibold text-primary sm:h-36 sm:w-36 sm:text-3xl">
-      <span className="max-w-[82%] truncate">{getVenueAvatarText(venue.name)}</span>
-    </div>
-  );
-}
-
-function VenueBio({ venue }: { venue: PublicVenue }) {
-  const branches = getVenueBranches(venue.location);
-  const location = getLocationLabel(venue);
-  const directions = getDirectionsHref(venue);
-  return (
-    <div className="space-y-1.5 text-sm leading-6 text-muted-foreground">
-      <p className="font-medium text-foreground"><PublicText text={formatVenueCategory(venue.category)} /></p>
-      {branches.length ? (
-        <ul className="divide-y divide-border">
-          {branches.map(({ address, href }) => (
-            <li key={address}>
-              <a className="flex min-h-11 items-center gap-1.5 font-medium text-primary hover:underline"
-                href={href} rel="noreferrer" target="_blank">
-                <MapPin aria-hidden="true" className="h-3.5 w-3.5 flex-none" />
-                {address}
-              </a>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <>
-          {location ? <p className="flex items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5 flex-none text-primary" />
-            <span>{location}</span>
-          </p> : null}
-          {directions ? <LocalizedElement as="a"
-            className="inline-flex items-center gap-1.5 font-semibold text-primary hover:text-primary/80"
-            href={directions}
-            rel="noreferrer"
-            target="_blank"
-          >
-            <MapPin className="h-3.5 w-3.5" /><PublicText text={"Open directions"} /></LocalizedElement> : null}
-        </>
-      )}
-    </div>
-  );
-}
-
-function getProfileStats(options: {
-  locale: Locale;
-  appFollowerCount: number;
-  instagramFollowerCount?: number | null;
-}): Array<{ label: string; value: string }> {
-  const stats: Array<{ label: string; value: string }> = [];
-
-  if (options.appFollowerCount > 0) {
-    stats.push({ label: "saved by", value: formatCompactNumber(options.appFollowerCount, options.locale) });
-  }
-
-  if (
-    typeof options.instagramFollowerCount === "number" &&
-    Number.isFinite(options.instagramFollowerCount)
-  ) {
-    stats.push({
-      label: "IG followers",
-      value: formatCompactNumber(options.instagramFollowerCount, options.locale),
-    });
-  }
-
-  return stats;
-}
-
-function ProfileActions({
-  authEnabled,
-  instagramHref,
-  venue,
-}: {
-  authEnabled: boolean;
-  instagramHref: string;
-  venue: PublicVenue;
-}) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {authEnabled ? (
-        <FavoriteVenueButton
-          className="[&>button]:min-h-9 [&>button]:px-4"
-          venueId={venue._id}
-          venueName={venue.name}
-          variant="full"
-        />
-      ) : null}
-      {instagramHref ? <LocalizedElement as="a"
-        className="button-secondary min-h-9 gap-2 px-4 py-0"
-        href={instagramHref}
-        rel="noreferrer"
-        target="_blank"
-      >
-        <Instagram className="h-4 w-4" /><PublicText text={"Instagram"} /></LocalizedElement> : null}
-    </div>
-  );
-}
-
-function getEventPostImageSrc(event: VenueEventPost): string | null {
-  return hasDiscoverImageSource(event) ? buildDiscoverImageUrl(event) : null;
-}
-
-function EventPostTile({
-  event,
-  locale,
-  priority = false,
-}: {
-  event: VenueEventPost;
-  locale: Locale;
-  priority?: boolean;
-}) {
-  const eventTime = event.displayTimeLabel ?? getDisplayEventTime(event.time);
-  const imageSrc = getEventPostImageSrc(event);
-
-  return (
-    <Link
-      aria-label={`${event.title} · ${formatPostEventDate(event.date, locale)}`}
-      className="group relative aspect-square min-w-0 overflow-hidden bg-card"
-      href={`/events/${event._id}`}
-      prefetch={false}
-    >
-      {imageSrc ? (
-        <PublicImage
-          alt={`${event.title} · ${event.venue} — ${formatPostEventDate(event.date, locale)}`}
-          className="object-cover transition duration-300 group-hover:scale-105"
-          priority={priority}
-          sizes="(max-width: 640px) 33vw, (max-width: 1024px) 30vw, 256px"
-          src={imageSrc}
-          version={event.imageStorageId}
-        />
-      ) : (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-white/[0.025] px-2 text-center text-primary">
-          <ImageIcon className="h-7 w-7 sm:h-9 sm:w-9" />
-          <span className="line-clamp-2 text-[10px] font-semibold leading-3 text-foreground sm:text-xs sm:leading-4">
-            {event.title}
-          </span>
-          <span className="flex max-w-full items-center gap-1 truncate text-[9px] font-medium leading-3 text-muted-foreground sm:text-[11px]">
-            <CalendarDays className="h-3 w-3 flex-none" />
-            <span className="truncate">
-              {formatPostEventDate(event.date, locale)}
-              {eventTime ? ` - ${eventTime}` : ""}
-            </span>
-          </span>
-        </div>
-      )}
-    </Link>
-  );
+  const props = eventProps(event, venue);
+  const date = formatPostEventDate(event.date, locale);
+  const hasImage = hasDiscoverImageSource(event);
+  return <EventPostButton {...props} className={styles.tile} aria-label={[event.title, date, props.time].filter(Boolean).join(" · ")}>
+    {hasImage ? <ResponsiveEventImage alt="" fill className={styles.image} priority={priority}
+      sizes="(max-width: 860px) 33vw, 280px" src={buildDiscoverImageUrl(event)} version={event.imageStorageId} />
+      : <span className={styles.placeholder}>{event.title}</span>}
+    <span className={styles.tileDate} data-upcoming={upcoming}>{date}</span>
+  </EventPostButton>;
 }
 
 export async function generateMetadata({ params }: VenuePageProps): Promise<Metadata> {
@@ -384,7 +178,7 @@ export default async function VenuePage({ params }: VenuePageProps) {
     notFound();
   }
 
-  const { error, historyEvents, stats, upcomingEvents, venue } = await loadVenuePage(venueId);
+  const { error, historyEvents, upcomingEvents, venue } = await loadVenuePage(venueId);
 
   if (error) {
     throw new Error(`Failed to load public venue page: ${error}`);
@@ -394,145 +188,95 @@ export default async function VenuePage({ params }: VenuePageProps) {
   }
 
   const authEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
-  const profile=venueCard(venue._id,venue.instagramHandle);
-  const instagramHref = venue ? getInstagramHref(venue) : "";
-  const eventPosts = buildEventPosts(upcomingEvents, historyEvents);
-  const calendarHref = venue
-    ? `/?venue=${encodeURIComponent(getPublicEventVenueFilterValue({ venue: venue.name, venueId: venue._id }))}`
-    : "/";
-  const priorityEventId = venue
-    ? eventPosts.find((event) => getEventPostImageSrc(event))?._id
-    : null;
-  const profileStats = venue
-    ? getProfileStats({
-        locale,
-        appFollowerCount: stats?.appFollowerCount ?? 0,
-        instagramFollowerCount: venue.instagramFollowerCount,
-      })
-    : [];
+  const profile = venueCard(venue._id, venue.instagramHandle);
+  const instagramHref = getInstagramHref(venue);
+  const handle = venue.instagramHandle.trim().replace(/^@+/, "");
+  const posts = venuePostGallery(upcomingEvents, historyEvents);
+  const avatarPost = posts.find(({ event }) => hasDiscoverImageSource(event))?.event;
+  const branches = getVenueBranches(venue.location);
+  const point = branches.length ? null : getVenueCoordinates(venue.latitude, venue.longitude);
+  const directions = getDirectionsHref(venue);
+  const location = getLocationLabel(venue);
+  const category = profile ? compassVenueTypeText(locale, profile.type) : venue.category;
+  const schedule = parseVenueHoursJson(venue.hoursJson);
+  const status = getVenueOperatingStatus(schedule);
+  const hours = getVenueHoursWindowsForDate(venue, getCalendarDateKeyInTimeZone());
+  const hoursSummary = status ? <PublicText text={status === "temporarily_closed" ? "Temporarily closed"
+    : status === "permanently_closed" ? "Permanently closed" : "Hours need confirmation"} />
+    : schedule?.eventOnly ? <PublicText text="Open during scheduled events" />
+    : hours.status === "open" ? <><PublicText text="Today" /> · {hours.windows.map(item => formatVenueHoursWindow(item)).join(", ")}</>
+    : hours.status === "closed" ? <><PublicText text="Today" /> · <PublicText text="Closed" /></> : null;
+  const address = branches.length ? branches.map(branch => <a href={branch.href} rel="noreferrer" target="_blank" key={branch.address}>
+    <MapPin size={15} aria-hidden="true" /> {branch.address}<ArrowUpRight aria-hidden="true" size={13} />
+  </a>) : directions ? <a href={directions} rel="noreferrer" target="_blank">
+    <MapPin size={15} aria-hidden="true" />{location || <PublicText text="Open directions" />}<ArrowUpRight aria-hidden="true" size={13} />
+  </a> : null;
 
-  return (
-    <main className="app-page pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-9">
-      {venue ? (
-        <>
-          <JsonLd data={buildVenueStructuredData(venue, locale)} />
-          <JsonLd
-            data={buildBreadcrumbStructuredData([
-              { name: SITE_COPY[locale].events, path: "/" },
-              { name: SITE_COPY[locale].venues, path: "/venues/directory" },
-              { name: venue.name, path: `/venues/${venue._id}` },
-            ], locale)}
-          />
-        </>
-      ) : null}
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
-        {venue ? (
-          <LocalizedElement as="nav" aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <Link className="hover:text-primary" href="/"><PublicText text={"Events"} /></Link>
-            <span aria-hidden="true">/</span>
-            <Link className="hover:text-primary" href="/venues/directory"><PublicText text={"Venues"} /></Link>
-            <span aria-hidden="true">/</span>
-            <span aria-current="page" className="min-w-0 truncate text-foreground">{venue.name}</span>
-          </LocalizedElement>
-        ) : null}
-        <div className="flex items-center justify-between gap-3">
-          <PageBackLink fallbackHref="/venues/directory" />
-          <Link className="button-secondary min-h-11 gap-2 px-4 py-0" href={calendarHref}>
-            <CalendarDays aria-hidden="true" className="h-4 w-4" /><PublicText text={"Calendar"} /></Link>
-        </div>
+  return <main className={styles.page}>
+    <JsonLd data={buildVenueStructuredData(venue, locale)} />
+    <JsonLd data={buildBreadcrumbStructuredData([
+      { name: SITE_COPY[locale].events, path: "/" },
+      { name: SITE_COPY[locale].venues, path: "/venues/directory" },
+      { name: venue.name, path: `/venues/${venue._id}` },
+    ], locale)} />
 
-        {venue ? (
-          <>
-            <article className="border-b border-border/75 pb-5 sm:pb-7">
-              <div className="grid grid-cols-[5.25rem_minmax(0,1fr)] gap-4 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-8">
-                <VenueAvatar venue={venue} />
-
-                <div className="min-w-0 space-y-4">
-                  <div className="flex min-w-0 flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                    <div className="min-w-0">
-                      <h1 className="truncate text-2xl font-semibold leading-tight text-foreground sm:text-4xl">
-                        {venue.name}
-                      </h1>
-                      {instagramHref && venue.instagramHandle.trim() ? <LocalizedElement as="a"
-                        className="mt-1 inline-flex max-w-full items-center gap-1.5 truncate text-sm font-semibold text-muted-foreground hover:text-primary"
-                        href={instagramHref}
-                        rel="noreferrer"
-                        target="_blank"
-                      >
-                        <Instagram className="h-4 w-4 flex-none" />
-                        <span className="truncate">@{venue.instagramHandle}</span>
-                      </LocalizedElement> : null}
-                    </div>
-
-                    <ProfileActions
-                      authEnabled={authEnabled}
-                      instagramHref={instagramHref}
-                      venue={venue}
-                    />
-                  </div>
-
-                  {profileStats.length > 0 ? (
-                    <div
-                      className={cn(
-                        "grid max-w-xl gap-x-5 gap-y-3",
-                        profileStats.length > 1 ? "grid-cols-2" : "grid-cols-1",
-                      )}
-                    >
-                      {profileStats.map((item) => (
-                        <ProfileStat key={item.label} label={item.label} value={item.value} />
-                      ))}
-                    </div>
-                  ) : null}
-
-                  <VenueBio venue={venue} />
-                </div>
-              </div>
-            </article>
-
-            {profile && <details className="max-w-xl text-sm">
-              <summary className="cursor-pointer py-3 font-semibold">{travelText(locale,"venueAbout")} · {compassVenueTypeText(locale,profile.type)}</summary>
-              {!!profile.tags?.length && <p className="mb-2 leading-6">{profile.tags.map(tag=>travelText(locale,tag as Parameters<typeof travelText>[1])).join(" · ")}</p>}
-              {!!profile.genres?.length && <p>{travelText(locale,"venueMusic")} · {MUSIC_GENRES.filter(g=>profile.genres?.includes(g.key)).map(g=>g.label).join(" · ")}</p>}
-              {profile.price && <p>{travelText(locale,"spotPrice")} · {profile.price}</p>}
-              {(profile.maps || instagramHref) && <a className="inline-flex min-h-11 items-center underline" target="_blank" rel="noopener noreferrer" href={profile.maps ? "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(venue.name)+"&query_place_id="+encodeURIComponent(profile.maps) : instagramHref}>{travelText(locale,"profileSource")} · {profile.maps ? "Google Maps" : "Instagram"}</a>}
-              {profile.maps && instagramHref && <a className="ml-3 inline-flex min-h-11 items-center underline" target="_blank" rel="noopener noreferrer" href={instagramHref}>Instagram</a>}
-            </details>}
-            <VenueWeeklyHours className="max-w-xl" hoursJson={venue.hoursJson} hoursSource={venue.hoursSource} />
-            <ReportIssue kind="venue" id={venue._id} locale={locale} />
-
-            <LocalizedElement as="section" aria-label={`${venue.name} event posts`} id="posts">
-              <div className="flex items-center justify-center border-b border-border/75">
-                <span className="inline-flex border-t border-primary px-4 py-3 text-xs font-semibold uppercase leading-4 tracking-[0.12em] text-foreground">
-                  <Grid3X3 className="mr-2 h-4 w-4" /><PublicText text={"Posts"} /></span>
-              </div>
-
-              {eventPosts.length > 0 ? (
-                <div className="grid grid-cols-3 gap-px pt-1 sm:gap-1.5">
-                  {eventPosts.map((event) => (
-                    <EventPostTile
-                      locale={locale}
-                      event={event}
-                      key={event._id}
-                      priority={event._id === priorityEventId}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="px-4 py-16 text-center">
-                  <Grid3X3 className="mx-auto h-8 w-8 text-primary" />
-                  <p className="mt-3 text-sm font-semibold text-foreground"><PublicText text={"No event posts yet."} /></p>
-                </div>
-              )}
-            </LocalizedElement>
-          </>
-        ) : (
-          <div className="glass-panel px-6 py-10 text-center">
-            <p className="text-base font-semibold text-foreground"><PublicText text={"Venue not found."} /></p>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground"><PublicText text={"It may have been removed from the public venue list."} /></p>
-            <Link className="button-primary mt-5" href="/"><PublicText text={"Back to calendar"} /></Link>
-          </div>
-        )}
+    <div className={styles.top}>
+      <PageBackLink fallbackHref="/venues/directory" className={styles.back} />
+      <VenueShare name={venue.name} />
+    </div>
+    <header className={styles.identity}>
+      <div className={styles.avatar} aria-hidden="true">
+        {avatarPost ? <ResponsiveEventImage alt="" className={styles.image} fill sizes="(min-width: 768px) 136px, 82px"
+          src={buildDiscoverImageUrl(avatarPost)} version={avatarPost.imageStorageId} priority /> : getVenueAvatarText(venue.name)}
       </div>
-    </main>
-  );
+      <div className={styles.bio}>
+        <h1>{venue.name}</h1>
+        {handle && <a href={instagramHref} target="_blank" rel="noreferrer">@{handle}</a>}
+        <div className={styles.meta}>
+          {category && !/^(venue|mesto)$/i.test(category) && <span><PublicText text={category} /></span>}
+          {typeof venue.instagramFollowerCount === "number" && <span>
+            <strong>{formatCompactNumber(venue.instagramFollowerCount, locale)}</strong> <PublicText text="IG followers" />
+          </span>}
+        </div>
+      </div>
+    </header>
+    <div className={styles.actions}>
+      {authEnabled && <FavoriteVenueButton className={styles.follow} venueId={venue._id} venueName={venue.name} variant="full" />}
+      {instagramHref && <LocalizedElement as="a" href={instagramHref} target="_blank" rel="noreferrer">
+        <Instagram size={17} aria-hidden="true" /><PublicText text="Instagram" />
+      </LocalizedElement>}
+      {point && <YandexTaxiButton latitude={point.latitude} longitude={point.longitude} venueName={venue.name} />}
+    </div>
+
+    <VenueContent hours={hoursSummary} address={address}
+      posts={posts.length ? <section id="posts" className={styles.gallery} aria-label={venue.name}>
+        {posts.map(({ event, upcoming }, i) => <EventPostTile key={event._id} event={event} locale={locale} venue={venue}
+          upcoming={upcoming} priority={i < 3} />)}
+      </section> : <p className={styles.empty}><PublicText text="No event posts yet." /></p>}
+      schedule={upcomingEvents.length ? <ol className={styles.schedule}>
+        {upcomingEvents.map(event => {
+          const props = eventProps(event, venue);
+          return <li key={event._id}>
+            <EventPostButton {...props}>
+              <span className={styles.when}><strong>{formatPostEventDate(event.date, locale)}</strong>
+                {props.time ? <span>{props.time}</span> : <CalendarDays size={16} aria-hidden="true" />}</span>
+              <span>{event.title}</span>
+            </EventPostButton>
+            <SaveEventButton eventId={event._id} event={props.snapshot} eventTitle={event.title} variant="icon" />
+          </li>;
+        })}
+      </ol> : <p className={styles.empty}><PublicText text="No upcoming events yet" /></p>}
+      about={<div className={styles.about}>
+        {profile && <div>
+          {!!profile.tags?.length && <p>{profile.tags.map(tag => travelText(locale, tag as Parameters<typeof travelText>[1])).join(" · ")}</p>}
+          {!!profile.genres?.length && <p>{travelText(locale,"venueMusic")} · {MUSIC_GENRES.filter(g => profile.genres?.includes(g.key)).map(g => g.label).join(" · ")}</p>}
+          {profile.price && <p>{travelText(locale,"spotPrice")} · {profile.price}</p>}
+          {(profile.maps || instagramHref) && <a target="_blank" rel="noopener noreferrer" href={profile.maps
+            ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(venue.name) + "&query_place_id=" + encodeURIComponent(profile.maps)
+            : instagramHref}>{travelText(locale,"profileSource")} · {profile.maps ? "Google Maps" : "Instagram"}</a>}
+        </div>}
+        <VenueWeeklyHours className={styles.week} hoursJson={venue.hoursJson} hoursSource={venue.hoursSource} />
+        <ReportIssue kind="venue" id={venue._id} locale={locale} />
+      </div>} />
+  </main>;
 }

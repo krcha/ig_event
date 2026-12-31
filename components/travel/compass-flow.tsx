@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { EventPostButton } from "@/components/calendar/event-post-button";
 import { CompassLocationStep } from "./compass-location-step";
 import { CompassPlanResults } from "./compass-plan";
 import { rankCompassPlan, type CompassPlan } from "@/lib/travel/compass-plan";
@@ -532,7 +533,12 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
       }} />
       : <section className={`${styles.step} ${styles.results}`} key="results">
       <div className={styles.footer}>
-        {destination ? <Link href={localizeHref(destinationEvent ? `/events/${destinationEvent.id}` : `/venues/${destination.id}`, locale)} className={styles.eventLink}>{t(destinationEvent ? "details" : "venueDetails")}<ArrowRight size={13} aria-hidden="true" /></Link> : <span />}
+        {destination && destinationEvent ? <EventPostButton className={styles.eventLink} eventId={destinationEvent.id}
+          title={destinationEvent.title} date={destinationEvent.date} time={destinationEvent.time} venue={destination.name}
+          venueId={destination.id} venueLatitude={destination.latitude} venueLongitude={destination.longitude}>
+          {t("details")}<ArrowRight size={13} aria-hidden="true" />
+        </EventPostButton> : destination ? <Link href={localizeHref(`/venues/${destination.id}`, locale)}
+          className={styles.eventLink}>{t("venueDetails")}<ArrowRight size={13} aria-hidden="true" /></Link> : <span />}
         {drinks ? <button type="button" className={styles.textButton} onClick={() => {
           returnTo.current = destination?.id;
           setSelectedPick(undefined);

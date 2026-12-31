@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus, LockKeyhole, Users } from "lucide-react";
+import { CalendarDays, ChevronDown, LockKeyhole, Plus, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/i18n/client";
 import { LocalizedLink as Link } from "@/components/i18n/public-text";
@@ -10,6 +10,7 @@ import { loadSelection, projectDay, type SharedDay } from "@/lib/user-library/da
 import type { LiveDay } from "@/lib/user-library/live-plans";
 import type { PlanEvent } from "@/lib/user-library/plan-events";
 import { planCopy } from "@/lib/user-library/plan-copy";
+import { itineraryCopy } from "@/lib/user-library/itinerary-copy";
 import { PlanActions } from "./plan-share";
 import { DayItinerary } from "./day-itinerary";
 import styles from "./plans.module.css";
@@ -24,10 +25,11 @@ type Props = {
   active?: LiveDay;
   readOnly?: { url: string; ids: string[]; shared?: SharedDay };
   invitation?: boolean;
+  picker?: { days: {date: string; label: string}[]; select: (date: string) => void };
   onLeave?: () => void;
 };
 
-export function DaySchedule({ date, personal = [], active, readOnly, invitation, onLeave }: Props) {
+export function DaySchedule({ date, personal = [], active, readOnly, invitation, onLeave, picker }: Props) {
   const locale = useLocale();
   const t = planCopy(locale);
   const { plans } = useUserLibrary();
@@ -65,12 +67,21 @@ export function DaySchedule({ date, personal = [], active, readOnly, invitation,
   const rows = active || readOnly ? projectDay(data?.rows ?? [], date, ids ?? []) : personal;
   const loading = Boolean(active || readOnly) && (!data || data.key !== key);
   const missing = !loading && ids?.find(id => !rows.some(row => row._id === id));
-  const label = formatPublicDate(locale, date, { weekday: "long", day: "numeric", month: "long" });
+  const label = formatPublicDate(locale, date, { weekday: "long", day: "numeric", month: "short" });
   const failed = error || active?.failed;
-  return <>
+  return <div>
     <div className={styles.dayHead}>
       <div className={styles.daySummary}>
-        <h2>{label}</h2>
+        <div className={styles.date} data-switchable={Boolean(picker)}>
+          <CalendarDays size={17} aria-hidden/>
+          <h2>{label}</h2>
+          {picker && <>
+            <ChevronDown size={17} aria-hidden/>
+            <select aria-label={t.selectDay} value={date} onChange={e => picker.select(e.target.value)}>
+              {picker.days.map(item => <option key={item.date} value={item.date}>{item.label}</option>)}
+            </select>
+          </>}
+        </div>
         <p aria-live="polite">
           <span>{formatEventCount(locale, count)}</span>
           {active ? <span className={styles.team}><Users size={14}/>{t.team}</span> :
@@ -78,14 +89,12 @@ export function DaySchedule({ date, personal = [], active, readOnly, invitation,
         </p>
       </div>
       <div className={styles.actions}>
-        {!readOnly && !invitation && <Link className={styles.calendar} href={dayCalendar(date)} prefetch={false}
-          title={t.seeDay} aria-label={t.add + " · " + label}><CalendarPlus size={19}/></Link>}
+        {!readOnly && <Link className={styles.calendar} href={dayCalendar(date)} prefetch={false}
+          title={t.seeDay} aria-label={t.add + " · " + label}><Plus size={18} aria-hidden/>{itineraryCopy(locale).add}</Link>}
         <PlanActions date={date} events={rows} active={active} readOnlyUrl={readOnly?.url} onLeave={onLeave}/>
       </div>
     </div>
-    {invitation && active && <Link href={dayCalendar(date)} prefetch={false} className={styles.browse}>
-      <CalendarPlus size={19}/><span><strong>{t.seeDay}</strong><small>{t.liveSaves}</small></span>
-    </Link>}
+    {invitation && active && <p className={styles.note}>{t.liveSaves}</p>}
     {failed && <p className={styles.note} role="alert">{t.failed}{" "}
       <button type="button" onClick={() => { if (active) void plans.refresh(active); setAttempt(n => n + 1); }}>{t.retry}</button>
     </p>}
@@ -98,5 +107,5 @@ export function DaySchedule({ date, personal = [], active, readOnly, invitation,
     {!rows.length && !loading && !missing && !failed && <p className={styles.note}>
       {readOnly ? t.emptySearch : <Link className={styles.emptyPlan} href={dayCalendar(date)}>{t.emptyPlan}</Link>}
     </p>}
-  </>;
+  </div>;
 }

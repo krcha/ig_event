@@ -24,7 +24,6 @@ import {
   getDiscoverDisplayImageUrl,
   getDiscoverImageCandidate,
 } from "../lib/discover/discover-image-source.ts";
-import { getNightlifeDefaultDateKey } from "../lib/events/nightlife-date.ts";
 import {
   isApifyImageUrl,
   normalizeInstagramPostUrl,
@@ -134,14 +133,14 @@ const discoverPostsRouteSource = read("app/api/discover/posts/route.ts");
     visitors[0], { ...scheduled, _id: "closed", venueHours: hours("01:00") }, scheduled,
     { ...show, _id: "ended", time: "20:00-01:00" }, unknown, ...starts, endOnly,
     { ...starts[0], _id: "repeat" }, midnight, { ...show, _id: "next-night", date: tomorrow });
-  let now = Date.parse("2026-11-18T01:05:00+01:00");
-  const view = outing.getOutingView(now, date);
+  let now = Date.parse("2026-11-17T23:45:00+01:00");
+  const view = outing.getDiscoverView(now, date);
   const night = await api.loadDiscoverEventsPage(date, 1, "belgrade", view);
   const desktop = await night.desktop;
   const ids = events => events.map(event => event._id);
   const expected = [scheduled, unknown, ...starts, endOnly, midnight];
   assert.deepEqual(reads.at(-1), { fromDate: date, beforeDate: "2026-11-19" });
-  assert.equal(night.refreshAt, Date.parse("2026-11-18T01:15:00+01:00"));
+  assert.equal(night.refreshAt, Date.parse("2026-11-18T01:00:00+01:00"));
   assert.deepEqual(night.possibleEventIds, ids(expected.slice(1)), "Uncertainty covers all pages in the selected city.");
   assert.equal(night.totalEvents, expected.length);
   assert.equal(night.totalPages, 2);
@@ -171,7 +170,7 @@ const discoverPostsRouteSource = read("app/api/discover/posts/route.ts");
   assert.deepEqual(ids((await next.json()).events), ids(expected.slice(12)));
   assert.deepEqual(reads.at(-1), view.eventWindow);
   assert.equal((await batch({ open: "all" })).status, 409);
-  assert.equal((await batch({ open: "all", revision: full.revision, after: (await full.desktop).events.at(-1)._id })).status, 200);
+  assert.equal((await batch({ open: "all", revision: full.revision, after: (await full.desktop).events.at(-1)._id })).status, 409, "Manual pagination cannot disable today’s hours filter.");
   const beforeInvalid = reads.length;
   for (const invalid of [{ open: "later" }, { city: "invalid" }, { date: "2026-11-31" }, { after: "" }, { revision: "bad" }]) {
     assert.equal((await batch(invalid)).status, 400);
@@ -182,6 +181,9 @@ const discoverPostsRouteSource = read("app/api/discover/posts/route.ts");
   delete scheduled.venueHours;
   assert.equal((await batch()).status, 409, "A change to uncertainty alone invalidates the initial labels.");
   scheduled.venueHours = savedHours;
+  now = Date.parse("2026-11-18T00:00:00+01:00");
+  assert.equal((await batch()).status, 409, "A pending cursor cannot carry over into the new day.");
+  assert.equal(outing.getDiscoverView(now).selectedDate, tomorrow);
   now = Date.parse("2026-11-18T01:15:00+01:00");
   assert.equal((await batch()).status, 409, "An expiring programme invalidates a pending cursor.");
 
@@ -296,8 +298,8 @@ assertIncludes(
 );
 assertIncludes(
   discoverPageSource,
-  "getNightlifeDefaultDateKey()",
-  "Discover should use the nightlife business date so 00:00-06:59 defaults to the previous night.",
+  "getCalendarDateKeyInTimeZone()",
+  "Discover should start a fresh selection at Belgrade midnight.",
 );
 assertIncludes(
   discoverPageLoaderSource,
@@ -501,16 +503,20 @@ assertDoesNotInclude(
   "Discover feed should not allow Facebook CDN images.",
 );
 
-assert.equal(
-  getNightlifeDefaultDateKey(new Date("2026-07-11T06:59:00+02:00")),
-  "2026-07-10",
-  "Before 07:00 Belgrade time, Discover should still default to the previous nightlife date.",
-);
-assert.equal(
-  getNightlifeDefaultDateKey(new Date("2026-07-11T07:00:00+02:00")),
-  "2026-07-11",
-  "At 07:00 Belgrade time, Discover should roll over to the calendar date.",
-);
+for (const [stamp, expected] of [
+  ["2026-07-10T23:59:59+02:00", "2026-07-10"],
+  ["2026-07-11T00:00:00+02:00", "2026-07-11"],
+  ["2026-12-31T23:59:59+01:00", "2026-12-31"],
+  ["2027-01-01T00:00:00+01:00", "2027-01-01"],
+  ["2026-10-25T02:30:00+01:00", "2026-10-25"],
+]) {
+  const now = Date.parse(stamp);
+  const today = outing.getDiscoverView(now);
+  assert.equal(today.selectedDate, expected);
+  assert.equal(today.openNowActive, true);
+  assert.equal(outing.getDiscoverView(now,dates.addDaysToDateKey(expected,1)).openNowActive, false);
+}
+
 
 function makeDiscoverEvent(id, overrides = {}) {
   return {

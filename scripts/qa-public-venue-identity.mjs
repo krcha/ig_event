@@ -7,7 +7,7 @@ import {
   loadPublicCalendarEventsWindow,
   loadPublicEventsWindowPage,
 } from "../lib/events/public-events.ts";
-import { loadPublicVenuePage } from "../lib/venues/public-venue-pages.ts";
+import { loadPublicVenuePage, venuePostGallery } from "../lib/venues/public-venue-pages.ts";
 import { matchesPublicEventNameArtistOrVenue } from "../lib/events/public-event-search.ts";
 import {
   buildPublicEventVenueFilterOptions,
@@ -255,6 +255,21 @@ try {
   assert.deepEqual(calendar.events, page.events, "Calendar and public list must project the same venue identities.");
   const venuePage = await loadPublicVenuePage(zappa._id, { today: "2026-10-01" });
   assert.equal(venuePage.error, undefined);
+  assert.equal(queries.at(-1).name, "scrapedPosts:listPublicRecentPostsByHandle");
+  const beforeProfile = queries.length;
+  const profile = await loadPublicVenuePage(zappa._id, { today: "2026-10-01", includeRecentInstagramPosts: false });
+  assert.deepEqual(queries.slice(beforeProfile).map(q => q.name), ["venues:getPublicVenuePage"]);
+  assert.deepEqual(profile.upcomingEvents, venuePage.upcomingEvents);
+  const dates = [
+    makeEvent({ _id: "first", instagramPostId: "post-1" }),
+    makeEvent({ _id: "next-date", date: "2026-10-30", instagramPostUrl: "https://instagram.com/reel/QA_Zappa/?igsh=5" }),
+    makeEvent({ _id: "id-match", date: "2026-11-01", instagramPostId: "post-1", instagramPostUrl: undefined }),
+  ];
+  const past = [{ _id: "old", imageStorageId: "poster" }, { _id: "same-poster", imageStorageId: "poster" },
+    { _id: "no-image" }, { _id: "other" }, { _id: "other" }];
+  assert.deepEqual(venuePostGallery(dates, past).map(({ event, upcoming }) => [event._id, upcoming]),
+    [["first", true], ["old", false], ["no-image", false], ["other", false]]);
+  assert.equal(dates.length, 3, "Gallery deduplication must preserve all dates in the schedule.");
   assert.ok(venuePage.upcomingEvents.every((event) => event.venue === zappa.name && event.venueId === zappa._id));
   for (const event of venuePage.upcomingEvents) {
     assert.equal(event.venueLocation, zappa.location);

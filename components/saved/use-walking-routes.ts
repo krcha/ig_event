@@ -35,9 +35,9 @@ function preferLocation() {
   try { return sessionStorage.getItem(originKey) !== "off"; } catch { return true; }
 }
 
-type Schedule = Pick<Parameters<typeof planRoute>[1], "mode" | "votes" | "order" | "startMinutes">;
+type Schedule = Pick<Parameters<typeof planRoute>[1], "mode" | "votes" | "order" | "startMinutes" | "firstId">;
 
-export function useWalkingRoutes(events: PlanEvent[], { mode, votes, order, startMinutes }: Schedule) {
+export function useWalkingRoutes(events: PlanEvent[], { mode, votes, order, startMinutes, firstId }: Schedule) {
   const location = useUserLocation();
   const [fromHere, setFromHere] = useState(preferLocation);
   const [position, setPosition] = useState(() => fromHere && location.position ? fix(location.position) : undefined);
@@ -57,8 +57,8 @@ export function useWalkingRoutes(events: PlanEvent[], { mode, votes, order, star
   if (origin) points.unshift(routingPoint(origin));
   const costs = useNetwork(points, walkingTable, attempt);
   const streets = costs?.result;
-  const route = useMemo(() => planRoute(events, { mode, votes, order, startMinutes, origin, streets, streetOnly: true }),
-    [events, mode, votes, order, startMinutes, origin, streets]);
+  const route = useMemo(() => planRoute(events, { mode, votes, order, startMinutes, firstId, origin, streets, streetOnly: true }),
+    [events, mode, votes, order, startMinutes, firstId, origin, streets]);
 
   const legs = route.stops.map(stop => ({ point: venuePoint(stop.event), connected: stop.distanceMeters !== undefined }));
   if (origin) legs.unshift({ point: routingPoint(origin), connected: false });

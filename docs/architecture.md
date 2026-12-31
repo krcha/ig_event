@@ -116,8 +116,11 @@ Venue-ID calendar filters resolve their label with one public venue lookup.
 
 `events.firstPublishableAt` records the first observed transition to public eligibility in Unix milliseconds. It survives later holds, repairs and republication. Older public events can have an absent or null value when their first publication time is unknown.
 
-Paid Apify acquisition uses a strict 24-hour profile window and skips pinned
-posts. Basic data is sufficient for complete single-image sources and explicit
+The daily Apify queue stores one shared start time for every eligible profile.
+It includes recent pins, covers a day plus any delay since the previous
+dispatch and never pays for posts older than 48 hours. Other paid profile
+requests retain the 24-hour limit and skip pins. Duplicate links to the same
+post are collapsed before enrichment. Basic data is sufficient for complete single-image sources and explicit
 carousel manifests. Missing fields or carousel children are enriched only for
 fresh posts authored or explicitly coauthored by the requested profile, with exact identity/date checks and complete
 ordered slide coverage. Discovery and enrichment share one cost ceiling and
@@ -297,8 +300,15 @@ the device from public event coordinates and time windows. Known event
 times take precedence over estimated venue bounds. Missing coordinates
 break the map line and do not contribute walking time. A stop allows
 roughly 30 minutes. A group shares its route mode and manual order, with new
-additions appended. A private order stays on the device until the day is
-shared. The starting time and device location affect only the local preview.
+additions appended. In an automatic route, choosing a first stop fixes only
+that event. Every candidate order includes the walk to it, the visit and
+its time window before evaluating the remaining stops. Selecting a first
+stop replaces manual ordering. Switching back to manual clears the choice.
+A shared day keeps the first stop until it leaves the route or a participant
+changes the choice. Other participants still see their own starting point.
+A private order or first stop stays on the device until the day is shared.
+Departure time (automatic, now, or a half-hour slot on the outing clock)
+and device location affect only the local preview.
 
 The Route tab posts coordinates to `/api/travel/walking`. A private OSRM
 instance on the same Docker network provides directed walking costs and

@@ -67,7 +67,7 @@ assert.match(discoveryFilters, /data-calendar-mobile-sticky-filters="true"/);
 assert.match(discoveryFilters, /data-calendar-category-selection="multiple"/);
 const toolbar=readFileSync("components/calendar/events-toolbar.tsx","utf8");
 assert.match(toolbar,/placeholder="Događaj, mesto ili žanr"/);
-assert.match(toolbar,/aria-label="Filteri"/);
+assert.doesNotMatch(toolbar,/aria-label="Filteri"|SlidersHorizontal|CalendarVenueSelect/);
 assert.match(toolbar,/appearance="events"/);
 assert.doesNotMatch(toolbar,/name="venue"|Ime mesta/);
 assert.match(weekSource, /url\.searchParams\.set\("month", dayKey\.slice\(0, 7\)\)/);

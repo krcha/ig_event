@@ -1,6 +1,6 @@
 "use client";
 
-import { OpenNowFilter, type OpenNowFilterProps } from "@/components/calendar/open-now-filter";
+import { EventPostViewer } from "@/components/calendar/event-post-button";
 import { OpenNowStatus } from "@/components/events/open-now-status";
 import { LiveDayIndicator } from "@/components/events/live-day-indicator";
 import type { CityFilter } from "@/lib/events/event-city";
@@ -16,18 +16,16 @@ import { publicText } from "@/lib/i18n/public-messages";
 import { LocalizedLink as Link } from "@/components/i18n/public-text";
 import { useLocalizedRouter as useRouter } from "@/components/i18n/public-text";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowDownWideNarrow, ArrowLeft, CalendarDays, Check, ExternalLink, Heart, Info, Instagram, LoaderCircle, MapPin, RotateCcw, Sparkles, Undo2, X } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowLeft, CalendarDays, Check, Heart, Info, LoaderCircle, MapPin, RotateCcw, Sparkles, Undo2, X } from "lucide-react";
 import { EVENT_CATEGORY_TONES, EventPriceChip } from "@/components/events/event-meta";
 import { ResponsiveEventImage } from "@/components/events/responsive-event-image";
 import { useRequireAuth } from "@/lib/auth/use-require-auth";
 import { addDaysToDateKey, parseDateKeyToUtcNoon } from "@/lib/events/nightlife-date";
-import type { PublicEventPostPreview } from "@/lib/events/public-event-post";
 import { choicesForScope, DISCOVER_SCOPES, getDiscoverCategory, getDiscoverGestureAction, type DiscoverScope } from "@/lib/discover/swipe-session";
 import { cn } from "@/lib/utils";
 import type { MobileDiscoverEvent } from "@/lib/discover/mobile-event";
-import { getDiscoverCoordinates, sortDiscoverByDistance } from "@/lib/discover/distance-sort";
+import { sortDiscoverByDistance } from "@/lib/discover/distance-sort";
 import { useUserLocation } from "@/components/travel/user-location";
-import { YandexTaxiButton } from "@/components/travel/yandex-taxi-button";
 import { useDiscoverSelections } from "./use-discover-selections";
 import { useDiscoverSwipeHint } from "./use-discover-swipe-hint";
 import { useDiscoverViewportFit } from "./use-discover-viewport-fit";
@@ -40,7 +38,6 @@ type MobileDiscoverProps = {
   events: MobileDiscoverEvent[];
   initialScope: DiscoverScope;
   selectedDate: string;
-  hoursFilter: OpenNowFilterProps;
   possibleEventIds: string[];
   today: string;
 };
@@ -84,7 +81,7 @@ function AuthenticatedDiscover(props:SwipeDiscoverProps) {
   return <SwipeDiscover {...props} identity={{isLoaded,isSignedIn,userId}} />;
 }
 
-function SwipeDiscover({active,authEnabled,city,error,events,initialScope,selectedDate,today,identity,hoursFilter,possibleEventIds}:SwipeDiscoverProps & {identity:DiscoverIdentity}) {
+function SwipeDiscover({active,authEnabled,city,error,events,initialScope,selectedDate,today,identity,possibleEventIds}:SwipeDiscoverProps & {identity:DiscoverIdentity}) {
   const locale = useLocale();
   const router = useRouter();
   const [navigating,startNavigation] = useTransition();
@@ -145,7 +142,7 @@ function SwipeDiscover({active,authEnabled,city,error,events,initialScope,select
   const activeCount = queue.filter(event=>seen.has(event._id)).length;
   const locked = busy || navigating || !selection.hydrated;
   const scopeLabel = publicText(locale, scope === "all" ? "sve kategorije" : labels[scope]);
-  const returnUrl = localizeHref(`/discover?date=${selectedDate}&category=${scope}&city=${city}&open=${hoursFilter.active ? "now" : "all"}`, locale);
+  const returnUrl = localizeHref(`/discover?date=${selectedDate}&category=${scope}&city=${city}`, locale);
   const waitingForSave = selection.saving || (!selection.failedIds.length && !selection.areConfirmed(liked.map(event=>event._id)));
 
   const markPosterSettled = useCallback((eventId: string) => {
@@ -276,13 +273,13 @@ function SwipeDiscover({active,authEnabled,city,error,events,initialScope,select
     {sort === "distance" && location.status === "error" ? <div className={styles.locationError} role="status"><span>{location.error}</span><button onClick={location.requestLocation} type="button"><PublicText text="Pokušaj ponovo" /></button></div> : null}
     <div className="flex items-start gap-2">
       <LocalizedElement as="div" aria-label="Kategorije događaja" className={cn(styles.categories, "min-w-0 flex-1")} ref={categories} role="group">
-        <OpenNowFilter {...hoursFilter} href={`${hoursFilter.href}&category=${scope}`} appearance="discover" disabled={locked} />
         {DISCOVER_SCOPES.map(category=><button aria-pressed={category===scope} className={styles.chip} data-category={category} disabled={locked} key={category} onClick={()=>switchScope(category)} type="button">{category!=="all"?<span aria-hidden="true" className={styles.dot} style={{backgroundColor:EVENT_CATEGORY_TONES[category].color}}/>:null}<PublicText text={labels[category]} /></button>)}
       </LocalizedElement>
       <LiveDayIndicator date={selectedDate} compact />
     </div>
     {showSummary?<LocalizedElement as="section" aria-label="Izbor događaja za dan" className={styles.summary}>
       <button className={styles.back} onClick={()=>completed?undo():setSummaryOpen(false)} type="button"><ArrowLeft aria-hidden="true" size={14}/>{completed?<><PublicText text={"Vrati poslednju · "}/>{scopeLabel}</>:<PublicText text={"Nastavi pregledanje"}/>}</button>
+      {selectedDate === today && completed && <p className={styles.nextDay}><PublicText text="Novi izbor u 0:00" /></p>}
       {liked.length > 0 ? identity.isSignedIn || sharedDate ? <div aria-live="polite" className={styles.saveStatus}>{waitingForSave?<LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" size={17}/>:selection.failedIds.length?<Info aria-hidden="true" size={17}/>:<Check aria-hidden="true" size={17}/>}<span><PublicText text={waitingForSave?"Čuvanje…":selection.failedIds.length?"Neki događaji nisu sačuvani.":selection.areSaved(liked.map(event=>event._id))?"Izbor je sačuvan.":"Izbor je završen."} /></span>{selection.failedIds.length?<button onClick={selection.retrySave} type="button"><PublicText text={"Pokušaj ponovo"} /></button>:waitingForSave?null:<Link href={`/saved?date=${sharedDate ?? selectedDate}`}><PublicText text={"Planner"} /></Link>}</div> : <div className={styles.callout}><p><PublicText text={"Izbor se čuva na ovom uređaju. Prijavi se da ga sinhronizuješ."} /></p><Link className="button-secondary" href={`/saved?date=${selectedDate}`}><PublicText text={"Planner"} /></Link>{authEnabled?<div><Link className="button-primary" href={`/sign-up?redirect_url=${encodeURIComponent(returnUrl)}`}><PublicText text={"Napravi nalog"} /></Link><Link className="button-secondary" href={`/sign-in?redirect_url=${encodeURIComponent(returnUrl)}`}><PublicText text={"Već imam nalog"} /></Link></div>:<p><PublicText text={"Prijava trenutno nije dostupna."} /></p>}</div>:null}
       {scopedChoices.length?<div className={styles.summaryActions}>{completed?<button className="button-primary" onClick={undo} type="button"><Undo2 aria-hidden="true" size={14}/><PublicText text={"Vrati poslednju · "} /><PublicText text={labels[scope]} /></button>:<button className="button-primary" onClick={()=>setSummaryOpen(false)} type="button"><PublicText text={"Nastavi · još "} />{remaining.length}</button>}<button className="button-secondary" onClick={()=>restartDialog.current?.showModal()} type="button"><PublicText text={"Ponovo biraj · "} /><PublicText text={labels[scope]} /></button></div>:null}
       <div className={styles.likedList}>{liked.map(event=><article className={styles.liked} key={event._id}><button className={styles.likedOpen} onClick={()=>setDetail(event)} type="button"><span className={styles.thumb}><ResponsiveEventImage alt="" className="object-cover" fill sizes="58px" src={imageUrl(event)} version={event.imageVersion}/></span><span><strong>{event.title}</strong><span>{event.venue}</span><span className={styles.likedTime}>{timeLabel(event,locale)}</span></span></button><LocalizedElement as="button" aria-label={`Ukloni iz izbora: ${event.title}`} className={styles.remove} disabled={selection.saving||selection.isEventPending(event._id)} onClick={()=>{setRemoveError(false);void selection.removeLike(selectedDate,event._id).then(success=>setRemoveError(!success));}} type="button"><X aria-hidden="true" size={15}/></LocalizedElement></article>)}</div>
@@ -295,13 +292,17 @@ function SwipeDiscover({active,authEnabled,city,error,events,initialScope,select
           : cards.length ? cards.map((event, index) => <SwipeCard event={event} possible={possibleEventIds.includes(event._id)} key={event._id} layer={index} locked={locked}
             showPoster={index === 0 || index === 1 && Boolean(firstPosterSettled || busy)}
             onPosterSettled={markPosterSettled} onDetails={() => setDetail(event)} />).reverse()
-          : <div className={styles.empty}><CalendarDays aria-hidden="true" size={30}/><h2><PublicText text={error?"Događaji nisu učitani.":"Nema događaja u ovoj kategoriji."} /></h2><p><PublicText text={error?"Pokušaj ponovo kasnije.":"Izaberi drugu kategoriju ili datum."} /></p>{error?<button className="button-secondary" onClick={()=>router.refresh()} type="button"><PublicText text={"Pokušaj ponovo"} /></button>:null}</div>}
+          : <div className={styles.empty}><CalendarDays aria-hidden="true" size={30}/><h2><PublicText text={error?"Događaji nisu učitani.":"Nema događaja u ovoj kategoriji."} /></h2><p><PublicText text={error?"Pokušaj ponovo kasnije.":"Izaberi drugu kategoriju ili datum."} /></p>{error?<button className="button-secondary" onClick={()=>router.refresh()} type="button"><PublicText text={"Pokušaj ponovo"} /></button>
+            : scope !== "all" ? <button className="button-secondary" onClick={()=>switchScope("all")} type="button"><PublicText text="All" /></button>
+            : selectedDate === today ? <Link className="button-primary" href={`/discover?date=${dates[1]}&city=${city}`}><PublicText text="Tomorrow" /></Link> : null}</div>}
       </LocalizedElement>
       <div className={styles.actions}><LocalizedElement as="button" aria-label={`Vrati poslednju odluku: ${scopeLabel}`} className={styles.undo} disabled={locked||!scopedChoices.length} onClick={undo} type="button"><Undo2 aria-hidden="true" size={15}/></LocalizedElement><LocalizedElement as="button" aria-label="Preskoči događaj" className={styles.reject} disabled={locked||!remaining.length} onClick={()=>void decide("skip")} type="button"><X aria-hidden="true" size={18}/></LocalizedElement><LocalizedElement as="button" aria-label="Sviđa mi se događaj" className={styles.like} disabled={locked||!remaining.length} onClick={()=>void decide("like")} type="button"><Heart aria-hidden="true" size={18}/></LocalizedElement></div>
     </LocalizedElement>}
     <p aria-live="polite" className="sr-only" role="status"><PublicText text={announcement} /></p>
-    <dialog aria-labelledby="discover-reset-title" className={styles.dialog} ref={restartDialog}><div className={styles.dialogHead}><h2 id="discover-reset-title"><PublicText text={"Ponovo biraj · "} /><PublicText text={labels[scope]} /></h2><LocalizedElement as="button" aria-label="Odustani" onClick={()=>restartDialog.current?.close()} type="button"><X aria-hidden="true" size={18}/></LocalizedElement></div><p className={styles.dialogCopy}>{scope==="all"?"Ponovo biraš sve kategorije za ovaj dan.":`Ponovo biraš samo $<PublicText text={labels[scope]} />. Odluke za ostale kategorije ostaju.`}<PublicText text={" Sačuvani događaji ostaju u Planeru."} /></p><div className={styles.dialogActions}><button className="button-secondary" onClick={()=>restartDialog.current?.close()} type="button"><PublicText text={"Odustani"} /></button><button className="button-primary" onClick={()=>{selection.restart(selectedDate,scope);setSummaryOpen(false);restartDialog.current?.close();}} type="button"><PublicText text={"Ponovo biraj"} /></button></div></dialog>
-    {detail?<DiscoverDetails event={detail} onClose={()=>setDetail(null)}/>:null}
+    <dialog aria-labelledby="discover-reset-title" className={styles.dialog} ref={restartDialog}><div className={styles.dialogHead}><h2 id="discover-reset-title"><PublicText text={"Ponovo biraj · "} /><PublicText text={labels[scope]} /></h2><LocalizedElement as="button" aria-label="Odustani" onClick={()=>restartDialog.current?.close()} type="button"><X aria-hidden="true" size={18}/></LocalizedElement></div><p className={styles.dialogCopy}><PublicText text={scope==="all"?"Ponovo biraš sve kategorije za ovaj dan.":"Odluke za ostale kategorije ostaju."} /><PublicText text={" Sačuvani događaji ostaju u Planeru."} /></p><div className={styles.dialogActions}><button className="button-secondary" onClick={()=>restartDialog.current?.close()} type="button"><PublicText text={"Odustani"} /></button><button className="button-primary" onClick={()=>{selection.restart(selectedDate,scope);setSummaryOpen(false);restartDialog.current?.close();}} type="button"><PublicText text={"Ponovo biraj"} /></button></div></dialog>
+    {detail?<EventPostViewer key={detail._id} eventId={detail._id} title={detail.title}
+      venue={detail.venue} venueId={detail.venueId} venueLatitude={detail.venueLatitude} venueLongitude={detail.venueLongitude}
+      date={detail.date} time={detail.timeLabel} snapshot={detail} onClose={()=>setDetail(null)} />:null}
   </main>;
 }
 
@@ -335,30 +336,7 @@ function SwipeCard({ event, possible, layer, locked, showPoster, onPosterSettled
         ref={posterRef} src={imageUrl(event)} version={event.imageVersion} /> : null}
     </LocalizedElement>
     <span aria-hidden="true" className={cn(styles.stamp,styles.likeStamp)} data-stamp="like"><PublicText text={"Sviđa mi se"} /></span><span aria-hidden="true" className={cn(styles.stamp,styles.skipStamp)} data-stamp="skip"><PublicText text={"Preskačem"} /></span>
-    <div className={styles.cardBottom}><h2>{event.title}</h2><p className={styles.time}><CalendarDays aria-hidden="true" size={12}/>{timeLabel(event,locale)}{possible ? <OpenNowStatus eventId={event._id} state="possible" /> : null}</p><p className={styles.venue}><MapPin aria-hidden="true" size={12}/>{event.venue}</p><div className={styles.tags}><EventPriceChip value={event.ticketPrice}/>{event.tags.map(tag=><span className="inline-flex max-w-full items-center rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium leading-4 text-muted-foreground" data-event-tag={tag} key={tag}><span className="truncate"><PublicText text={tag} /></span></span>)}</div>{layer===0?<LocalizedElement as="button" aria-haspopup="dialog" aria-label={`Detalji događaja: ${event.title}`} className={styles.details} disabled={locked} onClick={onDetails} type="button"><Info aria-hidden="true" size={22}/></LocalizedElement>:null}</div>
+    <div className={styles.cardBottom}><h2>{event.title}</h2><p className={styles.time}><CalendarDays aria-hidden="true" size={12}/>{timeLabel(event,locale)}{possible ? <OpenNowStatus eventId={event._id} state="possible" /> : null}</p><p className={styles.venue}><MapPin aria-hidden="true" size={13}/>
+      {layer===0 && event.venueId ? <Link href={`/venues/${event.venueId}`} prefetch={false}>{event.venue}</Link> : event.venue}</p><div className={styles.tags}><EventPriceChip value={event.ticketPrice}/>{event.tags.map(tag=><span className="inline-flex max-w-full items-center rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium leading-4 text-muted-foreground" data-event-tag={tag} key={tag}><span className="truncate"><PublicText text={tag} /></span></span>)}</div>{layer===0?<LocalizedElement as="button" aria-haspopup="dialog" aria-label={`Detalji događaja: ${event.title}`} className={styles.details} disabled={locked} onClick={onDetails} type="button"><Info aria-hidden="true" size={22}/></LocalizedElement>:null}</div>
   </LocalizedElement>;
-}
-
-function DiscoverDetails({event,onClose}:{event:MobileDiscoverEvent;onClose:()=>void}) {
-  const coordinates = getDiscoverCoordinates(event);
-  const dialog=useRef<HTMLDialogElement>(null);
-  const [post,setPost]=useState<PublicEventPostPreview|null>(null),[error,setError]=useState(false),[attempt,setAttempt]=useState(0);
-  useEffect(()=>{dialog.current?.showModal();},[]);
-  useEffect(()=>{
-    const controller=new AbortController();setError(false);
-    void fetch(`/api/events/${encodeURIComponent(event._id)}/post`,{cache:"no-store",signal:controller.signal}).then(async response=>{if(!response.ok)throw Error();const value=await response.json() as PublicEventPostPreview;if(value.eventId!==event._id)throw Error();if(!controller.signal.aborted)setPost(value);}).catch(()=>{if(!controller.signal.aborted)setError(true);});
-    return ()=>controller.abort();
-  },[attempt,event._id]);
-  return <dialog aria-labelledby="discover-detail-title" className={cn(styles.dialog,styles.detailDialog)} onClose={onClose} ref={dialog}>
-    <div className={styles.dialogHead}><h2 id="discover-detail-title">{event.title}</h2><LocalizedElement as="button" aria-label="Zatvori detalje" onClick={()=>dialog.current?.close()} type="button"><X aria-hidden="true" size={18}/></LocalizedElement></div>
-    {error ? <div className={styles.detailCopy} role="alert"><p><PublicText text="Objava trenutno nije dostupna." /></p><button className="button-secondary" onClick={()=>setAttempt(value=>value+1)} type="button"><PublicText text="Pokušaj ponovo" /></button></div> : post ? <>
-      <div className={styles.detailPoster}>{post.imageUrl?<ResponsiveEventImage alt={`${event.title} — originalna objava`} className="object-contain" fill sizes="(max-width: 520px) 100vw, 520px" src={post.imageUrl} version={event.imageVersion}/>:null}</div>
-      <div className={styles.detailCopy}><p className={styles.captionLabel}><PublicText text={post.captionSource==="instagram"?"Original caption":"Event description"} /></p><p className={styles.caption} lang="und">{post.caption||<PublicText text="Opis nije dostupan."/>}</p></div>
-    </> : <div className={styles.detailCopy} role="status"><LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" size={22}/><span className="sr-only"><PublicText text="Učitavanje originalne objave" /></span></div>}
-    <div className={styles.detailLinks}>
-      {post?.instagramPostUrl?<LocalizedElement as="a" href={post.instagramPostUrl} rel="noopener noreferrer" target="_blank"><Instagram aria-hidden="true" size={15}/><PublicText text="Instagram" /></LocalizedElement>:null}
-      <Link href={`/events/${event._id}`}><ExternalLink aria-hidden="true" size={15}/><PublicText text="Event details" /></Link>
-      {coordinates ? <YandexTaxiButton latitude={coordinates.latitude} longitude={coordinates.longitude} venueName={event.venue} /> : null}
-    </div>
-  </dialog>;
 }

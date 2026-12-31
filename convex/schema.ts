@@ -639,6 +639,25 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_clerkId", ["clerkId"]),
+  socialProfiles: defineTable({
+    owner: v.string(),
+    handle: v.string(),
+    listed: v.boolean(),
+    shareEvents: v.boolean(),
+    shareVenues: v.boolean(),
+    followers: v.number(),
+    following: v.number(),
+  })
+    .index("by_owner", ["owner"])
+    .index("by_handle", ["handle"])
+    .index("by_listed_handle", ["listed", "handle"]),
+  userFollows: defineTable({
+    from: v.id("socialProfiles"),
+    to: v.id("socialProfiles"),
+  })
+    .index("by_pair", ["from", "to"])
+    .index("by_from", ["from"])
+    .index("by_to", ["to"]),
   savedEvents: defineTable({
     userId: v.string(),
     eventId: v.id("events"),
@@ -900,6 +919,7 @@ export default defineSchema({
     apifyPauseCount: v.optional(v.number()),
     sourceSnapshotKey: v.string(),
     dailyDayKey: v.optional(v.string()),
+    dailyWindowStart: v.optional(v.number()),
     selectedHandles: v.optional(v.array(v.string())),
     queueBuildCursor: v.optional(v.number()),
     queueBuildCompletedAt: v.optional(v.number()),
@@ -1296,6 +1316,7 @@ export default defineSchema({
   sharedPlans: defineTable({
     date: v.string(),
     ids: v.array(v.id("events")),
+    firstId: v.optional(v.id("events")),
     version: v.number(),
     mode: v.optional(v.union(v.literal("walk"), v.literal("votes"), v.literal("manual"))),
     order: v.optional(v.array(v.id("events"))),

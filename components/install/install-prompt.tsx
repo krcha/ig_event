@@ -4,7 +4,6 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { Download, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { useEventsUi } from "@/components/calendar/events-ui-provider";
 import {
   getInstallDayKey,
   INSTALL_PROMPT_STORAGE_KEY,
@@ -41,11 +40,10 @@ export function InstallPrompt() {
   const locale = useLocale();
   const t = useCallback((key: Parameters<typeof accountText>[1]) => accountText(locale, key), [locale]);
   const pathname = stripLocalePrefix(usePathname());
-  const { filtersOpen } = useEventsUi();
   const [isOpen, setIsOpen] = useState(false);
   const [bottomOffset, setBottomOffset] = useState<number | null>(null);
   const [announcement, setAnnouncement] = useState("");
-  const context = useRef({ pathname, filtersOpen });
+  const context = useRef({ pathname });
   const prompt = useRef<HTMLElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
 
@@ -63,9 +61,9 @@ export function InstallPrompt() {
   }, [isOpen, dismiss]);
 
   useLayoutEffect(() => {
-    context.current = { pathname, filtersOpen };
-    if (!isInstallPromptRoute(pathname) || filtersOpen) setIsOpen(false);
-  }, [pathname, filtersOpen]);
+    context.current = { pathname };
+    if (!isInstallPromptRoute(pathname)) setIsOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     const entryDay = getInstallDayKey();
@@ -94,7 +92,7 @@ export function InstallPrompt() {
         activeMs,
         hasBrowsed,
         isVisible: document.visibilityState === "visible",
-        isBlocked: context.current.filtersOpen || hasProtectedInteraction()
+        isBlocked: hasProtectedInteraction()
           || pointerDown || performance.now() - lastScrollAt < 500,
         isStandalone: isStandalone(),
         hasShown,
@@ -222,7 +220,7 @@ export function InstallPrompt() {
     return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
   }, [isOpen]);
 
-  const showPanel = isOpen && isInstallPromptRoute(pathname) && !filtersOpen;
+  const showPanel = isOpen && isInstallPromptRoute(pathname);
   const position = {
     "--install-prompt-duration": `${INSTALL_PROMPT_VISIBLE_MS}ms`,
     ...(bottomOffset === null ? {} : { "--install-prompt-bottom": `${bottomOffset}px` }),

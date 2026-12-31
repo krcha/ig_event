@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, CircleAlert, Footprints, LocateFixed, MapPinOff, Navigation, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, CircleAlert, Footprints, LocateFixed, MapPinOff, Navigation, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocale } from "@/i18n/client";
 import { LocalizedLink } from "@/components/i18n/public-text";
@@ -19,8 +19,9 @@ import type { PlanEvent } from "@/lib/user-library/plan-events";
 import { useWalkingRoutes } from "./use-walking-routes";
 import { MapsDirections } from "./maps-directions";
 import { mergeRouteOrder } from "@/lib/user-library/route-ballots";
-import { privateOrder, storePrivateOrder } from "@/lib/user-library/route-preferences";
+import { privateRoute, storePrivateOrder, type PrivateRoute } from "@/lib/user-library/route-preferences";
 import { PlanSheet } from "./plan-share";
+import { PlanPost } from "./plan-post";
 import styles from "./plans.module.css";
 import ui from "./itinerary.module.css";
 
@@ -52,45 +53,52 @@ function directions(event: PlanEvent, previous?: PlanEvent, here?: Coordinates) 
     "&origin=" + origin;
 }
 
-function timing(event: PlanEvent, t: ReturnType<typeof itineraryCopy>) {
+function timing(event: PlanEvent, t: ReturnType<typeof itineraryCopy>, summary = false) {
   const raw = normalizeEventTime(event.timeStatus === "unknown" ? undefined : event.time);
   const start = event.displayTimeStart ?? raw.startLabel;
   const end = event.displayTimeEnd ?? raw.endLabel;
   const published = start || end ? (start ?? "") + (end ? "–" + end : "") : "";
+  if (summary) return published || t.unknown;
   const hours = (event.routeStart ?? "") + (event.routeEnd ? "–" + event.routeEnd : "");
   return [published, hours && t.hours + " " + hours].filter(Boolean).join(" · ") || t.unknown;
 }
 
 type Props = {
   date: string; events: PlanEvent[]; active?: LiveDay; readOnly: boolean; incomplete: boolean;
-  shared?: Pick<SharedDay, "votes" | "order" | "mode">;
+  departure: string; setDeparture: (value: string) => void;
+  shared?: Pick<SharedDay, "votes" | "order" | "mode" | "firstId">;
 };
-type Draft = { rows: PlanEvent[]; original?: LiveDay; ids: string };
+type Draft = { kind: "first" | "manual"; rows: PlanEvent[]; original?: LiveDay; ids: string };
 
-export function WalkingRoute({ date, events, active, shared, readOnly, incomplete }: Props) {
+export function WalkingRoute({ date, events, active, shared, readOnly, incomplete, departure, setDeparture }: Props) {
   const locale = useLocale();
   const t = itineraryCopy(locale);
   const copy = planCopy(locale);
   const { plans, planStorageKey } = useUserLibrary();
-  const [privateIds, setPrivateIds] = useState(() => !active && !readOnly && planStorageKey ? privateOrder(planStorageKey, date) : []);
+  const [personal, setPersonal] = useState<PrivateRoute>(() =>
+    !active && !readOnly && planStorageKey ? privateRoute(planStorageKey, date) : { order: [] });
   const [draft, setDraft] = useState<Draft>();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [highlight, setHighlight] = useState("");
-  const [startNow, setStartNow] = useState(false);
+  const startNow = departure === "now";
+  const [requested, setRequested] = useState(false);
   const [now, setNow] = useState(() => getBelgradeNow());
   const map = useRef<HTMLDivElement>(null);
   const editable = !readOnly && !incomplete && !!planStorageKey && events.length > 1;
-  const mode = shared?.mode ?? (privateIds.length ? "manual" : "walk");
-  const order = shared ? shared.order : privateIds;
+  const mode = shared?.mode ?? (personal.order.some(id => events.some(e => e._id === id)) ? "manual" : "walk");
+  const order = shared ? shared.order : personal.order;
+  const first = events.find(e => e._id === (shared ? shared.firstId : personal.firstId));
   const votes = shared?.votes;
   const today = now.minuteOfDay < NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR * 60 ? addDaysToDateKey(now.date, -1) : now.date;
-  const startMinutes = today === date && startNow ? now.minuteOfDay : undefined;
-  const walking = useWalkingRoutes(events, { mode, votes, order, startMinutes });
+  const startMinutes = today === date && startNow ? now.minuteOfDay :
+    departure && !startNow ? Number(departure.slice(0, 2)) * 60 + Number(departure.slice(3, 5)) : undefined;
+  const walking = useWalkingRoutes(events, { mode, votes, order, startMinutes, firstId: first?._id });
   const { route, origin } = walking;
   const arranged = route.stops.map(s => s.event);
   const ids = events.map(e => e._id).sort().join(".");
   const stale = draft && (ids !== draft.ids || incomplete || draft.original?.plan?.mode !== active?.plan?.mode ||
+    draft.original?.plan?.firstId !== active?.plan?.firstId ||
     draft.original?.plan?.order?.join(".") !== active?.plan?.order?.join("."));
 
   useEffect(() => {
@@ -106,7 +114,7 @@ export function WalkingRoute({ date, events, active, shared, readOnly, incomplet
     setHighlight(id);
   }
 
-  async function commit(next: RouteMode, nextIds: string[] = []) {
+  async function commit(next: RouteMode, nextIds: string[] = [], firstId?: string) {
     if (saving || !editable || stale || !planStorageKey) return;
     setError("");
     setSaving(true);
@@ -116,10 +124,10 @@ export function WalkingRoute({ date, events, active, shared, readOnly, incomplet
         if (!source.plan) return;
         // Manual edits affect visible stops only. Keep excluded proposals in the shared order.
         const ids = next === "manual" ? mergeRouteOrder(source.plan.ids, source.plan.order, nextIds) : [];
-        await plans.updateRoute(source, { action: "order", mode: next, ids });
+        await plans.updateRoute(source, { action: "order", mode: next, ids, firstId });
       } else {
-        storePrivateOrder(planStorageKey, date, nextIds);
-        setPrivateIds(nextIds);
+        storePrivateOrder(planStorageKey, date, nextIds, firstId);
+        setPersonal({ order: nextIds, firstId });
       }
       setHighlight("");
       setDraft(undefined);
@@ -130,28 +138,39 @@ export function WalkingRoute({ date, events, active, shared, readOnly, incomplet
   }
 
   const mapped = events.length - route.missing;
+  const currentFirst = mode === "manual" ? arranged[0] : first;
+  const pickFirst = (id?: string) => void commit(mode === "votes" ? "votes" : "walk", [], id);
 
   return <div className={ui.route} aria-busy={saving}>
-    {events.length > 1 && <div className={ui.tools}>
-      {editable && (active || mode === "manual") ? <label className={ui.mode}>
-        <select value={mode} aria-label={t.change} disabled={saving} onChange={e => void commit(e.target.value as RouteMode)}>
-          <option value="walk">{t.walk}</option>
-          {active && <option value="votes">{t.popular}</option>}
-          {mode === "manual" && <option value="manual">{t.manual}</option>}
-        </select><ChevronDown size={15} aria-hidden/>
-      </label> : <span>{mode === "manual" ? t.manual : mode === "votes" ? t.popular : t.walk}</span>}
-      {editable && <button type="button" className={ui.edit} disabled={saving || walking.busy} onClick={() => {
-        setError(""); setDraft({ rows: arranged, original: active, ids });
-      }}><ArrowUpDown size={15} aria-hidden/>{t.edit}</button>}
-    </div>}
+    <div className={ui.tools}>
+      {editable ? <button className={ui.start} type="button" aria-haspopup="dialog" disabled={saving}
+        data-plan-first="" onClick={() => { setError(""); setDraft({ kind: "first", rows: events, original: active, ids }); }}>
+        <span>{t.first}</span><strong>{currentFirst?.venue || t.auto}</strong><ChevronDown size={17} aria-hidden/>
+      </button> : <div className={ui.start}><span>{t.first}</span><strong>{arranged[0].venue}</strong></div>}
+      <label className={ui.departure}>
+        <span>{t.departure}</span>
+        <select aria-label={t.departure} value={startNow && today !== date ? "" : departure}
+          onChange={e => { setNow(getBelgradeNow()); setDeparture(e.target.value); }}>
+          <option value="">{t.auto}</option>
+          {today === date && <option value="now">{t.now}</option>}
+          {Array.from({ length: 48 }, (_, i) => {
+            const time = clock(NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR * 60 + i * 30);
+            return <option key={time} value={time}>{time}</option>;
+          })}
+        </select>
+        <ChevronDown size={17} aria-hidden/>
+      </label>
+    </div>
     {!draft && error && <p className={styles.note} role="alert">{error}</p>}
+    <div className={ui.routeLayout} data-mapped={mapped > 0}>
+    <div className={ui.overview}>
     {mapped > 0 ? <>
       <div ref={map} className={ui.map}>
         <RouteMap label={t.mapLabel} unavailable={t.mapError} events={arranged} onSelect={select}
           paths={walking.paths} origin={origin} originLabel={t.here}/>
       </div>
       <div className={ui.summary}>
-        <button className={ui.origin} type="button" aria-pressed={!!origin} onClick={walking.toggleOrigin}
+        <button className={ui.origin} type="button" aria-pressed={!!origin} onClick={() => { setRequested(true); walking.toggleOrigin(); }}
           disabled={walking.locating} title={t.locateHint}>
           <LocateFixed size={15} aria-hidden/>{origin ? t.here : walking.locating ? t.locating : t.locate}
         </button>
@@ -160,25 +179,29 @@ export function WalkingRoute({ date, events, active, shared, readOnly, incomplet
             <strong><Footprints aria-hidden size={16}/>{distance(route.distanceMeters, locale)} · ≈ {route.walkMinutes} min</strong> : null}
         </span>
       </div>
-      {!origin && !walking.locating && <p className={styles.note}>
+      {!origin && !walking.locating && (walking.outside || (requested && walking.locationError)) && <p className={styles.note}>
         {walking.outside ? t.outside : walking.locationError} {t.notLocated}
       </p>}
       {walking.failed && <p className={styles.note} role="alert">{t.unavailable}{" "}
         <button type="button" onClick={walking.retry}>{copy.retry}</button>
       </p>}
       {!walking.failed && !walking.busy && walking.partial && <p className={styles.note}>{t.partial}</p>}
-      {!walking.busy && <MapsDirections events={arranged} origin={origin}/>}
+      {walking.busy ? <div className={ui.loadingLink}/> : <MapsDirections events={arranged} origin={origin}/>}
     </> : <p className={styles.note}>{t.noCoords}</p>}
-    <div className={ui.routeFooter}>
-      <details className={ui.details}>
-        <summary>{t.info}</summary>
-        <p>{shared && t.routeRule} {t.estimate} {t.locateHint} {mode === "votes" && t.voteRoute} {active && t.groupEdit}</p>
-        <a target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/fixthemap">{t.fixMap}</a>
-      </details>
-      {today === date && <button type="button" aria-pressed={startNow} onClick={() => {
-        setNow(getBelgradeNow()); setStartNow(!startNow);
-      }}>{startNow ? t.wholeDay : t.now}</button>}
     </div>
+    <div>
+    {events.length > 1 && <div className={ui.routeFooter}>
+      {editable && (active || mode === "manual") ? <label className={ui.mode}>
+        <select value={mode} aria-label={t.change} disabled={saving} onChange={e => void commit(e.target.value as RouteMode, [], first?._id)}>
+          <option value="walk">{t.walk}</option>
+          {active && <option value="votes">{t.popular}</option>}
+          {mode === "manual" && <option value="manual">{t.manual}</option>}
+        </select><ChevronDown size={15} aria-hidden/>
+      </label> : <span>{mode === "manual" ? t.manual : mode === "votes" ? t.popular : t.walk}</span>}
+      {editable && <button type="button" className={ui.edit} disabled={saving || walking.busy} onClick={() => {
+        setError(""); setDraft({ kind: "manual", rows: arranged, original: active, ids });
+      }}><ArrowUpDown size={15} aria-hidden/>{t.edit}</button>}
+    </div>}
     <ol className={ui.stops} aria-label={t.route}>
       {route.stops.map((stop, i) => {
         const { event, arrival, walkMinutes, distanceMeters, conflict } = stop;
@@ -197,11 +220,12 @@ export function WalkingRoute({ date, events, active, shared, readOnly, incomplet
             <span className={ui.num}>{i + 1}</span>
             <div className={ui.body}>
               <div className={ui.when}>
+                {event.venueId ? <LocalizedLink className={styles.eventTitle} prefetch={false}
+                  href={"/venues/" + event.venueId}>{event.venue}</LocalizedLink> : <strong>{event.venue}</strong>}
                 {eta && <b title={t.arrival}><span className="sr-only">{t.arrival} </span>≈ {eta}</b>}
-                {label !== eta && <span>{label}</span>}
               </div>
-              <LocalizedLink prefetch={false} href={"/events/" + event._id} className={styles.eventTitle}>{event.title}</LocalizedLink>
-              <p>{event.venue}</p>
+              <PlanPost event={event} className={ui.eventName}/>
+              {label !== eta && <p className={styles.address}>{label}</p>}
               {event.venueLocation && event.venueLocation !== event.venue && <p className={styles.address}>{event.venueLocation}</p>}
               {tally && <p className={ui.tally}><ThumbsUp size={13} aria-label={t.yes}/>{tally.up}
                 <ThumbsDown size={13} aria-label={t.no}/>{tally.down}</p>}
@@ -217,9 +241,30 @@ export function WalkingRoute({ date, events, active, shared, readOnly, incomplet
     {mapped > 0 && <button className={ui.edit} type="button" onClick={() => map.current?.scrollIntoView({block:"center"})}>
       <ArrowUp size={15} />{t.backToMap}
     </button>}
-    {draft && <PlanSheet title={t.edit} close={() => { if (!saving) { setDraft(undefined); setError(""); } }}>
+      <details className={ui.details}>
+        <summary>{t.info}</summary>
+        <p>{shared && t.routeRule} {t.estimate} {t.locateHint} {mode === "votes" && t.voteRoute} {active && t.groupEdit}</p>
+        <a target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/fixthemap">{t.fixMap}</a>
+      </details>
+    </div>
+    </div>
+    {draft && <PlanSheet title={draft.kind === "first" ? t.choose : t.edit} close={() => { if (!saving) { setDraft(undefined); setError(""); } }}>
       {active && <p className={styles.note}>{t.groupEdit}</p>}
-      <OrderEditor events={draft.rows} busy={saving || !!stale} problem={stale ? copy.stale : error} onSave={next => void commit("manual", next)} />
+      {draft.kind === "first" ? <>
+        <p className={styles.note}>{t.recalculate}</p>
+        <div className={ui.choices} role="group" aria-label={t.first} aria-busy={saving}>
+          <button type="button" aria-pressed={!currentFirst} disabled={saving || !!stale} onClick={() => pickFirst()}>
+            <strong>{t.auto}</strong>{!currentFirst && <Check size={18} aria-hidden/>}
+          </button>
+          {draft.rows.map(event => <button type="button" key={event._id} aria-pressed={currentFirst?._id === event._id}
+            disabled={saving || !!stale} onClick={() => pickFirst(event._id)}>
+            <span><strong>{event.venue}</strong><small>{event.title}</small></span>
+            <small>{timing(event, t, true)}</small>
+            {currentFirst?._id === event._id && <Check size={18} aria-hidden/>}
+          </button>)}
+        </div>
+        {(stale || error) && <p className={styles.note} role="alert">{stale ? copy.stale : error}</p>}
+      </> : <OrderEditor events={draft.rows} busy={saving || !!stale} problem={stale ? copy.stale : error} onSave={next => void commit("manual", next)} />}
     </PlanSheet>}
   </div>;
 }

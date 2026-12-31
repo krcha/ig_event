@@ -34,13 +34,11 @@ const publicEventUiSources = [
 ];
 
 assert.match(calendarSource,/data-calendar-mobile-event-row/);
-assert.match(calendarSource,/aria-label="Filteri"/);
-assert.match(calendarSource,/aria-expanded=\{filtersOpen\}/);
-assert.match(calendarSource,/aria-controls="events-extra-filters"/);
+assert.doesNotMatch(calendarSource, /SlidersHorizontal|CalendarVenueSelect\b|events-extra-filters|name="venue"/);
 const sessionFilterSource = readFileSync("components/calendar/calendar-session-filter.tsx", "utf8");
 assert.match(sessionFilterSource, /data-session-filter="true"/);
 assert.doesNotMatch(calendarSource + sessionFilterSource, /data-city-filter|CalendarCityFilter/);
-assert.match(calendarSource, /id="events-extra-filters" hidden=\{!filtersOpen\}/);
+assert.match(calendarSource, /<OpenNowFilter active=/);
 assert.match(calendarSource,/data-calendar-sort-select="true"/);
 assert.match(calendarSource,/sortAgendaEvents\(selectedDayAgendaEvents, selectedSortMode\)/);
 assert.match(calendarSource,/getNightlifeDefaultDateKey\(new Date\(now\)\)/);
@@ -49,7 +47,7 @@ assert.match(calendarSource,/selectOutingEvents\(loaded.events, view\)/);
 assert.match(calendarSource,/dateKeyToLocalNoonDate\(todayKey\)/);
 assert.match(calendarSource,/EventMetaRow/);
 assert.match(calendarSource,/<CalendarScrollRestoration \/>/);
-assert.match(calendarSource,/data-calendar-event-link="true"/);
+assert.doesNotMatch(calendarSource,/data-calendar-event-link="true"/);
 assert.match(eventDetailSource,/EventCalendarBackLink/);
 assert.match(calendarScrollRestorationSource,/restoreCalendarScrollPosition/);
 assert.match(calendarScrollRestorationSource,/window.history.scrollRestoration = "manual"/);

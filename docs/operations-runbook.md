@@ -1070,14 +1070,15 @@ Minimum monitoring:
 - OpenAI dashboard for model usage and spend.
 - Clerk dashboard for auth errors and production domain configuration.
 
-Paid Instagram acquisition starts with `basicData`. By default the cutoff is
-at most 24 hours old with `skipPinnedPosts=true`. A newer persisted per-handle
-watermark can narrow the request. To include recent pins for specific accounts,
-set `APIFY_DAILY_PINNED_HANDLES` on web to a comma-separated list of handles.
-This applies only to accounts already selected for durable daily Apify ingestion
-with recovery enabled and the `include_recent` policy. It allows up to 48 hours
-to cover delays between runs, trimming the extra day after the latest saved
-post. Post limits and charge caps stay unchanged. Clear it to restore defaults. Older `CRON_DAYS_BACK`, manual `daysBack`,
+Paid Instagram acquisition starts with `basicData`. Each daily batch freezes
+`ingestionRuns.dailyWindowStart` once at admission for all eligible profiles.
+All get one profile check, six results at most, and recent pins are included.
+The cutoff is 24 hours before admission or the previous dispatch if earlier.
+New paid requests never extend beyond 48 hours. A recovered dataset uses its
+accepted cutoff. The old `APIFY_DAILY_PINNED_HANDLES` setting is ignored and
+can be removed. No change to the timer or existing paid budgets is needed.
+Manual, canary and catch-up Apify requests retain their 24-hour ceiling with
+`skipPinnedPosts=true`. Older `CRON_DAYS_BACK`, manual `daysBack`,
 `noAgeCutoff` and stale detailed-data/pinned-post environment overrides cannot
 widen this paid boundary. Existing dataset imports and saved-source replay are
 the way to process historical data without starting another paid actor.

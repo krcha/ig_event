@@ -377,10 +377,13 @@ export function buildApifyInstagramScrapeRequest(options: {
   const parsedOnlyPostsNewerThan = options.onlyPostsNewerThan
     ? Date.parse(options.onlyPostsNewerThan)
     : Number.NaN;
-  const cutoffMs = Math.max(
-    (options.nowMs ?? Date.now()) - APIFY_RECENT_WINDOW_MS * (options.dailyPinCoverage ? 2 : 1),
-    Number.isFinite(parsedOnlyPostsNewerThan) ? parsedOnlyPostsNewerThan : Number.NEGATIVE_INFINITY,
-  );
+  const nowMs = options.nowMs ?? Date.now();
+  const dailyStart = nowMs - APIFY_RECENT_WINDOW_MS;
+  // Only an explicit daily batch boundary may extend the base day. A
+  // missing boundary (including a mixed-version rollout) never buys 48h.
+  const cutoffMs = Number.isFinite(parsedOnlyPostsNewerThan)
+    ? Math.max(dailyStart - (options.dailyPinCoverage ? APIFY_RECENT_WINDOW_MS : 0), parsedOnlyPostsNewerThan)
+    : dailyStart;
   const onlyPostsNewerThan = new Date(cutoffMs).toISOString();
 
   return {
@@ -989,6 +992,45 @@ export function mergeApifyPostDetails(
   return merged;
 }
 
+// Apify can return the same post under a reel URL and a /p/ URL. Collapse
+// those before selecting the newest posts or paying for missing slides.
+function uniqueBasicPosts(rows: ApifyInstagramItem[]): ApifyInstagramItem[] {
+  const sources = new Map<string, ApifyInstagramItem>();
+  for (const row of rows) {
+    const postId = buildPostId(row);
+    if (!postId) continue;
+    const key = JSON.stringify([postId, canonicalInstagramPostCode(buildPostUrl(row))]);
+    const previous = sources.get(key);
+    if (!previous) {
+      sources.set(key, row);
+      continue;
+    }
+    const previousNeedsDetails = needsApifyPostDetails(previous);
+    const rowNeedsDetails = needsApifyPostDetails(row);
+    if (previousNeedsDetails === rowNeedsDetails) {
+      // A cover may satisfy the single-image contract even though another
+      // permalink has all slides. Upgrade only when the identities agree.
+      if (!rowNeedsDetails && resolvePostType(previous) !== "sidecar" && resolvePostType(row) === "sidecar") {
+        try {
+          sources.set(key, mergeApifyPostDetails(previous, row));
+        } catch {
+          // A conflicting alias cannot replace the first complete source.
+        }
+      }
+      continue;
+    }
+    const [incomplete, complete] = previousNeedsDetails ? [previous, row] : [row, previous];
+    try {
+      // Reuse the normal detail checks, including declared count and known
+      // child order. Conflicting data must still go through paid verification.
+      sources.set(key, mergeApifyPostDetails(incomplete, complete));
+    } catch {
+      sources.set(key, incomplete);
+    }
+  }
+  return [...sources.values()];
+}
+
 export function selectLatestOriginalNonPinnedPost(
   posts: InstagramScrapedPost[],
   options: {
@@ -1479,10 +1521,10 @@ export async function scrapeInstagramAccount(
       options.onProviderSignal?.("profile_identity_unconfirmed");
       options.onAcquisitionIssue?.({ reason: "provider_error_row" });
     }
-    const selected = normalizeInstagramCollection(freshItems, target, apifyOptions, requestSettings, cutoffMs, basic.items.length, true);
+    const uniqueFresh = uniqueBasicPosts(freshItems);
+    const selected = normalizeInstagramCollection(uniqueFresh, target, apifyOptions, requestSettings, cutoffMs, basic.items.length, true);
     const selectedKeys = new Set(selected.map((post) => `${post.postId}::${post.instagramPostUrl}`));
-    const candidates = freshItems.filter((item) => selectedKeys.has(`${buildPostId(item)}::${buildPostUrl(item)}`));
-    const uniqueCandidates = [...new Map(candidates.map((item) => [`${buildPostId(item)}::${buildPostUrl(item)}`, item])).values()];
+    const uniqueCandidates = uniqueFresh.filter((item) => selectedKeys.has(`${buildPostId(item)}::${buildPostUrl(item)}`));
     const hydrationCandidates = uniqueCandidates.filter(needsApifyPostDetails);
     const readFollowerObservation = (items: ApifyInstagramItem[], run: ApifyActorRun) => {
       if (!options.onFollowerObservation) return;
@@ -1563,6 +1605,7 @@ export async function scrapeInstagramAccount(
       if (details) followerObservation ??= readFollowerObservation(details.items.filter((item) => item && hydratedIds.has(buildPostId(item))), details.run);
     }
     if (followerObservation) options.onFollowerObservation?.(followerObservation);
+    if (hydrationCandidates.length === 0) return selected;
     return normalizeInstagramCollection(completeItems, target, apifyOptions, requestSettings, cutoffMs, basic.items.length, true);
   } finally {
     clearTimeout(abortTimer);

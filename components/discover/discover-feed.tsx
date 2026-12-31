@@ -1,6 +1,6 @@
 "use client";
 
-import { OpenNowFilter, type OpenNowFilterProps } from "@/components/calendar/open-now-filter";
+import { EventPostButton } from "@/components/calendar/event-post-button";
 import { OpenNowStatus } from "@/components/events/open-now-status";
 import { LiveDayIndicator } from "@/components/events/live-day-indicator";
 import type { CityFilter } from "@/lib/events/event-city";
@@ -13,7 +13,7 @@ import { eventNoun } from "@/lib/i18n/display";
 
 import { LocalizedLink as Link } from "@/components/i18n/public-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ExternalLink, Instagram, Search, Sparkles } from "lucide-react";
+import { Instagram, Search, Sparkles } from "lucide-react";
 import {
   EventCategoryPill,
   EventDayPeriodChip,
@@ -91,7 +91,7 @@ type DiscoverFeedProps = {
   pagination: DiscoverPagination;
   revision: string;
   selectedDate: string;
-  hoursFilter: OpenNowFilterProps;
+  openNow: boolean;
   possibleEventIds: string[];
   subline: string;
 };
@@ -165,7 +165,9 @@ function DiscoverPost({ event, possible }: { event: DiscoverFeedEvent; possible:
 
   return (
     <article className={styles.post} data-discover-post="true" aria-label={event.title} onFocus={()=>setInspected(true)} onPointerEnter={()=>setInspected(true)}>
-      <Link aria-label={`Open details for ${event.title}`} className={styles.posterLink} href={`/events/${event._id}`} prefetch={false}>
+      <EventPostButton aria-label={`Open details for ${event.title}`} className={styles.posterLink}
+        eventId={event._id} title={event.title} venue={event.venue} venueId={event.venueId}
+        venueLatitude={event.venueLatitude} venueLongitude={event.venueLongitude} date={event.date} time={time.label} snapshot={event}>
         {imageUrl && !imageFailed ? <ResponsiveEventImage alt={event.title} className={styles.poster} data-discover-image-source="event-proxy" fill loading="lazy" media="(min-width: 48rem)" onError={() => setImageFailed(true)} sizes="(max-width: 1024px) 25vw, (max-width: 1536px) 24vw, 350px" src={imageUrl} version={getDiscoverImageVersion(event)} /> : <span className={styles.missingImage}><Sparkles aria-hidden="true" size={30} /><span>{event.title}</span><span><PublicText text={imageFailed ? "Poster unavailable." : "Image pending for this post."} /></span></span>}
         <div className={styles.overlay} data-discover-hover-details="true">
           <div className={styles.eventInfo}>
@@ -176,10 +178,9 @@ function DiscoverPost({ event, possible }: { event: DiscoverFeedEvent; possible:
             {possible ? <OpenNowStatus eventId={event._id} state="possible" /> : null}
             <EventMetaChips event={event} />
             {instagramCaption ? <p className={styles.caption} data-discover-caption-source="instagram" lang="und">{instagramCaption}</p> : <p className={styles.caption} data-discover-caption-source="missing">{handleLabel}<PublicText text={" · caption unavailable from Instagram"} /></p>}
-            <span className={styles.openDetails}><PublicText text={"Event details "} /><ExternalLink aria-hidden="true" size={14} /></span>
           </div>
         </div>
-      </Link>
+      </EventPostButton>
       <div className={styles.saveAction} data-discover-save-action="true"><SaveEventButton eventId={event._id} event={event} eventTitle={event.title} variant="icon" /></div>
       {event.instagramPostUrl ? <LocalizedElement as="a" aria-label={`Open ${event.title} on Instagram`} className={styles.sourceAction} href={event.instagramPostUrl} rel="noreferrer" target="_blank"><Instagram aria-hidden="true" size={16} /></LocalizedElement> : null}
     </article>
@@ -212,14 +213,14 @@ export function DesktopDiscoverFeed({
   pagination,
   revision,
   selectedDate,
-  hoursFilter,
+  openNow,
   possibleEventIds,
   subline,
 }: DiscoverFeedProps) {
   const locale = useLocale();
   const location = useUserLocation();
   const possible = useMemo(() => new Set(possibleEventIds), [possibleEventIds]);
-  const open = hoursFilter.active ? "now" : "all";
+  const open = openNow ? "now" : "all";
   const [sort,setSort] = useState<"recommended"|"distance">("recommended");
   const {memory,ready}=useTaste();
   const order=useRef<string[]>([]);
@@ -338,7 +339,6 @@ export function DesktopDiscoverFeed({
             <LocalizedElement as="nav" aria-label="Discover dates" className={styles.dates}>
               {dateTabs.map(tab => <LocalizedElement as="a" aria-current={tab.active ? "date" : undefined} className={styles.date} href={tab.href} key={tab.href}><strong><PublicText text={tab.label} /></strong><span><PublicText text={tab.sublabel} /></span></LocalizedElement>)}
             </LocalizedElement>
-            <OpenNowFilter {...hoursFilter} appearance="discover" />
             <label className={styles.sort}><span className="sr-only"><PublicText text="Sortiranje događaja" /></span>
               <LocalizedElement as="select" aria-label="Sortiranje događaja" data-discover-sort="true" value={sort} onChange={event=>{const next=event.target.value as "recommended"|"distance";setSort(next);if(next==="distance" && !location.position)location.requestLocation();}}>
                 <option value="recommended"><PublicText text="Preporučeno" /></option>

@@ -2,7 +2,7 @@
   position: relative;
   isolation: isolate;
   width: 100%;
-  height: clamp(220px, 34svh, 310px);
+  height: clamp(184px, 27svh, 290px);
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 16px;
@@ -10,6 +10,9 @@
   font-variant-numeric: tabular-nums;
 }
 
+@media (min-width: 860px) {
+  .frame { height: clamp(290px, 39svh, 455px); }
+}
 .frame .map {
   position: absolute;
   inset: 0;

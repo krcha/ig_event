@@ -15,11 +15,12 @@ const result = v.union(
   v.object({
     date: v.string(), ids: v.array(v.id("events")), version: v.number(), canEdit: v.boolean(),
     mode: v.optional(mode), order: v.optional(v.array(v.id("events"))),
+    firstId: v.optional(v.id("events")),
     votes: v.optional(v.record(v.id("events"), v.object({ up: v.number(), down: v.number(), mine: vote }))),
   }),
 );
 
-type Plan = Pick<Doc<"sharedPlans">, "date" | "ids" | "version" | "order" | "mode" | "ballots">;
+type Plan = Pick<Doc<"sharedPlans">, "date" | "ids" | "version" | "order" | "mode" | "ballots" | "firstId">;
 type Ballots = NonNullable<Plan["ballots"]>;
 type Vote = -1 | 0 | 1;
 
@@ -27,7 +28,7 @@ type Vote = -1 | 0 | 1;
 // this module, and a view-only credential cannot probe personal choices.
 function publicPlan(plan: Plan, canEdit: boolean, voterHash?: string) {
   const { date, ids, version, ballots = [] } = plan;
-  const base = { date, ids, version, canEdit };
+  const base = { date, ids, version, canEdit, ...(plan.firstId && { firstId: plan.firstId }) };
   if (!voterHash && !ballots.length && !plan.mode) return base;
   const votes: Record<string, { up: number; down: number; mine: Vote }> = {};
   for (const id of ids) votes[id] = { up: 0, down: 0, mine: 0 };
@@ -43,6 +44,10 @@ function publicPlan(plan: Plan, canEdit: boolean, voterHash?: string) {
     }
   }
   return { ...base, votes, mode: plan.mode ?? "walk", ...(plan.mode === "manual" ? { order: plan.order } : {}) };
+}
+
+function onRoute(ballots: Ballots, id: Id<"events">) {
+  return ballots.reduce((net, row) => net + Number(row.up.includes(id)) - Number(row.down.includes(id)), 0) > 0;
 }
 
 function setVote(ballots: Ballots, voterHash: string, id: Id<"events">, value: Vote) {
@@ -98,9 +103,10 @@ export const create = mutation({
     serviceSecret: v.string(), date: v.string(), ids: v.array(v.string()),
     creatorDigest: v.string(), viewHash: v.string(), editHash: v.string(),
     voterHash: v.optional(v.string()), mode: v.optional(v.literal("manual")),
+    firstId: v.optional(v.string()),
   },
   returns: result,
-  handler: async (ctx, { serviceSecret, date, ids, creatorDigest, viewHash, editHash, voterHash, mode }) => {
+  handler: async (ctx, { serviceSecret, date, ids, creatorDigest, viewHash, editHash, voterHash, mode, firstId }) => {
     await requireService(ctx, serviceSecret);
     const today = getPublicTodayKey();
     if (!validPlanDate(date) || date < today || !validPlanIds(ids) || viewHash === editHash ||
@@ -111,12 +117,15 @@ export const create = mutation({
     if (recent.length >= 20) return "limited" as const;
     const approved = await publicIds(ctx, date, ids);
     if (!approved) return "unavailable" as const;
+    const first = approved.find(id => id === firstId);
+    if (firstId !== undefined && (!first || !voterHash || mode === "manual")) return "invalid" as const;
 
     // Reads enforce expiry immediately. Reclaim a bounded batch as new plans arrive.
     const expired = await ctx.db.query("sharedPlans")
       .withIndex("by_expiresOn", q => q.lte("expiresOn", today)).take(8);
     for (const row of expired) await ctx.db.delete(row._id);
     const plan: Plan = { date, ids: approved, version: 1 };
+    if (first) plan.firstId = first;
     if (mode === "manual") {
       plan.mode = mode;
       plan.order = approved;
@@ -146,9 +155,10 @@ export const change = mutation({
     serviceSecret: v.string(), tokenHash: v.string(), version: v.number(), voterHash: v.optional(v.string()),
     action: v.union(v.literal("add"), v.literal("remove"), v.literal("vote"), v.literal("order")),
     id: v.optional(v.string()), value: v.optional(vote), mode: v.optional(mode), ids: v.optional(v.array(v.string())),
+    firstId: v.optional(v.string()),
   },
   returns: result,
-  handler: async (ctx, { serviceSecret, tokenHash, action, id, version, voterHash, value, mode, ids }) => {
+  handler: async (ctx, { serviceSecret, tokenHash, action, id, version, voterHash, value, mode, ids, firstId }) => {
     await requireService(ctx, serviceSecret);
     if ((voterHash !== undefined && !digest.test(voterHash)) || !Number.isSafeInteger(version) || version < 1) {
       return "invalid" as const;
@@ -161,6 +171,9 @@ export const change = mutation({
     const ballots = plan.ballots ?? [];
     if (action === "order") {
       if (!voterHash || !mode || !ids) return "invalid" as const;
+      const first = plan.ids.find(item => item === firstId);
+      if (firstId !== undefined && (!first || mode === "manual" || !onRoute(ballots, first))) return "invalid" as const;
+      if (first !== plan.firstId) patch.firstId = first;
       if (mode === "manual") {
         if (!exactOrder(ids, plan.ids)) return "invalid" as const;
         if (plan.mode !== mode || ids.some((item, i) => item !== plan.order?.[i])) {
@@ -181,6 +194,7 @@ export const change = mutation({
         if (!member) return "unavailable" as const;
         const next = setVote(ballots, voterHash, eventId, value);
         if (next !== ballots) patch.ballots = next;
+        if (eventId === plan.firstId && !onRoute(next, eventId)) patch.firstId = undefined;
       } else if (action === "add" && !member) {
         if (plan.ids.length >= MAX_PLAN_EVENTS) return "limited" as const;
         if (!await publicIds(ctx, plan.date, [eventId])) return "unavailable" as const;
@@ -190,6 +204,7 @@ export const change = mutation({
       } else if (action === "remove" && member) {
         // Even a withdrawn listing must remain removable from a plan.
         patch.ids = plan.ids.filter(item => item !== eventId);
+        if (eventId === plan.firstId) patch.firstId = undefined;
         if (plan.mode === "manual") patch.order = (plan.order ?? plan.ids).filter(item => item !== eventId);
         if (ballots.length) patch.ballots = ballots.map(({ voterHash, up, down }) => ({
           voterHash, up: up.filter(item => item !== eventId), down: down.filter(item => item !== eventId),

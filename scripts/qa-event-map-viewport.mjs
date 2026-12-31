@@ -11,9 +11,11 @@ const code = ts.transpileModule(readFileSync("components/maps/event-location-map
 const center = [44.8125, 20.4612];
 function element() {
   const attributes = new Map();
+  const listeners = new Map();
   return {
     style: {}, dataset: {}, classList: { toggle() {} },
-    append() {}, addEventListener() {}, removeAttribute: key => attributes.delete(key),
+    append() {}, addEventListener: (key, fn) => listeners.set(key, fn),
+    click: () => listeners.get("click")?.(), removeAttribute: key => attributes.delete(key),
     setAttribute: (key, value) => attributes.set(key, value), getAttribute: key => attributes.get(key),
     querySelector: () => null, contains: () => false, focus() {},
   };
@@ -24,12 +26,13 @@ function find(tree, predicate) {
   return predicate(tree) ? tree : find(tree.props?.children, predicate);
 }
 const locations = [
-  { id: "belgrade", name: "Belgrade venue", latitude: 44.81, longitude: 20.46, events: [] },
+  { id: "belgrade", name: "Belgrade venue", latitude: 44.81, longitude: 20.46, venueId: "club",
+    events: [{ _id: "concert", title: "Show", venue: "Belgrade venue", venueId: "club", date: "2026-12-31" }] },
   { id: "novi-sad", name: "Novi Sad venue", latitude: 45.2671, longitude: 19.8335, events: [] },
 ];
 for (const desktop of [false, true]) for (const pins of [[], locations]) {
   let refsCursor = 0, stateCursor = 0, effects = [];
-  const refs = [], states = [], markers = [], views = [], viewportListeners = new Set();
+  const refs = [], states = [], markers = [], views = [], elements = [], viewportListeners = new Set();
   let initialOptions, removed = false, locationFix;
   let fitSelection = false, fitted, city;
   const viewport = { matches: desktop, addEventListener: (_type, cb) => viewportListeners.add(cb), removeEventListener: (_type, cb) => viewportListeners.delete(cb) };
@@ -75,6 +78,7 @@ for (const desktop of [false, true]) for (const pins of [[], locations]) {
     "@/lib/events/event-session": { getEventSessionLabel: () => "" },
     "@/lib/events/event-time-presentation": { resolveEventTimePresentation: () => ({ label: "Unknown" }) },
     "@/components/events/open-now-status": { OPEN_NOW_POSSIBLE_LABEL: "Possible" },
+    "@/components/calendar/event-post-button": { EventPostViewer: "poster" },
     "@/lib/utils": { cn: (...values) => values.filter(Boolean).join(" ") },
     "@/components/i18n/public-text": { LocalizedElement: "localized-element", PublicText: ({ text }) => text ? publicText("en", text) : "" },
     "@/i18n/client": { useLocale: () => "en" },
@@ -87,7 +91,7 @@ for (const desktop of [false, true]) for (const pins of [[], locations]) {
   new Function("require", "exports", "module", "window", "document", "navigator", "ResizeObserver", code)(
     name => { assert.ok(name in imports, `Unexpected map QA import ${name}`); return imports[name]; }, compiled.exports, compiled,
     { matchMedia: query => query.includes("1024px") ? viewport : { matches: true } },
-    { createElement: element },
+    { createElement(tag) { const node = { tag, ...element() }; elements.push(node); return node; } },
     { geolocation: { watchPosition(fix) { locationFix = fix; return 1; }, clearWatch() {} } },
     class { observe() {} disconnect() {} },
   );
@@ -107,6 +111,19 @@ for (const desktop of [false, true]) for (const pins of [[], locations]) {
   assert.equal(find(tree, node => node.props?.role === "status")?.props.children, "", "The map must finish initializing.");
   const reset = find(tree, node => node.props?.["aria-label"] === "Reset map to Belgrade");
   assert.ok(reset, "The ready map exposes its city reset.");
+  if (pins.length) {
+    const trigger = elements.find(node => node.dataset.postTrigger === "concert");
+    assert.equal(trigger.tag, "button");
+    assert.equal(trigger.getAttribute("aria-haspopup"), "dialog");
+    assert.ok(elements.some(node => node.tag === "a" && node.href === localizeHref("/venues/club", "en")));
+    trigger.click();
+    const viewer = find(render(), node => node.type === "poster");
+    assert.equal(viewer.props.eventId, "concert");
+    assert.equal(viewer.props.returnFocus.current, trigger);
+    viewer.props.onClose();
+    assert.equal(find(render(), node => node.type === "poster"), undefined);
+    assert.equal(views.length, 1);
+  }
   map.setView([45.2671, 19.8335], 8);
   reset.props.onClick();
   assert.deepEqual(views.at(-1), { point: center, zoom: 14 });

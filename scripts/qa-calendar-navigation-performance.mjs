@@ -107,13 +107,8 @@ function nodes(tree, predicate) {
 }
 
 {
-  const ui = { filtersOpen: false, setFiltersOpen: open => { ui.filtersOpen = open; } };
-  const provider = { useEventsUi: () => ui };
-  const params = new URLSearchParams("sort=popularity&open=now");
   const { EventsToolbar } = compile("components/calendar/events-toolbar.tsx", {
-    "./events-ui-provider": provider,
     "./auto-apply-filter-form": components,
-    "next/navigation": { useSearchParams: () => params },
     react: { useEffect() {}, useState: value => [value, () => {}], useRef: current => ({ current }) },
   });
   const { CalendarSessionFilter } = compile("components/calendar/calendar-session-filter.tsx", {});
@@ -122,12 +117,10 @@ function nodes(tree, predicate) {
     assert.equal(nodes(filter, node => node.props?.["data-session-filter"])[0].props.value, "matinee");
     assert.equal(nodes(filter, node => node.props?.["data-city-filter"]).length, 0);
   }
-  for (const expanded of [false, true, false]) {
+  {
     const toolbar = EventsToolbar({ sortMode: "popularity", openNowActive: true, openNowHref: "/", refreshAt: null });
-    const toggle = nodes(toolbar, node => node.props?.["aria-controls"])[0];
-    assert.equal(toggle.props["aria-expanded"], expanded);
-    assert.equal(Boolean(toggle.props["data-filters-active"]), params.has("venue"));
-    assert.equal(nodes(toolbar, node => node.props?.id === toggle.props["aria-controls"])[0].props.hidden, !expanded);
+    assert.equal(nodes(toolbar, node => node.props?.["aria-controls"]).length, 0, "No extra filters menu");
+    assert.equal(nodes(toolbar, node => node.props?.["data-calendar-mobile-search-input"]).length, 1);
     const openNow = nodes(toolbar, node => node.type === "OpenNowFilter");
     assert.equal(openNow.length, 1);
     assert.equal(openNow[0].props.selectedSort, "popularity");
@@ -135,10 +128,9 @@ function nodes(tree, predicate) {
     assert.equal(nodes(toolbar, node => node.type === "OutingTimeFilter").length, 0, "Only one time toggle.");
     const sort = nodes(toolbar, node => node.props?.["data-calendar-sort-select"])[0];
     assert.deepEqual(nodes(sort, node => node.type === "option").map(node => node.props.value), ["time", "popularity", "venue", "distance"]);
-    assert.equal(nodes(toolbar, node => node.type === "CalendarVenueSelect").length, Number(expanded));
+    assert.equal(nodes(toolbar, node => node.type === "CalendarVenueSelect").length, 0);
     assert.equal(nodes(toolbar, node => node.props?.["data-city-filter"]).length, 0);
-    if (expanded) params.set("venue", "id:club");
-    toggle.props.onClick();
+
   }
 }
 

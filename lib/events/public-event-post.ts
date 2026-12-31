@@ -9,6 +9,8 @@ export type PublicEventPostPreview = {
   eventId: string;
   title: string;
   venue: string;
+  venueLatitude?: number;
+  venueLongitude?: number;
   instagramHandle: string | null;
   instagramPostUrl: string | null;
   imageUrl: string | null;
@@ -20,6 +22,8 @@ export type PublicEventPostRecord = {
   _id: string;
   title: string;
   venue: string;
+  venueLatitude?: number;
+  venueLongitude?: number;
   status: string;
   description?: string | null;
   sourceCaption?: string | null;
@@ -107,6 +111,9 @@ function projectPublicEventPost(
     eventId: event._id,
     title: event.title,
     venue: event.venue,
+    ...(typeof event.venueLatitude === "number" && Math.abs(event.venueLatitude) <= 90 &&
+        typeof event.venueLongitude === "number" && Math.abs(event.venueLongitude) <= 180
+      ? { venueLatitude: event.venueLatitude, venueLongitude: event.venueLongitude } : {}),
     instagramHandle: null,
     instagramPostUrl: sourceUrl,
     imageUrl: hasDiscoverImageSource(imageEvent, post) ? buildDiscoverImageUrl(event) : null,

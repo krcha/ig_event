@@ -242,7 +242,8 @@ assert.match(calendarSource,/data-calendar-time-band-visible-count="true"/);
 assert.match(calendarSource,/data-calendar-event-id=\{event._id\}/);
 assert.match(calendarSource,/timeStatus: event.timeStatus/);
 assert.match(calendarSource,/event.timeStatus !== "unknown"/);
-assert.match(postPreviewSource,/data-calendar-event-link="true"/);
+assert.match(postPreviewSource,/<EventPosterDialog[^>]*venueLatitude=/);
+assert.doesNotMatch(postPreviewSource, /data-calendar-event-link="true"/);
 assert.doesNotMatch(readFileSync("components/calendar/calendar-agenda.tsx", "utf8"),/<details|line-clamp/,"A matching event must remain reachable without a venue disclosure.");
 assert.ok(
   kindToggleSource.includes(

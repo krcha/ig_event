@@ -14,6 +14,7 @@ import type { EventMapLocation } from "@/lib/events/event-map";
 import { getEventSessionLabel } from "@/lib/events/event-session";
 import { resolveEventTimePresentation } from "@/lib/events/event-time-presentation";
 import { OPEN_NOW_POSSIBLE_LABEL } from "@/components/events/open-now-status";
+import { EventPostViewer } from "@/components/calendar/event-post-button";
 import { cn } from "@/lib/utils";
 import { loadLeaflet } from "@/lib/maps/leaflet-loader";
 import "leaflet/dist/leaflet.css";
@@ -60,6 +61,9 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
   const [tilesUnavailable, setTilesUnavailable] = useState(false);
   const [locationStatus, setLocationStatus] = useState<"idle" | "locating" | "ready" | "error">("idle");
   const [locationMessage, setLocationMessage] = useState("");
+  const [postId, setPostId] = useState<string>();
+  const postTrigger = useRef<HTMLButtonElement>(null);
+  const post = postId ? mapLocations.flatMap(location => location.events).find(event => event._id === postId) : undefined;
 
   useEffect(() => {
     let cancelled = false;
@@ -233,12 +237,29 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
             eventTitle.className = "event-map-popup-event-title";
             const session = getEventSessionLabel(event);
             eventTitle.textContent = session ? `${event.title} \u00b7 ${session}` : event.title;
-            const eventLink = document.createElement("a");
-            eventLink.className = "event-map-popup-event-venue";
-            eventLink.href = localizeHref(`/events/${encodeURIComponent(event._id)}`, locale);
-            eventLink.textContent = event.venue;
-            eventLink.setAttribute("aria-label", `${event.venue}: open ${event.title}, ${time.label}${session ? `, ${session}` : ""}`);
-            eventRow.append(eventTime, eventTitle, eventLink);
+            const showPost = document.createElement("button");
+            showPost.type = "button";
+            showPost.className = "block min-h-11 w-full cursor-pointer text-left focus-visible:outline-primary";
+            showPost.dataset.postTrigger = event._id;
+            showPost.setAttribute("aria-haspopup", "dialog");
+            showPost.append(eventTime, eventTitle);
+            showPost.addEventListener("click", () => {
+              postTrigger.current = showPost;
+              setPostId(event._id);
+            });
+            eventRow.append(showPost);
+            const venueId = event.venueId ?? entry.location.venueId;
+            if (venueId) {
+              const venue = document.createElement("a");
+              venue.className = "event-map-popup-event-venue";
+              venue.href = localizeHref(`/venues/${encodeURIComponent(venueId)}`, locale);
+              venue.textContent = event.venue;
+              eventRow.append(venue);
+            } else {
+              const name = document.createElement("span");
+              name.textContent = event.venue;
+              eventRow.append(name);
+            }
             if (possibleIds.has(event._id)) {
               const possibleLabel = document.createElement("p");
               possibleLabel.className = "mt-1 rounded-md bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-medium leading-4 text-amber-200";
@@ -352,7 +373,7 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
             const selected = group.find((entry) => popupButtons.get(entry.location.id)?.getAttribute("aria-pressed") === "true");
             popupButtons.get((selected ?? group[0]).location.id)?.focus({ preventScroll: true });
           } else {
-            mobileEvents.querySelector<HTMLAnchorElement>("a")?.focus({ preventScroll: true });
+            mobileEvents.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
           }
         });
         marker.on("popupclose", () => {
@@ -430,6 +451,10 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
   return (
     <div className={cn("event-map-shell relative isolate h-full min-w-0 overflow-hidden rounded-[1.25rem] border border-border lg:h-auto", className)}>
       <LocalizedElement as="div" aria-label="Event locations. Use arrow keys to pan and plus or minus to zoom." className="event-location-map h-full w-full lg:h-[620px]" ref={containerRef} />
+      {post && <EventPostViewer key={post._id} eventId={post._id} title={post.title} snapshot={post}
+        venue={post.venue} venueId={post.venueId} date={post.date} venueLatitude={post.venueLatitude} venueLongitude={post.venueLongitude}
+        time={post.timeStatus === "unknown" ? undefined : post.displayTimeLabel ?? post.time}
+        returnFocus={postTrigger} onClose={() => setPostId(undefined)} />}
       {status === "loading" || status === "failed" ? (
         <div className="pointer-events-none absolute inset-0 z-[500] flex items-center justify-center bg-card/90 px-6 text-center">
           <div>

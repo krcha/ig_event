@@ -10,16 +10,18 @@ import {
   DesktopDiscoverFeed,
 } from "@/components/discover/discover-feed";
 import { MobileDiscover } from "@/components/discover/mobile-discover";
-import { getOutingView } from "@/lib/events/outing-visibility";
+import { getDiscoverView } from "@/lib/events/outing-visibility";
 import { loadDiscoverEventsPage } from "@/lib/discover/feed-page";
 import { cityLabel, type CityFilter } from "@/lib/events/event-city";
 import { getSelectedCity } from "@/lib/events/selected-city-server";
 import { getDiscoverPageCopy } from "@/lib/discover/page-copy";
 import { DISCOVER_SCOPES, type DiscoverScope } from "@/lib/discover/swipe-session";
+import { DiscoverRefresh } from "@/components/discover/discover-refresh";
+import { localMidnight } from "@/lib/analytics/model";
 import DiscoverLoading from "./loading";
 import {
   addDaysToDateKey,
-  getNightlifeDefaultDateKey,
+  getCalendarDateKeyInTimeZone,
   parseDateKeyToUtcNoon,
 } from "@/lib/events/nightlife-date";
 
@@ -41,8 +43,8 @@ export async function generateMetadata({ searchParams }: DiscoverPageProps): Pro
   const city = await getSelectedCity(resolvedSearchParams?.city);
   const hasDateFilter = Boolean(Array.isArray(resolvedSearchParams?.date) ? resolvedSearchParams.date[0] : resolvedSearchParams?.date);
   const hasPageFilter = normalizeRequestedPage(resolvedSearchParams?.page) > 1;
-  const today = getNightlifeDefaultDateKey();
-  const selectedDate = resolvedSearchParams?.open === "now" ? today : normalizeRequestedDate(resolvedSearchParams?.date, today);
+  const today = getCalendarDateKeyInTimeZone();
+  const selectedDate = normalizeRequestedDate(resolvedSearchParams?.date, today);
   const { title, description } = getDiscoverPageCopy(selectedDate, today, locale, city);
   return localizedMetadata({ locale, path: "/discover", title, description, index: !hasDateFilter && !hasPageFilter && !resolvedSearchParams?.city && !resolvedSearchParams?.open });
 }
@@ -131,10 +133,8 @@ export default async function DiscoverPage({ searchParams }: DiscoverPageProps) 
   const resolvedSearchParams = await searchParams;
   const city = await getSelectedCity(resolvedSearchParams?.city);
   const now = Date.now();
-  const today = getNightlifeDefaultDateKey(new Date(now));
-  const requestedOpen = resolvedSearchParams?.open;
-  const view = getOutingView(now, normalizeRequestedDate(resolvedSearchParams?.date, today),
-    Array.isArray(requestedOpen) ? requestedOpen[0] : requestedOpen);
+  const today = getCalendarDateKeyInTimeZone(new Date(now));
+  const view = getDiscoverView(now, normalizeRequestedDate(resolvedSearchParams?.date, today));
   const { selectedDate } = view;
   const open = view.openNowActive ? "now" : "all";
   const requestedPage = normalizeRequestedPage(resolvedSearchParams?.page);
@@ -151,17 +151,14 @@ export default async function DiscoverPage({ searchParams }: DiscoverPageProps) 
     possibleEventIds,
     refreshAt,
   } = await loadDiscoverEventsPage(selectedDate, requestedPage, city, view);
-  const hoursFilter = {
-    active: view.openNowActive, refreshAt,
-    href: buildDiscoverPageHref({ city, date: today, page: 1, today, open: view.openNowActive ? "all" : "now" }),
-  };
   const authEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
   return (
     <>
+      <DiscoverRefresh today={today} selectedDate={selectedDate} refreshAt={refreshAt}
+        midnight={localMidnight(addDaysToDateKey(today, 1))} />
       <div className="md:hidden">
         <MobileDiscover
-          hoursFilter={hoursFilter}
           possibleEventIds={possibleEventIds}
           authEnabled={authEnabled}
           city={city}
@@ -176,9 +173,9 @@ export default async function DiscoverPage({ searchParams }: DiscoverPageProps) 
       <div className="hidden md:block">
         <Suspense fallback={<DiscoverLoading />} key={`${city}:${selectedDate}:${currentPage}:${revision}`}>
           <DesktopDiscoverResults
+            openNow={view.openNowActive}
             city={city}
             desktop={desktop}
-            hoursFilter={hoursFilter}
             possibleEventIds={possibleEventIds}
             dateTabs={buildDateTabs(today, selectedDate, locale, city)}
             error={error}

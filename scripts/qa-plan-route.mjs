@@ -50,6 +50,10 @@ assert.equal(single.stops[0].walkMinutes, undefined);
   assert.equal(result.walkMinutes, step.walkMinutes * 3);
   assert.equal(result.distanceMeters, Math.round(step.meters) * 3);
   assert.ok(result.distanceMeters > 900 && result.distanceMeters < 980);
+  assert.deepEqual(ids(route(events, { firstId: "d" })), ["d", "b", "c", "a"]);
+  assert.deepEqual(ids(route(events, { firstId: "a" })), ["a", "c", "b", "d"]);
+  assert.deepEqual(route(events, { firstId: "removed" }), result);
+  assert.deepEqual(ids(route(events, { ...manual, order: ["c", "a"], firstId: "d" })), ["c", "a", "b", "d"]);
 }
 
 {
@@ -78,6 +82,7 @@ assert.equal(single.stops[0].walkMinutes, undefined);
   assert.equal(result.stops[1].arrival, 19 * 60 + 25 + result.stops[1].walkMinutes);
   const fixed = route([broad, narrow], manual);
   assert.deepEqual(conflicts(fixed), ["early"]);
+  assert.deepEqual(route([broad, narrow], { firstId: "late" }), fixed);
   assert.equal(fixed.stops.length, 2);
   const gap = route([event("late", 6, "21:30"), event("unknown", 3, "TBD"), event("first", 0, "20:00")]);
   assert.deepEqual(ids(gap), ["first", "unknown", "late"]);
@@ -120,6 +125,7 @@ assert.equal(single.stops[0].walkMinutes, undefined);
   const events = [event("a", 0), event("b", 1), event("c", 2)];
   const votes = { a: vote(3, 5), b: vote(0, 0), c: vote(2, 0) };
   assert.deepEqual(ids(route(events, { mode: "votes", votes })), ["c", "b", "a"]);
+  assert.deepEqual(ids(route(events, { mode: "votes", votes, firstId: "a" })), ["a", "c", "b"]);
   assert.deepEqual(route(events, { votes }), route(events));
   const hard = route([event("first", 0, "19:00–19:30"), event("popular", 1, "20:00–23:00")],
     { mode: "votes", votes: { first: vote(0, 20), popular: vote(500, 0) } });
@@ -173,6 +179,7 @@ const streets = (distances, durations = distances) => ({ distances, durations })
   const reversed = route(events, { ...fromHere, ...manual, order: ["near", "far"], streetOnly: true });
   assert.deepEqual(reversed.stops.map(s => [s.distanceMeters, s.walkMinutes]), [[1800, 24], [500, 7]]);
   assert.equal(reversed.walkMinutes, 31);
+  assert.deepEqual(route(events, { ...fromHere, firstId: "near" }), reversed);
   const timed = route([{ ...events[0], time: "–20:30" }, events[1]], fromHere);
   assert.deepEqual(ids(timed), ["near", "far"], "Allow extra walking to reach a deadline from the current position.");
   assert.deepEqual(conflicts(timed), []);
@@ -222,6 +229,9 @@ const streets = (distances, durations = distances) => ({ distances, durations })
     Array.from({ length: 101 }, (_, to) => from === to ? 0 : 30 + Math.abs(to - from) * (to < from ? 3 : 2)));
   const settings = { origin, streets: streets(cells), streetOnly: true, startMinutes: 1200 };
   const result = route(events, settings);
+  const pinned = route(events, { ...settings, firstId: "99" });
+  assert.equal(ids(pinned)[0], "99");
+  assert.equal(new Set(ids(pinned)).size, 100);
   assert.deepEqual(result, route(events, settings));
   assert.equal(new Set(ids(result)).size, 100);
   assert.ok(result.stops.every(stop => stop.walkMinutes > 0));

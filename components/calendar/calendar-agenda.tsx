@@ -75,7 +75,8 @@ function renderEventRow({ event, taxonomy }: AgendaItem, openNowActive: boolean,
     data-calendar-mobile-event-row="true" data-event-title={event.title} data-event-venue={event.venue}
     data-event-time={event.displayTimeLabel ?? event.time} data-calendar-open-now-state={openNowActive ? event.openNowState : undefined}>
     <CalendarEventPreviewRow eventId={event._id} title={event.title} headerClassName={styles.eventHeader}
-      venueHoursLabel={event.venueHoursLabel} venueName={venue} venueLatitude={event.venueLatitude} venueLongitude={event.venueLongitude}>
+      snapshot={event} date={event.date} time={known ? (event.presentation.inferredEnd ? event.timeParts.startLabel : event.presentation.label) : undefined}
+      venueId={event.venueId} venueHoursLabel={event.venueHoursLabel} venueName={venue} venueLatitude={event.venueLatitude} venueLongitude={event.venueLongitude}>
       <LocalizedElement as="span" className={styles.eventTime} title={timeDescription} aria-label={timeDescription}
         data-time-source={known ? "event" : "unknown"}>
         {endOnly

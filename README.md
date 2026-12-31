@@ -190,18 +190,13 @@ Notes:
   launched from the app UI.
 - `CRON_SECRET` protects the cron ingestion route when set. Set it in
   production.
-- Cron ingestion defaults to one latest Instagram post per scrape-active venue handle
-  and a 23-hour cooldown so the daily 07:00 host-local schedule is not blocked by normal
-  scheduler jitter. The route paginates the complete active-venue set and the host
-  runner keeps creating safe 200-handle Convex chunks until every eligible handle
-  is covered; there is no aggregate venue-count truncation. The historical
-  500-handle hard boundary remains only for queued/manual rollout compatibility.
-  `CRON_MAX_HANDLES_PER_RUN=2000` remains the compatibility/default ceiling for
-  non-scheduled selectors, not the daily all-active host run.
-- Post scraping has a `$0.01` hard charge cap per account run. At the current
-  basic-data result price, 2000 one-post runs are expected to cost about `$3.00`;
-  the aggregate configured worst-case cap is `$20`, plus OpenAI usage and the
-  separately capped following-discovery Actor.
+- Production runs the durable daily timer at 09:00 Europe/Belgrade. Every
+  eligible profile gets the same daily window, including fresh pins, with
+  up to six posts. Following-list refresh runs separately. Keep the legacy
+  `/api/cron/ingest-venues` schedule disabled alongside this timer.
+- Daily ingestion reserves `$0.01` per account with a `$10` aggregate ceiling
+  for up to 1,000 profiles. Only unused daily funds may supplement a verified
+  detail shortfall. OpenAI and following discovery have separate budgets.
 - `EVENTS_TIMEZONE` controls local event-day handling.
 - `ADMIN_CLERK_USER_IDS` is a comma- or space-separated allowlist for admin
   pages and `/api/admin/*`.
@@ -250,10 +245,10 @@ Ingestion:
 
 1. Admin or cron starts an ingestion job.
 2. Active venues are loaded from Convex.
-3. Apify starts with basic data and by default skips pins and fetches at most
-   24 hours per venue. Daily handles listed in `APIFY_DAILY_PINNED_HANDLES`
-   include recent pins with up to 48 hours of coverage. Details are fetched only for verified fresh posts
-   missing source fields or carousel slides, within the same total cost cap.
+3. Apify starts with basic data. Daily ingestion covers the previous day,
+   extending the shared cutoff to the previous batch start if delayed, up
+   to 48 hours. Duplicate post links are collapsed before targeted details
+   are requested for verified fresh posts missing fields or carousel slides.
 4. OpenAI extracts structured event data from captions/images.
 5. Ingestion auto-approves source-confirmed, unique events without a confidence cutoff. Scores remain informational, including low or missing scores. Evidence may come from a coherent persisted caption or the verified poster/caption extraction contract; the Convex write boundary independently checks the persisted source and exact public event payload. Non-events and proven duplicates are excluded. Missing optional details do not invalidate a real dated event: unknown start time may publish as `TBD`, and unavailable images may use verified caption evidence. Unreadable dates, materially contradictory source evidence, unresolved occurrence/venue identity, and uncertain duplicate matches still need resolution. Moderation status alone does not bypass publication or source-integrity checks.
 6. Approved duplicate automerge runs when ingestion completes.
@@ -267,8 +262,9 @@ Moderation:
 Deployment:
 
 1. Production runs on the VPS as a Dockerized Next app.
-2. Vercel Cron is intentionally disabled in `vercel.json`; the VPS host cron in
-   `/etc/cron.d/ig_event` owns ingestion and discovery scheduling.
+2. Vercel Cron is intentionally disabled in `vercel.json`. The VPS uses
+   [systemd timers](docs/vps-migration-2026-10-31.md#schedulers) for ingestion
+   and following discovery.
 3. Convex can stay on Convex Cloud, or run self-hosted in the same Compose stack
    with `docker-compose.self-hosted-convex.yml`.
 4. Convex functions still deploy separately through Convex tooling, targeting

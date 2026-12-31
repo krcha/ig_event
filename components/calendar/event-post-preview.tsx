@@ -2,9 +2,8 @@
 import { LocalizedElement, PublicText } from "@/components/i18n/public-text";
 
 
-import { LocalizedLink as Link } from "@/components/i18n/public-text";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Clock3, ExternalLink, ImageOff, Instagram, LoaderCircle, Maximize2 } from "lucide-react";
+import { Clock3, ImageOff, Instagram, LoaderCircle, Maximize2 } from "lucide-react";
 import { ReadMoreText } from "@/components/ui/read-more-text";
 import { ResponsiveEventImage } from "@/components/events/responsive-event-image";
 import { useCalendarEventPreview } from "@/components/calendar/calendar-event-preview";
@@ -15,7 +14,7 @@ import { YandexTaxiButton } from "@/components/travel/yandex-taxi-button";
 import EventPosterDialog from "./event-poster-dialog";
 import styles from "./event-post-preview.module.css";
 
-export default function EventPostPreview({ eventId, onClose, title, venueHoursLabel, venueLatitude, venueLongitude, venueName }: {
+export default function EventPostPreview({ eventId, onClose, title, venueHoursLabel, venueLatitude, venueLongitude, venueName, ...context }: {
   eventId: string;
   onClose: () => void;
   title: string;
@@ -23,6 +22,10 @@ export default function EventPostPreview({ eventId, onClose, title, venueHoursLa
   venueLatitude?: number;
   venueLongitude?: number;
   venueName?: string;
+  venueId?: string;
+  date?: string;
+  time?: string;
+  snapshot?: unknown;
 }) {
   const { load } = useCalendarEventPreview();
   const [post, setPost] = useState<PublicEventPostPreview | null>(null);
@@ -97,8 +100,8 @@ export default function EventPostPreview({ eventId, onClose, title, venueHoursLa
                   loading="eager"
                   onError={() => setImageFailed(true)}
                   onLoad={event => {
-                    const size = event.currentTarget.getBoundingClientRect();
-                    if (size.height > 0) setPosterRatio(size.width / size.height);
+                    const { naturalWidth, naturalHeight } = event.currentTarget;
+                    if (naturalWidth && naturalHeight) setPosterRatio(naturalWidth / naturalHeight);
                     setLoadedImageUrl(event.currentTarget.currentSrc || imageUrl);
                   }}
                   priority
@@ -143,13 +146,11 @@ export default function EventPostPreview({ eventId, onClose, title, venueHoursLa
                 <LocalizedElement as="a" className={actionClass} href={post.instagramPostUrl} rel="noopener noreferrer" target="_blank">
                   <Instagram aria-hidden="true" className="h-3.5 w-3.5" /><PublicText text={" Instagram"} /></LocalizedElement>
               ) : null}
-              <Link className={actionClass} data-calendar-event-link="true" href={`/events/${eventId}`} prefetch={false}>
-                <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" /><PublicText text={" Event details"} /></Link>
               {typeof venueLatitude === "number" && typeof venueLongitude === "number" ? <div className={styles.taxi}><YandexTaxiButton latitude={venueLatitude} longitude={venueLongitude} venueName={venueName ?? post?.venue} /></div> : null}
             </div>
           </div>
       </div>
-      {posterOpen ? <EventPosterDialog eventId={eventId} title={title} venue={venueName ?? post?.venue} imageUrl={imageUrl}
+      {posterOpen ? <EventPosterDialog {...context} venueLatitude={venueLatitude} venueLongitude={venueLongitude} eventId={eventId} title={title} venue={venueName ?? post?.venue} imageUrl={imageUrl}
         post={post} error={error} onRetry={retryPost} returnFocus={posterTrigger} onClose={() => setPosterOpen(false)} /> : null}
     </div>
   );

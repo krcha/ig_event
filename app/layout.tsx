@@ -11,7 +11,6 @@ import { AuthUserProvider } from "@/components/providers/auth-user-provider";
 import { UserLibraryProvider } from "@/components/providers/user-library-provider";
 import { SITE_ORIGIN } from "@/lib/seo/site";
 import { SITE_COPY, OG_LOCALES, localizedAbsoluteUrl } from "@/lib/i18n/seo";
-import { EventsUiProvider } from "@/components/calendar/events-ui-provider";
 import { UserLocationProvider } from "@/components/travel/user-location";
 import { InstallPrompt } from "@/components/install/install-prompt";
 import { LocaleProvider } from "@/i18n/client";
@@ -122,12 +121,10 @@ function AppDocument({
         <Suspense fallback={<AppToolbar />}>
           <ProgrammeToolbar />
         </Suspense>
-        <EventsUiProvider>
           {children}
           <Suspense fallback={null}>
             <InstallPrompt />
           </Suspense>
-        </EventsUiProvider>
       </div>
     </CityProvider>
   );

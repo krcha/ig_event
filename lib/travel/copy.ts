@@ -395,7 +395,7 @@ const messages = {
     es: "Brújula no disponible. La flecha indica la dirección respecto al norte.",
     it: "Bussola non disponibile. La freccia indica la direzione rispetto al nord.",
   },
-  details: { sr: "Detalji događaja", en: "Event details", ru: "О событии", de: "Eventdetails", fr: "Détails de l’événement", es: "Detalles del evento", it: "Dettagli dell’evento" },
+  details: { sr: "Otvori objavu", en: "View post", ru: "Открыть пост", de: "Beitrag ansehen", fr: "Voir la publication", es: "Ver publicación", it: "Apri post" },
   venueDetails: { sr: "Detalji lokala", en: "Venue details", ru: "О месте", de: "Infos zum Ort", fr: "Détails du lieu", es: "Detalles del lugar", it: "Dettagli del luogo" },
   musicUnknown: {
     sr: "Za ovaj program još nemamo potvrđene žanrove.",
