@@ -253,7 +253,7 @@
   .row .eventTitle { font-size: .9375rem; }
 }
 @media (hover: hover) {
-  .primary:enabled:hover, .calendar:hover { background: #e4fa9e; }
+  .primary:enabled:hover, .calendar:hover { background: var(--primary-hover); }
   .eventTitle:hover, .icon:hover, .remembered a:hover, .togglePlaces:hover, .leave:hover { color: var(--primary); }
   .share:hover, .secondary:hover { border-color: var(--primary); }
 }

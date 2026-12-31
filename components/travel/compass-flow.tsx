@@ -567,7 +567,7 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
           </div> : <>
             <div className={`${styles.compass} ${paused ? styles.paused : ""}`}>
               <span className={styles.north}>N</span><button className={styles.needleButton} type="button" onClick={() => { nudge(); void enableCompass(true, true); }} aria-label={t("north")}>
-                <svg className={styles.bearing} style={{ transform: `rotate(${displayedAngle}deg)` }} viewBox="0 0 85 104" aria-hidden="true"><g className={nudged ? styles.needleNudge : styles.needle}><path d="M42.5 5 72 88 42.5 73 13 88Z" fill="#D5F56B" /><path d="M42.5 5V73L13 88Z" fill="#C0DB69" /></g></svg>
+                <svg className={styles.bearing} style={{ transform: `rotate(${displayedAngle}deg)` }} viewBox="0 0 85 104" aria-hidden="true"><g className={nudged ? styles.needleNudge : styles.needle}><path d="M42.5 5 72 88 42.5 73 13 88Z" fill="var(--primary)" /><path d="M42.5 5V73L13 88Z" fill="color-mix(in srgb,var(--primary) 80%,var(--background))" /></g></svg>
               </button>
             </div>
             <div className={styles.bearingLabel}>

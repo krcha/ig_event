@@ -32,7 +32,7 @@ type Props = {
 export function DaySchedule({ date, personal = [], active, readOnly, invitation, onLeave, picker }: Props) {
   const locale = useLocale();
   const t = planCopy(locale);
-  const { plans } = useUserLibrary();
+  const { plans, planStorageKey } = useUserLibrary();
   const [data, setData] = useState<{ key: string; rows: PlanEvent[] }>();
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -102,7 +102,7 @@ export function DaySchedule({ date, personal = [], active, readOnly, invitation,
       {active && <button type="button" onClick={() => void plans.route(missing, false, date)}>{t.remove}</button>}
     </p>}
     {loading && !failed && !rows.length && <p className={styles.note} role="status">{t.loading}</p>}
-    {rows.length > 0 && <DayItinerary key={active?.token ?? date} date={date} rows={rows}
+    {rows.length > 0 && <DayItinerary key={planStorageKey + ":" + (active?.token ?? date)} date={date} rows={rows}
       active={active} shared={active?.plan ?? readOnly?.shared} readOnly={Boolean(readOnly)} incomplete={Boolean(loading || missing || failed)} />}
     {!rows.length && !loading && !missing && !failed && <p className={styles.note}>
       {readOnly ? t.emptySearch : <Link className={styles.emptyPlan} href={dayCalendar(date)}>{t.emptyPlan}</Link>}

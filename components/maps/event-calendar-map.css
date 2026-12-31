@@ -3,7 +3,8 @@
     position: fixed;
     top: calc(3.5rem + env(safe-area-inset-top));
     right: 0.75rem;
-    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    /* Keep the attribution clear of the raised navigation compass. */
+    bottom: calc(6.5rem + env(safe-area-inset-bottom));
     left: 0.75rem;
     display: block;
     width: auto;

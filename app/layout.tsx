@@ -16,6 +16,7 @@ import { InstallPrompt } from "@/components/install/install-prompt";
 import { LocaleProvider } from "@/i18n/client";
 import { LOCALE_LANGUAGE_TAGS, type Locale } from "@/i18n/config";
 import { getLocale } from "@/i18n/server";
+import { appearanceScript } from "@/lib/appearance";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -130,8 +131,9 @@ function AppDocument({
   );
 
   return (
-    <html className="dark" lang={LOCALE_LANGUAGE_TAGS[locale]}>
+    <html className="dark" suppressHydrationWarning lang={LOCALE_LANGUAGE_TAGS[locale]}>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: appearanceScript }} />
         <link rel="preload" href="/fonts/space-grotesk-variable-v2.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body className="min-h-screen bg-background text-foreground antialiased">

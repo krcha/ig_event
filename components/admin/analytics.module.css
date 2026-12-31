@@ -155,3 +155,19 @@
   .footnote { margin: 0 15px; font-size: 9px; }
   .footer { font-size: 9px; }
 }
+
+:global(html.light) .dashboard {
+  --analytics-views: var(--detail);
+  --analytics-clicks: var(--info);
+}
+:global(html.light) .axis { fill: var(--muted-foreground); }
+:global(html.light) .dashboard :is(.private, .legend, .metrics > div > span:first-child, .metrics strong small, .countries li > div:first-child > span:last-child, .footnote, .mapLegend, .deviceList li, .deviceList li > span, .deviceList small, .footer, .empty, .empty p) {
+  color: var(--muted-foreground);
+}
+:global(html.light) .dashboard :is(.presets button[aria-pressed=true], .table thead, .table tbody tr:hover, .showMore:hover, .track) {
+  background: var(--raised);
+  color: var(--foreground);
+}
+:global(html.light) .dashboard :is(.table tbody th, .empty strong) { color: var(--foreground); }
+:global(html.light) .mapTooltip { color: #f5f5ef; }
+:global(html.light) .error { background: var(--card); color: var(--destructive); }

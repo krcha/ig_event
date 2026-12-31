@@ -43,7 +43,9 @@ The source of truth is `convex/schema.ts`.
 - `/discover` mobile and desktop event feeds. The calendar, Discover and map
   use `lib/events/outing-visibility.ts` before counting, grouping or paging.
   [Open now](open-now-nightlife-2026-10-21.md) defaults to on throughout the
-  current outing. From 23:31 to 01:00 in `Europe/Belgrade`, known closings and
+  current outing. Discover resets at local midnight in Europe/Belgrade and
+  always applies this filter for the current date only. The calendar and map
+  continue the previous night until 07:00. From 23:31 to 01:00 in `Europe/Belgrade`, known closings and
   ends must extend past 01:00. Otherwise the cutoff is now. Eligible listings with
   incomplete hours carry the label `Proveri satnicu`.
 - `/venues/directory` public venue directory.

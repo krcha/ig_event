@@ -1,8 +1,9 @@
 import { v } from "convex/values";
 import { addDaysToDateKey, getPublicTodayKey } from "../lib/events/public-date";
-import { MAX_PLAN_EVENTS, MAX_PLAN_VOTERS, validPlanDate, validPlanIds } from "../lib/user-library/shared-plan-store";
+import { CHECKIN_TTL_MS, checkinName, MAX_PLAN_EVENTS, MAX_PLAN_VOTERS, validPlanDate, validPlanIds } from "../lib/user-library/shared-plan-store";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { requireAdminOrServiceSecret } from "./authz";
 import { isEventPubliclyVisible } from "./publicationPolicy";
 
@@ -17,10 +18,14 @@ const result = v.union(
     mode: v.optional(mode), order: v.optional(v.array(v.id("events"))),
     firstId: v.optional(v.id("events")),
     votes: v.optional(v.record(v.id("events"), v.object({ up: v.number(), down: v.number(), mine: vote }))),
+    checkins: v.optional(v.array(v.object({
+      id: v.id("events"), name: v.string(), mine: v.boolean(), at: v.number(),
+    }))),
   }),
 );
 
-type Plan = Pick<Doc<"sharedPlans">, "date" | "ids" | "version" | "order" | "mode" | "ballots" | "firstId">;
+type Plan = Pick<Doc<"sharedPlans">, "date" | "ids" | "version" | "order" | "mode" | "ballots" |
+  "firstId" | "checkins" | "checkinCleanupAt">;
 type Ballots = NonNullable<Plan["ballots"]>;
 type Vote = -1 | 0 | 1;
 
@@ -43,8 +48,31 @@ function publicPlan(plan: Plan, canEdit: boolean, voterHash?: string) {
       if (mine) votes[id].mine = -1;
     }
   }
-  return { ...base, votes, mode: plan.mode ?? "walk", ...(plan.mode === "manual" ? { order: plan.order } : {}) };
+  const cutoff = Date.now() - CHECKIN_TTL_MS;
+  const checkins = canEdit && voterHash ? plan.checkins?.filter(row => row.at > cutoff &&
+    votes[row.id]?.up > votes[row.id]?.down).map(({ id, name, at, voterHash: owner }) =>
+      ({ id, name, at, mine: owner === voterHash })) : undefined;
+  return { ...base, votes, mode: plan.mode ?? "walk", ...(plan.mode === "manual" ? { order: plan.order } : {}),
+    ...(checkins?.length ? { checkins } : {}) };
 }
+
+// One timer per plan, never containing a nickname, credential or voter identifier.
+// Reads expire entries immediately even if the scheduler is running late.
+export const expireCheckins = internalMutation({
+  args: { planId: v.id("sharedPlans") },
+  returns: v.null(),
+  handler: async (ctx, { planId }): Promise<null> => {
+    const plan = await ctx.db.get(planId);
+    if (!plan) return null;
+    const cutoff = Date.now() - CHECKIN_TTL_MS;
+    const active = plan.checkins?.filter(row => row.at > cutoff) ?? [];
+    const checkinCleanupAt = active.length ? Math.min(...active.map(row => row.at)) + CHECKIN_TTL_MS : undefined;
+    await ctx.db.patch(planId, { checkinCleanupAt, checkins: active.length ? active : undefined,
+      version: plan.version + Number(active.length !== (plan.checkins?.length ?? 0)) });
+    if (checkinCleanupAt) await ctx.scheduler.runAt(checkinCleanupAt, internal.sharedPlans.expireCheckins, { planId });
+    return null;
+  },
+});
 
 function onRoute(ballots: Ballots, id: Id<"events">) {
   return ballots.reduce((net, row) => net + Number(row.up.includes(id)) - Number(row.down.includes(id)), 0) > 0;
@@ -153,12 +181,13 @@ export const read = query({
 export const change = mutation({
   args: {
     serviceSecret: v.string(), tokenHash: v.string(), version: v.number(), voterHash: v.optional(v.string()),
-    action: v.union(v.literal("add"), v.literal("remove"), v.literal("vote"), v.literal("order")),
+    action: v.union(v.literal("add"), v.literal("remove"), v.literal("vote"), v.literal("order"), v.literal("checkin")),
+    checkin: v.optional(v.union(v.null(), v.object({ id: v.string(), name: v.string() }))),
     id: v.optional(v.string()), value: v.optional(vote), mode: v.optional(mode), ids: v.optional(v.array(v.string())),
     firstId: v.optional(v.string()),
   },
   returns: result,
-  handler: async (ctx, { serviceSecret, tokenHash, action, id, version, voterHash, value, mode, ids, firstId }) => {
+  handler: async (ctx, { serviceSecret, tokenHash, action, id, version, voterHash, value, mode, ids, firstId, checkin }) => {
     await requireService(ctx, serviceSecret);
     if ((voterHash !== undefined && !digest.test(voterHash)) || !Number.isSafeInteger(version) || version < 1) {
       return "invalid" as const;
@@ -169,7 +198,26 @@ export const change = mutation({
     if (plan.version !== version) return "stale" as const;
     const patch: Partial<Plan> = {};
     const ballots = plan.ballots ?? [];
-    if (action === "order") {
+    const now = Date.now();
+    let active = (plan.checkins ?? []).filter(row => row.at > now - CHECKIN_TTL_MS);
+    if (action === "checkin") {
+      if (!voterHash || checkin === undefined) return "invalid" as const;
+      active = active.filter(row => row.voterHash !== voterHash);
+      if (checkin) {
+        const name = checkinName(checkin.name);
+        const eventId = plan.ids.find(item => item === checkin.id);
+        if (!name) return "invalid" as const;
+        if (!eventId || !onRoute(ballots, eventId) || !await publicIds(ctx, plan.date, [eventId])) {
+          return "unavailable" as const;
+        }
+        if (active.length >= MAX_PLAN_VOTERS) return "limited" as const;
+        active.push({ voterHash, id: eventId, name, at: now });
+        if (!plan.checkinCleanupAt) {
+          patch.checkinCleanupAt = now + CHECKIN_TTL_MS;
+          await ctx.scheduler.runAt(patch.checkinCleanupAt, internal.sharedPlans.expireCheckins, { planId: plan._id });
+        }
+      }
+    } else if (action === "order") {
       if (!voterHash || !mode || !ids) return "invalid" as const;
       const first = plan.ids.find(item => item === firstId);
       if (firstId !== undefined && (!first || mode === "manual" || !onRoute(ballots, first))) return "invalid" as const;
@@ -194,7 +242,10 @@ export const change = mutation({
         if (!member) return "unavailable" as const;
         const next = setVote(ballots, voterHash, eventId, value);
         if (next !== ballots) patch.ballots = next;
-        if (eventId === plan.firstId && !onRoute(next, eventId)) patch.firstId = undefined;
+        if (!onRoute(next, eventId)) {
+          if (eventId === plan.firstId) patch.firstId = undefined;
+          active = active.filter(row => row.id !== eventId);
+        }
       } else if (action === "add" && !member) {
         if (plan.ids.length >= MAX_PLAN_EVENTS) return "limited" as const;
         if (!await publicIds(ctx, plan.date, [eventId])) return "unavailable" as const;
@@ -204,6 +255,7 @@ export const change = mutation({
       } else if (action === "remove" && member) {
         // Even a withdrawn listing must remain removable from a plan.
         patch.ids = plan.ids.filter(item => item !== eventId);
+        active = active.filter(row => row.id !== eventId);
         if (eventId === plan.firstId) patch.firstId = undefined;
         if (plan.mode === "manual") patch.order = (plan.order ?? plan.ids).filter(item => item !== eventId);
         if (ballots.length) patch.ballots = ballots.map(({ voterHash, up, down }) => ({
@@ -212,6 +264,9 @@ export const change = mutation({
       }
     }
     if ((patch.ballots?.length ?? 0) > MAX_PLAN_VOTERS) return "limited" as const;
+    if ((action === "checkin" && checkin) || active.length !== (plan.checkins?.length ?? 0)) {
+      patch.checkins = active.length ? active : undefined;
+    }
     if (Object.keys(patch).length) {
       patch.version = version + 1;
       await ctx.db.patch(plan._id, patch);

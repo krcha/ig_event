@@ -128,7 +128,7 @@ for (const [label, source] of [
   assert.ok(source.includes("EventMetaRow"), `${label} should render category/price/going metadata rows.`);
 }
 assert.ok(
-  saveEventButtonSource.includes("fill-[#D5F56B]") && saveEventButtonSource.includes("fill-transparent"),
+  saveEventButtonSource.includes("fill-primary") && saveEventButtonSource.includes("fill-transparent"),
   "Saved bookmarks should render filled accent icons while unsaved bookmarks stay outline-only.",
 );
 assert.ok(

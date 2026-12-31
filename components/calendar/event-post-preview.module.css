@@ -82,3 +82,13 @@
   .body { padding-inline: 8px; }
   .actions a { padding-inline: 5px; font-size: 11px; }
 }
+
+/* Keep controls readable on photography in either theme. */
+.post > :not(dialog) {
+  --foreground: #F4F2EB;
+  --muted-foreground: #C3CBDB;
+  --primary: #D5F56B;
+  --primary-foreground: #10141F;
+  --detail: #C1B9FF;
+  color: var(--foreground);
+}

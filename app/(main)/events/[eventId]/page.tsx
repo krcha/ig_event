@@ -461,7 +461,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                   </h1>
                   <EventSessionLabel className="text-sm sm:text-base" event={event} />
                   {warning ? (
-                    <p data-venue-warning="true" className="rounded-xl border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-sm leading-5 text-amber-200">
+                    <p data-venue-warning="true" className="rounded-xl border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-sm leading-5 text-[color:var(--warning)]">
                       {warning}
                     </p>
                   ) : null}
@@ -542,7 +542,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                       <ReadMoreText
                         buttonClassName="text-sm leading-6 text-primary hover:text-primary/85"
                         className="mt-2"
-                        collapsedButtonClassName="bg-[#10141F]"
+                        collapsedButtonClassName="bg-background"
                         lessLabel={publicText(locale, "show less")}
                         moreLabel={publicText(locale, "read more")}
                         paragraphProps={{ "data-event-description": "true", lang: localizedDescription.original ? "und" : LOCALE_LANGUAGE_TAGS[locale] }}

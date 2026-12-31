@@ -32,7 +32,7 @@
 .tile { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 4/5; overflow: hidden; background: var(--card); }
 .tile:focus-visible { outline-offset: -3px; z-index: 1; }
 .tileDate { position: absolute; bottom: 0; inset-inline: 0; text-align: left; padding: 24px 8px 6px; font-weight: 600; font-size: 12px; background: linear-gradient(transparent, rgb(6 9 17 / .88)); color: white; }
-.tileDate[data-upcoming=true] { color: var(--primary); }
+.tileDate[data-upcoming=true] { color: #D5F56B; }
 .placeholder { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; padding-inline: 7px; font-size: 13px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
 .schedule li { gap: 10px; border-bottom: 1px solid var(--border); }
 .schedule li > button { flex: 1; min-height: 74px; gap: 16px; padding-block: 10px; overflow-wrap: anywhere; font-weight: 600; font-size: 15px; text-align: left; }

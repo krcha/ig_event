@@ -859,7 +859,7 @@ export function VenueManager() {
         ) : null}
         {success && !error ? (
           <div className="flex items-center justify-between gap-3 border-b border-border bg-emerald-400/5 px-4 py-2 text-sm" role="status">
-            <p className="flex items-center gap-2"><Check aria-hidden="true" className="size-4 text-emerald-400" />{success}</p>
+            <p className="flex items-center gap-2"><Check aria-hidden="true" className="size-4 text-emerald-800 dark:text-emerald-400" />{success}</p>
             <button aria-label="Dismiss notification" className={`${BUTTON_CLASS} border-transparent px-3`} onClick={() => setSuccess(null)} type="button"><X aria-hidden="true" className="size-4" /></button>
           </div>
         ) : null}
@@ -959,23 +959,23 @@ export function VenueManager() {
                     <td className="px-3 py-2.5">
                       {!requiresPhysicalDetails ? <span className="text-xs text-muted-foreground">Not applicable</span> : hasCoordinates ? (
                         <a aria-label={`View ${venue.name} on Google Maps`} className="inline-flex min-h-11 max-w-[210px] items-center gap-1.5 text-muted-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" href={`https://www.google.com/maps/search/?api=1&query=${venue.latitude},${venue.longitude}`} rel="noreferrer" target="_blank" title={venue.location ?? `${venue.latitude}, ${venue.longitude}`}>
-                          <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-emerald-400" /><span className="truncate">{venue.location || "On map"}</span>
+                          <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-emerald-800 dark:text-emerald-400" /><span className="truncate">{venue.location || "On map"}</span>
                         </a>
                       ) : (
                         <div className="grid gap-1">
                           {venue.location ? <span className="max-w-[210px] truncate text-xs text-muted-foreground" title={venue.location}>{venue.location}</span> : null}
-                          <span className="text-xs text-amber-300/90">Map missing</span>
+                          <span className="text-xs text-amber-800 dark:text-amber-300/90">Map missing</span>
                         </div>
                       )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5">
                       {hoursState !== "not_applicable" ? <>
-                        <span className={`text-xs ${hoursState === "missing" ? "text-amber-300/90" : "text-muted-foreground"}`} title={venue.hoursError || (formatOptionalDateTime(venue.hoursFetchedAt) ? `Checked ${formatOptionalDateTime(venue.hoursFetchedAt)}` : undefined)}>{VENUE_HOURS_LABELS[hoursState]}</span>
-                        {venue.hoursError ? <span className="mt-1 block text-[11px] text-amber-300/90">Check failed</span> : null}
+                        <span className={`text-xs ${hoursState === "missing" ? "text-amber-800 dark:text-amber-300/90" : "text-muted-foreground"}`} title={venue.hoursError || (formatOptionalDateTime(venue.hoursFetchedAt) ? `Checked ${formatOptionalDateTime(venue.hoursFetchedAt)}` : undefined)}>{VENUE_HOURS_LABELS[hoursState]}</span>
+                        {venue.hoursError ? <span className="mt-1 block text-[11px] text-amber-800 dark:text-amber-300/90">Check failed</span> : null}
                       </> : <span className="text-xs text-muted-foreground">{VENUE_HOURS_LABELS.not_applicable}</span>}
                     </td>
                     <td className="px-3 py-2.5">
-                      <select aria-label={`Publication for ${venue.name}`} className={`${INPUT_CLASS} min-w-[116px] ${venue.publicStatus === "published" ? "text-emerald-300" : venue.publicStatus === "pending" ? "text-amber-200" : "text-muted-foreground"}`} disabled={isMutating || isLoading} onChange={(event) => void updateVenueLifecycle(venue, { publicStatus: event.target.value as VenuePublicStatus })} value={venue.publicStatus}>
+                      <select aria-label={`Publication for ${venue.name}`} className={`${INPUT_CLASS} min-w-[116px] ${venue.publicStatus === "published" ? "text-emerald-800 dark:text-emerald-300" : venue.publicStatus === "pending" ? "text-amber-800 dark:text-amber-200" : "text-muted-foreground"}`} disabled={isMutating || isLoading} onChange={(event) => void updateVenueLifecycle(venue, { publicStatus: event.target.value as VenuePublicStatus })} value={venue.publicStatus}>
                         <option value="pending">Pending</option><option value="published">Published</option><option value="hidden">Hidden</option>
                       </select>
                     </td>
@@ -995,7 +995,7 @@ export function VenueManager() {
                           <DropdownMenu.Portal>
                             <DropdownMenu.Content align="end" className="z-50 min-w-44 rounded-xl border border-border bg-popover p-1 text-sm text-popover-foreground shadow-xl" sideOffset={5}>
                               {requiresPhysicalDetails && venue.hoursSource && venue.hoursSource !== "none" ? <DropdownMenu.Item className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 outline-none focus:bg-accent" onSelect={() => void clearVenueHours(venue)}>Clear hours</DropdownMenu.Item> : null}
-                              <DropdownMenu.Item className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-red-400 outline-none focus:bg-destructive/10" onSelect={() => void deleteVenue(venue)}>Delete venue</DropdownMenu.Item>
+                              <DropdownMenu.Item className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-red-700 dark:text-red-400 outline-none focus:bg-destructive/10" onSelect={() => void deleteVenue(venue)}>Delete venue</DropdownMenu.Item>
                             </DropdownMenu.Content>
                           </DropdownMenu.Portal>
                         </DropdownMenu.Root>
@@ -1045,7 +1045,7 @@ export function VenueManager() {
                   <p>Saved hours: <span className="text-foreground">{VENUE_HOURS_LABELS[editingHoursState]}</span>{editingHoursState !== "not_applicable" && formatOptionalDateTime(editingVenue.hoursFetchedAt) ? ` · Checked ${formatOptionalDateTime(editingVenue.hoursFetchedAt)}` : ""}</p>
                   {editingVenue.hoursSource && editingVenue.hoursSource !== "none" ? <button className={BUTTON_CLASS} disabled={Boolean(busyVenueId)} onClick={() => void clearVenueHours(editingVenue)} type="button">Clear saved hours</button> : null}
                 </div>
-                {editingHoursState !== "not_applicable" && editingVenue.hoursError ? <p className="text-amber-300/90">{editingVenue.hoursError}</p> : null}
+                {editingHoursState !== "not_applicable" && editingVenue.hoursError ? <p className="text-amber-800 dark:text-amber-300/90">{editingVenue.hoursError}</p> : null}
                 <p>Updated {formatDateTime(editingVenue.updatedAt)}</p>
               </div>
             ) : null}
@@ -1069,7 +1069,7 @@ export function VenueManager() {
             {importError ? <p className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm" role="alert">{importError}</p> : null}
             {importSummary ? (
               <div className="rounded-lg border border-border p-4" role="status">
-                <p className="mb-3 flex items-center gap-2 text-sm font-medium"><Check aria-hidden="true" className="size-4 text-emerald-400" />Import complete</p>
+                <p className="mb-3 flex items-center gap-2 text-sm font-medium"><Check aria-hidden="true" className="size-4 text-emerald-800 dark:text-emerald-400" />Import complete</p>
                 <dl className="grid grid-cols-2 gap-x-5 gap-y-2 text-xs">
                   {[
                     ["Rows", importSummary.totalRows ?? 0],

@@ -52,7 +52,7 @@
 }
 
 .install svg { flex-shrink: 0; }
-.install:hover { background: #C9EB58; }
+.install:hover { background: var(--primary-hover); }
 .later { display: block; width: 100%; min-height: 44px; color: var(--muted-foreground); font-size: 14px; cursor: pointer; }
 .later:hover, .close:hover { color: var(--primary); }
 

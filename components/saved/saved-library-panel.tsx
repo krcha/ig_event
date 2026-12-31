@@ -21,6 +21,7 @@ import { formatEventCount, formatPublicDate } from "@/lib/i18n/display";
 import { dayHref, devicePlans, orderByTime, type DevicePlan } from "@/lib/user-library/day-plan";
 import { planCopy } from "@/lib/user-library/plan-copy";
 import { DaySchedule } from "./day-schedule";
+import { lastOutingDate } from "@/lib/user-library/outing-mode";
 import { PlanPost } from "./plan-post";
 import styles from "./plans.module.css";
 
@@ -332,7 +333,7 @@ export function SavedLibraryPanel({
   const [places, setPlaces] = useState(false);
   const initialDate = returnPath?.split("?date=")[1];
   const [day, setDay] = useState(initialDate);
-  useEffect(() => { setDay(initialDate); }, [initialDate]);
+  useEffect(() => { setDay(initialDate ?? lastOutingDate(planStorageKey)); }, [initialDate, planStorageKey]);
   const initialSavedIds = useMemo(() => new Set(initialSavedEventIds), [initialSavedEventIds]);
   const initialFavoriteIds = useMemo(
     () => new Set(initialFavoriteVenueIds),

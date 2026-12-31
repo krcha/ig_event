@@ -9,7 +9,7 @@
 .page :is(button, a, summary) { cursor: pointer; }
 .page :disabled { cursor: default; }
 .page :is(.primary,.secondary,.link):disabled { opacity: .6; }
-.page [role=alert] { color: #ff9db5; margin-block: 10px; }
+.page [role=alert] { color: var(--destructive); margin-block: 10px; }
 .page h1 { font-size: 1.5rem; font-weight: 700; line-height: 1.2; letter-spacing: -.025em; }
 .page :is(h2, h3) { font-size: 1.0625rem; line-height: 1.3; letter-spacing: -.02em; font-weight: 600; }
 .page h3 { margin-block: 24px 6px; }
@@ -145,7 +145,7 @@
   font-size: 1rem;
   caret-color: var(--primary);
 }
-.field:focus-within { outline: 2px solid #a99bff; outline-offset: 2px; }
+.field:focus-within { outline: 2px solid var(--detail); outline-offset: 2px; }
 .field input:focus-visible { outline: 0; }
 .field input::placeholder { color: var(--muted-foreground); }
 .views { margin-bottom: 10px; gap: 4px; }
@@ -163,7 +163,7 @@
 .skeleton { margin-top: 12px; background: var(--card); min-height: 72px; border-radius: 12px; }
 @media (hover: hover) {
   .secondary:enabled:hover, a.secondary:hover { background: var(--border); }
-  .primary:enabled:hover, a.primary:hover { background: #c9eb58; }
+  .primary:enabled:hover, a.primary:hover { background: var(--primary-hover); }
   .link:hover { text-decoration: underline; text-underline-offset: 4px; }
   .identity button:hover, .views button:hover, .settings:hover, .back:hover, .install:hover,
   .tabs button:hover, .item:enabled:hover strong, a.item:hover strong, .interests summary:hover { color: var(--primary); }

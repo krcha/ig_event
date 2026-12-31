@@ -68,7 +68,7 @@ function preserveDayFocus(event: KeyboardEvent<HTMLAnchorElement>, date: string)
 function MapEventRow({ event, openNowState }: { event: PublicEvent; openNowState?: OpenNowEventState }) {
   const time = resolveEventTimePresentation(event, { inferEnd: !openNowState });
   return (
-    <article className="group relative flex items-start gap-3 rounded-xl px-3 py-3 hover:bg-white/[0.045]" data-event-map-event-id={event._id}>
+    <article className="group relative flex items-start gap-3 rounded-xl px-3 py-3 hover:bg-foreground/[0.045]" data-event-map-event-id={event._id}>
       <Clock3 aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none text-primary" />
       <div className="min-w-0 flex-1">
         <p className={cn("text-xs text-muted-foreground", time.kind === "unknown" ? "font-normal" : "font-medium")}><PublicText text={time.label} /></p>
@@ -171,7 +171,7 @@ export function EventCalendarMap({ possibleEventIds, hoursMode, refreshAt, selec
             const selected = day.date === selectedDate;
             const eventCount = selected ? visibleEvents.length : day.eventCount;
             return (
-              <Link aria-current={selected ? "date" : undefined} aria-describedby={`event-map-count-${day.date}`} aria-label={`${formatDate(day.date, { weekday: "long", day: "numeric", month: "long" })}${selected && openNowActive ? ` ${publicText(locale, "Open now")}` : ""}${openNowActive ? `; ${publicText(locale, "Show all events for this day")}` : ""}`} className={cn("flex min-w-0 flex-col items-center rounded-xl border px-1 py-3 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary", selected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-white/[0.02] hover:border-primary/40 hover:bg-white/[0.05]")} href={mapHref(day.date)} key={day.date} onKeyDown={(event) => preserveDayFocus(event, day.date)} prefetch={false} ref={selected ? selectedDayRef : undefined} scroll={false}>
+              <Link aria-current={selected ? "date" : undefined} aria-describedby={`event-map-count-${day.date}`} aria-label={`${formatDate(day.date, { weekday: "long", day: "numeric", month: "long" })}${selected && openNowActive ? ` ${publicText(locale, "Open now")}` : ""}${openNowActive ? `; ${publicText(locale, "Show all events for this day")}` : ""}`} className={cn("flex min-w-0 flex-col items-center rounded-xl border px-1 py-3 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary", selected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-foreground/[0.02] hover:border-primary/40 hover:bg-foreground/[0.05]")} href={mapHref(day.date)} key={day.date} onKeyDown={(event) => preserveDayFocus(event, day.date)} prefetch={false} ref={selected ? selectedDayRef : undefined} scroll={false}>
                 <span className={cn("text-[10px] font-semibold uppercase tracking-wider sm:text-xs", !selected && "text-muted-foreground")}>{formatDate(day.date, { weekday: "short" })}</span>
                 <span className="mt-1 text-xl font-semibold leading-7 sm:text-2xl">{formatDate(day.date, { day: "numeric" })}</span>
                 <span id={`event-map-count-${day.date}`} className={cn("mt-1 text-[10px] sm:text-xs", !selected && "text-muted-foreground")}>
@@ -221,7 +221,7 @@ export function EventCalendarMap({ possibleEventIds, hoursMode, refreshAt, selec
           </div>
           <div className="min-h-0 space-y-3 p-3 lg:overflow-y-auto">
             {locations.map((location, index) => (
-              <article className={cn("rounded-xl border transition-colors", selectedLocationId === location.id ? "border-primary/70 bg-primary/[0.07]" : "border-border bg-white/[0.015]")} key={location.id} ref={(element) => { if (element) locationCards.current.set(location.id, element); else locationCards.current.delete(location.id); }}>
+              <article className={cn("rounded-xl border transition-colors", selectedLocationId === location.id ? "border-primary/70 bg-primary/[0.07]" : "border-border bg-foreground/[0.015]")} key={location.id} ref={(element) => { if (element) locationCards.current.set(location.id, element); else locationCards.current.delete(location.id); }}>
                 <LocalizedElement as="button" aria-label={`Show ${location.name} on the map`} aria-pressed={selectedLocationId === location.id} className="flex min-h-14 w-full items-start gap-3 rounded-xl px-3 pt-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" onClick={() => setSelection({ date: selectedDate, city, id: location.id })} type="button">
                   <span aria-hidden="true" className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">{index + 1}</span>
                   <div className="min-w-0 flex-1">

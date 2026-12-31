@@ -66,3 +66,5 @@
   .actions { gap: 6px; padding-top: 4px; }
   .actions a[target="_blank"] { padding: 0 8px; }
 }
+:global(html.light) .media { background: #E6E8E0; }
+:global(html.light) .dialog::backdrop { background: rgb(21 32 28 / .54); }

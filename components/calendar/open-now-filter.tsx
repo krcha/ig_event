@@ -68,7 +68,7 @@ export function OpenNowFilter({ active, href, appearance = "events", disabled, s
             active ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card text-foreground")
           : onMap
           ? cn("min-h-8 gap-1.5 px-2.5 py-1 text-[11px] font-medium leading-tight shadow-lg", active
-            ? "bg-[#D5F56B] text-[#10141F] ring-2 ring-inset ring-[#10141F]/20 focus-visible:outline-[#D5F56B]"
+            ? "bg-primary text-primary-foreground ring-2 ring-inset ring-primary-foreground/20 focus-visible:outline-primary"
             : "bg-primary text-primary-foreground ring-1 ring-inset ring-primary-foreground/10 focus-visible:outline-primary")
           : "border border-input bg-card text-foreground focus-visible:outline-primary",
         pending && "cursor-wait",

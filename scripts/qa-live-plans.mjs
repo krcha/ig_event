@@ -34,7 +34,9 @@ const editToken = "a".repeat(43);
 const viewToken = "b".repeat(43);
 const link = { token: editToken, date };
 let server, conflicts = 0, timeoutNextWrite = false, holdNextRead;
+let loseNextAck = false, holdNextAck;
 const ballots = new Map();
+const checkins = new Map();
 function personalized(voter, canEdit = true) {
   const votes = {};
   for (const id of server.ids) {
@@ -43,7 +45,8 @@ function personalized(voter, canEdit = true) {
     votes[id] = { up: values.filter(v => v === 1).length, down: values.filter(v => v === -1).length,
       mine: canEdit ? row.get(voter) ?? 0 : 0 };
   }
-  return { ...server, canEdit, votes };
+  const group = canEdit ? [...checkins].map(([owner, row]) => ({ ...row, mine: owner === voter })) : [];
+  return { ...server, canEdit, votes, ...(group.length && { checkins: group }) };
 }
 async function transport(url, init) {
   const body = JSON.parse(init.body);
@@ -87,6 +90,14 @@ async function transport(url, init) {
   } else if (action === "vote" && server.ids.includes(id)) {
     if (body.value) ballots.get(id).set(voter, body.value);
     else ballots.get(id).delete(voter);
+  } else if (action === "checkin") {
+    if (body.checkin === null) checkins.delete(voter);
+    else {
+      const stop = body.checkin.id;
+      const tally = personalized(voter).votes[stop];
+      if (!tally || tally.up <= tally.down) return fail(404);
+      checkins.set(voter, { ...body.checkin, at: Date.now() });
+    }
   } else if (action === "order") {
     if (body.mode === "manual") {
       if (body.ids.length !== server.ids.length || !body.ids.every(item => server.ids.includes(item))) return fail(400);
@@ -97,12 +108,21 @@ async function transport(url, init) {
     else delete server.firstId;
   } else return fail(400);
   server.version++;
+  if (loseNextAck) {
+    loseNextAck = false;
+    throw new DOMException("Lost acknowledgement", "TimeoutError");
+  }
+  if (holdNextAck) {
+    const pending = holdNextAck;
+    holdNextAck = undefined;
+    await pending;
+  }
   return Response.json(personalized(voter));
 }
 
 try {
   mock("window", Object.assign(new EventTarget(), {
-    setInterval(callback) { timerCallbacks.add(callback); return callback; },
+    setInterval(callback, ms) { assert.equal(ms, 15000); timerCallbacks.add(callback); return callback; },
     clearInterval(callback) { timerCallbacks.delete(callback); },
   }));
   mock("document", Object.assign(new EventTarget(), { hidden: false }));
@@ -279,7 +299,69 @@ try {
   assert.ok(!server.ids.includes(id(24)));
   assert.equal(data.get(privateKey), bookmark);
 
+  const atStop = (n, name) => ({ id: id(n), name });
+  const here = atStop(4, "  Mila   22 ");
+  const ineligible = calls.length;
+  await assert.rejects(restored.checkIn(restored.find(date), atStop(1, "Mia")), { status: 409 });
+  await assert.rejects(restored.checkIn(restored.find(date), atStop(30, "Mia")), { status: 409 });
+  await assert.rejects(restored.checkIn(restored.find(date), atStop(4, "me@host")), { status: 400 });
+  await assert.rejects(restored.checkIn({ ...restored.find(date), token: viewToken }, here), { status: 403 });
+  assert.equal(calls.length, ineligible);
+
+  // A concurrent edit triggers one serialized retry. No extra data is transmitted.
+  await alice.refresh(link);
+  await alice.checkIn(alice.find(date), atStop(5, "Дуња"));
+  const start = calls.length;
+  await restored.checkIn(restored.find(date), { ...here, latitude: 44, owner: "hidden" });
+  assert.deepEqual(calls.slice(start).map(call => call.body.action), ["checkin", "read", "checkin"]);
+  assert.deepEqual(calls.at(-1).body, { action: "checkin", version: server.version - 1, token: editToken,
+    voter: bobVoter, checkin: atStop(4, "Mila 22") });
+  assert.equal((await restored.invitation(viewToken)).checkins, undefined);
+  for (const poll of timerCallbacks) poll();
+  await flush();
+  assert.deepEqual(alice.find(date).plan.checkins.map(row => [row.name, row.mine]), [["Дуња", true], ["Mila 22", false]]);
+  assert.deepEqual(restored.find(date).plan.checkins.map(row => [row.name, row.mine]), [["Дуња", false], ["Mila 22", true]]);
+  assert.ok(!JSON.stringify([...data]).includes("Mila 22"));
+  await Promise.all([
+    restored.checkIn(restored.find(date), atStop(6, "Mila")),
+    restored.route(id(26), true, date),
+    restored.checkIn(restored.find(date), atStop(7, "Mila")),
+  ]);
+  assert.equal(restored.find(date).plan.checkins.find(row => row.mine).id, id(7));
+  assert.ok((await restored.route(id(26), false, date)).success);
+  assert.equal(restored.find(date).plan.checkins.length, 2, "Regular membership edits preserve the group.");
+
+  // Remove an approved stop between the user's click and a stale retry.
+  await alice.refresh(link);
+  await alice.updateRoute(alice.find(date), vote(8, 0));
+  const staleCheckin = calls.length;
+  await assert.rejects(restored.checkIn(restored.find(date), atStop(8, "Mila")), { status: 409 });
+  assert.deepEqual(calls.slice(staleCheckin).map(call => call.body.action), ["checkin", "read"]);
+  assert.equal(checkins.get(bobVoter).id, id(7));
+
+  const lost = calls.length;
+  loseNextAck = true;
+  await restored.checkIn(restored.find(date), null);
+  assert.deepEqual(calls.slice(lost).map(call => call.body.action), ["checkin", "read"]);
+  assert.equal(checkins.has(bobVoter), false);
+  assert.equal(checkins.has(voter), true);
+  // An expiry can briefly shorten a response before the scheduled purge increments its version.
+  checkins.clear();
+  await restored.refresh(link);
+  assert.equal(restored.find(date).plan.checkins, undefined);
+
+  // Leaving with a request already on the wire must clear its result after acknowledgement.
+  let finish;
+  holdNextAck = new Promise(resolve => { finish = resolve; });
+  const underway = restored.checkIn(restored.find(date), atStop(5, "Mila"));
+  await flush();
+  assert.equal(checkins.get(bobVoter).id, id(5));
   assert.equal(restored.leave(link), true);
+  finish();
+  await assert.rejects(underway, { status: 403 });
+  await flush();
+  assert.equal(checkins.size, 0);
+  assert.equal(calls.at(-1).body.checkin, null);
   assert.equal(restored.route(id(24), true, date), undefined);
   assert.deepEqual(activeDays(bobKey), []);
   assert.deepEqual(devicePlans(bobKey), [link]);
@@ -350,6 +432,29 @@ try {
   assert.equal(restored.find(thirdDate).plan.firstId, undefined);
   storePrivateOrder(bobKey, thirdDate, []);
   assert.deepEqual(privateRoute(bobKey, thirdDate), { order: [] });
+  await restored.checkIn(restored.find(thirdDate), atStop(2, "Mia"));
+  const now = Date.now;
+  try {
+    mock("fetch", async () => { throw new Error("Offline"); });
+    Date.now = () => now() + 3 * 60 * 60 * 1000;
+    for (const poll of timerCallbacks) poll();
+    await flush();
+    assert.ok(restored.find(thirdDate).failed);
+    assert.deepEqual(restored.find(thirdDate).plan.checkins, [], "An offline device drops expired check-ins.");
+  } finally {
+    Date.now = now;
+    mock("fetch", transport);
+  }
+  await restored.checkIn(restored.find(thirdDate), atStop(1, "Mia"));
+  await flush();
+  server.version++;
+  const beforeSwitch = calls.length;
+  assert.ok(restored.join("c".repeat(43), { ...server, canEdit: true, viewToken: "d".repeat(43) }, true));
+  await flush();
+  assert.deepEqual(calls.slice(beforeSwitch).map(call => call.body.action), ["checkin", "read", "checkin"]);
+  assert.ok(calls.slice(beforeSwitch).every(call => call.body.token === editToken));
+  assert.equal(checkins.size, 0, "Switching a plan withdraws status on the previous plan, even after a conflict.");
+  assert.equal(restored.find(thirdDate).token, "c".repeat(43));
   assert.ok(!JSON.stringify(calls).includes(id(99)));
   assert.ok(calls.every(call => call.url === "/api/shared-plans" && call.method === "POST" && call.credentials === "omit"));
 } finally {
@@ -360,4 +465,4 @@ try {
   }
 }
 assert.equal(timerCallbacks.size, 0);
-console.log("QA passed: shared days, private order, concurrent votes, stale edits, privacy, undo, reload, timeout and leaving.");
+console.log("QA passed: shared days, check-ins, private order, concurrent votes, stale edits, privacy, expiry, timeout and leaving.");

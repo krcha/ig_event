@@ -31,6 +31,32 @@ Deploy the additive Convex changes before the new web image. The previous web
 build can run against the expanded schema. Preserve the new table and indexes
 on web rollback. Never restore an old snapshot over new production writes.
 
+## Using the route during an outing
+
+The route contains personal saved events or, for a group, only events with
+more positive than negative votes. A first stop can be fixed before the
+remaining stops are arranged around timed events and walking distance.
+A personal route keeps its order on this device. The edit link controls the
+first stop and order for a group.
+
+Kreni starts a separate checklist for this device, identity, date and plan.
+Tu sam marks a visit. The next destination offers walking directions and
+Yandex Go when coordinates exist. Visits can be skipped or undone. Returning
+to the planner resumes an unfinished outing. Finishing clears its checklist
+and keeps the plan. New votes can remove stops, and accepted additions join
+the remaining route.
+
+Sharing a check-in is optional. Any holder of the edit link can read active
+check-ins. The view link receives none. Each participant chooses a nickname
+and can publish one current event ID at a time. A subsequent visit replaces
+the prior check-in while sharing is active. The plan stores no GPS coordinates
+or history of visits. Stopping, finishing or removing a stop clears the
+corresponding check-in. Server reads enforce a three-hour limit and scheduled
+cleanup deletes expired entries. The local checklist remains private.
+
+The planner tests include `qa:outing-mode`, `qa:plan-route`, `qa:live-plans`
+and `qa:shared-plans`.
+
 ## Manually requested daily sources
 
 The server-only instagramSources:setManualDailyVenue mutation takes a reviewed

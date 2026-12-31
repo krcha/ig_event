@@ -18,8 +18,9 @@ function checkedDay(day: SharedDay, expected?: SharedDay): SharedDay {
     throw new PlanRequestError(expected ? 502 : 400);
   }
   // Only create returns an edit credential. Never propagate it into plan state.
-  const { votes, order, mode, firstId } = day;
+  const { votes, order, mode, firstId, checkins } = day;
   return { ...(votes && { votes }), ...(order && { order }), ...(mode && { mode }), ...(firstId && { firstId }),
+    ...(checkins && { checkins }),
     date: day.date, viewToken: day.viewToken, ids: [...day.ids], version: day.version, canEdit: true };
 }
 

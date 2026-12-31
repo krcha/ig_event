@@ -88,6 +88,25 @@ try {
   await assert.rejects(requestPlan({ action: "read", token }, signal),
     error => error instanceof PlanRequestError && error.status === 404);
 
+  const visitor = { action: "read", token, voter: "A".repeat(43) };
+  const checkin = { id: id(3), name: "Mina", mine: true, at: Date.now() };
+  const trip = { ...snapshot, canEdit: true, viewToken: "b".repeat(43), version: 3, checkins: [checkin],
+    votes: { [id(3)]: { up: 1, down: 0, mine: 1 } } };
+  mock("fetch", async () => Response.json(trip));
+  assert.deepEqual(await requestPlan(visitor), trip);
+  await assert.rejects(requestPlan({ action: "read", token }), /Invalid response/);
+  await assert.rejects(requestPlan({ ...visitor, token: trip.viewToken }), /Invalid response/);
+  for (const patch of [
+    { canEdit: false }, { votes: {} }, { checkins: [checkin, checkin] },
+    ...[{ id: id(75) }, { name: "A@b" }, { at: 0 }, { voterHash: "secret" }, { mine: 1 }, { latitude: 44 }]
+      .map(row => ({ checkins: [{ ...checkin, ...row }] })),
+  ]) {
+    mock("fetch", async () => Response.json({ ...trip, ...patch }));
+    await assert.rejects(requestPlan(visitor), /Invalid response/);
+  }
+  mock("fetch", async () => Response.json({ ...trip, checkins: [{ ...checkin, at: 1 }] }));
+  assert.deepEqual((await requestPlan(visitor)).checkins, []);
+
   const selectedIds = maximum.slice(0, 33);
   let calls = 0;
   mock("fetch", async (url, init) => {
@@ -120,8 +139,9 @@ try {
   window.addEventListener("ez-device-plans", () => updates++);
   const other = { date, token: "b".repeat(43) };
   assert.ok(rememberPlan(key, other));
-  assert.ok(rememberPlan(key, current));
+  assert.ok(rememberPlan(key, { ...current, plan: trip }));
   assert.deepEqual(devicePlans(key), [current, other]);
+  assert.deepEqual(JSON.parse(storage.get(key)), [current, other], "History must never persist a check-in.");
   assert.equal(updates, 2);
   storage.set(key, JSON.stringify(Array.from({ length: 21 }, (_, n) => ({ date, token: id(n) + "x".repeat(11) }))));
   assert.equal(devicePlans(key).length, 20);

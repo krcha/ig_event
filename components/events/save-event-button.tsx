@@ -62,11 +62,11 @@ export function SaveEventButton({
         aria-pressed={isSaved}
         className={cn(
           variant === "icon"
-            ? "inline-flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[12px] border border-white/[0.12] bg-white/[0.035] text-muted-foreground hover:border-[#D5F56B]/45 hover:bg-[#D5F56B]/[0.08] hover:text-[#D5F56B]"
+            ? "inline-flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[12px] border border-border bg-foreground/[0.035] text-muted-foreground hover:border-primary/45 hover:bg-primary/[0.08] hover:text-primary"
             : "button-secondary min-h-11 gap-2 px-4 py-0",
           isSaved &&
-            "border-transparent bg-[#D5F56B]/[0.14] text-[#D5F56B] hover:bg-[#D5F56B]/[0.18] hover:text-[#D5F56B]",
-          isBusy && "ring-1 ring-[#D5F56B]/35",
+            "border-transparent bg-primary/[0.14] text-primary hover:bg-primary/[0.18] hover:text-primary",
+          isBusy && "ring-1 ring-primary/35",
         )}
         data-auth-action="save-event"
         data-save-event="true"
@@ -82,7 +82,7 @@ export function SaveEventButton({
         type="button"
       >
         <span className="relative inline-flex">
-          <Bookmark className={cn("h-4 w-4", isSaved ? "fill-[#D5F56B] text-[#D5F56B]" : "fill-transparent")} />
+          <Bookmark className={cn("h-4 w-4", isSaved ? "fill-primary text-primary" : "fill-transparent")} />
           {group && !inSchedule && <Users size={12} strokeWidth={2.5} aria-hidden className="absolute -bottom-1.5 -right-1.5 rounded-sm bg-background text-primary"/>}
         </span>
         {variant === "full" ? <span>{displayLabel}</span> : null}

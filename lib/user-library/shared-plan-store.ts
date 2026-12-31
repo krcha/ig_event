@@ -3,7 +3,18 @@ import { formatUtcDateKey, parseDateKeyToUtcNoon } from "../events/nightlife-dat
 
 export const MAX_PLAN_EVENTS = 100;
 export const MAX_PLAN_VOTERS = 100;
+export const CHECKIN_TTL_MS = 3 * 60 * 60 * 1000;
+export type Checkin = { id: string; name: string };
 const credential = /^[A-Za-z0-9_-]{43}$/;
+
+export function checkinName(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 80 || /\p{C}/u.test(value)) return null;
+  const name = value.normalize("NFC").replace(/ +/g, " ").trim();
+  // Only short nicknames. Reject links, contact numbers, control characters and markup.
+  if (name.length > 20 || !/^[\p{L}\p{M}\p{N} _-]+$/u.test(name) || !/\p{L}/u.test(name) ||
+      (name.match(/\p{N}/gu)?.length ?? 0) > 5) return null;
+  return name;
+}
 
 export function validPlanDate(value: unknown): value is string {
   if (typeof value !== "string") return false;
@@ -22,6 +33,7 @@ export type PlanRequest =
   | { action: "read"; token: string; voter?: string }
   | { action: "add" | "remove"; token: string; version: number; id: string; voter?: string }
   | { action: "vote"; token: string; version: number; id: string; value: -1 | 0 | 1; voter: string }
+  | { action: "checkin"; token: string; version: number; voter: string; checkin: Checkin | null }
   | { action: "order"; token: string; version: number; mode: "walk" | "votes" | "manual"; ids: string[]; voter: string; firstId?: string };
 
 export function parsePlanRequest(input: unknown): PlanRequest | null {
@@ -38,6 +50,17 @@ export function parsePlanRequest(input: unknown): PlanRequest | null {
   if (typeof token !== "string" || !credential.test(token)) return null;
   if (action === "read") return { action, token, voter };
   if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) return null;
+  if (action === "checkin") {
+    if (!voter || Object.keys(input).some(key => !["action", "token", "version", "voter", "checkin"].includes(key))) return null;
+    const { checkin } = input as Record<string, unknown>;
+    if (checkin === null) return { action, token, version, voter, checkin: null };
+    if (!checkin || typeof checkin !== "object" || Array.isArray(checkin) ||
+        Object.keys(checkin).some(key => key !== "id" && key !== "name")) return null;
+    const { id, name } = checkin as Record<string, unknown>;
+    const nickname = checkinName(name);
+    return nickname && typeof id === "string" && isPlausibleConvexPublicId(id)
+      ? { action, token, version, voter, checkin: { id, name: nickname } } : null;
+  }
   if (action === "order") {
     if (!voter || (mode !== "walk" && mode !== "votes" && mode !== "manual") || !Array.isArray(ids) ||
         (ids.length && (mode !== "manual" || !validPlanIds(ids)))) return null;

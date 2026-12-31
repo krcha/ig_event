@@ -7,6 +7,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { PublicText } from "@/components/i18n/public-text";
 import { PageBackLink } from "@/components/navigation/page-back-link";
+import { AppearanceChoice } from "@/components/theme/appearance-choice";
 import { TasteReset } from "@/components/providers/taste-provider";
 import { useUserLibrary } from "@/components/providers/user-library-provider";
 import { useLocale } from "@/i18n/client";
@@ -62,7 +63,10 @@ export function GuestProfile({ unavailable = false }: { unavailable?: boolean })
   const t = (key: Parameters<typeof accountText>[1]) => accountText(locale, key);
   const copy = profileCopy(locale);
   return <>
-    <PageBackLink fallbackHref="/" className={styles.back} />
+    <div className={styles.section}>
+      <PageBackLink fallbackHref="/" className={styles.back} />
+      <AppearanceChoice />
+    </div>
     <div className={styles.guest}>
       <span className={styles.avatar}><UserRound aria-hidden size={32}/></span>
       <div><h1>{copy("profile")}</h1><p>{copy("guest")}</p></div>
@@ -119,6 +123,7 @@ export function AccountProfile({ owner, username, name, imageUrl, email, signOut
   return <>
     <div className={styles.section}>
       <PageBackLink fallbackHref="/" className={styles.back} />
+      <AppearanceChoice />
       <button className={styles.settings} aria-expanded={panel === "settings"} aria-label={t("settings")}
         onClick={() => setPanel(panel === "settings" ? null : "settings")}>
         {panel === "settings" ? <X size={20} /> : <Settings2 size={20}/>}

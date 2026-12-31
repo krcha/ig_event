@@ -32,7 +32,10 @@
 .eventTime { color:rgb(255 255 255 / .88); font-size:11px; line-height:1.5; font-weight:600; }
 .eventInfo h2 { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; margin:0; font-size:clamp(16px,1.5vw,23px); line-height:1.15; font-weight:700; letter-spacing:-.02em; overflow-wrap:anywhere; }
 .sessionLabel,.eventVenue { max-width:100%; font-size:12px; line-height:1.5; color:rgb(255 255 255 / .92); overflow-wrap:anywhere; }
-.eventInfo [data-event-category],.eventInfo [data-event-price],.eventInfo [data-event-day-period] { color:#fff; background:rgb(255 255 255 / .14); }
+/* Category and day chips have inline colors intended for a solid page. */
+.eventInfo [data-event-category],.eventInfo [data-event-price],.eventInfo [data-event-day-period] { color:#fff !important; background:rgb(8 11 18 / .72) !important; }
+:global(.light) .overlay { --warning:#ffe2aa; }
+:global(.light) .saveAction { --primary:#d5f56b; --background:#10141f; }
 .caption { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; color:rgb(255 255 255 / .82); font-size:11px; line-height:1.6; white-space:pre-line; overflow-wrap:anywhere; }
 .openDetails { display:flex; align-items:center; gap:7px; margin-top:2px; color:#fff; font-size:12px; font-weight:650; }
 .saveAction,.sourceAction { position:absolute; z-index:2; top:10px; opacity:0; transition:opacity 180ms ease; }
@@ -42,6 +45,6 @@
 .post:hover .overlay,.post:focus-within .overlay,.post:hover .saveAction,.post:focus-within .saveAction,.post:hover .sourceAction,.post:focus-within .sourceAction { opacity:1; }
 .post:focus-within { outline:2px solid var(--primary); outline-offset:3px; }
 .profile a:focus-visible,.date:focus-visible,.sourceAction:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
-@media (hover:none) { .overlay { opacity:1; background:linear-gradient(transparent 15%,rgb(0 0 0 / .88)); }.saveAction,.sourceAction { opacity:1; }.caption { display:none; } }
+@media (hover:none) { .overlay { opacity:1; background:linear-gradient(transparent,rgb(8 11 18 / .68) 28%,rgb(8 11 18 / .88)); }.saveAction,.sourceAction { opacity:1; }.caption { display:none; } }
 @media (max-width:1023px) { .controls,.dates { gap:10px; }.date { flex-direction:column; justify-content:center; gap:1px; padding:0 5px; }.profile { gap:18px; }.avatar { width:72px; height:72px; }.avatar svg { width:44px; height:44px; }.grid { gap:5px; }.eventInfo { gap:5px; }.caption { display:none; }.eventTime { font-size:10px; }.eventVenue { font-size:11px; }.eventInfo h2 { font-size:16px; -webkit-line-clamp:2; } }
 @media (prefers-reduced-motion:reduce) { .post * { transition:none; } }

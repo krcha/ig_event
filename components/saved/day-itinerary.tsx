@@ -12,6 +12,8 @@ import type { PlanEvent } from "@/lib/user-library/plan-events";
 import { byVotes, onRoute, routeRows } from "@/lib/user-library/route-ballots";
 import { ScheduleRow } from "./schedule-row";
 import { WalkingRoute } from "./walking-route";
+import { OutingChecklist, TeamCheckins } from "./outing";
+import { useOuting } from "./use-outing";
 import styles from "./plans.module.css";
 import ui from "./itinerary.module.css";
 
@@ -66,8 +68,6 @@ type Props = {
 };
 
 export function DayItinerary({ date, rows, active, shared, readOnly, incomplete }: Props) {
-  const [section, setSection] = useState<Section>("schedule");
-  const [departure, setDeparture] = useState("");
   const [ranked, setRanked] = useState(false);
   const [explaining, setExplaining] = useState(false);
   const tabs = useRef<HTMLDivElement>(null);
@@ -75,13 +75,15 @@ export function DayItinerary({ date, rows, active, shared, readOnly, incomplete 
   // Only shared days have ballots. Snapshots and personal bookmarks always keep every stop.
   const votes = shared ? shared.votes ?? {} : undefined;
   const stops = routeRows(rows, votes);
+  const outing = useOuting(date, active, stops.map(e => e._id), readOnly);
+  const [section, setSection] = useState<Section>(outing.progress ? "route" : "schedule");
   const sorted = ranked && votes ? byVotes(rows, votes) : rows;
 
-  function switchView(view: Section) {
+  function switchView(view: Section, reveal = false) {
     setSection(view);
     const button = tabs.current?.querySelector<HTMLButtonElement>("[data-planner-view=" + view + "]");
     button?.focus({ preventScroll: true });
-    if (tabs.current && tabs.current.getBoundingClientRect().top < 70) {
+    if (tabs.current && (tabs.current.getBoundingClientRect().top < 70 || (reveal && window.innerHeight < 760))) {
       tabs.current.scrollIntoView({ block: "start" });
     }
   }
@@ -96,9 +98,16 @@ export function DayItinerary({ date, rows, active, shared, readOnly, incomplete 
         </button>;
       })}
     </div>
+    <TeamCheckins outing={outing} stops={stops}/>
+    {outing.error && <p role="alert" className={styles.note}>{outing.error}</p>}
     {section === "route" ? (stops.length
-      ? <WalkingRoute date={date} events={stops} active={active} shared={shared} readOnly={readOnly} incomplete={incomplete}
-          departure={departure} setDeparture={setDeparture} />
+      ? outing.progress && !outing.preview
+        ? <OutingChecklist outing={outing} stops={stops} canShare={!!active?.plan?.canEdit && !incomplete}
+            focus={() => switchView("route")} />
+        : <WalkingRoute date={date} events={stops} active={active} shared={shared} readOnly={readOnly} incomplete={incomplete}
+            departure={outing.departure} setDeparture={outing.setDeparture}
+            resume={Boolean(outing.progress)} finished={outing.finished}
+            start={outing.available ? order => { outing.start(order); switchView("route", true); } : undefined} />
       : <div className={ui.noStops}>
           <Route size={24} aria-hidden />
           <h3>{t.emptyRoute}</h3>

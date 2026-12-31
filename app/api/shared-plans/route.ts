@@ -72,6 +72,7 @@ export async function POST(request: Request) {
       : await client.mutation(api.sharedPlans.change, {
         ...key, action: input.action, version: input.version,
         ...(input.action === "order" ? { mode: input.mode, ids: input.ids, ...(input.firstId && { firstId: input.firstId }) } :
+          input.action === "checkin" ? { checkin: input.checkin } :
           input.action === "vote" ? { id: input.id, value: input.value } : { id: input.id }),
       });
     if (typeof plan === "string") return failure(status[plan]);

@@ -50,22 +50,22 @@ const EVENT_CATEGORY_LABELS = Object.fromEntries(
 export const EVENT_CATEGORY_TONES: Record<EventCategoryKind, EventCategoryTone> = {
   club: {
     backgroundColor: "rgba(169, 155, 255, 0.14)",
-    color: "#A99BFF",
+    color: "var(--category-club, #A99BFF)",
     label: EVENT_CATEGORY_LABELS.club,
   },
   live: {
     backgroundColor: "rgba(255, 128, 161, 0.14)",
-    color: "#FF80A1",
+    color: "var(--category-live, #FF80A1)",
     label: EVENT_CATEGORY_LABELS.live,
   },
   culture: {
     backgroundColor: "rgba(246, 201, 76, 0.14)",
-    color: "#F6C94C",
+    color: "var(--category-culture, #F6C94C)",
     label: EVENT_CATEGORY_LABELS.culture,
   },
   event: {
     backgroundColor: "rgba(122, 214, 176, 0.14)",
-    color: "#7AD6B0",
+    color: "var(--category-event, #7AD6B0)",
     label: EVENT_CATEGORY_LABELS.event,
   },
 };
@@ -73,12 +73,12 @@ export const EVENT_CATEGORY_TONES: Record<EventCategoryKind, EventCategoryTone> 
 export const EVENT_DAY_PERIOD_TONES: Record<"day" | "night", EventDayPeriodTone> = {
   day: {
     backgroundColor: "rgba(125, 211, 252, 0.16)",
-    color: "#7DD3FC",
+    color: "var(--category-day, #7DD3FC)",
     label: "Day",
   },
   night: {
     backgroundColor: "rgba(167, 139, 250, 0.14)",
-    color: "#A78BFA",
+    color: "var(--category-night, #A78BFA)",
     label: "Night",
   },
 };
@@ -230,7 +230,7 @@ export function EventPriceChip({
     <span
       className={cn(
         "inline-flex max-w-full items-center rounded-full px-2 py-0.5 text-[10px] font-semibold leading-4",
-        price.isFree ? "bg-[#7AD6B0]/[0.14] text-[#7AD6B0]" : "bg-white/[0.06] text-foreground",
+        price.isFree ? "bg-[#7AD6B0]/[0.14] text-[color:var(--category-event,#7AD6B0)]" : "bg-white/[0.06] text-foreground",
         className,
       )}
       data-event-price={price.isFree ? "free" : "paid"}

@@ -1,4 +1,4 @@
-import type { PlanRequest } from "./shared-plan-store";
+import { CHECKIN_TTL_MS, checkinName, MAX_PLAN_VOTERS, type Checkin, type PlanRequest } from "./shared-plan-store";
 import type { Locale } from "@/i18n/config";
 import { localizeHref } from "@/i18n/config";
 import { isPlausibleConvexPublicId } from "../convex/public-id";
@@ -6,6 +6,7 @@ import { addDaysToDateKey, getPublicTodayKey } from "../events/public-date";
 import { getEventTimeSortMinutes } from "../events/event-time";
 import { canonicalizeSourceUrlOrEmpty } from "../domain/source-url";
 import { MAX_PUBLIC_SAVED_CHECK } from "./saved-changes";
+import { onRoute } from "./route-ballots";
 import type { PlanEvent } from "./plan-events";
 
 export type RouteMode = "walk" | "votes" | "manual";
@@ -13,6 +14,7 @@ export type Ballot = -1 | 0 | 1;
 export type Tally = { up: number; down: number; mine: Ballot };
 export type SharedDay = {
   votes?: Record<string, Tally>;
+  checkins?: Array<Checkin & { mine: boolean; at: number }>;
   order?: string[];
   firstId?: string;
   mode?: RouteMode;
@@ -120,6 +122,17 @@ export async function requestPlan(body: PlanRequest, signal?: AbortSignal,
     !tokenPattern.test(result.viewToken) || (body.action === "create" && !tokenPattern.test(result.editToken ?? ""))) {
     throw new Error("Invalid response");
   }
+  if (result.checkins !== undefined) {
+    const rows = result.checkins;
+    if (result.canEdit !== true || !body.voter || ("token" in body && body.token === result.viewToken) ||
+        !Array.isArray(rows) || rows.length > MAX_PLAN_VOTERS ||
+        rows.some(row => !row || !result.ids.includes(row.id) || !onRoute(result.votes?.[row.id]) ||
+          !row.name || checkinName(row.name) !== row.name ||
+          typeof row.mine !== "boolean" || !Number.isSafeInteger(row.at) || row.at <= 0 ||
+          Object.keys(row).some(key => !["id", "name", "mine", "at"].includes(key))) ||
+        rows.filter(row => row.mine).length > 1) throw new Error("Invalid response");
+    result.checkins = rows.filter(row => row.at > Date.now() - CHECKIN_TTL_MS);
+  }
   return result;
 }
 
@@ -128,14 +141,15 @@ export function devicePlans(key: string): DevicePlan[] {
     const raw = JSON.parse(localStorage.getItem(key) ?? "[]");
     const cutoff = addDaysToDateKey(getPublicTodayKey(), -7);
     return Array.isArray(raw) ? raw.filter(p => p && typeof p.date === "string" && isDate(p.date) &&
-      p.date > cutoff && typeof p.token === "string" && tokenPattern.test(p.token)).slice(0, 20) : [];
+      p.date > cutoff && typeof p.token === "string" && tokenPattern.test(p.token)).slice(0, 20)
+      .map(({ date, token }) => ({ date, token })) : [];
   } catch { return []; }
 }
 
 export function rememberPlan(key: string, plan: DevicePlan) {
   try {
     const others = devicePlans(key).filter(item => item.token !== plan.token);
-    localStorage.setItem(key, JSON.stringify([plan, ...others].slice(0, 20)));
+    localStorage.setItem(key, JSON.stringify([{ date: plan.date, token: plan.token }, ...others].slice(0, 20)));
     window.dispatchEvent(new Event("ez-device-plans"));
     return true;
   } catch { return false; }

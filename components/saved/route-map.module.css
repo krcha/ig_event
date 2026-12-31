@@ -26,6 +26,8 @@
 .map :global(.leaflet-tile-pane) {
   filter: invert(1) hue-rotate(180deg) brightness(.8) saturate(.55);
 }
+:global(html.light) .map :global(.leaflet-tile-pane) { filter: saturate(.45); }
+:global(html.light) .line { filter: drop-shadow(0 1px 2px #fff); }
 .map :global(.leaflet-control-attribution) {
   padding: 2px 6px;
   font-size: 10px;
@@ -55,8 +57,8 @@
 .origin {
   border-radius: 50%;
   border: 3px solid white;
-  background: #3275dc;
-  box-shadow: 0 0 0 5px #60a5fa55, 0 2px 7px #0009;
+  background: var(--info);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--info) 25%, transparent), 0 2px 7px #0009;
 }
 .origin::before {
   content: "";
@@ -65,7 +67,7 @@
   bottom: 13px;
   height: 19px;
   width: 2px;
-  background: #91c6ff;
+  background: var(--info);
 }
 .origin span {
   position: absolute;
@@ -76,9 +78,9 @@
   overflow: hidden;
   padding: 3px 7px;
   border-radius: 7px;
-  border: 1px solid #91c6ff;
-  background: #143467;
-  color: white;
+  border: 1px solid var(--info);
+  background: var(--card);
+  color: var(--info);
   font-size: .6875rem;
   line-height: 1.25;
   font-weight: 650;

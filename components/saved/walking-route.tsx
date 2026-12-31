@@ -12,6 +12,8 @@ import { getBelgradeNow } from "@/lib/venues/venue-open-now";
 import { isCoordinates, type Coordinates } from "@/lib/travel/location";
 import { PlanRequestError, type RouteMode, type SharedDay } from "@/lib/user-library/day-plan";
 import { itineraryCopy } from "@/lib/user-library/itinerary-copy";
+import { outingCopy } from "@/lib/user-library/outing-copy";
+import { outingTiming, type OutingStop } from "@/lib/user-library/outing-mode";
 import type { LiveDay } from "@/lib/user-library/live-plans";
 import { googlePlaceLink } from "@/lib/user-library/plan-directions";
 import { planCopy } from "@/lib/user-library/plan-copy";
@@ -66,11 +68,12 @@ function timing(event: PlanEvent, t: ReturnType<typeof itineraryCopy>, summary =
 type Props = {
   date: string; events: PlanEvent[]; active?: LiveDay; readOnly: boolean; incomplete: boolean;
   departure: string; setDeparture: (value: string) => void;
+  start?: (stops: OutingStop[]) => void; resume: boolean; finished: boolean;
   shared?: Pick<SharedDay, "votes" | "order" | "mode" | "firstId">;
 };
 type Draft = { kind: "first" | "manual"; rows: PlanEvent[]; original?: LiveDay; ids: string };
 
-export function WalkingRoute({ date, events, active, shared, readOnly, incomplete, departure, setDeparture }: Props) {
+export function WalkingRoute({ date, events, active, shared, readOnly, incomplete, departure, setDeparture, start, resume, finished }: Props) {
   const locale = useLocale();
   const t = itineraryCopy(locale);
   const copy = planCopy(locale);
@@ -140,8 +143,14 @@ export function WalkingRoute({ date, events, active, shared, readOnly, incomplet
   const mapped = events.length - route.missing;
   const currentFirst = mode === "manual" ? arranged[0] : first;
   const pickFirst = (id?: string) => void commit(mode === "votes" ? "votes" : "walk", [], id);
+  const outing = outingCopy(locale);
+  const launch = start && <button type="button" data-outing-start="" className={styles.primary}
+    disabled={saving || incomplete || walking.busy} onClick={() => start(route.stops)}>
+    <Navigation size={17} aria-hidden/>{resume ? outing.resume : finished ? outing.restart : outing.start}
+  </button>;
 
   return <div className={ui.route} aria-busy={saving}>
+    {finished && <p className={styles.note} role="status">{outing.finished}</p>}
     <div className={ui.tools}>
       {editable ? <button className={ui.start} type="button" aria-haspopup="dialog" disabled={saving}
         data-plan-first="" onClick={() => { setError(""); setDraft({ kind: "first", rows: events, original: active, ids }); }}>
@@ -186,8 +195,8 @@ export function WalkingRoute({ date, events, active, shared, readOnly, incomplet
         <button type="button" onClick={walking.retry}>{copy.retry}</button>
       </p>}
       {!walking.failed && !walking.busy && walking.partial && <p className={styles.note}>{t.partial}</p>}
-      {walking.busy ? <div className={ui.loadingLink}/> : <MapsDirections events={arranged} origin={origin}/>}
-    </> : <p className={styles.note}>{t.noCoords}</p>}
+      {walking.busy ? <div className={ui.loadingLink}/> : <MapsDirections events={arranged} origin={origin} launch={launch}/>}
+    </> : <><p className={styles.note}>{t.noCoords}</p>{launch}</>}
     </div>
     <div>
     {events.length > 1 && <div className={ui.routeFooter}>
@@ -230,7 +239,7 @@ export function WalkingRoute({ date, events, active, shared, readOnly, incomplet
               {tally && <p className={ui.tally}><ThumbsUp size={13} aria-label={t.yes}/>{tally.up}
                 <ThumbsDown size={13} aria-label={t.no}/>{tally.down}</p>}
               {!coords(event) && <p className={ui.warning}><MapPinOff size={15}/>{t.locationMissing}</p>}
-              {conflict && <p className={ui.warning}><CircleAlert size={15}/>{t.conflict}</p>}
+              {(conflict || outingTiming(event, stop).late) && <p className={ui.warning}><CircleAlert size={15}/>{conflict ? t.conflict : outing.late}</p>}
             </div>
             {url && <a className={ui.navigate} target="_blank" rel="noopener noreferrer" href={url}
               title={t.navigation} aria-label={t.navigation + " · " + event.venue}><Navigation size={18}/></a>}

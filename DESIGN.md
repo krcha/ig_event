@@ -1,6 +1,6 @@
 ---
 name: Event Zeka
-description: The approved dark public interface for browsing Belgrade events.
+description: Light and dark themes for browsing Belgrade events.
 colors:
   primary: "#D5F56B"
   primary-hover: "#C9EB58"
@@ -112,7 +112,7 @@ components:
 
 ## Overview
 
-The public interface uses the user's approved dark palette, Space Grotesk, and supplied Belgrade panorama. Events is compact and organized around choosing a date, narrowing the results, inspecting the original post, and saving an event. Lime marks selection and primary action; lavender supports detail and focus.
+The public interface uses Space Grotesk and the supplied Belgrade panorama in both light and dark modes. The frontmatter records the original dark palette. Events is compact and organized around choosing a date, narrowing the results, inspecting the original post, and saving an event. Lime marks selection and primary action; lavender supports detail and focus.
 
 Discover keeps its established desktop poster gallery and mobile swipe workflow. Map keeps its existing controls, pins, pan, zoom, and venue rail. Their geometry and interactions remain authoritative while the shared theme and font extend across the public site. This records the implemented application; the earlier standalone HTML proposal is a separate artifact.
 
@@ -187,11 +187,15 @@ Rows preserve their time block, title, linked venue, category dot, session and e
 
 Keep the existing inline Instagram accordion, original image/caption fetching, loading and failure states, caption expansion, source link, Escape behavior, focus return, and scroll anchoring. The row and chevron close the inline view without an overlaid X. Tapping the poster opens a dialog that keeps the full image, title, venue, date, close and save controls in the viewport. Instagram and Yandex Go sit together when their destinations are available. A long caption expands in a separate scrolling region. Image and caption are side by side on desktop and stacked on mobile. Save remains a separate action; keep the existing guest-local persistence and sign-in synchronization behavior.
 
+### Appearance
+
+Device preference sets the initial theme. A profile control also supports fixed light, fixed dark and a local-time schedule. Light mode uses warm paper `#F5F5EF`, ivory surfaces `#FFFEFB`, ink `#1F2D31`, forest green `#34643E` and muted plum `#61518B`. Reserve saturated lime for dark surfaces. Maintain readable text over photography in both modes. Use the shared palette variables so icons, controls, route strokes and map markers respond to preference changes.
+
 ### Profiles and planner
 
 A venue profile leads with its name, photo, follow and share actions. The gallery shows one tile per post. The programme retains every date and the information view groups address and hours. Personal profiles separate saved events, followed venues and people. Let members share each list independently. Keep interests in a secondary disclosure.
 
-Planer groups saved events by date. Raspored and Ruta share the same day's selection. In Ruta, the first stop control shows the current choice and lets the user return to automatic ordering. Keep route order, the map and the directions link in sync.
+Planer groups saved events by date. Raspored and Ruta share the same day's selection. In Ruta, the first stop control shows the current choice and lets the user return to automatic ordering. Keep route order, the map and the directions link in sync. Kreni opens the active checklist in the same space, with one next destination, directions, a taxi shortcut and a voluntary check-in. Show the team only when it has a shared check-in.
 
 ### Discover and Map
 

@@ -1323,6 +1323,10 @@ export default defineSchema({
     ballots: v.optional(v.array(v.object({
       voterHash: v.string(), up: v.array(v.id("events")), down: v.array(v.id("events")),
     }))),
+    checkins: v.optional(v.array(v.object({
+      voterHash: v.string(), id: v.id("events"), name: v.string(), at: v.number(),
+    }))),
+    checkinCleanupAt: v.optional(v.number()),
     viewHash: v.string(),
     editHash: v.string(),
     creatorDigest: v.string(),

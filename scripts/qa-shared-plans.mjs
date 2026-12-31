@@ -71,7 +71,9 @@ const db = {
 const secret = "offline-only";
 process.env.CRON_SECRET = secret;
 process.env.ADMIN_CLERK_USER_IDS = "admin";
-const context = { db, auth: { getUserIdentity: async () => null } };
+const timers = [];
+const scheduler = { async runAt(at, _fn, args) { timers.push({ at, args }); } };
+const context = { db, scheduler, auth: { getUserIdentity: async () => null } };
 const admin = { db, auth: { getUserIdentity: async () => ({ subject: "admin" }) } };
 for (const fn of [sharedPlans.create, sharedPlans.change, sharedPlans.read]) {
   await assert.rejects(fn._handler(context, { serviceSecret: "bad" }));
@@ -109,6 +111,17 @@ async function post(body, status = 200, origin = "https://example.test") {
   const value = await response.json();
   const fields = ["date", "ids", "version", "canEdit", "viewToken"];
   if (body.action === "create") fields.push("editToken");
+  if (value.checkins) {
+    fields.push("checkins");
+    assert.ok(value.canEdit && body.voter, "Only identified editors receive the current group.");
+    assert.ok(value.checkins.filter(row => row.mine).length <= 1);
+    for (const row of value.checkins) {
+      assert.deepEqual(Object.keys(row).sort(), ["at", "id", "mine", "name"]);
+      assert.equal(typeof row.mine, "boolean");
+      assert.ok(value.ids.includes(row.id) && value.votes[row.id].up > value.votes[row.id].down);
+      assert.ok(Number.isSafeInteger(row.at) && row.at <= Date.now() && row.at > Date.now() - store.CHECKIN_TTL_MS);
+    }
+  }
   if (body.voter || value.votes) {
     fields.push("votes", "mode");
     assert.ok(["manual", "votes", "walk"].includes(value.mode));
@@ -297,4 +310,73 @@ await post({ ...vote, voter: alice, token: crowded.editToken, value: 0 });
 assert.equal(crowdedRecord.ballots.length, store.MAX_PLAN_VOTERS - 1);
 assert.deepEqual((await post({ ...another, version: 2 })).votes[b], up);
 assert.equal(crowdedRecord.ballots.length, store.MAX_PLAN_VOTERS);
-console.log("QA passed: shared plans, privacy, individual votes, ordering, permission boundaries, conflicts, limits and expiry.");
+// Manual, short-lived status belongs only to editors of this particular plan.
+visitorIp = "192.0.2.3";
+const trip = await post({ ...create, ids: [a, b], voter: alice });
+const tripRecord = plans.at(-1);
+const report = { action: "checkin", token: trip.editToken, voter: alice, version: 1, checkin: { id: a, name: "  Žana   Č  " } };
+const statusBefore = calls.length;
+for (const patch of [
+  { voter: undefined }, { checkin: undefined }, { checkin: { name: "Jane" } }, { checkin: { id: a } },
+  { checkin: { ...report.checkin, latitude: 44 } }, { longitude: 21 }, { voterHash: aliceHash },
+  ...["", "   ", "5", "<script>", "a@b.rs", "A\u202Eb", "a".repeat(21), "A 060 123 4567", "a\nb", false, {}]
+    .map(name => ({ checkin: { id: a, name } })),
+]) await post({ ...report, ...patch }, 400);
+assert.equal(calls.length, statusBefore);
+await post({ ...report, token: trip.viewToken }, 403);
+await post({ ...report, checkin: { id: c, name: "Jane" } }, 404);
+events[0].status = "rejected";
+await post(report, 404);
+events[0].status = "approved";
+const entered = await post(report);
+assert.equal(entered.version, 2);
+const arrival = entered.checkins[0].at;
+assert.deepEqual(entered.checkins, [{ id: a, name: "Žana Č", mine: true, at: arrival }]);
+assert.equal(tripRecord.checkins[0].voterHash, tripRecord.ballots[0].voterHash);
+assert.deepEqual(timers, [{ at: arrival + 3 * 60 * 60 * 1000, args: { planId: tripRecord._id } }]);
+await post(report, 409);
+const watch = voter => post({ ...read(trip.editToken), voter });
+assert.equal((await watch(bob)).checkins[0].mine, false);
+assert.equal((await watch()).checkins, undefined);
+assert.equal((await post({ ...read(trip.viewToken), voter: alice })).checkins, undefined);
+const other = { ...report, voter: bob, checkin: { id: b, name: "Боб" } };
+assert.equal((await post({ ...other, version: 2 })).checkins.length, 2);
+const movedAgain = await post({ ...report, version: 3, checkin: { id: b, name: "Ana" } });
+assert.deepEqual(movedAgain.checkins.map(row => [row.name, row.id, row.mine]), [["Боб", b, false], ["Ana", b, true]]);
+assert.equal(timers.length, 1, "One timer for the entire plan, even after repeated changes.");
+assert.equal((await post({ ...report, version: 4, checkin: null })).checkins[0].name, "Боб");
+assert.equal((await post({ ...report, version: 5, checkin: null })).version, 5);
+const tied = await post({ ...vote, token: trip.editToken, id: b, version: 5 });
+assert.equal(tied.checkins, undefined);
+assert.equal(tripRecord.checkins, undefined, "A stop losing its majority clears all of its check-ins.");
+await post({ ...other, version: 6 }, 404);
+await post({ ...report, version: 6 });
+await post({ ...change, action: "remove", id: a, token: trip.editToken, version: 7 });
+assert.equal(tripRecord.checkins, undefined);
+assert.equal((await post({ ...change, id: a, token: trip.editToken, voter: alice, version: 8 })).checkins, undefined);
+await post({ ...report, version: 9 });
+await post({ ...other, checkin: { id: a, name: "B" }, version: 10 });
+tripRecord.checkins[0].at = Date.now() - store.CHECKIN_TTL_MS;
+assert.deepEqual((await watch(alice)).checkins.map(row => row.name), ["B"], "A late timer cannot leak an expired status.");
+await sharedPlans.expireCheckins._handler(context, timers.shift().args);
+assert.equal(tripRecord.version, 12);
+assert.equal(tripRecord.checkins.length, 1);
+assert.equal(timers.length, 1);
+assert.equal(timers[0].at, tripRecord.checkins[0].at + store.CHECKIN_TTL_MS);
+tripRecord.checkins[0].at -= store.CHECKIN_TTL_MS;
+await sharedPlans.expireCheckins._handler(context, timers.shift().args);
+assert.equal(tripRecord.checkins, undefined);
+assert.equal(tripRecord.checkinCleanupAt, undefined);
+assert.equal(timers.length, 0);
+assert.equal(tripRecord.version, 13);
+await post({ ...report, version: 13 });
+for (let i = 1; i < store.MAX_PLAN_VOTERS; i++) {
+  tripRecord.checkins.push({ id: a, name: "QA", at: Date.now(), voterHash: i.toString(16).padStart(64, "0") });
+}
+await post({ ...report, voter: bob, version: 14 }, 429);
+assert.equal((await post({ ...report, version: 14 })).checkins.length, store.MAX_PLAN_VOTERS);
+assert.equal((await post({ ...report, version: 15, checkin: null })).checkins.length, store.MAX_PLAN_VOTERS - 1);
+for (const raw of [alice, bob, trip.editToken, trip.viewToken, visitorIp]) {
+  assert.ok(!JSON.stringify([plans, calls, timers]).includes(raw));
+}
+console.log("QA passed: shared plans, private group check-ins, votes, ordering, access, conflicts, limits and expiry.");

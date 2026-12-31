@@ -48,7 +48,7 @@ export function VenueWeeklyHours({ className, hoursJson, hoursSource }: VenueWee
       <h3 className="text-sm font-medium text-foreground"><PublicText text={"Hours"} /></h3>
       {operatingStatus ? (
         <div className="mt-3 rounded-lg border border-amber-400/25 bg-amber-400/5 p-3">
-          <p className="text-sm font-medium text-amber-200">
+          <p className="text-sm font-medium text-[color:var(--warning)]">
             <PublicText text={operatingStatus === "needs_review"
               ? "Hours need confirmation"
               : operatingStatus === "temporarily_closed"

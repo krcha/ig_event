@@ -126,9 +126,9 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
             accuracyCircle = L.circle(point, {
               radius: Math.max(accuracy, 0),
               pane: "user-location",
-              color: "#60a5fa",
+              color: "var(--info, #60a5fa)",
               weight: 1,
-              fillColor: "#3b82f6",
+              fillColor: "var(--info, #3b82f6)",
               fillOpacity: 0.12,
               interactive: false,
             }).addTo(map);
@@ -138,7 +138,7 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
               className: "event-map-user-location",
               color: "#ffffff",
               weight: 3,
-              fillColor: "#3b82f6",
+              fillColor: "var(--info, #3b82f6)",
               fillOpacity: 1,
               interactive: false,
             }).addTo(map);
@@ -469,11 +469,11 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
           {status === "ready" && !loadingEvents ? (
             <>
               <LocalizedElement as="button" aria-label={locationStatus === "locating" ? "Finding your location" : "Show my location"} aria-busy={locationStatus === "locating"} className="button-secondary h-8 min-h-8 shrink-0 gap-1.5 whitespace-nowrap bg-card/95 px-2 py-0 text-[11px] leading-none shadow-lg disabled:cursor-wait sm:px-2.5" disabled={locationStatus === "locating"} onClick={() => locateUserRef.current?.()} type="button">
-                {locationStatus === "locating" ? <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" /> : <LocateFixed aria-hidden="true" className={cn("size-3.5", locationStatus === "ready" && "text-blue-400")} />}
+                {locationStatus === "locating" ? <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" /> : <LocateFixed aria-hidden="true" className={cn("size-3.5", locationStatus === "ready" && "text-[var(--info)]")} />}
                 <PublicText text={locationStatus === "locating" ? "Locating..." : "My location"} />
               </LocalizedElement>
               <LocalizedElement as="button" aria-label={fitSelection ? "Show all pins" : "Reset map to Belgrade"} className="button-secondary h-8 min-h-8 shrink-0 gap-1.5 whitespace-nowrap bg-card/95 px-2 py-0 text-[11px] leading-none shadow-lg sm:px-2.5" onClick={() => { mapRef.current?.closePopup(); resetMapRef.current?.(); }} type="button">
-                <Expand aria-hidden="true" className="size-3.5" /><PublicText text={fitSelection ? "Show all pins" : "Belgrade"} /></LocalizedElement>
+                <Expand aria-hidden="true" className="size-3.5" /><span className="max-[360px]:sr-only"><PublicText text={fitSelection ? "Show all pins" : "Belgrade"} /></span></LocalizedElement>
             </>
           ) : null}
         </div>

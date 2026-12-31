@@ -55,6 +55,9 @@
 }
 
 :root {
+  --primary-hover: #C9EB58;
+  --warning: #F3C379;
+  --info: #81C6FF;
   --radius: 0.78rem;
   --detail: #A99BFF;
   --raised: #242D43;
@@ -167,7 +170,7 @@
   input,
   select,
   textarea {
-    color-scheme: dark;
+    color-scheme: inherit;
   }
 
   input,
@@ -240,8 +243,10 @@
   }
 
   .button-primary {
-    @apply inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-[#C9EB58];
+    @apply inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground;
   }
+
+  .button-primary:hover { background-color: var(--primary-hover); }
 
   .button-secondary {
     @apply inline-flex min-h-11 items-center justify-center rounded-full border border-border/80 bg-white/[0.035] px-4 py-2.5 text-sm font-semibold text-foreground hover:border-primary/40 hover:bg-white/[0.065];
@@ -364,7 +369,7 @@ input,textarea { caret-color: var(--primary); }
 .city-switcher:focus-within { outline:2px solid var(--primary); outline-offset:3px; }
 .city-switcher select {
   position:absolute; inset:50% 0 auto; transform:translateY(-50%); width:100%; height:42px;
-  color-scheme:dark; opacity:0; cursor:pointer; font-size:16px;
+  color-scheme:inherit; opacity:0; cursor:pointer; font-size:16px;
 }
 .city-switcher[aria-busy=true] { opacity:.7; }
 @media (max-width:980px) and (min-width:768px) {
@@ -393,3 +398,65 @@ input,textarea { caret-color: var(--primary); }
   .app-mobile-header { padding-inline:5px; }
   .app-mobile-header > div { gap:3px; }
 }
+
+/* Daylight surfaces use warm paper, ink and muted botanical greens. */
+html.light {
+  color-scheme: light;
+  --background: #F5F5EF;
+  --foreground: #1F2D31;
+  --card: #FFFEFB;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --raised: #E8EDDF;
+  --primary: #34643E;
+  --primary-hover: #274F30;
+  --primary-foreground: #FFFEFB;
+  --secondary: #E4EADB;
+  --secondary-foreground: #25482F;
+  --muted: #EEEFE7;
+  --muted-foreground: #536368;
+  --accent: var(--raised);
+  --accent-foreground: var(--foreground);
+  --detail: #61518B;
+  --destructive: #9C334B;
+  --warning: #80501C;
+  --info: #265D79;
+  --border: #D2D8CE;
+  --input: #89968D;
+  --ring: var(--detail);
+  --category-club: #59497F;
+  --category-live: #923653;
+  --category-culture: #764C10;
+  --category-event: #236040;
+  --category-day: #225573;
+  --category-night: #5E4686;
+  --chart-1: #674D8F;
+  --chart-2: #24677C;
+  --chart-3: #8B5620;
+  --chart-4: #34643E;
+  --chart-5: #98365A;
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--raised);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--detail);
+}
+
+html.light .app-desktop-panel, html.light .app-mobile-header, html.light .mobile-nav-shell > .glass-panel {
+  background: var(--card);
+}
+html.light .mobile-nav-shell > .glass-panel {
+  box-shadow: 0 7px 24px -8px rgb(33 51 37 / .19);
+}
+html.light .mobile-nav-shell [data-compass-tab="true"] > span:first-child {
+  box-shadow: 0 0 0 5px var(--card), 0 8px 16px -9px rgb(23 60 39 / .24);
+}
+html.light .button-secondary { background-color: var(--card); border-color: var(--border); }
+html.light .button-secondary:hover { background-color: var(--raised); }
+html.light [data-auth-action="favorite-venue"][aria-pressed="true"] { color: var(--primary); }
+html.light [data-event-tag], html.light [data-event-price="paid"] { background: var(--muted); }
+html.light .metric-card, html.light .app-chip { background: var(--card); box-shadow: none; }
