@@ -877,8 +877,18 @@ const readLimit = compile("lib/events/public-query-limit.ts", { "server-only": {
     }), { message });
     assert.equal(attempts, expected, "Only transient Convex saturation can retry, at most twice.");
   }
+  for (const [name, priority, expected] of [
+    ["TimeoutError", true, 2], ["TimeoutError", false, 1], ["AbortError", true, 1],
+  ]) {
+    let attempts = 0;
+    await assert.rejects(readLimit.runPublicEventRead(async () => {
+      attempts++;
+      throw new DOMException("Read interrupted", name);
+    }, priority), { name });
+    assert.equal(attempts, expected, "Only a foreground deadline may retry once. Explicit aborts must stop.");
+  }
 }
-let dayCalls = 0; let failDay = false; let pendingDay;
+let dayCalls = 0; let failDay = false; let pendingDay; let timeoutDay = false;
 const dayQueryArgs = [];
 const dayLoader = compile("lib/events/public-events.ts", {
   "server-only": {},
@@ -888,6 +898,7 @@ const dayLoader = compile("lib/events/public-events.ts", {
       dayCalls++;
       dayQueryArgs.push(args);
       if (failDay) { failDay = false; throw new Error("Day read failed"); }
+      if (timeoutDay) { timeoutDay = false; throw new DOMException("Cold read timed out", "TimeoutError"); }
       if (args.fromDate === "2026-11-04") await new Promise(resolve => { pendingDay = resolve; });
       return { page: [], isDone: true, continueCursor: "" };
     }
@@ -938,6 +949,15 @@ try {
   await dayLoader.loadPublicCalendarEventsWindow(dayWindow);
   await dayLoader.loadPublicCalendarEventsWindow(enrichedWindow);
   assert.equal(dayCalls, callsBeforeEnrichment + 1, "Both day variants must keep their own fresh cache entry.");
+  const coldWindow = { fromDate: "2026-11-05", beforeDate: "2026-11-06" };
+  timeoutDay = true;
+  const beforeTimeout = dayCalls;
+  const results = await Promise.all([dayLoader.loadPublicCalendarEventsWindow(coldWindow),
+    dayLoader.loadPublicCalendarEventsWindow(coldWindow)]);
+  assert.ok(results.every(result => !result.error));
+  assert.equal(dayCalls, beforeTimeout + 2, "Two map requests share both the slow read and its single retry.");
+  await dayLoader.loadPublicCalendarEventsWindow(coldWindow);
+  assert.equal(dayCalls, beforeTimeout + 2, "The recovered response should populate the same day cache.");
 } finally { Date.now = realNow; }
 const bounded = new Map(Array.from({ length: 80 }, (_, index) => [String(index), { expiresAt: Infinity, priority: true }]));
 readCache.prunePublicEventReadCache(bounded, 48, dayNow);

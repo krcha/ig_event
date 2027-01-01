@@ -60,8 +60,15 @@ export async function runPublicEventRead<T>(read: () => Promise<T>, priority = f
       try {
         return await read();
       } catch (error) {
-        if (attempt >= 2 || !(error instanceof Error) ||
-            !/\b(?:TooManyConcurrentRequests|ExpiredInQueue)\b/.test(error.message)) throw error;
+        if (!(error instanceof Error)) throw error;
+        // A deadline can expire during a cold database read even without a
+        // saturation response. Give a foreground query one more attempt in
+        // the same slot. Never replay an explicit cancellation.
+        const retryable = error.name === "TimeoutError"
+          ? priority && attempt === 0
+          : error.name !== "AbortError" && attempt < 2 &&
+            /\b(?:TooManyConcurrentRequests|ExpiredInQueue)\b/.test(error.message);
+        if (!retryable) throw error;
         const base = attempt === 0 ? 120 : 360;
         await new Promise(resolve => setTimeout(resolve, base + Math.floor(Math.random() * base)));
       }
