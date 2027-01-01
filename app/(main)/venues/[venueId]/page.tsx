@@ -1,6 +1,6 @@
 import { resolveEventCity, venueWithCity } from "@/lib/events/event-city";
 import { getLocale as getMetadataLocale } from "@/i18n/server";
-import { LOCALE_LANGUAGE_TAGS, type Locale } from "@/i18n/config";
+import type { Locale } from "@/i18n/config";
 import { formatPublicDate } from "@/lib/i18n/display";
 import { localizedMetadata, SITE_COPY } from "@/lib/i18n/seo";
 
@@ -45,7 +45,7 @@ import {
 
 import { venueCard } from "@/lib/taste/profiles";
 import { MUSIC_GENRES } from "@/lib/taxonomy/event-discovery";
-import { compassVenueTypeText, travelText } from "@/lib/travel/copy";
+import { travelText } from "@/lib/travel/copy";
 
 export const revalidate = 60;
 
@@ -60,18 +60,6 @@ const loadVenuePage = cache((venueId: string) =>
     upcomingLimit: 50,
   }),
 );
-
-function formatCompactNumber(value: number | null | undefined, locale: Locale): string {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return "Not captured";
-  }
-
-  return new Intl.NumberFormat(LOCALE_LANGUAGE_TAGS[locale], {
-    compactDisplay: "short",
-    maximumFractionDigits: value >= 1000 ? 1 : 0,
-    notation: "compact",
-  }).format(value);
-}
 
 function formatPostEventDate(value: string, locale: Locale): string {
   const parsed = new Date(`${value}T00:00:00`);
@@ -197,7 +185,6 @@ export default async function VenuePage({ params }: VenuePageProps) {
   const point = branches.length ? null : getVenueCoordinates(venue.latitude, venue.longitude);
   const directions = getDirectionsHref(venue);
   const location = getLocationLabel(venue);
-  const category = profile ? compassVenueTypeText(locale, profile.type) : venue.category;
   const schedule = parseVenueHoursJson(venue.hoursJson);
   const status = getVenueOperatingStatus(schedule);
   const hours = getVenueHoursWindowsForDate(venue, getCalendarDateKeyInTimeZone());
@@ -232,12 +219,6 @@ export default async function VenuePage({ params }: VenuePageProps) {
       <div className={styles.bio}>
         <h1>{venue.name}</h1>
         {handle && <a href={instagramHref} target="_blank" rel="noreferrer">@{handle}</a>}
-        <div className={styles.meta}>
-          {category && !/^(venue|mesto)$/i.test(category) && <span><PublicText text={category} /></span>}
-          {typeof venue.instagramFollowerCount === "number" && <span>
-            <strong>{formatCompactNumber(venue.instagramFollowerCount, locale)}</strong> <PublicText text="IG followers" />
-          </span>}
-        </div>
       </div>
     </header>
     <div className={styles.actions}>

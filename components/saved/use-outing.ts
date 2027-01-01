@@ -14,7 +14,6 @@ export function useOuting(date: string, active: LiveDay | undefined, ids: string
   const key = readOnly ? undefined : planStorageKey;
   const scope = outingScope(date, active?.token);
   const [record, setRecord] = useState(() => key ? readOuting(key, scope) : undefined);
-  const [departure, setDeparture] = useState(record?.departure ?? "");
   const [preview, setPreview] = useState(false);
   const [finished, setFinished] = useState(false);
   const [error, setError] = useState("");
@@ -32,7 +31,6 @@ export function useOuting(date: string, active: LiveDay | undefined, ids: string
       if (!key || (event.key && event.key !== key + ":outings:v1")) return;
       const stored = readOuting(key, scope);
       setRecord(stored);
-      if (stored) setDeparture(stored.departure);
     }
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
@@ -86,11 +84,10 @@ export function useOuting(date: string, active: LiveDay | undefined, ids: string
   function start(stops: OutingStop[]) {
     if (!key || !stops.length || busy) return;
     const order = stops.map(({ event }) => event._id);
-    const estimates = Object.fromEntries(stops.map(({event, arrival, conflict}) => [event._id, { arrival, conflict }]));
-    store({ ...(progress ?? startOuting(order, departure)), order, departure, estimates });
+    store({ ...(progress ?? startOuting(order)), order });
   }
 
-  return { progress, start, departure, setDeparture, preview, setPreview, finished, busy, error, people, mine,
+  return { progress, start, preview, setPreview, finished, busy, error, people, mine,
     mark, publish, finish, available: Boolean(key) };
 }
 

@@ -2,8 +2,8 @@
 
 Saved keeps bookmarks and followed places in their existing account or guest
 library. The active city and selected event date set the scope. Unknown start
-times sort last. The share sheet starts with every event on that date checked.
-Changing the selection never changes bookmarks. Copying Instagram posts yields
+times sort last. Sharing includes the events for that day. Opening the share sheet
+never creates a group or changes bookmarks. Copying Instagram posts yields
 distinct canonical post URLs in schedule order.
 
 ## Opening the planner
@@ -26,7 +26,12 @@ undo a visit, mark another stop or review the entire checklist.
 
 ## Sharing
 
-The public route is /plan. A snapshot fragment contains a calendar date and
+The public route is /plan. Owners and editors start with editing selected.
+A new group is created only on an explicit copy or share action. Choosing
+view-only instead shares a static snapshot of a private day or a read-only
+link to a live group. A viewer can only forward their read-only link.
+
+A snapshot fragment contains a calendar date and
 public event IDs. Recipients see only current, public listings for that date.
 A snapshot has fixed membership. It cannot grant access to a private library.
 A group link instead contains a random edit token or a derived view token.
@@ -53,7 +58,12 @@ on web rollback. Never restore an old snapshot over new production writes.
 
 The route contains personal saved events or, for a group, only events with
 more positive than negative votes. A first stop can be fixed before the
-remaining stops are arranged around timed events and walking distance.
+remaining stops are arranged by walking time on the pedestrian network.
+Published times break ties. No departure time, stay duration or arrival
+prediction is used. Walking totals cover only travel between mapped places.
+The map draws the footpath as a dotted line. Google Maps opens in walking
+mode. If the walk is too long for a single Maps link, the first place has
+its own shortcut and the checklist offers directions to each next place.
 A personal route keeps its order on this device. The edit link controls the
 first stop and order for a group.
 

@@ -8,8 +8,8 @@ function point(coords: Coordinates) {
   return coords.latitude + "," + coords.longitude;
 }
 
-export function googlePlaceLink(coordinates: string) {
-  return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(coordinates);
+export function googleWalkTo(coordinates: string) {
+  return "https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=" + encodeURIComponent(coordinates);
 }
 
 /** Event numbers are one-based. A connecting origin belongs to the previous part. */
@@ -33,11 +33,11 @@ export function googleWalkingLinks(events: readonly PlanEvent[], origin?: Coordi
   const limit = Number.isFinite(maxWaypoints) ? Math.max(0, Math.min(9, Math.floor(maxWaypoints))) : 9;
   const parts: Part[] = [];
   let start = isCoordinates(origin) ? point(origin) : undefined;
-  // Without GPS the first stop is the origin. Leaving it implicit can
-  // cause Google Maps to reintroduce the device position after opt-out.
+  // With no origin, let Maps ask the walker where to begin a single-stop
+  // walk. For multiple stops, the first place anchors the chosen order.
   if (!start && stops.length === 1) {
     const { point, from, to } = stops[0];
-    return { parts: [{ href: googlePlaceLink(point), from, to }], missing };
+    return { parts: [{ href: googleWalkTo(point), from, to }], missing };
   }
   const first = start ? 0 : 1;
   if (!start) start = stops[0]?.point;

@@ -1,13 +1,14 @@
 "use client";
 
-import { Check, CheckCircle2, ChevronRight, CircleAlert, Footprints, Map as MapIcon, MapPin, Minus, RotateCcw, Users } from "lucide-react";
+import { Check, CheckCircle2, ChevronRight, Map as MapIcon, MapPin, Minus, RotateCcw, Users } from "lucide-react";
+import { GoogleMapsIcon } from "@/components/travel/google-maps-icon";
 import Image from "next/image";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useLocale } from "@/i18n/client";
 import { LocalizedLink } from "@/components/i18n/public-text";
 import { itineraryCopy } from "@/lib/user-library/itinerary-copy";
 import { outingCopy } from "@/lib/user-library/outing-copy";
-import { nextDirections, nextStop, outingTiming } from "@/lib/user-library/outing-mode";
+import { nextDirections, nextStop, outingTime } from "@/lib/user-library/outing-mode";
 import { planCopy } from "@/lib/user-library/plan-copy";
 import type { PlanEvent } from "@/lib/user-library/plan-events";
 import { checkinName } from "@/lib/user-library/shared-plan-store";
@@ -37,11 +38,11 @@ export function TeamCheckins({ outing, stops }: Props) {
   </div>;
 }
 
-function Destination({ event, timing }: { event: PlanEvent; timing: ReturnType<typeof outingTiming> }) {
+function Destination({ event }: { event: PlanEvent }) {
   const locale = useLocale();
   const t = itineraryCopy(locale);
   const links = nextDirections(event);
-  const { time, eta, late, conflict, end } = timing;
+  const time = outingTime(event);
   return <>
     <h3 data-next-stop={event._id}>{event.venueId
       ? <LocalizedLink prefetch={false} href={"/venues/" + event.venueId}>{event.venue}</LocalizedLink>
@@ -50,14 +51,9 @@ function Destination({ event, timing }: { event: PlanEvent; timing: ReturnType<t
       {time && <b>{time}</b>}<PlanPost event={event} className={ui.title}/>
     </div>
     {event.venueLocation && event.venue !== event.venueLocation && <p>{event.venueLocation}</p>}
-    {conflict || late ? <p className={ui.warning} data-outing-warning="">
-      <CircleAlert size={16} aria-hidden/><span>{conflict ? t.conflict : outingCopy(locale).late}
-        {conflict && !event.displayTimeEnd && end && " · " + t.hours + " –" + end}
-        {eta && " · ≈ " + eta}</span>
-    </p> : eta && eta !== time && <p className={ui.eta}>{t.arrival} · ≈ {eta}</p>}
     {links ? <div className={ui.links}>
       <a href={links.walk} target="_blank" rel="noopener noreferrer" title={t.navigation} aria-label={t.navigation + " · " + event.venue}>
-        <Footprints size={19} aria-hidden/>{t.walking}
+        <GoogleMapsIcon />Google Maps
       </a>
       {links.taxi && <a href={links.taxi} rel="noreferrer" aria-label={"Yandex Go · " + event.venue}>
         <Image src="/images/yandex-go.webp" alt="" width={23} height={23} unoptimized/>Yandex Go
@@ -130,7 +126,7 @@ export function OutingChecklist({ outing, stops, canShare, focus }: Props & { ca
     <div className={ui.target} ref={destination} aria-live="polite" aria-atomic="true">
       {next ? <>
         <span className={ui.nextLabel}>{t.next}</span>
-        <Destination event={next} timing={outingTiming(next, progress.estimates?.[next._id])}/>
+        <Destination event={next}/>
         <div className={ui.actions}>
           <button className={styles.primary} type="button" data-outing-here="" disabled={busy}
             onClick={() => void mark(next._id, "visit")}>
@@ -150,15 +146,13 @@ export function OutingChecklist({ outing, stops, canShare, focus }: Props & { ca
         const done = visited.includes(id);
         const passed = skipped.includes(id);
         const upcoming = next?._id === id;
-        const { conflict, late, eta } = outingTiming(event, progress.estimates?.[id]);
+        const time = outingTime(event);
         const label = done || passed ? t.undo : t.here;
         return <li key={id} data-outing-stop={id} data-state={done ? "visited" : passed ? "skipped" : upcoming ? "next" : "pending"}>
           <span className={ui.index}>{done ? <Check size={15} aria-label={t.visited}/> : passed ? <Minus size={15} aria-label={t.skipped}/> : i + 1}</span>
           <div><strong>{event.venue}</strong>
             <PlanPost event={event} className={ui.post}/>
-            {!done && !passed && !upcoming && (conflict || late) && <span className={ui.warning}>
-              <CircleAlert size={15} aria-hidden/>{conflict ? route.conflict : t.late}{eta && " · ≈ " + eta}
-            </span>}
+            {time && <small>{time}</small>}
           </div>
           {upcoming ? <span>{t.next}</span> : <button type="button" disabled={busy} aria-label={label + " · " + event.venue}
             onClick={() => void mark(id, done || passed ? "undo" : "visit")}>

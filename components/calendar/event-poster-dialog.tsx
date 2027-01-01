@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { ChevronDown, ChevronUp, MapPin, ImageOff, Instagram, LoaderCircle, X } from "lucide-react";
 import { SaveEventButton } from "@/components/events/save-event-button";
+import { GoogleWalkButton } from "@/components/travel/google-walk-button";
 import { YandexTaxiButton } from "@/components/travel/yandex-taxi-button";
 import { PublicDate, LocalizedElement, LocalizedLink as Link, PublicText } from "@/components/i18n/public-text";
 import { ResponsiveEventImage } from "@/components/events/responsive-event-image";
@@ -111,11 +112,13 @@ export default function EventPosterDialog({ eventId, title, venue, venueId, date
         </div> : error ? <div role="alert"><p className={styles.caption}><PublicText text={error} /></p><button className="button-secondary mt-3" onClick={onRetry} type="button"><PublicText text="Try again" /></button></div>
           : <p role="status" className={styles.caption}><PublicText text="Loading original caption..." /></p>}
         <div className={styles.actions}>
-          {post?.instagramPostUrl ? <LocalizedElement as="a" href={post.instagramPostUrl} rel="noopener noreferrer" target="_blank"><Instagram aria-hidden="true" className="h-4 w-4" /><PublicText text="Instagram" /></LocalizedElement> : null}
+          {post?.instagramPostUrl ? <LocalizedElement as="a" className={styles.instagram} href={post.instagramPostUrl} rel="noopener noreferrer" target="_blank"><Instagram aria-hidden="true" className="h-4 w-4" /><span><PublicText text="Instagram" /></span></LocalizedElement> : null}
           {typeof venueLatitude === "number" && typeof venueLongitude === "number" &&
-            <YandexTaxiButton latitude={venueLatitude} longitude={venueLongitude} venueName={venue} />}
+            <GoogleWalkButton latitude={venueLatitude} longitude={venueLongitude} venueName={venue} />}
           {date && venue && <SaveEventButton className={styles.save} eventId={eventId} eventTitle={title} variant="icon"
             event={snapshot ?? { _id: eventId, title, date, displayTimeLabel: time, venue, venueId, venueLatitude, venueLongitude }} />}
+          {typeof venueLatitude === "number" && typeof venueLongitude === "number" &&
+            <YandexTaxiButton className={styles.taxi} latitude={venueLatitude} longitude={venueLongitude} venueName={venue} />}
         </div>
       </div>
     </div>

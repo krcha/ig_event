@@ -445,4 +445,25 @@ for (const part of ["places", "programmes"]) {
     respond(Response.json({ [part]: [] }));
   });
 }
+{
+  let reads = 0;
+  const fetcher = async () => Response.json({ places: [{ id: String(++reads) }] });
+  const load = (city, refresh = false) => new Promise((resolve, reject) =>
+    requestOutingPart("places", resolve, reject, { city, refresh, fetcher }));
+  const realNow = Date.now;
+  try {
+    let clock = now;
+    Date.now = () => clock;
+    assert.deepEqual(await load("belgrade"), [{ id: "1" }]);
+    assert.deepEqual(await load("belgrade"), [{ id: "1" }], "Reopening the same city needs no new listing read.");
+    assert.deepEqual(await load("belgrade", true), [{ id: "2" }], "Explicit refresh bypasses the cache.");
+    assert.deepEqual(await load("novi-sad"), [{ id: "3" }]);
+    clock += 20_001;
+    assert.deepEqual(await load("novi-sad"), [{ id: "4" }]);
+    clock += 39_998;
+    assert.deepEqual(await load("novi-sad"), [{ id: "5" }]);
+    clock += 1;
+    assert.deepEqual(await load("novi-sad"), [{ id: "6" }], "Never reuse across an opening minute boundary.");
+  } finally { Date.now = realNow; }
+}
 console.log("Compass programme QA passed: time-specific programme selection, venue profiles, genre and outing contrast, evidence and arrival eligibility.");

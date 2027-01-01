@@ -1,4 +1,5 @@
 import { getBelgradeNow, getProgrammeInterval } from "../venues/venue-open-now";
+import { compareMusicGenres } from "../taxonomy/music-genre-relations";
 import {
   compassCandidates,
   compareCompassPlaces,
@@ -22,6 +23,36 @@ const drinks = new Set([
   "kafana",
 ]);
 const nightlife = new Set([...drinks, "club", "live-music-venue"]);
+const distinctiveTraits = new Set(["dance", "live", "djnight", "beer", "cocktails", "winelist", "quiet", "romantic"]);
+
+// Use the venue's character when tonight's programme is unknown. Generic
+// amenities (seats, service, outdoor tables) aren't a reason to switch venues.
+function venueStyle(place: CompassPlace) {
+  const traits = new Set(place.traits?.map(tag => tag.toLowerCase()).filter(tag => distinctiveTraits.has(tag)));
+  const formats = place.event?.taxonomy.formats;
+  if (formats?.includes("dj-set")) traits.add("djnight");
+  if (formats?.some(f => f === "concert" || f === "live-performance")) traits.add("live");
+  return traits;
+}
+
+function similarVenue(source: CompassPlace, row: CompassRankedPlace, traits: Set<string>, sameType: boolean) {
+  if (!nightlife.has(row.venueType ?? "")) return;
+  const other = venueStyle(row);
+  const party = (tags: Set<string>) => tags.has("dance") || tags.has("djnight");
+  if ((party(traits) && other.has("quiet") && !party(other)) ||
+      (party(other) && traits.has("quiet") && !party(traits))) return;
+  const common = [...traits].filter(tag => other.has(tag)).length;
+  const bothBars = drinks.has(source.venueType ?? "") && drinks.has(row.venueType ?? "") &&
+    source.venueType !== "kafana" && row.venueType !== "kafana";
+  if (!sameType && !(bothBars && common) && !(party(traits) && party(other) &&
+      source.venueType !== "kafana" && row.venueType !== "kafana")) return;
+  const usual = (place: CompassPlace) => getCompassGenres(place).length
+    ? getCompassGenres(place) : place.event ? [] : place.usualGenres ?? [];
+  const relation = compareMusicGenres(usual(source), usual(row));
+  if (relation.kind === "contrast") return;
+  const style = relation.kind === "same" || relation.kind === "close";
+  return (sameType ? 1 : 0) + Math.min(2, common) + Number(style);
+}
 function placeIds(place: CompassPlace) {
   return [place.id, ...(place.aliasVenueIds ?? [])];
 }
@@ -89,6 +120,7 @@ export function nextPlaces(
 ) {
   if (vibe === "nearby") return openPlacesByDistance(places, source, origin, now, routes);
   const model = tasteModel(memory, now);
+  const sourceTraits = source && venueStyle(source);
   const clock = getBelgradeNow(now).minuteOfDay;
   const excluded = new Set(source ? placeIds(source) : []);
   const local = places.filter(
@@ -103,6 +135,7 @@ export function nextPlaces(
     now,
     routes,
     preferences,
+    { maxMinutes: 30 },
   );
   function rank(vibe: "same" | "different") {
     const ranked: {
@@ -156,7 +189,7 @@ export function nextPlaces(
         drink !== drinks.has(source.venueType),
       );
       const musical = Boolean(
-        event?.taxonomy.categories.some((c) => c === "party" || c === "live"),
+        event?.taxonomy.genres.length || event?.taxonomy.categories.some((c) => c === "party" || c === "live"),
       );
       const hour = (clock + row.travelMinutes) % 1440;
       const late = (hour >= 120 && hour < 420) || (clock >= 120 && clock < 420);
@@ -183,14 +216,31 @@ export function nextPlaces(
         getCompassGenres(row).length;
       let intent = 0,
         priority = 0;
-      if (direct && match) {
+      if (source && sourceTraits && vibe === "same") {
+        if (direct && match && match.basis === "programme") {
+          // An exact programme is stronger evidence than distance, generic
+          // favourites or a merely related genre. Break ties by setting.
+          const sameFormat = source.event?.taxonomy.formats.some(f => event?.taxonomy.formats.includes(f));
+          priority = 5 + match.score / 10 + Number(sameType) + Number(Boolean(sameFormat));
+          intent = match.score / 100;
+          row.recommendation = match;
+        } else {
+          if (comparable || (match && !direct)) continue;
+          if (event && !musical && event.taxonomy.primaryCategory !== "food") continue;
+          const similarity = similarVenue(source, row, sourceTraits, sameType);
+          if (similarity === undefined) continue;
+          priority = 1 + similarity;
+          intent = 0.74;
+          row.explanation = sameType ? "alsoType" : "similarAtmosphere";
+        }
+      } else if (direct && match) {
         row.recommendation = match;
         intent = match.reason === "contrast-activity" ? 0.68 : 1;
         priority = 2;
       } else if (
         !comparable &&
         !match &&
-        (vibe === "same" ? sameType : different)
+        different
       ) {
         intent = musical ? 0.88 : 0.74;
         priority = 1;

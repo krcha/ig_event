@@ -105,7 +105,6 @@ export function DayItinerary({ date, rows, active, shared, readOnly, incomplete 
         ? <OutingChecklist outing={outing} stops={stops} canShare={!!active?.plan?.canEdit && !incomplete}
             focus={() => switchView("route")} />
         : <WalkingRoute date={date} events={stops} active={active} shared={shared} readOnly={readOnly} incomplete={incomplete}
-            departure={outing.departure} setDeparture={outing.setDeparture}
             resume={Boolean(outing.progress)} finished={outing.finished}
             start={outing.available ? order => { outing.start(order); switchView("route", true); } : undefined} />
       : <div className={ui.noStops}>

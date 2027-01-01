@@ -37,9 +37,9 @@
 .event { margin-block: 5px 2px; align-items: baseline; font-size: .9375rem; }
 .event b { color: var(--primary); font-weight: 620; font-variant-numeric: tabular-nums; }
 .title, .post { text-align: left; }
-.links { display: flex; align-items: center; gap: 26px; margin: 8px 0 10px; }
-.links a { min-height: 44px; font-weight: 600; }
-.links a:first-child { text-transform: capitalize; }
+.links { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 10px; }
+.links a { flex: 1; min-height: 44px; font-weight: 600; background: var(--card); border: 1px solid var(--border); border-radius: 11px; justify-content: center; }
+.links a:hover { border-color: var(--primary); }
 .links img { border-radius: 6px; }
 .actions button:first-child { flex: 1.6; }
 .actions button:last-child { flex: 1; padding-inline: 10px; }
@@ -51,9 +51,7 @@
 .post, .stops button, .stops li > span:last-child { font-size: .8125rem; color: var(--muted-foreground); }
 .stops li > button { gap: 4px; max-width: 40%; }
 .post { width: 100%; margin-top: 2px; }
-.target .warning, .stops .warning { display: flex; align-items: center; gap: 5px; color: var(--warning); font-size: .8125rem; margin-top: 4px; }
 .event b { white-space: nowrap; }
-.target .eta { font-size: .8125rem; margin-top: 4px; }
 .stops li > span:last-child { max-width: 38%; color: var(--primary); font-weight: 600; text-align: right; }
 .index {
   width: 26px;

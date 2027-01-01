@@ -38,8 +38,10 @@ const unknown = [event(), event(null, 20), event(44, undefined), event(NaN, 20),
 assert.deepEqual(googleWalkingLinks(unknown, origin), { parts: [], missing: [1, 2, 3, 4, 5, 6, 7, 8] });
 for (const start of [undefined, { ...origin, latitude: NaN }]) {
   const single = new URL(googleWalkingLinks([a], start).parts[0].href);
-  assert.equal(single.origin + single.pathname, "https://www.google.com/maps/search/");
-  assert.equal(single.searchParams.get("query"), point(a));
+  assert.equal(single.origin + single.pathname, "https://www.google.com/maps/dir/");
+  assert.equal(single.searchParams.get("destination"), point(a));
+  assert.equal(single.searchParams.get("travelmode"), "walking");
+  assert.equal(single.searchParams.has("origin"), false);
 }
 check(googleWalkingLinks([a], origin), [a], "44.7,20.3");
 check(googleWalkingLinks([a, b, c]), [b, c], point(a));

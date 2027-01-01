@@ -122,7 +122,7 @@ export function RouteMap({ events, label, unavailable, onSelect, origin, originL
           if (!Array.isArray(path) || path.length < 2 || !path.every(point => Array.isArray(point) && point.length === 2 &&
             isCoordinates({ longitude: point[0], latitude: point[1] }))) continue;
           const street = L.polyline(path.map(([lon, lat]): LatLngTuple => [lat, lon]), {
-            interactive: false, color: "var(--primary)", weight: 4, opacity: 1, className: styles.line,
+            interactive: false, color: "var(--primary)", weight: 4, dashArray: "1 8", lineCap: "round", opacity: 1, className: styles.line,
           }).addTo(streets);
           bounds.extend(street.getBounds());
         }

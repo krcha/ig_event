@@ -10,7 +10,7 @@ const event = (_id, x, time, extra) => Object.freeze({
 });
 const route = (events, options) => planRoute(Object.freeze(events), { mode: "walk", ...options });
 const ids = result => result.stops.map(stop => stop.event._id);
-const conflicts = result => result.stops.filter(stop => stop.conflict).map(stop => stop.event._id);
+const hasNoSchedule = stop => !("arrival" in stop) && !("conflict" in stop);
 const manual = { mode: "manual" };
 const vote = (up, down) => ({ up, down, mine: 0 });
 
@@ -31,7 +31,7 @@ assert.equal(planEventTimes(event("bar", 0, "19:00"), venue).routeEnd, "23:00");
 assert.equal(planEventTimes(event("bar", 0, "19:00–01:00"), venue).routeEnd, undefined);
 assert.deepEqual(route([]), { stops: [], missing: 0, distanceMeters: 0, walkMinutes: 0 });
 const single = route([event("a", 0, "20:15")]);
-assert.equal(single.stops[0].arrival, 1215);
+assert.ok(hasNoSchedule(single.stops[0]));
 assert.equal(single.stops[0].distanceMeters, undefined);
 assert.equal(single.stops[0].walkMinutes, undefined);
 
@@ -73,52 +73,18 @@ assert.equal(single.stops[0].walkMinutes, undefined);
 }
 
 {
-  const narrow = event("early", 1, "19:05–19:25");
-  const broad = event("late", 0, "19:00–23:00");
-  const result = route([broad, narrow]);
-  assert.deepEqual(ids(result), ["early", "late"], "A short window takes priority over an earlier opening.");
-  assert.deepEqual(conflicts(result), []);
-  assert.equal(result.stops[0].arrival, 19 * 60 + 5);
-  assert.equal(result.stops[1].arrival, 19 * 60 + 25 + result.stops[1].walkMinutes);
-  const fixed = route([broad, narrow], manual);
-  assert.deepEqual(conflicts(fixed), ["early"]);
-  assert.deepEqual(route([broad, narrow], { firstId: "late" }), fixed);
-  assert.equal(fixed.stops.length, 2);
-  const gap = route([event("late", 6, "21:30"), event("unknown", 3, "TBD"), event("first", 0, "20:00")]);
-  assert.deepEqual(ids(gap), ["first", "unknown", "late"]);
-  assert.equal(gap.stops[2].arrival, 21 * 60 + 30);
-  const distant = route([event("a", 0, "20:00–20:30"), event("b", 30, "20:10–20:45")]);
-  assert.equal(conflicts(distant).length, 1, "Travel time can make incompatible stops even when both are retained.");
-  const tight = route([
-    event("0", 15, "18:50–19:50"), event("1", 1, "20:50–22:30"), event("2", 19, "20:00–20:40"),
-    event("3", 10, "18:40–19:30"), event("4", 4, "19:30–20:50"),
-  ]);
-  assert.deepEqual(conflicts(tight), [], "A small group can avoid all conflicts by reordering two pairs.");
-}
-
-{
-  const night = route([event("after", 1, "01:30"), event("before", 0, "23:00–02:00")]);
-  assert.deepEqual(ids(night), ["before", "after"]);
-  assert.equal(night.stops[1].arrival, 1530);
-  const stop = (time, startMinutes, extra) => route([event("a", 0, time, extra)], { startMinutes }).stops[0];
-  assert.equal(stop("23:00–02:00", 90).arrival, 1530);
-  assert.ok(!stop("23:00–02:00", 90).conflict);
-  assert.ok(!stop("–01:00", 1499).conflict);
-  assert.equal(stop("–01:00", 1500).conflict, true, "An end-only time is an exclusive deadline.");
-  assert.equal(stop("–07:00", 1859).arrival, 1859);
-  assert.ok(!stop("–07:00", 1859).conflict);
-  assert.equal(stop("07:00").arrival, 420);
-  assert.ok(!stop("21:00", 1440).conflict, "A missing end does not imply closing.");
-  assert.equal(stop("01:00", 1200, { timeStatus: "unknown" }).arrival, 1200);
-  assert.equal(stop(undefined, 1200, { displayTimeStart: "21:00", displayTimeEnd: "01:00" }).arrival, 1260);
-  assert.equal(stop(undefined, 1501, { displayTimeLabel: "23:00–01:00" }).conflict, true);
-  const hours = { routeStart: "20:00", routeEnd: "02:00" };
-  assert.equal(stop("06:00", 1000, { timeStatus: "unknown", ...hours }).arrival, 1200);
-  assert.equal(stop("22:00", 1000, hours).arrival, 1320);
-  assert.equal(stop("22:00", 1560, hours).conflict, true);
-  assert.equal(stop("–01:00", 1500, hours).conflict, true);
-  assert.equal(stop(undefined, 1000, { displayTimeEnd: "01:00", ...hours }).arrival, 1200);
-  assert.ok(!stop("TBD", 1200, { routeEnd: "99:99" }).conflict);
+  // Walking costs win regardless of venue closing times or time spent inside.
+  const events = [event("first", 0, "23:30"), event("far", 8, "21:05–21:10"), event("near", 3, "23:30–02:30")];
+  const result = route(events, { firstId: "first" });
+  assert.deepEqual(ids(result), ["first", "near", "far"]);
+  assert.ok(result.stops.every(hasNoSchedule));
+  assert.equal(result.stops[1].event.time, "23:30–02:30");
+  assert.deepEqual(result, route(events, { firstId: "first", startMinutes: 1255 }), "Old departure preferences have no effect");
+  const sameCost = route([event("after", 1, "01:30"), event("before", 0, "23:00–02:00")]);
+  assert.deepEqual(ids(sameCost), ["before", "after"], "An overnight time breaks ties on the outing day.");
+  assert.ok(sameCost.stops.every(hasNoSchedule));
+  const ignored = route([event("unknown", 0, "14:00", { timeStatus:"unknown", routeStart: "12:00" }), event("known", 3, "21:00")]);
+  assert.deepEqual(ids(ignored), ["known", "unknown"]);
 }
 
 {
@@ -129,8 +95,8 @@ assert.equal(single.stops[0].walkMinutes, undefined);
   assert.deepEqual(route(events, { votes }), route(events));
   const hard = route([event("first", 0, "19:00–19:30"), event("popular", 1, "20:00–23:00")],
     { mode: "votes", votes: { first: vote(0, 20), popular: vote(500, 0) } });
-  assert.deepEqual(ids(hard), ["first", "popular"]);
-  assert.deepEqual(conflicts(hard), []);
+  assert.deepEqual(ids(hard), ["popular", "first"]);
+  assert.ok(hard.stops.every(hasNoSchedule));
 }
 
 {
@@ -142,7 +108,7 @@ assert.equal(single.stops[0].walkMinutes, undefined);
   assert.equal(result.missing, 10);
   assert.equal(result.walkMinutes, result.stops.reduce((sum, item) => sum + (item.walkMinutes ?? 0), 0));
   assert.equal(result.distanceMeters, result.stops.reduce((sum, item) => sum + (item.distanceMeters ?? 0), 0));
-  assert.ok(result.stops.every((item, i, list) => !i || item.arrival >= list[i-1].arrival));
+  assert.ok(result.stops.every(hasNoSchedule));
 }
 
 const origin = { latitude: 44.81, longitude: 20.43 };
@@ -150,18 +116,16 @@ const streets = (distances, durations = distances) => ({ distances, durations })
 {
   assert.deepEqual(route([], { origin, streets: streets([[0]]) }), route([]));
   const events = [event("one", 4, "–01:00")];
-  const startMinutes = 1498;
-  const first = route(events, { origin, startMinutes, streets: streets([[0, 123.5], [999, 0]], [[0, 61], [900, 0]]) });
+  const first = route(events, { origin, streets: streets([[0, 123.5], [999, 0]], [[0, 61], [900, 0]]) });
   assert.equal(first.walkMinutes, 2);
   assert.equal(first.distanceMeters, 123.5);
-  assert.deepEqual(first.stops[0], { event: events[0], distanceMeters: 123.5, walkMinutes: 2, arrival: 1500, conflict: true });
-  const same = route(events, { origin, startMinutes, streets: streets([[0, 0], [0, 0]]) });
+  assert.deepEqual(first.stops[0], { event: events[0], distanceMeters: 123.5, walkMinutes: 2 });
+  const same = route(events, { origin, streets: streets([[0, 0], [0, 0]]) });
   assert.equal(same.stops[0].walkMinutes, 0, "An explicitly measured zero leg is valid.");
-  assert.equal(same.stops[0].arrival, startMinutes);
-  assert.deepEqual(conflicts(same), []);
-  const estimate = route(events, { origin, startMinutes });
+  assert.ok(same.stops.every(hasNoSchedule));
+  const estimate = route(events, { origin });
   assert.equal(estimate.walkMinutes, estimateTravel(origin, { latitude: 44.81, longitude: 20.434 }).walkMinutes);
-  assert.equal(estimate.stops[0].arrival, startMinutes + estimate.walkMinutes);
+  assert.ok(estimate.stops.every(hasNoSchedule));
 }
 
 {
@@ -169,11 +133,11 @@ const streets = (distances, durations = distances) => ({ distances, durations })
   // The closest point across the river requires a long detour to a bridge.
   const costs = streets([[0, 1800, 700], [990, 0, 500], [300, 450, 0]],
     [[0, 1400, 540], [900, 0, 400], [240, 360, 0]]);
-  const fromHere = { origin, streets: costs, startMinutes: 1200 };
+  const fromHere = { origin, streets: costs };
   assert.deepEqual(ids(route(events, { origin })), ["near", "far"]);
   const bridge = route(events, fromHere);
   assert.deepEqual(ids(bridge), ["far", "near"]);
-  assert.deepEqual(bridge.stops.map(s => [s.distanceMeters, s.walkMinutes, s.arrival]), [[700, 9, 1209], [450, 6, 1245]]);
+  assert.deepEqual(bridge.stops.map(s => [s.distanceMeters, s.walkMinutes]), [[700, 9], [450, 6]]);
   assert.equal(bridge.distanceMeters, 1150);
   assert.equal(bridge.walkMinutes, 15);
   const reversed = route(events, { ...fromHere, ...manual, order: ["near", "far"], streetOnly: true });
@@ -181,8 +145,8 @@ const streets = (distances, durations = distances) => ({ distances, durations })
   assert.equal(reversed.walkMinutes, 31);
   assert.deepEqual(route(events, { ...fromHere, firstId: "near" }), reversed);
   const timed = route([{ ...events[0], time: "–20:30" }, events[1]], fromHere);
-  assert.deepEqual(ids(timed), ["near", "far"], "Allow extra walking to reach a deadline from the current position.");
-  assert.deepEqual(conflicts(timed), []);
+  assert.deepEqual(ids(timed), ids(bridge), "Avoid detours based on assumed visit lengths.");
+  assert.ok(timed.stops.every(hasNoSchedule));
   const noOrigin = route(events, { streets: streets([[0, 200], [200, 0]], [[0, 310], [250, 0]]) });
   assert.deepEqual(ids(noOrigin), ["far", "near"], "Directed durations break equal-distance ties.");
   assert.equal(noOrigin.stops[0].walkMinutes, undefined);
@@ -192,7 +156,7 @@ const streets = (distances, durations = distances) => ({ distances, durations })
 
 {
   const events = [event("a", 0, "19:00"), event("b", 12), event("c", 4)];
-  const pending = route(events, { origin, streetOnly: true, startMinutes: 1140 });
+  const pending = route(events, { origin, streetOnly: true });
   assert.ok(pending.stops.every(s => s.walkMinutes === undefined && s.distanceMeters === undefined && s.arrival === undefined));
   const disconnected = streets([[0, null, 800], [50, 0, 70], [null, 700, 0]]);
   const feasible = route(events, { streets: disconnected, mode: "votes", votes: { a: vote(150, 0) } });
@@ -200,7 +164,7 @@ const streets = (distances, durations = distances) => ({ distances, durations })
   assert.equal(feasible.distanceMeters, 1500);
   const partial = route(events, { ...manual, streets: disconnected });
   assert.equal(partial.missing, 0, "A road gap does not change the count of geocoded events.");
-  assert.equal(partial.stops[0].arrival, 1140);
+  assert.ok(partial.stops.every(hasNoSchedule));
   assert.equal(partial.stops[1].walkMinutes, undefined);
   assert.equal(partial.stops[1].distanceMeters, undefined);
   assert.equal(partial.stops[2].distanceMeters, 70);
@@ -227,7 +191,7 @@ const streets = (distances, durations = distances) => ({ distances, durations })
   const events = Array.from({ length: 100 }, (_, i) => event(String(i), i));
   const cells = Array.from({ length: 101 }, (_, from) =>
     Array.from({ length: 101 }, (_, to) => from === to ? 0 : 30 + Math.abs(to - from) * (to < from ? 3 : 2)));
-  const settings = { origin, streets: streets(cells), streetOnly: true, startMinutes: 1200 };
+  const settings = { origin, streets: streets(cells), streetOnly: true };
   const result = route(events, settings);
   const pinned = route(events, { ...settings, firstId: "99" });
   assert.equal(ids(pinned)[0], "99");
@@ -239,4 +203,4 @@ const streets = (distances, durations = distances) => ({ distances, durations })
   assert.equal(result.walkMinutes, result.stops.reduce((sum, s) => sum + s.walkMinutes, 0));
 }
 
-console.log("Plan route QA passed for directed street walks, origin, missing links, votes, manual order, schedules and 100 stops.");
+console.log("Plan route QA passed for directed street walks, origin, missing links, votes, manual order, no predicted stays and 100 stops.");

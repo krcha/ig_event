@@ -136,6 +136,7 @@ function createHarness({ fetchPost, ids = ["event-a", "event-b"], locale = "en",
         if (name === "next/link") return { default: "next-link" };
         if (name === "@/components/ui/read-more-text") return { ReadMoreText: "read-more-text" };
         if (name === "@/components/travel/event-travel") return { EventTravel: "event-travel" };
+        if (name === "@/components/travel/google-walk-button") return { GoogleWalkButton: "google-walk-button" };
         if (name === "@/components/travel/yandex-taxi-button") return { YandexTaxiButton: "yandex-taxi-button" };
         if (name === "./event-post-preview.module.css" || name === "./event-poster-dialog.module.css") return { default: new Proxy({}, { get: (_, key) => String(key) }) };
         if (name === "./event-poster-dialog") return { default: "event-poster-dialog" };
@@ -239,7 +240,7 @@ function createHarness({ fetchPost, ids = ["event-a", "event-b"], locale = "en",
       const lastLink = { getClientRects: () => [{}], focus() { document.activeElement = this; } };
       native.querySelectorAll = () => [closeButton, lastLink];
       const component = loadModule("components/calendar/event-poster-dialog.tsx").default;
-      const popup = scope(component, { eventId: "event-a", title: "Title event-a", venue: "Venue", venueId: "venue-a", venueLatitude: 44.8, venueLongitude: 20.5, imageUrl: "/api/discover/images/event-a",
+      const popup = scope(component, { eventId: "event-a", title: "Title event-a", venue: "Venue", venueId: "venue-a", date: "2027-01-02", venueLatitude: 44.8, venueLongitude: 20.5, imageUrl: "/api/discover/images/event-a",
         post: content, error, onRetry: () => { retried++; }, returnFocus: { current: opener }, onClose: () => { closed++; } });
       const render = () => {
         popup.render();
@@ -366,6 +367,12 @@ function deferred() { let resolve; const promise = new Promise((finish) => { res
   assert.equal(travel.props.venueLatitude, 44.81);
   assert.equal(travel.props.venueLongitude, 20.46);
   assert.equal(travel.props.showTaxi, false, "The arrival row must not duplicate the separate action shortcut.");
+  const walkButton = find(h.panel(), node => node.type === "google-walk-button");
+  assert.equal(walkButton.props.latitude, 44.81);
+  assert.equal(walkButton.props.longitude, 20.46);
+  assert.deepEqual([...walk(h.panel())].filter(n => ["Instagram", "google-walk-button", "yandex-taxi-button"].includes(n.type))
+    .map(n => n.type).slice(-3), ["Instagram", "google-walk-button", "yandex-taxi-button"]);
+  assert.match(previewCss, /\.taxi\s*\{\s*margin-inline-start:\s*auto/);
   const taxi = find(h.panel(), (node) => node.type === "yandex-taxi-button");
   assert.equal(taxi.props.latitude, 44.81);
   assert.equal(taxi.props.longitude, 20.46);
@@ -579,6 +586,9 @@ for (const phase of ["before-timer", "before-idle"]) {
   assert.equal(find(d.tree(), node => node.props["data-calendar-event-link"]), undefined);
   assert.match(find(d.tree(), node => node.type === "next-link").props.href, /\/venues\/venue-a$/);
   assert.equal(find(d.tree(), node => node.type === "yandex-taxi-button").props.longitude, 20.5);
+  assert.equal(find(d.tree(), node => node.type === "google-walk-button").props.longitude, 20.5);
+  const controls = ["Instagram", "google-walk-button", "save-event-button", "yandex-taxi-button"];
+  assert.deepEqual([...walk(d.tree())].map(n => n.type).filter(n => controls.includes(n)), controls);
   const dialogCss = readFileSync("components/calendar/event-poster-dialog.module.css", "utf8");
   assert.match(dialogCss, /max-height: 100dvh/);
   assert.match(dialogCss, /grid-template-rows: minmax\(0, 1fr\) auto/);

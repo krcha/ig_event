@@ -10,8 +10,6 @@
 .bio { min-width: 0; overflow-wrap: anywhere; }
 .bio h1 { font-size: 22px; line-height: 1.14; letter-spacing: -.028em; font-weight: 700; text-wrap: balance; }
 .bio a { display: inline-block; margin-top: 3px; color: var(--muted-foreground); font-size: 14px; }
-.meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 10px; margin-top: 5px; font-size: 12px; color: var(--muted-foreground); }
-.meta strong { color: var(--foreground); font-weight: 600; }
 .actions { gap: 8px; margin-top: 19px; align-items: flex-start; }
 .actions > a, .follow button { min-height: 44px; gap: 7px; justify-content: center; background: var(--card); border: 1px solid var(--border); border-radius: 12px; font-size: 14px; font-weight: 600; }
 .actions > a[target], .follow { flex: 1; }
@@ -58,7 +56,6 @@
   .avatar { font-size: 38px; }
   .bio h1 { font-size: 34px; }
   .bio a { font-size: 17px; }
-  .meta { font-size: 15px; gap: 18px; }
   .actions, .facts { margin-left: 172px; }
   .actions { max-width: 410px; margin-top: 12px; }
   .facts { margin-bottom: 16px; }

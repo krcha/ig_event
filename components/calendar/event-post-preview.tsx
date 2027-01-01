@@ -10,6 +10,7 @@ import { useCalendarEventPreview } from "@/components/calendar/calendar-event-pr
 import type { PublicEventPostPreview } from "@/lib/events/public-event-post";
 import { cn } from "@/lib/utils";
 import { EventTravel } from "@/components/travel/event-travel";
+import { GoogleWalkButton } from "@/components/travel/google-walk-button";
 import { YandexTaxiButton } from "@/components/travel/yandex-taxi-button";
 import EventPosterDialog from "./event-poster-dialog";
 import styles from "./event-post-preview.module.css";
@@ -60,6 +61,8 @@ export default function EventPostPreview({ eventId, onClose, title, venueHoursLa
     return () => controller.abort();
   }, [attempt, eventId, load]);
 
+  const latitude = venueLatitude ?? post?.venueLatitude;
+  const longitude = venueLongitude ?? post?.venueLongitude;
   const handle = post?.instagramHandle ? `@${post.instagramHandle.replace(/^@/, "")}` : "Instagram post";
   const imageUrl = post ? post.imageUrl : `/api/discover/images/${encodeURIComponent(eventId)}`;
   const imageReady = loadedImageUrl !== null;
@@ -140,17 +143,20 @@ export default function EventPostPreview({ eventId, onClose, title, venueHoursLa
               <button className="inline-flex min-h-11 items-center text-xs font-semibold text-primary hover:underline" onClick={retryPost} type="button"><PublicText text="Try again" /></button>
             </div> : <p className="text-xs leading-5 text-muted-foreground" role="status"><PublicText text={"Loading original caption..."} /></p>}
 
-            <EventTravel className={styles.travel} venueLatitude={venueLatitude} venueLongitude={venueLongitude} venueName={venueName ?? post?.venue} showTaxi={false} />
+            <EventTravel className={styles.travel} venueLatitude={latitude} venueLongitude={longitude} venueName={venueName ?? post?.venue} showTaxi={false} />
             <div className={styles.actions}>
               {post?.instagramPostUrl ? (
                 <LocalizedElement as="a" className={actionClass} href={post.instagramPostUrl} rel="noopener noreferrer" target="_blank">
                   <Instagram aria-hidden="true" className="h-3.5 w-3.5" /><PublicText text={" Instagram"} /></LocalizedElement>
               ) : null}
-              {typeof venueLatitude === "number" && typeof venueLongitude === "number" ? <div className={styles.taxi}><YandexTaxiButton latitude={venueLatitude} longitude={venueLongitude} venueName={venueName ?? post?.venue} /></div> : null}
+              {typeof latitude === "number" && typeof longitude === "number" && <>
+                <GoogleWalkButton latitude={latitude} longitude={longitude} venueName={venueName ?? post?.venue} />
+                <YandexTaxiButton className={styles.taxi} latitude={latitude} longitude={longitude} venueName={venueName ?? post?.venue} />
+              </>}
             </div>
           </div>
       </div>
-      {posterOpen ? <EventPosterDialog {...context} venueLatitude={venueLatitude} venueLongitude={venueLongitude} eventId={eventId} title={title} venue={venueName ?? post?.venue} imageUrl={imageUrl}
+      {posterOpen ? <EventPosterDialog {...context} venueLatitude={latitude} venueLongitude={longitude} eventId={eventId} title={title} venue={venueName ?? post?.venue} imageUrl={imageUrl}
         post={post} error={error} onRetry={retryPost} returnFocus={posterTrigger} onClose={() => setPosterOpen(false)} /> : null}
     </div>
   );

@@ -239,6 +239,28 @@ const ranked = (
   mode = "same",
   routes = new Map(),
 ) => nextPlaces(rows, source, origin, mode, now, routes, prefs, memory);
+{
+  const source = { ...place(9, undefined, "club"), traits: ["dance", "djNight"] };
+  const close = { ...place(1, undefined, "club"), traits: ["casual"] };
+  const right = { ...place(32, undefined, "club"), traits: ["djNight", "dance"] };
+  const unrelated = [place(2, undefined, "kafana"), place(3, undefined, "restaurant/cafe")];
+  assert.deepEqual(ranked([close, ...unrelated, right], emptyTaste, source).map(row => row.id),
+    [right.id, close.id], "A matching dance club beats a closer generic club. Unrelated venues are excluded.");
+  assert.equal(ranked(unrelated, emptyTaste, source).length, 0, "Unrelated venues belong under Just a drink.");
+  const quiet = { ...place(4), traits: ["quiet", "wineList"] };
+  const dance = { ...place(5), traits: ["dance"] };
+  const wine = { ...place(6, undefined, "wine-bar"), traits: ["wineList", "quiet"] };
+  assert.deepEqual(ranked([dance, wine], emptyTaste, quiet).map(row => row.explanation), ["similarAtmosphere"]);
+  const gig = (index, genre) => {
+    const club = place(index, "22:00-03:00", "club");
+    club.programmes[0].taxonomy = { ...taxonomy, genres: [genre] };
+    return club;
+  };
+  const tonight = { ...source, event: gig(9, "house").programmes[0] };
+  assert.deepEqual(ranked([gig(1, "techno"), gig(2, "folk"), gig(35, "house")], emptyTaste, tonight)
+    .map(row => row.recommendation.reason), ["same-genre", "related-genre"],
+    "A related genre cannot outrank the actual programme or rescue a conflicting one.");
+}
 const freshArea = [place(1),place(2),place(3,undefined,"pub")];
 const usual = ranked(freshArea, emptyTaste,undefined,"same")[0];
 const surprise = ranked(freshArea,emptyTaste,undefined,"different")[0];

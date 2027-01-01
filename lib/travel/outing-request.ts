@@ -7,6 +7,10 @@ export type OutingParts = {
 };
 export type OutingPart = keyof OutingParts;
 
+// Keep only the last explicit city's public payload for each tab. Never
+// cache coordinates from GPS, results, preferences, errors or cookie lookups.
+const recent = new Map<OutingPart, { city: CityFilter; until: number; rows: OutingParts[OutingPart] }>();
+
 export function attachOutingProgrammes(places: OutingParts["places"], groups?: OutingParts["programmes"]) {
   const byVenue = new Map(groups?.map(group => [group.venueId, group]));
   return places.map(place => {
@@ -36,8 +40,16 @@ export function requestOutingPart<K extends OutingPart>(
   part: K,
   ready: (rows: OutingParts[K]) => void,
   failed: () => void,
-  options: { city?: CityFilter; fetcher?: typeof fetch; timeoutMs?: number } = {},
+  options: { city?: CityFilter; fetcher?: typeof fetch; timeoutMs?: number; refresh?: boolean } = {},
 ) {
+  const { city } = options;
+  const started = Date.now();
+  const hit = recent.get(part);
+  if (city && !options.refresh && hit?.city === city && started < hit.until) {
+    ready(hit.rows as OutingParts[K]);
+    return () => {};
+  }
+  recent.delete(part);
   const controller = new AbortController();
   let finished = false;
   const fail = () => {
@@ -57,6 +69,10 @@ export function requestOutingPart<K extends OutingPart>(
       if (!Array.isArray(body?.[part])) throw new Error("Invalid listings.");
       if (finished) return;
       finished = true;
+      if (city) recent.set(part, {
+        city, rows: body[part],
+        until: Math.min(started + 20_000, started - started % 60_000 + 60_000),
+      });
       ready(body[part]);
     }).catch(fail).finally(() => clearTimeout(timeout));
   return () => { finished = true; clearTimeout(timeout); controller.abort(); };

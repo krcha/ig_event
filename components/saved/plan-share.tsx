@@ -68,7 +68,7 @@ function ShareSheet({ date, events, active, readOnlyUrl, onLeave, close }: Share
   const locale = useLocale();
   const t = planCopy(locale);
   const { plans } = useUserLibrary();
-  const [edit, setEdit] = useState(false);
+  const [edit, setEdit] = useState(!readOnlyUrl);
   const [editLabel, snapshotHint, viewHint] = accessCopy[locale];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -142,9 +142,9 @@ function ShareSheet({ date, events, active, readOnlyUrl, onLeave, close }: Share
       </div>
     </> : <>
       {!readOnlyUrl && <div className={styles.access} role="group" aria-label={t.share}>
-        {[t.sharedRead, editLabel].map((text, index) =>
-          <button type="button" key={text} disabled={busy} aria-pressed={edit === Boolean(index)}
-            onClick={() => { reset(); setEdit(Boolean(index)); }}>{text}</button>)}
+        {[true, false].map(canEdit =>
+          <button type="button" key={String(canEdit)} disabled={busy} aria-pressed={edit === canEdit}
+            onClick={() => { reset(); setEdit(canEdit); }}>{canEdit ? editLabel : t.sharedRead}</button>)}
       </div>}
       <p className={styles.hint} aria-live="polite">
         {readOnlyUrl ? t.viewOnly : edit ? t.liveHint : snapshot ? snapshotHint : viewHint}

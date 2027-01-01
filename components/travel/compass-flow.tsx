@@ -1,8 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Image from "next/image";
 import Link from "next/link";
 import { EventPostButton } from "@/components/calendar/event-post-button";
+import { GoogleMapsIcon } from "./google-maps-icon";
+import { googleDirectionsHref } from "@/lib/travel/google-directions";
 import { CompassLocationStep } from "./compass-location-step";
 import { CompassPlanResults } from "./compass-plan";
 import { rankCompassPlan, type CompassPlan } from "@/lib/travel/compass-plan";
@@ -200,12 +203,14 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
   const sourceVenueType = source?.venueType && compassVenueTypeText(locale, source.venueType);
   const sourceHasCategory = source?.event?.taxonomy.categories.some(category => category !== "other") ?? false;
   const sourceContextUsable = Boolean(source?.venueType || sourceGenres.length || sourceHasCategory);
-  const view = getCompassView(phase, !plan && (programmesStatus==="error" || vibe==="nearby") ? "ready" : programmesStatus, vibe !== "nearby" && sourceLookupLoading && !sourceContextUsable);
+  const venuePreview = !plan && phase === "results" && vibe === "same" && programmesStatus === "loading" && !!source?.venueType;
+  const readyView = getCompassView(phase, !plan && (programmesStatus==="error" || vibe==="nearby" || venuePreview) ? "ready" : programmesStatus, vibe !== "nearby" && sourceLookupLoading && !sourceContextUsable);
   const { savedEventIds, favoriteVenueIds } = useUserLibrary();
   const preferences = useMemo(() => compassPreferences(places, savedEventIds, favoriteVenueIds, now), [places, savedEventIds, favoriteVenueIds, now]);
-  const candidates=useMemo(()=>view==="results" && position && !plan ?
+  const candidates=useMemo(()=>readyView==="results" && position && !plan ?
     nextPlaces(places,source,position,vibe,now,routeEstimates,preferences,memory):[],
-    [view,position,plan,places,source,vibe,now,routeEstimates,preferences,memory]);
+    [readyView,position,plan,places,source,vibe,now,routeEstimates,preferences,memory]);
+  const view = venuePreview && !candidates.length ? "programme-status" : readyView;
   const suggestions = useMemo(() => view === "results" && plan && position
     ? rankCompassPlan(compassCandidates(places, undefined, position, "nearby", now, routeEstimates, preferences, plan), plan)
     : undefined, [view, places, position, now, routeEstimates, preferences, plan]);
@@ -273,8 +278,8 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
     if ((suggestions || listVisible) && selectedPick && !destination) setSelectedPick(null);
   }, [suggestions, selectedPick, destination, listVisible]);
   useEffect(()=>{
-    if(!plan && destination && selectedPick?.venueId!==destination.id)setSelectedPick({venueId:destination.id});
-  },[plan,destination,selectedPick]);
+    if(!plan && !venuePreview && destination && selectedPick?.venueId!==destination.id)setSelectedPick({venueId:destination.id});
+  },[plan,destination,selectedPick,venuePreview]);
   const destinationEvent = destination?.recommendation.basis === "venue" ? undefined : destination?.event;
   const destinationGenres = destinationEvent && destination ? getCompassGenres(destination) : [];
   const destinationVenueType = destination?.venueType && compassVenueTypeText(locale, destination.venueType);
@@ -297,7 +302,8 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
       setRouteStatus("idle");
     }
   }, [loadedRoute, route, position]);
-  const navigation = destination ? carPreferred ? yandexDestinationHref(destination) ?? undefined : `https://www.google.com/maps/dir/?api=1&destination=${destination.latitude},${destination.longitude}&travelmode=walking` : undefined;
+  const navigation = destination && googleDirectionsHref(destination, carPreferred ? "driving" : "walking");
+  const taxi = carPreferred && destination && yandexDestinationHref(destination);
   const bearing = position && destination ? bearingDegrees(position, destination) : 0;
   const angle = useRef(0);
   const targetAngle = bearing - (heading ?? 0);
@@ -563,17 +569,21 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
           {routeVisible ? <div className={styles.route} aria-busy={routeStatus === "loading"}>
             <RouteMap origin={route?.origin ?? position} destination={destination} coordinates={route?.coordinates} routePending={routeStatus === "loading"} />
             <button className={styles.closeRoute} type="button" onClick={hideRoute} aria-label={t("backToCompass")} title={t("backToCompass")}><X size={17} aria-hidden="true" /></button>
-            {!carPreferred && route && <a className={styles.mapNavigation} href={navigation} target="_blank" rel="noopener noreferrer">{t("navigation")}<ArrowRight size={14} aria-hidden="true" /></a>}
           </div> : <>
             <div className={`${styles.compass} ${paused ? styles.paused : ""}`}>
               <span className={styles.north}>N</span><button className={styles.needleButton} type="button" onClick={() => { nudge(); void enableCompass(true, true); }} aria-label={t("north")}>
                 <svg className={styles.bearing} style={{ transform: `rotate(${displayedAngle}deg)` }} viewBox="0 0 85 104" aria-hidden="true"><g className={nudged ? styles.needleNudge : styles.needle}><path d="M42.5 5 72 88 42.5 73 13 88Z" fill="var(--primary)" /><path d="M42.5 5V73L13 88Z" fill="color-mix(in srgb,var(--primary) 80%,var(--background))" /></g></svg>
               </button>
             </div>
+            <button type="button" className={styles.routePreview} onClick={showRoute} onFocus={warmRouteMap}
+              onPointerEnter={warmRouteMap} onPointerDown={warmRouteMap} ref={routeButton}
+              aria-label={t("routePreview")} title={t("routePreview")} aria-controls="where-next-direction">
+              <Route size={20} aria-hidden="true" />
+            </button>
             <div className={styles.bearingLabel}>
               {heading !== null ? <span className="sr-only" role="status">{t("compassOn")}</span> : null}
               {orientationUnavailable ? <p className={`${styles.muted} ${styles.orientationStatus}`} role="status">{t("compassUnavailable")}</p> : null}
-              {routeStatus === "error" ? <p className={styles.routeError} role="status">{carPreferred ? t("taxiError") : <a className={styles.routeErrorLink} href={navigation} target="_blank" rel="noopener noreferrer">{t("routeError")}<ArrowRight size={13} aria-hidden="true" /></a>}</p> : null}
+              {routeStatus === "error" && <p className={styles.routeError} role="status">{t("routeError")}</p>}
             </div>
           </>}
         </div>
@@ -588,8 +598,14 @@ export function CompassFlow({ places, programmesStatus, onRetryDirectory, onRetr
           </p>
         </div>
         <div className={[styles.actions, styles.routeActions].join(" ")}>
-          {carPreferred && <a className={styles.primary} href={navigation} onClick={()=>tap(true)}><CarFront size={17} aria-hidden/>{t("taxiLink")}</a>}
-          <button className={carPreferred ? styles.secondary : styles.primary} type="button" disabled={routeStatus === "loading"} onClick={showRoute} onFocus={warmRouteMap} onPointerEnter={warmRouteMap} onPointerDown={warmRouteMap} ref={routeButton} aria-controls="where-next-direction" aria-expanded={routeVisible}><Route size={17} aria-hidden="true" />{t(routeStatus === "loading" ? "routeLoading" : carPreferred ? "taxiRoute" : "route")}</button>
+          {navigation && <a className={styles.primary} href={navigation} target="_blank" rel="noopener noreferrer"
+            aria-label={carPreferred ? `Google Maps · ${t("drive")} · ${destination.name}` : `${t("route")} · Google Maps · ${t("walk")} · ${destination.name}`}
+            onClick={() => { tap(); guide(); }}>
+            <GoogleMapsIcon className={styles.travelIcon} />{carPreferred ? "Google Maps" : t("route")}
+          </a>}
+          {taxi && <a className={styles.secondary} href={taxi} aria-label={`Yandex Taxi · ${destination.name}`} onClick={() => tap(true)}>
+            <Image unoptimized src="/images/yandex-go.webp" alt="" width={26} height={26} className={styles.travelIcon} />Yandex Taxi
+          </a>}
         </div>
         {!plan && <div className={styles.pagination}>
           <button type="button" className={styles.secondary} disabled={drinks ? drinkIndex <= 0 : !alternatives.length} onClick={previous} aria-label={t("previous")}><ArrowLeft size={17} aria-hidden="true" /></button>

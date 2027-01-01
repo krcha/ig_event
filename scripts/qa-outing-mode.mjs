@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { LOCALES } from "../i18n/config.ts";
 import { outingCopy } from "../lib/user-library/outing-copy.ts";
 import {
-  lastOutingDate, markStop, nextDirections, nextStop, outingScope, outingTiming, readOuting,
+  lastOutingDate, markStop, nextDirections, nextStop, outingScope, outingTime, readOuting,
   reconcileOuting, saveOuting, startOuting,
 } from "../lib/user-library/outing-mode.ts";
 
 const [a,b,c,d] = ["a","b","c","d"].map(c => "j" + c.repeat(31));
-let outing = startOuting([c, b, a], "20:30");
+let outing = startOuting([c, b, a]);
 assert.equal(nextStop(outing), c);
 outing = markStop(outing, c, "visit");
 outing = markStop(outing, b, "skip");
@@ -19,7 +19,7 @@ assert.deepEqual(markStop(outing, a, "visit").visited, [c, a]);
 assert.deepEqual(markStop(outing, c, "undo").visited, []);
 assert.deepEqual(reconcileOuting(outing, [a,b,c]), outing);
 assert.deepEqual(reconcileOuting(outing, [a,c,d]), {
-  departure: "20:30", order: [c,a,d], visited: [c], skipped: [],
+  order: [c,a,d], visited: [c], skipped: [],
 });
 assert.deepEqual(reconcileOuting(outing, [a,b]).visited, []);
 const links = nextDirections({ venueLatitude: 44.81, venueLongitude: 20.46 });
@@ -32,11 +32,12 @@ assert.equal(taxi.searchParams.get("end-lat"), "44.81");
 assert.equal(taxi.searchParams.get("end-lon"), "20.46");
 assert.equal(taxi.searchParams.has("start-lat"), false);
 assert.equal(nextDirections({ venueLatitude: null, venueLongitude: 20.46 }), undefined);
-assert.equal(outingTiming({ time: "14:00" }, { arrival: 21 * 60 }).late, true);
-assert.equal(outingTiming({ time: "21:00-02:00" }, { arrival: 24 * 60 }).late, false);
-assert.equal(outingTiming({ time: "00:30" }, { arrival: 24 * 60 + 5 }).late, false);
-assert.equal(outingTiming({ time: "00:30" }, { arrival: 25 * 60 }).eta, "01:00");
-assert.equal(outingTiming({ time: "17:00-21:00" }, { arrival: 22 * 60, conflict: true }).time, "17:00–21:00");
+assert.equal(outingTime({ time: "14:00" }), "14:00");
+assert.equal(outingTime({ time: "21:00-02:00" }), "21:00–02:00");
+assert.equal(outingTime({ time: "00:30" }), "00:30");
+assert.equal(outingTime({ time: "17:00-21:00", timeStatus: "unknown" }), undefined);
+assert.equal(outingTime({ routeStart: "17:00" }), undefined);
+assert.equal(outingTime({ displayTimeEnd: "02:00" }), "–02:00");
 
 const entries = new Map();
 Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
@@ -58,9 +59,11 @@ assert.equal(readOuting("another", team), undefined);
 assert.equal(lastOutingDate(identity), date);
 assert.doesNotMatch(JSON.stringify([...entries]), /xxxxxxxxxx|Ivan|44\.81|gps/);
 saveOuting(identity, team, { ...outing, estimates: { [a]: { arrival: 1340, conflict: true, name: "Ivan", token } } });
-assert.deepEqual(readOuting(identity, team).estimates[a], { arrival: 1340, conflict: true });
+assert.deepEqual(readOuting(identity, team), { ...outing, scope: team });
+entries.set("guest:outings:v1", JSON.stringify([{ ...outing, scope: team, departure: "20:30", estimates: { [a]: { arrival: 1380 } } }]));
+assert.deepEqual(readOuting(identity, team), { ...outing, scope: team }, "A legacy outing keeps the checklist only");
 assert.doesNotMatch(JSON.stringify([...entries]), /xxxxxxxxxx|Ivan/);
-saveOuting(identity, personal, startOuting([a], "now"));
+saveOuting(identity, personal, startOuting([a]));
 assert.equal(nextStop(readOuting(identity, personal)), a);
 assert.equal(nextStop(readOuting(identity, team)), a);
 saveOuting(identity, team);
@@ -70,7 +73,7 @@ saveOuting(identity, personal);
 assert.equal(lastOutingDate(identity), undefined);
 assert.equal(entries.size, 0);
 for (const raw of ["invalid", "null", "[null]", JSON.stringify([{ ...outing, scope: team, visited: [b] }]),
-  JSON.stringify([{ ...outing, scope: team, departure: "96:00" }])]) {
+  JSON.stringify([{ ...outing, scope: team, order: [a, a] }])]) {
   entries.set("guest:outings:v1", raw);
   assert.equal(readOuting(identity, team), undefined);
 }

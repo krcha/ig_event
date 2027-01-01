@@ -49,9 +49,9 @@ function preferLocation() {
   try { return sessionStorage.getItem(originKey) !== "off"; } catch { return true; }
 }
 
-type Schedule = Pick<Parameters<typeof planRoute>[1], "mode" | "votes" | "order" | "startMinutes" | "firstId">;
+type Schedule = Pick<Parameters<typeof planRoute>[1], "mode" | "votes" | "order" | "firstId">;
 
-export function useWalkingRoutes(events: PlanEvent[], { mode, votes, order, startMinutes, firstId }: Schedule) {
+export function useWalkingRoutes(events: PlanEvent[], { mode, votes, order, firstId }: Schedule) {
   const location = useUserLocation();
   const [fromHere, setFromHere] = useState(preferLocation);
   const [position, setPosition] = useState(() => fromHere && location.position ? fix(location.position) : undefined);
@@ -79,13 +79,13 @@ export function useWalkingRoutes(events: PlanEvent[], { mode, votes, order, star
       stops: events.map(event => ({ event })), distanceMeters: 0, walkMinutes: 0,
       missing: events.filter(e => !isCoordinates({ latitude: e.venueLatitude, longitude: e.venueLongitude })).length,
     };
-    return planRoute(events, { mode, votes, order, startMinutes, firstId, origin, streets, streetOnly: true });
-  }, [busy, events, mode, votes, order, startMinutes, firstId, origin, streets]);
+    return planRoute(events, { mode, votes, order, firstId, origin, streets, streetOnly: true });
+  }, [busy, events, mode, votes, order, firstId, origin, streets]);
 
   const legs = route.stops.map(stop => ({ point: venuePoint(stop.event), connected: stop.distanceMeters !== undefined }));
   if (origin) legs.unshift({ point: routingPoint(origin), connected: false });
   const groups = walkingSegments(legs);
-  // Once the table is ready the ordering, arrival estimates and navigation
+  // Once the table is ready the ordering and navigation
   // links are final. Drawing the street line must never block starting.
   const lines = useNetwork(groups, routeLines, !!origin, attempt);
   const failed = costs?.failed || lines?.failed;

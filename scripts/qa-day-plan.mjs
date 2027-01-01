@@ -14,7 +14,7 @@ const id = n => n.toString(36).padStart(32, "0");
 const token = "Ab_-" + "x".repeat(39);
 const snapshot = { date, ids: [id(3), id(2)] };
 
-// The default link never opts the owner into sharing future saves.
+// The optional view-only link never opts the owner into sharing future saves.
 assert.deepEqual(viewPlan(date, snapshot.ids), snapshot);
 const day = { token: "e".repeat(43), date };
 assert.equal(viewPlan(date, snapshot.ids, day), null);

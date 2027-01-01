@@ -43,7 +43,7 @@ function useOutingPart<K extends OutingPart>(part: K, city: CityFilter, enabled:
     return requestOutingPart(part, value => setState({ value, status: "ready" }), () => {
       sendTravelMeasurement({ kind: "travel", stage: part, outcome: "error" });
       setState({ status: "error" });
-    }, { city });
+    }, { city, refresh: attempt > 0 });
   }, [enabled, denied, attempt, part, city]);
   const refresh = useCallback(() => {
     if (state.status === "error") sendTravelMeasurement({ kind: "travel", stage: part, outcome: "retry" });
@@ -76,14 +76,16 @@ function CityCompass({ city }: { city: CityFilter }) {
     sendTravelMeasurement({ kind: "travel", stage: part, outcome: "ready", ms: Math.round(performance.now() - visit.start) });
   }, []);
   const localOrigins = city !== "belgrade" && city !== "all";
-  const directory = useOutingPart("places", city, hasLocation || localOrigins, status === "error");
-  const lineup = useOutingPart("programmes", city, hasLocation, status === "error");
+  // The two public requests need only a city. Overlap both with GPS acquisition.
+  const preparing = hasLocation || status === "loading";
+  const directory = useOutingPart("places", city, preparing || localOrigins, status === "error");
+  const lineup = useOutingPart("programmes", city, preparing, status === "error");
   const areas = useMemo(() => localOrigins
     ? (directory.value ?? []).map(({ name, latitude, longitude, address }) => ({
       label: [name, address].filter(Boolean).join(" · "), latitude, longitude,
     }))
     : compassAreas, [localOrigins, directory.value]);
-  useEffect(() => { if (hasLocation) void importFlow().catch(() => {}); }, [hasLocation]);
+  useEffect(() => { if (preparing) void importFlow().catch(() => {}); }, [preparing]);
   useEffect(() => { if (hasLocation && lineup.status === "ready") markReady("programmes"); }, [hasLocation, lineup.status, markReady]);
   const places = useMemo(() => {
     if (!directory.value) return;

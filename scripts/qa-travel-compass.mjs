@@ -9,6 +9,7 @@ import { matchesVibe, compassCandidates, compareCompassEvents, compareCompassMus
 import { sortDiscoverByDistance } from "../lib/discover/distance-sort.ts";
 import * as compass from "../lib/travel/compass.ts";
 import * as plans from "../lib/travel/compass-plan.ts";
+import * as directions from "../lib/travel/google-directions.ts";
 import * as location from "../lib/travel/location.ts";
 import * as discoveryTaxonomy from "../lib/taxonomy/event-discovery.ts";
 import * as outingRequest from "../lib/travel/outing-request.ts";
@@ -298,7 +299,7 @@ async function checkCompassChoices(scenario = "default") {
   const onFirstPlace = part => assert.equal(part, "places");
   const imports = {
     react: hooks.react, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
-    "next/dynamic": { default: () => "route-map" },
+    "next/dynamic": { default: () => "route-map" }, "next/image": { default: "img" },
     "next/link": { default: "link" }, "lucide-react": {}, "./compass-flow.module.css": { default: {} },
     "@/i18n/client": { useLocale: () => "sr" }, "@/i18n/config": { localizeHref: href => href },
     "@/lib/taxonomy/event-discovery": discoveryTaxonomy, "@/lib/travel/compass": compass, "@/lib/travel/location": location,
@@ -307,6 +308,7 @@ async function checkCompassChoices(scenario = "default") {
     "@/lib/travel/outing-request": outingRequest,
     "@/components/providers/user-library-provider": { useUserLibrary: () => ({ savedEventIds: new Set(), favoriteVenueIds: new Set() }) },
     "@/components/calendar/event-post-button": { EventPostButton: "post-button" },
+    "./google-maps-icon": { GoogleMapsIcon: "google-maps-icon" }, "@/lib/travel/google-directions": directions,
     "./compass-location-step": { CompassLocationStep: "geolocation" },
     "./compass-plan": { CompassPlanResults: "plan-results" }, "@/lib/travel/compass-plan": plans,
     "@/components/providers/taste-provider": {useTaste:()=>({memory,record})},
@@ -348,6 +350,7 @@ async function checkCompassChoices(scenario = "default") {
     assert.ok(control && !control.props.disabled, `Button unavailable: ${key}`);
     return control.props.onClick();
   };
+  const travelLinks = () => nodes(render()).filter(node => node.type === "a" && /^https:/.test(node.props.href));
   const heading = () => text(nodes(render()).find(node => node.type === "h2"));
   const advance = minutes => {
     instant = now + minutes * 60_000;
@@ -356,6 +359,24 @@ async function checkCompassChoices(scenario = "default") {
     tick();
   };
   const settle = () => new Promise(resolve => setImmediate(resolve));
+  if (scenario === "similar") {
+    const club = { venueType: "club", event: undefined, traits: ["dance"] };
+    places.splice(0, places.length, { ...source, ...origin, ...club }, { ...rock, ...club },
+      { ...far, ...club, traits: [] }, { ...techno, event: undefined, venueType: "kafana" });
+    click("yes");
+    click("similarNight");
+    assert.equal(heading(), rock.name, "A matching open venue can render before the programme feed returns.");
+    assert.ok(text(render()).includes(travelText("sr", "noProgramme")));
+    assert.equal(requests.length, 0);
+    programmesStatus = "ready";
+    places[0] = { ...places[0], event: source.event };
+    places[1] = { ...places[1], event: rock.event };
+    places[2] = { ...places[2], event: far.event };
+    assert.equal(heading(), far.name, "A conflicting programme must supersede the provisional venue match.");
+    assert.ok(button("nextPlace").props.disabled, "Unrelated options are not appended after a real match.");
+    hooks.unmount();
+    return;
+  }
   if (scenario === "drinks") {
     click("yes");
     click("drinks");
@@ -365,8 +386,19 @@ async function checkCompassChoices(scenario = "default") {
     assert.deepEqual(order(), expected, "Show all open venues by distance while programmes load, excluding the source and its aliases.");
     rows()[1].props.onClick();
     assert.equal(heading(), saved.name);
+    const [walking, other] = travelLinks();
+    assert.equal(other, undefined);
+    assert.equal(text(walking), travelText("sr", "route"));
+    assert.equal(walking.props.href, directions.googleDirectionsHref(saved, "walking"));
+    assert.ok(nodes(walking).some(node => node.type === "google-maps-icon"));
     click("nextPlace");
     assert.equal(heading(), far.name);
+    const [driving, taxi] = travelLinks();
+    assert.equal(text(driving), "Google Maps");
+    assert.equal(driving.props.href, directions.googleDirectionsHref(far, "driving"));
+    assert.equal(text(taxi), "Yandex Taxi");
+    assert.equal(taxi.props.href, yandexDestinationHref(far));
+    assert.ok(nodes(taxi).some(node => node.props?.src === "/images/yandex-go.webp"));
     assert.ok(button("nextPlace").props.disabled);
     click("previous");
     assert.equal(heading(), saved.name);
@@ -377,6 +409,10 @@ async function checkCompassChoices(scenario = "default") {
     assert.deepEqual(order(), expected);
     assert.equal(memory.facts.length, 0, "Browsing by distance must not dismiss venues or change preferences.");
     assert.equal(requests.length, 0);
+    rows()[1].props.onClick();
+    travelLinks()[0].props.onClick();
+    assert.equal(requests.length, 0, "Google Maps opens directly without creating a route preview.");
+    assert.ok(memory.facts.some(f=>f.action==="guide"));
     hooks.unmount();
     return;
   }
@@ -388,7 +424,7 @@ async function checkCompassChoices(scenario = "default") {
     assert.equal(requests.length, 0, "Choosing an area must not trigger a source venue lookup.");
     picks().onSelect(picks().choices[0]);
     assert.equal(heading(), "techno");
-    const route = click("route");
+    const route = click("routePreview");
     requests.at(-1).resolve(Response.json({ coordinates: [[20, 44], [21, 45]], distance: 450 }));
     await route;
     assert.equal(picks().choices.length, 0);
@@ -413,7 +449,7 @@ async function checkCompassChoices(scenario = "default") {
   click("nextPlace"); assert.equal(heading(), "film");
   click("previous"); assert.equal(heading(), "rock");
   assert.equal(requests.length, 1);
-  const firstRoute = click("route");
+  const firstRoute = click("routePreview");
   assert.equal(hits("firstTap").length,1);
   assert.equal(hits("firstRoute").length,0);
   assert(!memory.facts.some(f=>f.action==="guide"));
@@ -428,9 +464,9 @@ async function checkCompassChoices(scenario = "default") {
   assert.ok(nodes(render()).some(node => node.type === "route-map"));
   click("backToCompass");
   assert.ok(!nodes(render()).some(node => node.type === "route-map"));
-  click("route"); click("backToCompass");
+  click("routePreview"); click("backToCompass");
   click("nextPlace");
-  const movedRoute = click("route");
+  const movedRoute = click("routePreview");
   const priorRequest = requests.at(-1);
   position = { ...origin, latitude: origin.latitude + .0006 };
   render();
@@ -439,7 +475,7 @@ async function checkCompassChoices(scenario = "default") {
   await movedRoute;
   assert.ok(!nodes(render()).some(node => node.type === "route-map"));
   position = origin;
-  const slowRoute = click("route");
+  const slowRoute = click("routePreview");
   const slowRequest = requests.at(-1);
   const deadline = [...timers].find(([, ms]) => ms === 8000)?.[0];
   assert.ok(deadline);
@@ -454,7 +490,7 @@ async function checkCompassChoices(scenario = "default") {
   assert.ok(!nodes(render()).some(node => node.type === "route-map"));
   click("change"); click("same");
   assert.equal(heading(), "techno");
-  const longRoute = click("route");
+  const longRoute = click("routePreview");
   requests.at(-1).resolve(Response.json({ coordinates: [[20, 44], [21, 45]], distance: 450 }));
   await longRoute;
   assert.equal(hits("routeRejected").length,1);
@@ -467,7 +503,7 @@ async function checkCompassChoices(scenario = "default") {
   taxiLink.props.onClick();
   assert.equal(hits("taxiIntent").length,1);
   assert.equal(hits("otherRoute").length,0);
-  const carRoute=click("taxiRoute");
+  const carRoute=click("routePreview");
   assert.equal(JSON.parse(requests.at(-1).init.body).mode,"car");
   requests.at(-1).resolve(Response.json({coordinates:[[20,44],[21,45]],distance:4200}));
   await carRoute;
@@ -505,6 +541,7 @@ async function checkCompassChoices(scenario = "default") {
 await checkCompassChoices();
 await checkCompassChoices("plan");
 await checkCompassChoices("drinks");
+await checkCompassChoices("similar");
 const flowAst = ts.createSourceFile("compass-flow.tsx", flowSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let permissionCallback;
 function findPermissionCallback(node) {

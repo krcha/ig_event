@@ -1,28 +1,26 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, CircleAlert, Footprints, LocateFixed, MapPinOff, Navigation, ThumbsDown, ThumbsUp } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, Footprints, LocateFixed, MapPinOff, Navigation, ThumbsDown, ThumbsUp } from "lucide-react";
+import { useRef, useState } from "react";
 import { useLocale } from "@/i18n/client";
 import { LocalizedLink } from "@/components/i18n/public-text";
 import { useUserLibrary } from "@/components/providers/user-library-provider";
-import { addDaysToDateKey, NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR } from "@/lib/events/nightlife-date";
-import { normalizeEventTime } from "@/lib/events/event-time";
 import { preloadLeaflet } from "@/lib/maps/leaflet-loader";
-import { getBelgradeNow } from "@/lib/venues/venue-open-now";
 import { isCoordinates, type Coordinates } from "@/lib/travel/location";
 import { PlanRequestError, type RouteMode, type SharedDay } from "@/lib/user-library/day-plan";
 import { itineraryCopy } from "@/lib/user-library/itinerary-copy";
 import { outingCopy } from "@/lib/user-library/outing-copy";
-import { outingTiming, type OutingStop } from "@/lib/user-library/outing-mode";
+import { outingTime, type OutingStop } from "@/lib/user-library/outing-mode";
 import type { LiveDay } from "@/lib/user-library/live-plans";
-import { googlePlaceLink } from "@/lib/user-library/plan-directions";
+import { googleWalkTo } from "@/lib/user-library/plan-directions";
 import { planCopy } from "@/lib/user-library/plan-copy";
 import type { PlanEvent } from "@/lib/user-library/plan-events";
 import { useWalkingRoutes } from "./use-walking-routes";
 import { MapsDirections } from "./maps-directions";
 import { mergeRouteOrder } from "@/lib/user-library/route-ballots";
 import { privateRoute, storePrivateOrder, type PrivateRoute } from "@/lib/user-library/route-preferences";
+import { GoogleMapsIcon } from "@/components/travel/google-maps-icon";
 import { PlanSheet } from "./plan-share";
 import { PlanPost } from "./plan-post";
 import styles from "./plans.module.css";
@@ -35,10 +33,6 @@ const RouteMap = dynamic(() => {
 }, {
   ssr: false, loading: () => <div className={view.placeholder} aria-busy="true"/>,
 });
-
-function clock(value: number) {
-  return String(Math.floor(value / 60) % 24).padStart(2, "0") + ":" + String(value % 60).padStart(2, "0");
-}
 
 function distance(meters: number, locale: string) {
   if (meters < 1000) return Math.round(meters) + " m";
@@ -54,29 +48,20 @@ function directions(event: PlanEvent, previous?: PlanEvent, here?: Coordinates) 
   const destination = coords(event);
   if (!destination) return;
   const origin = here ? here.latitude + "," + here.longitude : coords(previous);
-  if (!origin) return googlePlaceLink(destination);
+  if (!origin) return googleWalkTo(destination);
   if (origin === destination) return;
   return "https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=" + destination +
     "&origin=" + origin;
 }
 
-function timing(event: PlanEvent, t: ReturnType<typeof itineraryCopy>) {
-  const raw = normalizeEventTime(event.timeStatus === "unknown" ? undefined : event.time);
-  const start = event.displayTimeStart ?? raw.startLabel;
-  const end = event.displayTimeEnd ?? raw.endLabel;
-  const published = start || end ? (start ?? "") + (end ? "–" + end : "") : "";
-  return published || t.unknown;
-}
-
 type Props = {
   date: string; events: PlanEvent[]; active?: LiveDay; readOnly: boolean; incomplete: boolean;
-  departure: string; setDeparture: (value: string) => void;
   start?: (stops: OutingStop[]) => void; resume: boolean; finished: boolean;
   shared?: Pick<SharedDay, "votes" | "order" | "mode" | "firstId">;
 };
 type Draft = { kind: "first" | "manual"; rows: PlanEvent[]; original?: LiveDay; ids: string };
 
-export function WalkingRoute({ date, events, active, shared, readOnly, incomplete, departure, setDeparture, start, resume, finished }: Props) {
+export function WalkingRoute({ date, events, active, shared, readOnly, incomplete, start, resume, finished }: Props) {
   const locale = useLocale();
   const t = itineraryCopy(locale);
   const copy = planCopy(locale);
@@ -87,31 +72,20 @@ export function WalkingRoute({ date, events, active, shared, readOnly, incomplet
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [highlight, setHighlight] = useState("");
-  const startNow = departure === "now";
   const [requested, setRequested] = useState(false);
-  const [now, setNow] = useState(() => getBelgradeNow());
   const map = useRef<HTMLDivElement>(null);
   const editable = !readOnly && !incomplete && !!planStorageKey && events.length > 1;
   const mode = shared?.mode ?? (personal.order.some(id => events.some(e => e._id === id)) ? "manual" : "walk");
   const order = shared ? shared.order : personal.order;
   const first = events.find(e => e._id === (shared ? shared.firstId : personal.firstId));
   const votes = shared?.votes;
-  const today = now.minuteOfDay < NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR * 60 ? addDaysToDateKey(now.date, -1) : now.date;
-  const startMinutes = today === date && startNow ? now.minuteOfDay :
-    departure && !startNow ? Number(departure.slice(0, 2)) * 60 + Number(departure.slice(3, 5)) : undefined;
-  const walking = useWalkingRoutes(events, { mode, votes, order, startMinutes, firstId: first?._id });
+  const walking = useWalkingRoutes(events, { mode, votes, order, firstId: first?._id });
   const { route, origin } = walking;
   const arranged = route.stops.map(s => s.event);
   const ids = events.map(e => e._id).sort().join(".");
   const stale = draft && (ids !== draft.ids || incomplete || draft.original?.plan?.mode !== active?.plan?.mode ||
     draft.original?.plan?.firstId !== active?.plan?.firstId ||
     draft.original?.plan?.order?.join(".") !== active?.plan?.order?.join("."));
-
-  useEffect(() => {
-    if (!startNow) return;
-    const timer = window.setInterval(() => setNow(getBelgradeNow()), 60_000);
-    return () => window.clearInterval(timer);
-  }, [startNow]);
 
   function select(id: string) {
     const node = document.getElementById("stop-" + id);
@@ -160,19 +134,6 @@ export function WalkingRoute({ date, events, active, shared, readOnly, incomplet
         data-plan-first="" onClick={() => { setError(""); setDraft({ kind: "first", rows: events, original: active, ids }); }}>
         <span>{t.first}</span><strong>{firstVenue}</strong><ChevronDown size={17} aria-hidden/>
       </button> : <div className={ui.start}><span>{t.first}</span><strong>{firstVenue}</strong></div>}
-      <label className={ui.departure}>
-        <span>{t.departure}</span>
-        <select aria-label={t.departure} value={startNow && today !== date ? "" : departure}
-          onChange={e => { setNow(getBelgradeNow()); setDeparture(e.target.value); }}>
-          <option value="">{t.auto}</option>
-          {today === date && <option value="now">{t.now}</option>}
-          {Array.from({ length: 48 }, (_, i) => {
-            const time = clock(NIGHTLIFE_BUSINESS_DAY_ROLLOVER_HOUR * 60 + i * 30);
-            return <option key={time} value={time}>{time}</option>;
-          })}
-        </select>
-        <ChevronDown size={17} aria-hidden/>
-      </label>
     </div>
     {!draft && error && <p className={styles.note} role="alert">{error}</p>}
     <div className={ui.routeLayout} data-mapped={mapped > 0}>
@@ -185,7 +146,7 @@ export function WalkingRoute({ date, events, active, shared, readOnly, incomplet
       <div className={ui.summary}>
         <span aria-live="polite">
           {walking.hasDistance ?
-            <strong><Footprints aria-hidden size={16}/>{distance(route.distanceMeters, locale)} · ≈ {route.walkMinutes} min</strong> : null}
+            <strong><Footprints aria-hidden size={16}/>{distance(route.distanceMeters, locale)} · ≈ {route.walkMinutes} min {t.walking}</strong> : null}
         </span>
         <button className={ui.origin} type="button" aria-pressed={!!origin} onClick={() => { setRequested(true); walking.toggleOrigin(); }}
           disabled={walking.locating} title={t.locateHint}>
@@ -220,12 +181,10 @@ export function WalkingRoute({ date, events, active, shared, readOnly, incomplet
     </div>}
     <ol className={ui.stops} aria-label={t.route}>
       {route.stops.map((stop, i) => {
-        const { event, walkMinutes, distanceMeters, conflict } = stop;
+        const { event, walkMinutes, distanceMeters } = stop;
+        const published = outingTime(event);
         const url = walking.busy ? undefined : directions(event, arranged[i - 1], i === 0 ? origin : undefined);
         const tally = mode === "votes" && votes?.[event._id];
-        const { eta, late, time } = outingTiming(event, stop);
-        const hours = [event.routeStart, event.routeEnd].filter(Boolean).join("–");
-        const published = !eta || late || conflict ? time || (hours && t.hours + " " + hours) : undefined;
         return <li key={event._id} id={"stop-" + event._id} tabIndex={-1} data-highlight={event._id === highlight}
           onBlur={() => { if (highlight === event._id) setHighlight(""); }}>
           {walkMinutes !== undefined && <p className={ui.leg}
@@ -240,7 +199,6 @@ export function WalkingRoute({ date, events, active, shared, readOnly, incomplet
               <div className={ui.when + " " + view.when}>
                 {event.venueId ? <LocalizedLink className={styles.eventTitle} prefetch={false}
                   href={"/venues/" + event.venueId}>{event.venue}</LocalizedLink> : <strong>{event.venue}</strong>}
-                {eta && <b title={t.arrival}><span className="sr-only">{t.arrival} </span>≈ {eta}</b>}
               </div>
               <PlanPost event={event} className={ui.eventName + " " + view.event}>
                 {published && <span>{published} · </span>}{event.title}
@@ -250,10 +208,9 @@ export function WalkingRoute({ date, events, active, shared, readOnly, incomplet
               {tally && <p className={ui.tally}><ThumbsUp size={13} aria-label={t.yes}/>{tally.up}
                 <ThumbsDown size={13} aria-label={t.no}/>{tally.down}</p>}
               {!coords(event) && <p className={ui.warning}><MapPinOff size={15}/>{t.locationMissing}</p>}
-              {(conflict || late) && <p className={ui.warning}><CircleAlert size={15}/>{conflict ? t.conflict : outing.late}</p>}
             </div>
             {url && <a className={ui.navigate} target="_blank" rel="noopener noreferrer" href={url}
-              title={event.venueLocation || t.navigation} aria-label={t.navigation + " · " + event.venue}><Navigation size={18}/></a>}
+              title={event.venueLocation || t.navigation} aria-label={t.navigation + " · " + event.venue}><GoogleMapsIcon /></a>}
           </div>
         </li>;
       })}
@@ -279,7 +236,7 @@ export function WalkingRoute({ date, events, active, shared, readOnly, incomplet
           {draft.rows.map(event => <button type="button" key={event._id} aria-pressed={currentFirst?._id === event._id}
             disabled={saving || !!stale} onClick={() => pickFirst(event._id)}>
             <span><strong>{event.venue}</strong><small>{event.title}</small></span>
-            <small>{timing(event, t)}</small>
+            <small>{outingTime(event) || t.unknown}</small>
             {currentFirst?._id === event._id && <Check size={18} aria-hidden/>}
           </button>)}
         </div>

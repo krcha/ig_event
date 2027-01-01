@@ -62,7 +62,7 @@ export type CompassRankedPlace = CompassPlace & {
   eventEndKnown?: boolean;
   recommendation: CompassRecommendation;
   afterArrival?: { minutes: number; until: "programmeEnds" | "venueCloses" };
-  explanation?: "likeTonight" | "fitsYou" | "otherOpen" | "furtherDrink";
+  explanation?: "likeTonight" | "fitsYou" | "otherOpen" | "furtherDrink" | "alsoType" | "similarAtmosphere";
   startsAt?: number;
   preference?: "savedProgramme" | "favoriteVenue" | "savedGenre";
 };
