@@ -25,6 +25,7 @@ import {
   resolvePublicationReadMode,
   type PublicationReadMode,
 } from "../publicationCutover";
+import type { PublicationSourceCache } from "../internal/publicationSourceReads";
 import { PUBLICATION_POLICY_VERSION } from "../../lib/domain/publication/policy";
 import { getConfirmedEventSchemaFacts } from "../../lib/events/confirmed-event-schema-facts";
 import { isBoundDetailSource, readSourceDetails, readSplitSessionPrice } from "../../lib/events/source-details";
@@ -202,6 +203,7 @@ async function projectGroundedPublicEventRows(
   groundedEvents: Doc<"events">[],
   requirePublicVenue: boolean,
   venueCache?: PublicationVenueCache,
+  display: "cards" | "overview" = "cards",
 ): Promise<VisibleWindowRow[]> {
   const { physicalVenueIds, publicVenueIds, venuesById } = await loadPublicVenueIdsForEvents(ctx, groundedEvents, venueCache);
   const rows: VisibleWindowRow[] = [];
@@ -211,25 +213,34 @@ async function projectGroundedPublicEventRows(
     const physical = event.venueId !== undefined && physicalVenueIds.has(event.venueId);
     rows.push({
       source: event,
-      event: projectPublicEvent(event.programmeStart ? await programmeDisplay(ctx, event) : event, physical, linked),
+      // Counts and search use neither the confirmed start nor the price.
+      // Avoid fetching the supporting event and scraped post just for those fields.
+      event: projectPublicEvent(display === "cards" && event.programmeStart ? await programmeDisplay(ctx, event) : event, physical, linked),
       physicalVenue: physical ? linked : undefined,
     });
   }
   return rows;
 }
 
-async function projectCanonicallyGroundedPublicEventPage(ctx: QueryCtx, events: Doc<"events">[]) {
-  return (await projectGroundedPublicEventRows(ctx, events, false)).map(({ event }) => event);
+// Keep source evidence local to this query snapshot. A multi-event post
+// needs one indexed post/receipt lookup, but each event still proves its
+// own visibility. The page already contains full representative documents.
+function pageSourceReads(events: Doc<"events">[]): PublicationSourceCache {
+  return {
+    posts: new Map(),
+    receipts: new Map(),
+    representatives: new Map(events.map(event => [event._id, Promise.resolve(event)])),
+  };
 }
 
 async function projectPublicEventPage(ctx: QueryCtx, events: Doc<"events">[]) {
+  const venueCache: PublicationVenueCache = new Map();
+  const sourceCache = pageSourceReads(events);
   const visibility = await Promise.all(
-    events.map((event) => isEventPubliclyVisible(ctx, event)),
+    events.map((event) => isEventPubliclyVisible(ctx, event, { venueCache, sourceCache })),
   );
-  return projectCanonicallyGroundedPublicEventPage(
-    ctx,
-    events.filter((_, index) => visibility[index]),
-  );
+  const grounded = events.filter((_, index) => visibility[index]);
+  return (await projectGroundedPublicEventRows(ctx, grounded, false, venueCache)).map(({ event }) => event);
 }
 
 function usesEventEvidenceV2(event: Doc<"events">): boolean {
@@ -278,16 +289,21 @@ export function isCalendarCandidateAtPublicVenue(
   event: Doc<"events">,
   mode: PublicationReadMode,
   venueCache?: PublicationVenueCache,
+  sourceCache?: PublicationSourceCache,
 ) {
   if (mode === "materialized") return hasCurrentPublication(event);
+  // A persisted decision always requires strict visibility checks. Only
+  // never-migrated events need their extraction JSON parsed for legacy eligibility.
   const requiresLiveGroundingCheck =
+    event.publicationPolicyVersion !== undefined || event.publicationState !== undefined ||
+    event.humanReviewedLegacySourcePolicyVersion === HUMAN_REVIEWED_LEGACY_SOURCE_POLICY_VERSION ||
     hasCrossPostCampaignAggregateAttestationField(event.normalizedFieldsJson) ||
     usesEventEvidenceV2(event) ||
-    event.humanReviewedLegacySourcePolicyVersion === HUMAN_REVIEWED_LEGACY_SOURCE_POLICY_VERSION ||
     hasHumanReviewedLegacySourcePolicyMarker(event.normalizedFieldsJson);
   return isEventPubliclyVisible(ctx, event, {
     allowNeverMigratedApproved: !requiresLiveGroundingCheck,
     venueCache,
+    sourceCache,
   });
 }
 
@@ -296,8 +312,9 @@ async function filterLegacyCompatiblePublicEvents(
   events: Doc<"events">[],
   venueCache?: PublicationVenueCache,
 ): Promise<Doc<"events">[]> {
+  const sourceCache = pageSourceReads(events);
   const visibility = await Promise.all(
-    events.map(event => isCalendarCandidateAtPublicVenue(ctx, event, "compatibility", venueCache)),
+    events.map(event => isCalendarCandidateAtPublicVenue(ctx, event, "compatibility", venueCache, sourceCache)),
   );
   return events.filter((_, index) => visibility[index]);
 }
@@ -309,14 +326,17 @@ async function projectLegacyCompatiblePublicEventPage(
   return (await loadVisibleWindowRows(ctx, events, "compatibility")).map(({ event }) => event);
 }
 
-async function loadVisibleWindowRows(ctx: QueryCtx, events: Doc<"events">[], mode: PublicationReadMode) {
+async function loadVisibleWindowRows(
+  ctx: QueryCtx, events: Doc<"events">[], mode: PublicationReadMode,
+  display: "cards" | "overview" = "cards",
+) {
   if (mode === "compatibility") {
     const venueCache: PublicationVenueCache = new Map();
     const grounded = await filterLegacyCompatiblePublicEvents(ctx, events, venueCache);
-    return projectGroundedPublicEventRows(ctx, grounded, false, venueCache);
+    return projectGroundedPublicEventRows(ctx, grounded, false, venueCache, display);
   }
   const currentPublishableEvents = events.filter(hasCurrentPublication);
-  return projectGroundedPublicEventRows(ctx, currentPublishableEvents, true);
+  return projectGroundedPublicEventRows(ctx, currentPublishableEvents, true, undefined, display);
 }
 
 function toApprovedEventDuplicateRecord(
@@ -604,6 +624,7 @@ async function paginatePublicCalendarWindow<T>(
   ctx: QueryCtx,
   args: CalendarWindow,
   project: (rows: VisibleWindowRow[]) => Promise<T[]>,
+  display: "cards" | "overview" = "cards",
 ) {
   assertPublicEventDateWindow(
     args.fromDate,
@@ -625,7 +646,7 @@ async function paginatePublicCalendarWindow<T>(
         fromDate: args.fromDate,
         numItems,
       }),
-    projectVisible: async (events) => project(await loadVisibleWindowRows(ctx, events, readMode)),
+    projectVisible: async (events) => project(await loadVisibleWindowRows(ctx, events, readMode, display)),
   });
 }
 
@@ -649,7 +670,7 @@ export async function listPublicCalendarOverviewRowsPaginatedHandler(ctx: QueryC
     const discovery = await loadPublicEventDiscoveryLabels(ctx, event, false);
     const display = projectPublicEventVenueDisplay(event, row.physicalVenue);
     return toPublicCalendarOverviewRow({ ...display, ...discovery });
-  })));
+  })), "overview");
 }
 
 export async function listPublicRecommendationWindowPaginatedHandler(ctx: QueryCtx, args: CalendarWindow) {
@@ -780,43 +801,26 @@ function loadPromotionCandidates(
         .withIndex("by_publicationState_promotionTier", (q) =>
           q.eq("publicationState", "publishable").eq("promotionTier", tier),
         )
-        .take(DISCOVER_PROMOTION_SCAN_LIMIT + 1)
+        .take(DISCOVER_PROMOTION_SCAN_LIMIT)
     : ctx.db
         .query("events")
         .withIndex("by_status_promotionTier", (q) =>
           q.eq("status", "approved").eq("promotionTier", tier),
         )
-        .take(DISCOVER_PROMOTION_SCAN_LIMIT + 1);
+        .take(DISCOVER_PROMOTION_SCAN_LIMIT);
 }
 
-function loadDiscoverDateCandidates(
-  ctx: QueryCtx,
-  mode: PublicationReadMode,
-  options: { fromDate: string; throughDate?: string },
-) {
+function loadDiscoverDateCandidates(ctx: QueryCtx, mode: PublicationReadMode, today: string) {
   return mode === "materialized"
     ? ctx.db
         .query("events")
-        .withIndex("by_publicationState_date", (q) => {
-          const publishable = q
-            .eq("publicationState", "publishable")
-            .gte("date", options.fromDate);
-          return options.throughDate
-            ? publishable.lte("date", options.throughDate)
-            : publishable;
-        })
-        .take(DISCOVER_ORGANIC_SCAN_LIMIT + 1)
+        .withIndex("by_publicationState_date", (q) =>
+          q.eq("publicationState", "publishable").gte("date", today))
+        .take(DISCOVER_ORGANIC_SCAN_LIMIT)
     : ctx.db
         .query("events")
-        .withIndex("by_status_date", (q) => {
-          const approved = q
-            .eq("status", "approved")
-            .gte("date", options.fromDate);
-          return options.throughDate
-            ? approved.lte("date", options.throughDate)
-            : approved;
-        })
-        .take(DISCOVER_ORGANIC_SCAN_LIMIT + 1);
+        .withIndex("by_status_date", (q) => q.eq("status", "approved").gte("date", today))
+        .take(DISCOVER_ORGANIC_SCAN_LIMIT);
 }
 
 export async function getDiscoverFeedHandler(
@@ -824,20 +828,15 @@ export async function getDiscoverFeedHandler(
   args: { today: string },
 ) {
   const readMode = await resolvePublicationReadMode(ctx);
+  const venueCache: PublicationVenueCache = new Map();
   const [featuredCandidates, promotedCandidates] = await Promise.all([
     loadPromotionCandidates(ctx, readMode, "featured"),
     loadPromotionCandidates(ctx, readMode, "promoted"),
   ]);
   const [visibleFeaturedCandidates, visiblePromotedCandidates] =
     await Promise.all([
-      filterLegacyCompatiblePublicEvents(
-        ctx,
-        featuredCandidates.slice(0, DISCOVER_PROMOTION_SCAN_LIMIT),
-      ),
-      filterLegacyCompatiblePublicEvents(
-        ctx,
-        promotedCandidates.slice(0, DISCOVER_PROMOTION_SCAN_LIMIT),
-      ),
+      filterLegacyCompatiblePublicEvents(ctx, featuredCandidates, venueCache),
+      filterLegacyCompatiblePublicEvents(ctx, promotedCandidates, venueCache),
     ]);
   const featured = visibleFeaturedCandidates
     .filter((event) => isPromotionActive(event, args.today))
@@ -849,50 +848,16 @@ export async function getDiscoverFeedHandler(
     .slice(0, 10);
   const paidIds = new Set([...featured, ...promoted].map((event) => event._id));
 
-  const tonightCandidates = await loadDiscoverDateCandidates(ctx, readMode, {
-    fromDate: args.today,
-    throughDate: args.today,
-  });
-  const tonight = (
-    await filterLegacyCompatiblePublicEvents(
-      ctx,
-      tonightCandidates.slice(0, DISCOVER_ORGANIC_SCAN_LIMIT),
-    )
-  )
-    .filter((event) => !paidIds.has(event._id))
-    .sort(compareOrganicEvents)
-    .slice(0, 12);
-
+  // The date index is ascending. With an identical start and raw row cap,
+  // both tonight and the weekend are prefixes of the free-admission scan.
   const weekendDates = getUpcomingWeekendDates(args.today);
-  const weekendEnd = [...weekendDates].sort().at(-1) ?? args.today;
-  const weekendCandidates = await loadDiscoverDateCandidates(ctx, readMode, {
-    fromDate: args.today,
-    throughDate: weekendEnd,
-  });
-  const weekend = (
-    await filterLegacyCompatiblePublicEvents(
-      ctx,
-      weekendCandidates.slice(0, DISCOVER_ORGANIC_SCAN_LIMIT),
-    )
-  )
-    .filter((event) => weekendDates.has(event.date))
-    .filter((event) => !paidIds.has(event._id))
-    .sort(compareOrganicEvents)
-    .slice(0, 12);
-
-  const freeCandidates = await loadDiscoverDateCandidates(ctx, readMode, {
-    fromDate: args.today,
-  });
-  const free = (
-    await filterLegacyCompatiblePublicEvents(
-      ctx,
-      freeCandidates.slice(0, DISCOVER_ORGANIC_SCAN_LIMIT),
-    )
-  )
-    .filter((event) => !paidIds.has(event._id))
-    .filter((event) => hasFreeTicketPrice(event.ticketPrice))
-    .sort(compareOrganicEvents)
-    .slice(0, 12);
+  const candidates = await loadDiscoverDateCandidates(ctx, readMode, args.today);
+  const organic = (await filterLegacyCompatiblePublicEvents(ctx, candidates, venueCache))
+    .filter(event => !paidIds.has(event._id))
+    .sort(compareOrganicEvents);
+  const tonight = organic.filter(event => event.date === args.today).slice(0, 12);
+  const weekend = organic.filter(event => weekendDates.has(event.date)).slice(0, 12);
+  const free = organic.filter(event => hasFreeTicketPrice(event.ticketPrice)).slice(0, 12);
 
   const selectedEvents = [
     ...featured,
@@ -901,22 +866,19 @@ export async function getDiscoverFeedHandler(
     ...tonight,
     ...weekend,
   ];
-  const selectedEventIds = new Set(selectedEvents.map((event) => event._id));
-  const { physicalVenueIds, venuesById } = await loadPublicVenueIdsForEvents(ctx, selectedEvents);
+  const { physicalVenueIds, venuesById } = await loadPublicVenueIdsForEvents(ctx, selectedEvents, venueCache);
   const starts = new Map<Id<"events">, Doc<"events">>();
   for (const event of selectedEvents) {
     if (event.programmeStart && !starts.has(event._id)) starts.set(event._id, await programmeDisplay(ctx, event));
   }
   const projectGroup = (events: Doc<"events">[]) =>
-    events
-      .filter((event) => selectedEventIds.has(event._id))
-      .map((event) =>
-        projectPublicEvent(
-          starts.get(event._id) ?? event,
-          event.venueId !== undefined && physicalVenueIds.has(event.venueId),
-          event.venueId ? venuesById.get(event.venueId) : undefined,
-        ),
-      );
+    events.map((event) =>
+      projectPublicEvent(
+        starts.get(event._id) ?? event,
+        event.venueId !== undefined && physicalVenueIds.has(event.venueId),
+        event.venueId ? venuesById.get(event.venueId) : undefined,
+      ),
+    );
   return {
     featured: projectGroup(featured),
     free: projectGroup(free),

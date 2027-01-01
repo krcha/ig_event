@@ -52,7 +52,7 @@ crons.interval(
   "approve server-verified unique events",
   { minutes: 1 },
   automaticUniqueSweep,
-  { maxPages: 60 },
+  { maxPages: 15 },
 );
 
 crons.interval(

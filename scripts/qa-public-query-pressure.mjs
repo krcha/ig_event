@@ -4,8 +4,10 @@ import "./qa-public-calendar-overview.mjs";
 import "./qa-public-calendar-overview-action.mjs";
 
 import {
+  getDiscoverFeed,
   getPublicDuplicateEventIds,
   listPublicCalendarEventsWindowPaginated,
+  listPublicCalendarOverviewRowsPaginated,
 } from "../convex/events.ts";
 import { projectPublicEvent } from "../convex/publicEventProjection.ts";
 import { getEventSessionLabel } from "../lib/events/event-session.ts";
@@ -190,7 +192,7 @@ assert.match(
 );
 assert.match(
   calendarQuerySource,
-  /projectVisible: async \(events\) => project\(await loadVisibleWindowRows\(ctx, events, readMode\)\)/,
+  /projectVisible: async \(events\) => project\(await loadVisibleWindowRows\(ctx, events, readMode, display\)\)/,
   "Every calendar or recommendation page must project through the same publication visibility gate.",
 );
 assert.doesNotMatch(
@@ -391,6 +393,100 @@ assert.match(
   /^event-zeka-publication-cursor-v1:materialized:/,
   "Materialized calendar cursors must remain isolated from compatibility cursors.",
 );
+
+{
+  const day = { fromDate: "2026-09-12", beforeDate: "2026-09-13" };
+  const programme = { ...materializedCalendarEvent, programmeStart: {
+    eventVersion: 1, postId: "supporting-post", supportingId: "supporting-event",
+  } };
+  const proofReads = [];
+  const ctx = { db: {
+    get(id) {
+      if (id === "venue-public") return materializedCalendarCtx.db.get(id);
+      proofReads.push(id);
+      return null;
+    },
+    query(table) {
+      if (table === "eventDiscoveryLabels") {
+        return { withIndex: () => ({ unique: async () => null }) };
+      }
+      const chain = materializedCalendarCtx.db.query(table);
+      if (table === "events") {
+        chain.paginate = async () => ({ page: [programme], continueCursor: "1", isDone: true });
+      }
+      return chain;
+    },
+  } };
+  const counts = await listPublicCalendarOverviewRowsPaginated._handler(ctx, day);
+  assert.equal(counts.page[0].title, programme.title);
+  assert.deepEqual(proofReads, [], "Search and counts never read programme start or price proofs.");
+  await listPublicCalendarEventsWindowPaginated._handler(ctx, day);
+  assert.deepEqual(proofReads, ["supporting-event", "supporting-post"], "Cards still verify the supporting documents.");
+}
+
+{
+  const source = {
+    postId: "QaSession", instagramPostUrl: "https://www.instagram.com/p/QaSession/",
+    handle: "qavenue", username: "qavenue", caption: "Saturday workshops", postedAt: "2026-09-01T10:00:00Z",
+  };
+  const events = [materializedCalendarEvent, secondMaterializedCalendarSession].map(event => ({
+    ...event, venueInstagramHandle: source.handle, instagramPostUrl: source.instagramPostUrl,
+    instagramPostId: source.postId, sourceCaption: source.caption, sourcePostedAt: source.postedAt,
+    humanReviewedLegacySourcePolicyVersion: 1, reviewedAt: 1, reviewedBy: "qa-operator",
+    moderationNote: "Reviewed the original persisted Instagram source event.",
+    normalizedFieldsJson: JSON.stringify({
+      sourceGroundingVersion: 4, sourceGroundingEvidence: "instagram_caption", sourceGroundingSourceKind: "caption",
+      sourceGroundingSourceCaption: source.caption, sourceGroundingInstagramPostId: source.postId,
+      sourceGroundingInstagramPostUrl: source.instagramPostUrl, sourceGroundingInstagramHandle: source.handle,
+      humanReviewedLegacySourcePolicyVersion: 1, normalizedIsValid: true, titleUsedFallback: false,
+      dateSuspiciousYear: false, title: event.title, normalizedDate: event.date, time: event.time,
+    }),
+  }));
+  let postReads = 0;
+  let venueReads = 0;
+  let organicScans = 0;
+  const ctx = { db: {
+    get(id) {
+      venueReads++;
+      return materializedCalendarCtx.db.get(id);
+    },
+    query(table) {
+      return { withIndex(index) {
+        return {
+          paginate: async () => ({ page: events, isDone: true, continueCursor: "2" }),
+          async take(limit) {
+            if (table === "scrapedPosts") {
+              assert.equal(index, "by_handle_postId");
+              postReads++;
+              return [source];
+            }
+            if (table === "events" && index === "by_status_date") {
+              organicScans++;
+              assert.equal(limit, 120);
+              return events;
+            }
+            return [];
+          },
+        };
+      } };
+    },
+  } };
+  const day = { fromDate: events[0].date, beforeDate: "2026-09-13" };
+  const page = await listPublicCalendarEventsWindowPaginated._handler(ctx, day);
+  assert.deepEqual(page.page.map(row => row._id), events.map(row => row._id));
+  assert.equal(postReads, 1, "Two occurrences use one source lookup in the same page.");
+  assert.equal(venueReads, 1);
+  const feed = await getDiscoverFeed._handler(ctx, { today: day.fromDate });
+  assert.equal(organicScans, 1, "Tonight, weekend and free share one date-index scan.");
+  assert.equal(feed.tonight.length, 2);
+  assert.equal(feed.weekend.length, 2);
+  assert.equal(feed.free.length, 0);
+  assert.equal(postReads, 2);
+  assert.equal(venueReads, 2, "Projection reuses the validated venue.");
+  source.caption = "Changed";
+  assert.deepEqual((await listPublicCalendarEventsWindowPaginated._handler(ctx, day)).page, []);
+  assert.equal(postReads, 3, "Each new request checks the current source.");
+}
 
 assert.match(
   publicEventsSource,

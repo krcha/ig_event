@@ -45,6 +45,7 @@ const components = new Proxy({ __esModule: true }, { get: (target, name) => name
 let pageLocale = "sr";
 let discoveryParams = new URLSearchParams();
 let userPosition = null;
+const favoriteVenueIds = new Set();
 const localizedComponents = new Proxy({
   PublicText: Object.assign(({ text }) => publicText(pageLocale, text), { qaRender: true }),
   LocalizedLink: Object.assign(({ href, ...props }) => jsx("link", { ...props, href: localeConfig.localizeHref(href, pageLocale) }), { qaRender: true }),
@@ -62,6 +63,8 @@ function compile(file, mocks) {
   const compiled = { exports: {} };
   new Function("require", "exports", "module", output)(name => {
     if (name in mocks) return mocks[name];
+    if (name === "next/navigation") return { useSearchParams: () => discoveryParams };
+    if (name === "@/components/providers/user-library-provider") return { useUserLibrary: () => ({ favoriteVenueIds }) };
     if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
     if (name === "@/components/providers/city-provider") return { useSelectedCity: () => eventCity.preferredCity(discoveryParams.get("city")) };
     if (name === "@/lib/events/selected-city-server") return { getSelectedCity: async city => eventCity.preferredCity(city) };
@@ -109,6 +112,10 @@ function nodes(tree, predicate) {
 {
   const { EventsToolbar } = compile("components/calendar/events-toolbar.tsx", {
     "./auto-apply-filter-form": components,
+    "./calendar-discovery-query": { replaceCalendarDiscoveryFilters: ({ following }) => {
+      if (following) discoveryParams.set("following", following);
+      else discoveryParams.delete("following");
+    } },
     react: { useEffect() {}, useState: value => [value, () => {}], useRef: current => ({ current }) },
   });
   const { CalendarSessionFilter } = compile("components/calendar/calendar-session-filter.tsx", {});
@@ -126,6 +133,15 @@ function nodes(tree, predicate) {
     assert.equal(openNow[0].props.selectedSort, "popularity");
     assert.equal(openNow[0].props.active, true);
     assert.equal(nodes(toolbar, node => node.type === "OutingTimeFilter").length, 0, "Only one time toggle.");
+    const heart = tree => nodes(tree, node => node.props?.["data-calendar-following"])[0];
+    assert.equal(heart(toolbar).props["aria-pressed"], false);
+    assert.equal(heart(toolbar).props.type, "button");
+    heart(toolbar).props.onClick();
+    const favorites = EventsToolbar({ sortMode: "popularity", openNowActive: true, openNowHref: "/", refreshAt: null });
+    assert.equal(heart(favorites).props["aria-pressed"], true);
+    assert.equal(discoveryParams.toString(), "following=1");
+    heart(favorites).props.onClick();
+    assert.equal(discoveryParams.has("following"), false);
     const sort = nodes(toolbar, node => node.props?.["data-calendar-sort-select"])[0];
     assert.deepEqual(nodes(sort, node => node.type === "option").map(node => node.props.value), ["time", "popularity", "venue", "distance"]);
     assert.equal(nodes(toolbar, node => node.type === "CalendarVenueSelect").length, 0);
@@ -374,7 +390,21 @@ for (const mobile of [false, true]) for (const sortMode of ["time", "popularity"
     assert.ok(!holidayIds(query).includes("away"));
     assert.deepEqual(holidayIds({ ...query, city: "novi-sad" }), ["away"]);
   }
+  assert.deepEqual(holidayIds({ following: "1" }), [], "Never fall back to all events for an empty library.");
+  favoriteVenueIds.add("venue-4");
+  assert.deepEqual(holidayIds({ following: "1" }), [], "The selected city still applies.");
+  assert.deepEqual(holidayIds({ city: "all", following: "1" }), ["away"]);
+  favoriteVenueIds.add("venue-busy");
+  assert.deepEqual(holidayIds({ following: "1", session: "matinee" }), ["afternoon", "doors", "tbd"]);
+  discoveryParams = new URLSearchParams({ following: "1", category: "party" });
+  const followed = CalendarAgenda({ events: [...legacy, { ...legacy[2], _id: "unbound", venueId: undefined },
+    { ...legacy[2], _id: "name-match", venueId: "other" }], sortMode: "venue" });
+  assert.deepEqual(nodes(followed, row => row.props?.["data-calendar-event-id"]).map(row => row.props["data-calendar-event-id"]), ["event-3"]);
+  assert.equal(nodes(followed, node => node.type === "CalendarDiscoveryFilters")[0].props.allCount, 3);
+  favoriteVenueIds.clear();
   const target = new URLSearchParams({ day: "2027-01-01" });
+  copyCalendarDiscoveryFilters(target, discoveryParams);
+  assert.equal(target.get("following"), "1");
   copyCalendarDiscoveryFilters(target, new URLSearchParams({ city: "novi-sad", session: "matinee" }));
   assert.equal(target.get("city"), "novi-sad");
   assert.equal(target.has("session"), false);
@@ -714,6 +744,10 @@ try {
   const home = overview.calendarOverviewForCity(venueData, "belgrade", { "id:c": "belgrade" });
   assert.deepEqual(home.venues.map(v => v.value), ["id:b", "id:c"]);
   assert.ok(home.groups.every(group => group.venueValue === "id:b" || group.venueValue === "id:c"));
+  const follows = overview.calendarOverviewForCity(venueData, "all", {}, new Set(["a", "b"]));
+  assert.deepEqual(follows.groups.map(group => group.venueValue), ["id:a", "id:b"]);
+  const homeFollows = overview.calendarOverviewForCity(venueData, "belgrade", {}, new Set(["a", "b"]));
+  assert.deepEqual(homeFollows.groups.map(group => group.venueValue), ["id:b"]);
   const away = overview.calendarOverviewForCity(venueData, "novi-sad", {});
   assert.deepEqual(away.venues.map(v => v.value), ["id:a"]);
   assert.ok(away.groups.some(group => group.venueValue === "id:a"));

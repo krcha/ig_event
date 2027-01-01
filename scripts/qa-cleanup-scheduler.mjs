@@ -80,7 +80,7 @@ try {
 }
 assert.deepEqual(jobs["approve server-verified unique events"], {
   name: "internal/automaticUniqueApproval:sweepUntilDone",
-  args: [{ maxPages: 60 }],
+  args: [{ maxPages: 15 }],
   schedule: { type: "interval", minutes: 1 },
 });
 assert.deepEqual(jobs["delete expired events"], {

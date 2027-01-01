@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import type { CalendarTimeBandKey } from "@/lib/events/calendar-time-band-definitions";
 import { DISCOVERY_CATEGORIES, MUSIC_GENRES } from "@/lib/taxonomy/event-discovery";
 import { normalizeHiddenEventCategories } from "@/lib/taxonomy/event-categories";
+import { useUserLibrary } from "@/components/providers/user-library-provider";
 import { useSelectedCity } from "@/components/providers/city-provider";
 
 export type DiscoveryCategory = (typeof DISCOVERY_CATEGORIES)[number]["key"];
@@ -19,6 +20,13 @@ export const calendarBandLabels: Record<CalendarTimeBandKey, string> = {
   "after-midnight": "Posle ponoći",
   "time-not-announced": "Početak nije najavljen",
 };
+
+// The URL carries only the switch. Venue IDs stay in the owner's library.
+export function useFollowedVenueIds() {
+  const active = useSearchParams().get("following") === "1";
+  const { favoriteVenueIds } = useUserLibrary();
+  return active ? favoriteVenueIds : null;
+}
 
 export function useCalendarDiscoveryFilters() {
   const params = useSearchParams();

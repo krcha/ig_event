@@ -1,4 +1,4 @@
-const queryKeys = ["category", "genre", "format", "hide", "city", "session"] as const;
+const queryKeys = ["category", "genre", "format", "hide", "city", "session", "following"] as const;
 type DiscoveryQueryKey = (typeof queryKeys)[number];
 
 export function copyCalendarDiscoveryFilters(target: URLSearchParams, source: Pick<URLSearchParams, "get">) {

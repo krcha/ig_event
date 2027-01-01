@@ -322,7 +322,7 @@ assert.match(
 
 assert.match(
   publicEventsSource,
-  /const cacheKey = `\$\{fromDate\}:\$\{beforeDate \?\? ""\}`;/,
+  /const cacheKey = `upcoming:\$\{convex\.url\}:\$\{fromDate\}:\$\{beforeDate \?\? ""\}`;/,
   "Public event cache should include both date boundaries.",
 );
 assert.match(

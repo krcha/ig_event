@@ -352,6 +352,39 @@ try {
     ...overrides,
   });
   const promoterEvent = event("promoter-event", organizer);
+  {
+    const events = Array.from({ length: 12 }, (_, i) => {
+      const row = event(`preview-${i}`, physical, {
+        time: `${11 + i}:30`, humanReviewedLegacySourcePolicyVersion: 1, reviewedAt: 1,
+        reviewedBy: "qa-operator", moderationNote: "Reviewed against original Instagram source.",
+        sourcePostedAt: "2026-10-01T12:00:00.000Z",
+      });
+      row.normalizedFieldsJson = JSON.stringify({
+        sourceGroundingVersion: 4, sourceGroundingEvidence: "instagram_caption",
+        sourceGroundingSourceKind: "caption", sourceGroundingSourceCaption: row.sourceCaption,
+        sourceGroundingInstagramPostId: row.instagramPostId, sourceGroundingInstagramPostUrl: row.instagramPostUrl,
+        sourceGroundingInstagramHandle: physical.instagramHandle, humanReviewedLegacySourcePolicyVersion: 1,
+        normalizedIsValid: true, titleUsedFallback: false, dateSuspiciousYear: false,
+        title: row.title, normalizedDate: row.date, time: row.time,
+      });
+      return row;
+    });
+    const preview = fixture({ venues: [physical], events: [...events].reverse(),
+      scrapedPosts: events.map(row => ({
+        _id: `source-${row._id}`, handle: physical.instagramHandle, username: physical.instagramHandle,
+        postId: row.instagramPostId, instagramPostUrl: row.instagramPostUrl,
+        caption: row.sourceCaption, postedAt: row.sourcePostedAt,
+      })),
+    });
+    const getPreview = () => getPublicVenuePage._handler(preview.ctx, {
+      id: physical._id, today: events[0].date, upcomingLimit: 1, historyLimit: 1,
+    });
+    assert.deepEqual((await getPreview()).upcomingEvents.map(row => row._id), ["preview-0"]);
+    assert.equal(preview.reads.filter(read => read.table === "scrapedPosts").length, 1,
+      "An eligible first preview must not read the other eleven source posts.");
+    preview.tables.scrapedPosts[0].caption = "Changed after initial read";
+    assert.deepEqual((await getPreview()).upcomingEvents.map(row => row._id), ["preview-1"]);
+  }
   const promoterNamedEvent = event("promoter-named-event", organizer, { venue: organizer.name });
   const physicalEvent = event("physical-event", physical, {
     venueLocation: "Belgrade", venueLatitude: 44.5, venueLongitude: 20.1,
@@ -414,6 +447,13 @@ try {
     const day = "2026-12-01";
     const a = venue("one", { location: "Ulica 1, Novi Sad", isActive: true });
     const b = venue("two", { location: "Ulica 2, Novi Sad" });
+    const dense = fixture({
+      ...originalMaterializedFacts, venues: [a, b],
+      events: Array.from({ length: 10 }, (_, i) => event(`dense-${i}`, i < 6 ? a : b, { date: day })),
+    });
+    assert.deepEqual(await listPublicProgrammeCities._handler(dense.ctx, { month: "2026-12" }), ["novi-sad"]);
+    assert.deepEqual(dense.reads.filter(read => read.table === "events").map(read => read.index), ["by_status_date"],
+      "When the initial ten events qualify, do not read them again by venue.");
     const city = fixture({
       ...originalMaterializedFacts, venues: [a, b, physical],
       events: [

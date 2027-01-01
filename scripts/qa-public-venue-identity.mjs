@@ -333,9 +333,14 @@ try {
   assert.equal(venuePage.error, undefined);
   assert.equal(queries.at(-1).name, "scrapedPosts:listPublicRecentPostsByHandle");
   const beforeProfile = queries.length;
-  const profile = await loadPublicVenuePage(zappa._id, { today: "2026-10-01", includeRecentInstagramPosts: false });
+  const readProfile = (today = "2026-10-01") => loadPublicVenuePage(zappa._id, { today, includeRecentInstagramPosts: false });
+  const profiles = await Promise.all(Array.from({ length: 40 }, () => readProfile()));
+  const [profile] = profiles;
+  assert.ok(profiles.every(result => !result.error && result.venue?._id === zappa._id));
   assert.deepEqual(queries.slice(beforeProfile).map(q => q.name), ["venues:getPublicVenuePage"]);
   assert.deepEqual(profile.upcomingEvents, venuePage.upcomingEvents);
+  await Promise.all([readProfile(), readProfile("2026-10-02")]);
+  assert.equal(queries.length, beforeProfile + 3, "Different dates and completed reads must be checked again.");
   const dates = [
     makeEvent({ _id: "first", instagramPostId: "post-1" }),
     makeEvent({ _id: "next-date", date: "2026-10-30", instagramPostUrl: "https://instagram.com/reel/QA_Zappa/?igsh=5" }),

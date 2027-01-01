@@ -443,7 +443,7 @@ type VenuePageReads = {
 async function loadBoundedVenueEventCards(
   ctx: QueryCtx,
   venue: Doc<"venues">,
-  options: { direction: "history" | "upcoming"; limit: number; today: string },
+  options: { direction: "history" | "upcoming"; limit: number; today: string; resultLimit?: number },
   reads: VenuePageReads,
 ): Promise<Doc<"events">[]> {
   const normalizedHandle = normalizeHandle(venue.instagramHandle);
@@ -493,12 +493,19 @@ async function loadBoundedVenueEventCards(
   ]);
   const legacy = [...handleMatches, ...identityMatches].filter((event) => !event.venueId);
   const merged = mergeUniqueEvents([...linked, ...legacy]);
-  const grounding = await Promise.all(
-    merged.map((event) => isEventPubliclyVisible(ctx, event, reads)),
-  );
-  const grounded = merged.filter((_, index) => grounding[index]);
-  grounded.sort(isHistory ? compareVenueEventsDesc : compareVenueEvents);
-  return grounded.slice(0, options.limit);
+  merged.sort(isHistory ? compareVenueEventsDesc : compareVenueEvents);
+  // A one-card preview still needs the full same-day sort, but usually
+  // only the first card's source proof. Continue past rejected candidates.
+  const wanted = options.resultLimit ?? options.limit;
+  const grounded: Doc<"events">[] = [];
+  for (let start = 0; start < merged.length && grounded.length < wanted;) {
+    const batchSize = start === 0 ? wanted : Math.max(8, wanted - grounded.length);
+    const batch = merged.slice(start, start + batchSize);
+    const visible = await Promise.all(batch.map(event => isEventPubliclyVisible(ctx, event, reads)));
+    grounded.push(...batch.filter((_, index) => visible[index]));
+    start += batch.length;
+  }
+  return grounded.slice(0, wanted);
 }
 
 function buildInstagramProfileUrl(handle: string): string {
@@ -871,24 +878,47 @@ export const listPublicProgrammeCities = query({
     if (sample.length < MIN_CITY_EVENTS_PER_MONTH) return [];
     const byCity = new Map<CityKey, Doc<"venues">[]>();
     const venueCache: PublicationVenueCache = new Map();
-    const mode = await resolvePublicationReadMode(ctx);
-    for (const venue of await collectPublicVenues(ctx)) {
+    const sourceCache: PublicationSourceCache = { posts: new Map(), receipts: new Map(), representatives: new Map() };
+    const [mode, venues] = await Promise.all([resolvePublicationReadMode(ctx), collectPublicVenues(ctx)]);
+    const sampleVenueIds = new Set(sample.map(event => event.venueId));
+    const cityOf = new Map<Id<"venues">, CityKey>();
+    for (const venue of venues) {
       const key = resolveEventCity({
         venueLocation: venue.location, venueLatitude: venue.latitude, venueLongitude: venue.longitude,
       });
       if (key === "other" || key === "unknown") continue;
+      if (sampleVenueIds.has(venue._id)) {
+        cityOf.set(venue._id, key);
+        venueCache.set(venue._id, Promise.resolve(venue));
+      }
       const group = byCity.get(key) ?? [];
-      group.push(venue);
+      // Visit places with known activity first, before probing quiet venues.
+      if (sampleVenueIds.has(venue._id)) group.unshift(venue);
+      else group.push(venue);
       byCity.set(key, group);
     }
+    // The initial monthly sample often qualifies the largest city by
+    // itself. Reuse its decisions, including negative ones, exactly once.
+    const sampled = new Set(sample.map(event => event._id));
+    const qualifies = (event: Doc<"events">) => !event.reviewedDuplicateOf &&
+      isCalendarCandidateAtPublicVenue(ctx, event, mode, venueCache, sourceCache);
+    const initialCounts = new Map<CityKey, number>();
+    const initialCities = await Promise.all(sample.map(async event => {
+      const key = event.venueId && cityOf.get(event.venueId);
+      return key && await qualifies(event) ? key : undefined;
+    }));
+    for (const key of initialCities) {
+      if (key) initialCounts.set(key, (initialCounts.get(key) ?? 0) + 1);
+    }
     const eligible = await Promise.all(cityKeys.map(async key => {
-      let count = 0;
+      let count = initialCounts.get(key) ?? 0;
+      if (count >= MIN_CITY_EVENTS_PER_MONTH) return true;
       for (const venue of byCity.get(key) ?? []) {
         venueCache.set(venue._id, Promise.resolve(venue));
         const candidates = ctx.db.query("events").withIndex("by_venueId_status_date", q =>
           q.eq("venueId", venue._id).eq("status", "approved").gte("date", fromDate).lt("date", beforeDate));
         for await (const event of candidates) {
-          if (event.reviewedDuplicateOf || !(await isCalendarCandidateAtPublicVenue(ctx, event, mode, venueCache))) continue;
+          if (sampled.has(event._id) || !(await qualifies(event))) continue;
           if (++count >= MIN_CITY_EVENTS_PER_MONTH) return true;
         }
       }
@@ -975,6 +1005,7 @@ export const getPublicVenuePage = query({
       loadBoundedVenueEventCards(ctx, venue, {
         direction: "upcoming",
         limit: Math.max(upcomingLimit, DEFAULT_PUBLIC_VENUE_EVENT_LIMIT),
+        resultLimit: upcomingLimit,
         today: args.today,
       }, reads),
       loadBoundedVenueEventCards(ctx, venue, {

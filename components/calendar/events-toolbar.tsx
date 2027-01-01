@@ -1,7 +1,9 @@
 "use client";
 import { LocalizedElement, PublicText } from "@/components/i18n/public-text";
 import { useEffect, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { replaceCalendarDiscoveryFilters } from "./calendar-discovery-query";
+import { Heart, Search } from "lucide-react";
 import { AutoApplyFilterForm } from "./auto-apply-filter-form";
 import { OpenNowFilter } from "./open-now-filter";
 import { AGENDA_SORT_OPTIONS, type AgendaSortMode } from "@/lib/events/agenda-sort-options";
@@ -12,6 +14,7 @@ export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, ref
   query?: string; sortMode: AgendaSortMode; openNowActive: boolean; openNowHref: string;
   refreshAt: number | null;
 }) {
+  const following = useSearchParams().get("following") === "1";
   const { position, requestLocation } = useUserLocation();
   const [selectedSort, setSelectedSort] = useState(sortMode);
   useEffect(() => setSelectedSort(sortMode), [sortMode]);
@@ -39,6 +42,11 @@ export function EventsToolbar({ query, sortMode, openNowActive, openNowHref, ref
           {AGENDA_SORT_OPTIONS.map(option => <option key={option.value} value={option.value}><PublicText text={option.label} /></option>)}
         </LocalizedElement></label>
       </div>
+      <LocalizedElement as="button" type="button" className={styles.following} data-calendar-following="true"
+        aria-label="Samo mesta koja pratim" title="Samo mesta koja pratim" aria-pressed={following}
+        onClick={() => replaceCalendarDiscoveryFilters({ following: following ? null : "1" })}>
+        <Heart aria-hidden="true" size={18} fill={following ? "currentColor" : "none"} />
+      </LocalizedElement>
     </div>
     </AutoApplyFilterForm>
   </LocalizedElement>;

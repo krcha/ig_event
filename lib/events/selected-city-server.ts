@@ -7,7 +7,11 @@ import { getNightlifeDefaultDateKey } from "./nightlife-date";
 import { PROGRAMME_MONTH_HEADER, isProgrammeMonth } from "./programme-month";
 import { CITY_COOKIE, cityKeys, preferredCity, type CityFilter, type CityKey } from "./event-city";
 
-const cache = new Map<string, { until: number; result: Promise<CityKey[] | undefined> }>();
+type ProgrammeCityCache = Map<string, { until: number; result: Promise<CityKey[] | undefined> }>;
+const cityCacheKey = Symbol.for("eventzeka.programme-cities.v1");
+const cache: ProgrammeCityCache = (globalThis as typeof globalThis & {
+  [cityCacheKey]?: ProgrammeCityCache;
+})[cityCacheKey] ??= new Map();
 
 export async function requestProgrammeMonth() {
   const month = (await headers()).get(PROGRAMME_MONTH_HEADER);
@@ -18,7 +22,8 @@ export async function requestProgrammeMonth() {
 export function getProgrammeCities(month: string): Promise<CityKey[] | undefined> {
   const url = getCalendarConvexUrl();
   if (!url || !isProgrammeMonth(month)) return Promise.resolve(undefined);
-  const entry = cache.get(month);
+  const key = url + ":" + month;
+  const entry = cache.get(key);
   if (entry && entry.until > Date.now()) return entry.result;
   const result = (async () => {
     try {
@@ -29,13 +34,13 @@ export function getProgrammeCities(month: string): Promise<CityKey[] | undefined
       return cityKeys.filter(key => keys.includes(key));
     } catch {
       // A transient read failure must not make the rest of the app unavailable.
-      cache.delete(month);
+      cache.delete(key);
       return undefined;
     }
   })();
-  cache.delete(month);
+  cache.delete(key);
   if (cache.size >= 24) cache.delete(cache.keys().next().value!);
-  cache.set(month, { until: Date.now() + 120_000, result });
+  cache.set(key, { until: Date.now() + 120_000, result });
   return result;
 }
 

@@ -198,6 +198,26 @@ async function loadRecentInstagramPosts(
   }
 }
 
+// Multiple requests for the same profile can arrive while its proof checks
+// are still running. Share only that read, never a completed visibility decision.
+const venueReadsKey = Symbol.for("eventzeka.public-venue-reads.v1");
+type VenueReads = Map<string, Promise<RawPublicVenuePageResponse>>;
+const venueReads: VenueReads = (globalThis as typeof globalThis & { [venueReadsKey]?: VenueReads })[venueReadsKey] ??= new Map();
+
+function readVenueProfile(convex: ConvexHttpClient, args: {
+  id: string; today: string; historyLimit?: number; upcomingLimit?: number;
+}) {
+  const key = JSON.stringify([convex.url, args]);
+  const existing = venueReads.get(key);
+  if (existing) return existing;
+  const pending = runPublicEventRead<RawPublicVenuePageResponse>(
+    () => convex.query(getPublicVenuePageQuery, args), true,
+  ).finally(() => venueReads.delete(key));
+  // The shared query budget bounds pending work and rejects excess requests.
+  venueReads.set(key, pending);
+  return pending;
+}
+
 export async function loadPublicVenuePage(
   venueId: string,
   options: {
@@ -229,12 +249,12 @@ export async function loadPublicVenuePage(
   try {
     const convex = new ConvexHttpClient(convexUrl, { fetch: fetchPublicQuery });
     const today = options.today ?? getPublicVenueTodayKey();
-    const page = await runPublicEventRead<RawPublicVenuePageResponse>(() => convex.query(getPublicVenuePageQuery, {
+    const page = await readVenueProfile(convex, {
       id: venueId,
       historyLimit: options.historyLimit,
       today,
       upcomingLimit: options.upcomingLimit,
-    }));
+    });
 
     if (!page) {
       return {

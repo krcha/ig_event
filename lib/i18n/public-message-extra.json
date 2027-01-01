@@ -1,4 +1,49 @@
 {
+  "Samo mesta koja pratim": {
+    "sr": "Samo mesta koja pratim",
+    "en": "Only venues I follow",
+    "ru": "Только места, на которые я подписан",
+    "de": "Nur Orte, denen ich folge",
+    "fr": "Uniquement les lieux que je suis",
+    "es": "Solo los lugares que sigo",
+    "it": "Solo i locali che seguo"
+  },
+  "Prijavi se da vidiš događaje sa mesta koja pratiš.": {
+    "sr": "Prijavi se da vidiš događaje sa mesta koja pratiš.",
+    "en": "Sign in to see events at venues you follow.",
+    "ru": "Войдите, чтобы увидеть события в местах, на которые вы подписаны.",
+    "de": "Melde dich an, um Events an Orten zu sehen, denen du folgst.",
+    "fr": "Connecte-toi pour voir les événements des lieux que tu suis.",
+    "es": "Inicia sesión para ver los eventos de los lugares que sigues.",
+    "it": "Accedi per vedere gli eventi dei locali che segui."
+  },
+  "Nismo učitali mesta koja pratiš.": {
+    "sr": "Nismo učitali mesta koja pratiš.",
+    "en": "We couldn’t load the venues you follow.",
+    "ru": "Не удалось загрузить ваши подписки.",
+    "de": "Die Orte, denen du folgst, konnten nicht geladen werden.",
+    "fr": "Impossible de charger les lieux que tu suis.",
+    "es": "No se pudieron cargar los lugares que sigues.",
+    "it": "Impossibile caricare i locali che segui."
+  },
+  "Još ne pratiš nijedno mesto.": {
+    "sr": "Još ne pratiš nijedno mesto.",
+    "en": "You don’t follow any venues yet.",
+    "ru": "Вы пока не подписаны ни на одно место.",
+    "de": "Du folgst noch keinen Orten.",
+    "fr": "Tu ne suis encore aucun lieu.",
+    "es": "Aún no sigues ningún lugar.",
+    "it": "Non segui ancora nessun locale."
+  },
+  "Nema događaja sa mesta koja pratiš za ovaj izbor.": {
+    "sr": "Nema događaja sa mesta koja pratiš za ovaj izbor.",
+    "en": "No matching events at venues you follow.",
+    "ru": "В местах, на которые вы подписаны, нет подходящих событий.",
+    "de": "Keine passenden Events an Orten, denen du folgst.",
+    "fr": "Aucun événement correspondant dans les lieux que tu suis.",
+    "es": "No hay eventos que coincidan en los lugares que sigues.",
+    "it": "Nessun evento corrispondente nei locali che segui."
+  },
   "Event Zeka could not finish loading this set of picks. Retry it here or reload a clean copy of the page.": {
     "sr": "Event Zeka nije uspeo da učita ovaj izbor. Pokušaj ponovo ili ponovo učitaj stranicu.",
     "en": "Event Zeka could not finish loading this set of picks. Retry it here or reload a clean copy of the page.",

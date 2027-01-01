@@ -1,4 +1,5 @@
 "use client";
+import { useFollowedVenueIds } from "./calendar-discovery-state";
 import { useSelectedCity } from "@/components/providers/city-provider";
 import { useLocale } from "@/i18n/client";
 import { eventNoun } from "@/lib/i18n/display";
@@ -17,6 +18,7 @@ type OverviewContextValue = {
   options: CalendarOverviewOptions;
   selectedDay: CalendarDaySnapshot;
   selectedCount: number;
+  followed: ReadonlySet<string> | null;
   selectedVenueCities: Record<string, EventCity>;
   ready: boolean;
   refreshing: boolean;
@@ -68,10 +70,14 @@ function useOverviewResource(options: CalendarOverviewOptions) {
 
 // Keep the overview cache shared between cities. Prefer today's full location
 // (including GPS) when the same venue also appears in a compact week/month row.
-export function calendarOverviewForCity(data: CalendarOverviewData, city: CityFilter, selectedVenueCities: Record<string, EventCity>) {
-  if (city === "all") return data;
+function matchesFollowedVenue(value: string, followed: ReadonlySet<string> | null) {
+  return !followed || (value.startsWith("id:") && followed.has(value.slice(3)));
+}
+
+export function calendarOverviewForCity(data: CalendarOverviewData, city: CityFilter, selectedVenueCities: Record<string, EventCity>, followed: ReadonlySet<string> | null = null) {
+  if (city === "all" && !followed) return data;
   const venues = data.venues.filter(venue =>
-    matchesCity(selectedVenueCities[venue.value] ?? resolveEventCity({ venueLocation: venue.location }), city));
+    matchesFollowedVenue(venue.value, followed) && matchesCity(selectedVenueCities[venue.value] ?? resolveEventCity({ venueLocation: venue.location }), city));
   const values = new Set(venues.map(venue => venue.value));
   return { ...data, venues, groups: data.groups.filter(group => values.has(group.venueValue)) };
 }
@@ -85,21 +91,22 @@ export function CalendarOverviewProvider({ options, selectedDay: snapshot, selec
 }) {
   const city = useSelectedCity();
   const hiddenKey = useSearchParams().get("hide") ?? "";
+  const followed = useFollowedVenueIds();
   const { month, weekStart, q, venue } = options;
   const { data, failed, refreshing } = useOverviewResource({ month: weekStart.slice(0, 7), weekStart, q, venue, scope: "week" });
   const selectedDay = useMemo(() => ({
     date: snapshot.date,
-    groups: snapshot.groups.filter(group => matchesCity(selectedVenueCities[group.venueValue] ?? "unknown", city)),
-  }), [snapshot, city, selectedVenueCities]);
-  const filtered = useMemo(() => data && calendarOverviewForCity(data, city, selectedVenueCities), [data, city, selectedVenueCities]);
+    groups: snapshot.groups.filter(group => matchesFollowedVenue(group.venueValue, followed) && matchesCity(selectedVenueCities[group.venueValue] ?? "unknown", city)),
+  }), [snapshot, city, selectedVenueCities, followed]);
+  const filtered = useMemo(() => data && calendarOverviewForCity(data, city, selectedVenueCities, followed), [data, city, selectedVenueCities, followed]);
   const hidden = useMemo(() => normalizeHiddenEventCategories(hiddenKey.split(",")), [hiddenKey]);
   const selectedCount = selectedDay.groups.reduce((total, group) => hidden.includes(group.category) ? total : total + group.count, 0);
   const presentation = useMemo(() => buildCalendarOverviewPresentation(
     filtered ?? { groups: [], venues: [], generatedAt: 0 }, { month, weekStart, q, venue }, selectedDay, hidden,
   ), [filtered, month, weekStart, q, venue, selectedDay, hidden]);
-  const value = useMemo(() => ({ options, selectedDay, selectedCount, selectedVenueCities, ready: Boolean(filtered), refreshing, openNow,
+  const value = useMemo(() => ({ options, selectedDay, selectedCount, followed, selectedVenueCities, ready: Boolean(filtered), refreshing, openNow,
     selectedDate: selectedDay.date, presentation, venues: filtered?.venues ?? [] }),
-    [options, selectedDay, selectedCount, selectedVenueCities, filtered, refreshing, openNow, presentation]);
+    [options, selectedDay, selectedCount, followed, selectedVenueCities, filtered, refreshing, openNow, presentation]);
   return <OverviewContext.Provider value={value}>
     {children}
     {failed ? <p className="px-1 text-xs text-muted-foreground" role="status"><PublicText text={"Calendar counts are temporarily unavailable. Events are still available."} /></p> : null}
@@ -111,12 +118,13 @@ export function useCalendarMonthOverview(month: string, weekStart: string) {
   const hiddenKey = useSearchParams().get("hide") ?? "";
   const city = useSelectedCity();
   const selectedVenueCities = overview?.selectedVenueCities;
+  const followed = overview?.followed;
   const { q, venue } = overview?.options ?? {};
   const selectedDay = overview?.selectedDay;
   const { data, failed } = useOverviewResource({ month, weekStart, q, venue, scope: "month" });
   const days = useMemo(() => data && buildCalendarOverviewPresentation(
-    calendarOverviewForCity(data, city, selectedVenueCities ?? {}), { month, weekStart, q, venue }, selectedDay, normalizeHiddenEventCategories(hiddenKey.split(",")),
-  ).days, [data, city, selectedVenueCities, month, weekStart, q, venue, selectedDay, hiddenKey]);
+    calendarOverviewForCity(data, city, selectedVenueCities ?? {}, followed), { month, weekStart, q, venue }, selectedDay, normalizeHiddenEventCategories(hiddenKey.split(",")),
+  ).days, [data, city, selectedVenueCities, followed, month, weekStart, q, venue, selectedDay, hiddenKey]);
   return { days, failed };
 }
 

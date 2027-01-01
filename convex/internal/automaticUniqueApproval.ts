@@ -20,7 +20,7 @@ import { getBelgradeDayKey } from "../../lib/pipeline/belgrade-day-key";
 
 const STATE_KEY = "automatic-unique-approval-v1" as const;
 const PAGE_SIZE = 1;
-const DEFAULT_MAX_PAGES = 60;
+const DEFAULT_MAX_PAGES = 15;
 const MAX_PAGES = 300;
 const COMPLETED_CYCLE_COOLDOWN_MS = 3 * 60 * 1_000;
 const SYSTEM_ACTOR = "service:auto-unique";
@@ -161,15 +161,21 @@ export const sweepPage = internalMutation({
         return { approvedCount: 0, blocked: false, cycleComplete: true, scannedCount: 0 };
       }
     }
+    // Expired events can never pass automatic approval. Keep them out of the
+    // hot sweep while preserving their evidence for explicit reviews. The old
+    // creation-order cursor (or yesterday's date range) cannot be reused.
+    const today = getBelgradeDayKey(Date.now());
+    const prefix = "upcoming-v1:" + today + ":";
+    const cursor = state?.cursor?.startsWith(prefix) ? state.cursor.slice(prefix.length) : null;
     const page = await ctx.db
       .query("events")
-      .withIndex("by_status", (q) => q.eq("status", "pending"))
-      .order("desc")
-      .paginate({ cursor: state?.cursor ?? null, numItems: PAGE_SIZE });
+      .withIndex("by_status_date", (q) => q.eq("status", "pending").gte("date", today))
+      .order("asc")
+      .paginate({ cursor, numItems: PAGE_SIZE });
     if (page.pageStatus === "SplitRequired") {
       throw new Error("Automatic unique approval page requires a split.");
     }
-    if (!page.isDone && (page.page.length === 0 || !page.continueCursor)) {
+    if (!page.isDone && (page.page.length === 0 || !page.continueCursor || page.continueCursor === cursor)) {
       throw new Error("Automatic unique approval pagination did not advance.");
     }
 
@@ -193,7 +199,7 @@ export const sweepPage = internalMutation({
 
     const now = Date.now();
     const cycleComplete = page.isDone;
-    const nextCursor = cycleComplete ? null : page.continueCursor;
+    const nextCursor = cycleComplete ? null : prefix + page.continueCursor;
     if (state) {
       await ctx.db.patch(state._id, {
         cursor: nextCursor,

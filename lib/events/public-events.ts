@@ -142,7 +142,12 @@ type VenueLookup = {
   venuesByName: Map<string, VenueRecord>;
 };
 
-const publicEventsCache = new Map<string, PublicEventsCacheEntry>();
+// Next can load different module copies for the agenda, Planner and map.
+// Keep the existing TTL and limits across those bundles in one process.
+const publicEventsKey = Symbol.for("eventzeka.public-events.v1");
+const publicEventsCache: Map<string, PublicEventsCacheEntry> = (globalThis as typeof globalThis & {
+  [publicEventsKey]?: Map<string, PublicEventsCacheEntry>;
+})[publicEventsKey] ??= new Map();
 
 type PaginatedEventsResponse = {
   page: PublicEvent[];
@@ -728,7 +733,7 @@ function getCachedApprovedUpcomingEvents(
 ): Promise<PublicEvent[]> {
   const now = Date.now();
   prunePublicEventsCache(now);
-  const cacheKey = `${fromDate}:${beforeDate ?? ""}`;
+  const cacheKey = `upcoming:${convex.url}:${fromDate}:${beforeDate ?? ""}`;
   const cached = publicEventsCache.get(cacheKey);
   if (cached && cached.expiresAt > now) {
     publicEventsCache.delete(cacheKey);

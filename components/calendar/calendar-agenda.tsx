@@ -3,6 +3,8 @@ import { PublicText, LocalizedElement, PublicEventCount } from "@/components/i18
 
 
 import { LocalizedLink as Link } from "@/components/i18n/public-text";
+import { useUserLibrary } from "@/components/providers/user-library-provider";
+import { useSearchParams } from "next/navigation";
 import { useMemo } from "react";
 import { VirtualAgendaList } from "./virtual-agenda-list";
 import { CalendarEventPreviews, CalendarEventPreviewRow } from "./calendar-event-preview";
@@ -10,7 +12,7 @@ import { CalendarDiscoveryFilters } from "./calendar-discovery-filters";
 import { CalendarSessionFilter } from "./calendar-session-filter";
 import { useLocale } from "@/i18n/client";
 import { venueWithCity, matchesCity, matchesSession, resolveEventCity, sessionSelection } from "@/lib/events/event-city";
-import { calendarBandLabels, musicIntents, useCalendarDiscoveryFilters, type DiscoveryCategory, type DiscoveryGenre } from "./calendar-discovery-state";
+import { calendarBandLabels, musicIntents, useCalendarDiscoveryFilters, useFollowedVenueIds, type DiscoveryCategory, type DiscoveryGenre } from "./calendar-discovery-state";
 import { replaceCalendarDiscoveryFilters } from "./calendar-discovery-query";
 import { EventMetaRow } from "@/components/events/event-meta";
 import { LiveDayIndicator } from "@/components/events/live-day-indicator";
@@ -105,19 +107,40 @@ function renderEventRow({ event, taxonomy }: AgendaItem, openNowActive: boolean,
   </article>;
 }
 
+function FollowedVenueEmpty() {
+  const { favoriteVenueIds, isLibraryLoaded, isSignedIn, error, refreshLibrary } = useUserLibrary();
+  const query = useSearchParams();
+  if (!isLibraryLoaded) return <p role="status"><PublicText text="Učitavanje sačuvanih stavki…" /></p>;
+  const firstVisit = favoriteVenueIds.size === 0;
+  const failed = firstVisit && isSignedIn && Boolean(error);
+  return <>
+    <h2><PublicText text={!isSignedIn ? "Prijavi se da vidiš događaje sa mesta koja pratiš."
+      : failed ? "Nismo učitali mesta koja pratiš."
+      : firstVisit ? "Još ne pratiš nijedno mesto." : "Nema događaja sa mesta koja pratiš za ovaj izbor."} /></h2>
+    <div className="mt-4 flex flex-wrap gap-2">
+      {!isSignedIn ? <LocalizedElement as="a" className="button-primary" href={`/sign-in?redirect_url=${encodeURIComponent("/?" + query.toString())}`}><PublicText text="Prijavi se" /></LocalizedElement>
+        : failed ? <button type="button" className="button-primary" onClick={refreshLibrary}><PublicText text="Pokušaj ponovo" /></button>
+        : firstVisit ? <Link href="/venues/directory" prefetch={false} className="button-primary"><PublicText text="Istraži mesta" /></Link> : null}
+      <button className="button-secondary" type="button" onClick={() => replaceCalendarDiscoveryFilters({ following: null })}><PublicText text="Sva mesta" /></button>
+    </div>
+  </>;
+}
+
 export function CalendarAgenda({ events, selectedDay, openNowActive, lateOuting, sortMode = "time", hasActiveFilters, clearFiltersHref }: Props) {
   const locale = useLocale();
   const { categories, genre, format, hiddenCategories, city, requestedSession } = useCalendarDiscoveryFilters();
+  const followed = useFollowedVenueIds();
   const session = sessionSelection(requestedSession, selectedDay);
   const { position, status: locationStatus, error: locationError, requestLocation } = useUserLocation();
   const items = useMemo(() => {
     const distinct = new Map<string, AgendaItem>();
     for (const event of events) {
+      if (followed && (!event.venueId || !followed.has(event.venueId))) continue;
       if (distinct.has(event._id) || !matchesSession(event, session) || !matchesCity(resolveEventCity(event), city)) continue;
       distinct.set(event._id, { event, taxonomy: event.eventTaxonomy });
     }
     return Array.from(distinct.values());
-  }, [events, city, session]);
+  }, [events, city, session, followed]);
   const { visible, categoryCounts, genreCounts, unknownGenreCount, standUpCount, allCount } = useMemo(() => {
     const visible: AgendaItem[] = [];
     const categoryCounts = new Map<DiscoveryCategory, number>();
@@ -174,17 +197,19 @@ export function CalendarAgenda({ events, selectedDay, openNowActive, lateOuting,
       <button disabled={locationStatus === "loading"} onClick={requestLocation} type="button"><PublicText text={locationStatus === "loading" ? "Tražimo lokaciju…" : "Koristi moju lokaciju"} /></button>
     </div> : null}
     <div className={styles.contentGrid}>
-      <div>{groups.map(group => <section className={styles.band} id={`agenda-${group.key}`} key={group.key}
+      <div>{visible.length > 0 && groups.map(group => <section className={styles.band} id={`agenda-${group.key}`} key={group.key}
         data-calendar-time-band={ungrouped ? undefined : group.key} data-calendar-time-band-event-count={group.events.length}
         aria-labelledby={`heading-${group.key}`}>
         <header className={styles.bandHeader}><h2 id={`heading-${group.key}`}><PublicText text={group.label} /></h2>{group.description ? <span>{group.description}</span> : null}<span data-calendar-time-band-visible-count="true">{group.events.length}</span></header>
         <VirtualAgendaList items={group.events} getKey={item => item.event._id} estimateSize={108}>{item => renderEventRow(item, openNowActive, locale, lateOuting)}</VirtualAgendaList>
       </section>)}
       {!visible.length ? <div className={styles.empty} data-calendar-empty-state="true">
+        {followed ? <FollowedVenueEmpty /> : <>
         <h2><PublicText text="Nema događaja za ovaj izbor." /></h2>
         <p><PublicText text="Probaj drugu pretragu, kategoriju ili datum." /></p>
         {hasActiveFilters ? <Link className="button-secondary" href={clearFiltersHref} prefetch={false} scroll={false}><PublicText text="Poništi filtere" /></Link>
           : hasDiscoveryFilters ? <button className="button-secondary" type="button" onClick={() => replaceCalendarDiscoveryFilters({ category: null, genre: null, format: null, hide: null, session: null })}><PublicText text="Poništi filtere" /></button> : null}
+        </>}
       </div> : null}
       </div>
       <LocalizedElement as="aside" className={styles.side} aria-label="Pregled dana"><h2><PublicText text={sortMode === "time" ? "Po satima" : sortMode === "venue" ? "Abecedni pregled" : sortLabel} /></h2><nav>{groups.map(group => <LocalizedElement as="a" key={group.key} href={`#agenda-${group.key}`}><span><PublicText text={group.label} /></span><span>{group.events.length}</span></LocalizedElement>)}</nav><p><strong><PublicText text={"Vreme i izvor."} /></strong><br /><PublicText text={"Ako početak nije najavljen, prikazujemo dostupno radno vreme mesta za taj dan. Radno vreme mesta nije trajanje programa."} /></p></LocalizedElement>

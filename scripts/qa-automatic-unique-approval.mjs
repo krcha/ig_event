@@ -617,33 +617,43 @@ assert.equal(
 
 function makeSweepContext() {
   const rows = new Map([
+    ["expired", { _id: "expired", _creationTime: 3, date: "2020-01-01", status: "pending", updatedAt: 1 }],
     ["pending-newer", {
       _id: "pending-newer", _creationTime: 2,
-      date: "2020-01-01", status: "pending", updatedAt: 1,
+      date: "2099-01-01", status: "pending", updatedAt: 1,
     }],
     ["pending-older", {
       _id: "pending-older", _creationTime: 1,
-      date: "2020-01-01", status: "pending", updatedAt: 1,
+      date: "2099-01-02", status: "pending", updatedAt: 1, reviewedAt: 1,
     }],
   ]);
   const holds = new Map();
   let state = null;
   let failVenueOnce = true;
   const reads = [];
-  function query(table, criteria = {}) {
+  function query(table, criteria = {}, minimumDate = "") {
     const selected = () => {
       const all = table === "events" ? [...rows.values()]
         : table === "automaticApprovalHolds" ? [...holds.values()]
         : table === "automaticUniqueApprovalState" && state ? [state]
         : [];
-      return all.filter((row) => Object.entries(criteria).every(([key, value]) => row[key] === value));
+      return all.filter((row) => (!minimumDate || row.date >= minimumDate) && Object.entries(criteria).every(([key, value]) => row[key] === value));
     };
     return {
       withIndex(_index, configure) {
         const exact = {};
-        const builder = { eq(key, value) { exact[key] = value; return this; } };
+        let from = "";
+        const builder = {
+          eq(key, value) { exact[key] = value; return this; },
+          gte(key, value) {
+            assert.equal(_index, "by_status_date");
+            assert.equal(key, "date");
+            from = value;
+            return this;
+          },
+        };
         configure(builder);
-        return query(table, { ...criteria, ...exact });
+        return query(table, { ...criteria, ...exact }, from);
       },
       order() { return this; },
       async take(limit) {
@@ -656,16 +666,14 @@ function makeSweepContext() {
       async paginate({ cursor, numItems }) {
         assert.equal(table, "events");
         assert.equal(numItems, 1);
-        const anchorTime = cursor === null ? Infinity : rows.get(cursor)?._creationTime;
-        const page = selected()
-          .filter((row) => row._creationTime < anchorTime)
-          .sort((left, right) => right._creationTime - left._creationTime)
-          .slice(0, numItems);
+        const byDate = (a, b) => a.date.localeCompare(b.date) || a._creationTime - b._creationTime;
+        const remaining = selected().filter(row => cursor === null || byDate(row, rows.get(cursor)) > 0).sort(byDate);
+        const page = remaining.slice(0, numItems);
         reads.push(page[0]?._id ?? null);
         return {
           page,
           continueCursor: page[0]?._id ?? cursor,
-          isDone: selected().filter((row) => row._creationTime < (page[0]?._creationTime ?? anchorTime)).length === 0,
+          isDone: remaining.length <= numItems,
           pageStatus: "Done",
         };
       },
@@ -701,12 +709,19 @@ const originalInfo = console.info;
 console.warn = () => {};
 console.info = () => {};
 try {
+  for (const obsolete of ["old-creation-cursor", "upcoming-v1:2020-02-01:obsolete"]) {
+    const restarted = makeSweepContext();
+    await restarted.ctx.db.insert("automaticUniqueApprovalState", { cursor: obsolete, completedCycles: 0, approvedCount: 0, scannedCount: 0 });
+    await sweepPage._handler(restarted.ctx, {});
+    assert.deepEqual(restarted.reads, ["pending-newer"]);
+    assert.equal(restarted.rows.get("expired").status, "pending");
+  }
   const first = await sweepPage._handler(sweep.ctx, {});
   assert.equal(first.scannedCount, 1);
   assert.equal(first.approvedCount, 0);
   assert.equal(first.cycleComplete, false);
   assert.equal(sweep.state.classificationErrorCount, 1);
-  assert.equal(sweep.state.cursor, "pending-newer");
+  assert.match(sweep.state.cursor, /^upcoming-v1:\d{4}-\d{2}-\d{2}:pending-newer$/);
   assert.equal(sweep.rows.get("pending-newer").status, "pending");
   assert.equal(sweep.rows.get("pending-newer").updatedAt, 1);
   assert.equal(sweep.holds.get("qa-hold-1").holdReason, "evaluation_error");
@@ -718,6 +733,7 @@ try {
   assert.deepEqual(sweep.reads, ["pending-newer", "pending-older"]);
   assert.equal(sweep.state.cursor, null);
   assert.equal(sweep.state.completedCycles, 1);
+  assert.equal(sweep.holds.get("qa-hold-2").holdReason, "human_reviewed");
   assert.equal(sweep.state.classificationErrorCount, 1);
   const cooldown = await sweepPage._handler(sweep.ctx, {});
   assert.equal(cooldown.scannedCount, 0);
@@ -880,9 +896,17 @@ function makeHappySweepContext() {
   const writes = [];
   const getTable = (name) => { if (!tables.has(name)) tables.set(name, new Map()); return tables.get(name); };
   function query(table, criteria = {}) {
-    const selected = () => [...getTable(table).values()].filter((row) => Object.entries(criteria).every(([key, value]) => row[key] === value));
+    const selected = () => [...getTable(table).values()].filter((row) => Object.entries(criteria).every(([key, value]) => typeof value === "function" ? value(row[key]) : row[key] === value));
     return {
-      withIndex(_index, configure) { const filters = {}; const q = { eq(field, value) { filters[field] = value; return q; } }; configure(q); return query(table, { ...criteria, ...filters }); },
+      withIndex(_index, configure) {
+        const filters = {};
+        const q = {
+          eq(field, value) { filters[field] = value; return q; },
+          gte(field, value) { filters[field] = date => date >= value; return q; },
+        };
+        configure(q);
+        return query(table, { ...criteria, ...filters });
+      },
       order() { return this; },
       async take(limit) { return selected().slice(0, limit); },
       async unique() { const rows = selected(); assert.ok(rows.length <= 1); return rows[0] ?? null; },
