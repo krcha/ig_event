@@ -43,6 +43,9 @@ function Preferences() {
   </>;
 }
 
+// Native option pickers accept text only.
+const languageFlags = { sr: "🇷🇸", en: "🇬🇧", ru: "🇷🇺", de: "🇩🇪", fr: "🇫🇷", es: "🇪🇸", it: "🇮🇹" };
+
 function LanguagePreference() {
   const locale = useLocale();
   function choose(value: string) {
@@ -54,10 +57,10 @@ function LanguagePreference() {
   return <label className={styles.preference}>
     <Languages aria-hidden size={19} />
     <span>{profileCopy(locale)("language")}</span>
-    <span className={styles.current}>{LOCALE_NAMES[locale]}</span>
+    <span className={styles.current}><span aria-hidden>{languageFlags[locale]}</span> {LOCALE_NAMES[locale]}</span>
     <ChevronDown aria-hidden size={17} />
     <select aria-label={accountText(locale, "nav.chooseLanguage")} value={locale} onChange={e => choose(e.target.value)}>
-      {LOCALES.map(option => <option key={option} value={option} lang={option}>{LOCALE_NAMES[option]}</option>)}
+      {LOCALES.map(option => <option key={option} value={option} lang={option}>{languageFlags[option]} {LOCALE_NAMES[option]}</option>)}
     </select>
   </label>;
 }

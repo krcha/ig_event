@@ -76,6 +76,8 @@ for (language of config.LOCALES) {
     assert.deepEqual([...theme[0].matchAll(/<option value="([^"]+)"/g)].map(m => m[1]), appearance.THEME_MODES);
     assert.ok(html.includes("07:00–19:00"));
     assert.ok(html.includes(t("language")) && html.includes(config.LOCALE_NAMES[language]));
+    const flags = { sr: "🇷🇸", en: "🇬🇧", ru: "🇷🇺", de: "🇩🇪", fr: "🇫🇷", es: "🇪🇸", it: "🇮🇹" };
+    for (const code of config.LOCALES) assert.ok(html.includes(`>${flags[code]} ${config.LOCALE_NAMES[code]}</option>`));
   }
   assert.ok(!guest.includes(t("edit")) && !guest.includes(account.accountText(language, "profile.signOut")));
   assert.ok(accountSettings.includes(member.email) && accountSettings.includes(t("edit")));

@@ -184,7 +184,7 @@ for (const locale of LOCALES) {
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "react": { ...hooks, useState(value) { return [value === false ? true : value === "" ? "#details" : value, () => {}]; } },
     "next/navigation": { usePathname: () => `${prefix}/events/exact-event`, useSearchParams: () => new URLSearchParams("day=2026-11-07&venue=id%3Aexact-venue") },
-    "lucide-react": { Check: icon, Globe2: icon },
+    "lucide-react": { Check: icon },
     "next/image": { default: "img" },
     "@/i18n/client": { useLocale: () => locale },
     "@/i18n/config": { localizeHref, LOCALE_SELECTION_PARAM, LOCALES, LOCALE_NAMES },
@@ -193,6 +193,11 @@ for (const locale of LOCALES) {
   const switchTree = flatten(resolve(switcher.LanguageSwitcher()));
   const languageLinks = switchTree.filter(node => node.type === "a");
   assert.equal(languageLinks.length, LOCALES.length);
+  const flags = { sr: "rs", en: "gb", ru: "ru", de: "de", fr: "fr", es: "es", it: "it" };
+  const currentFlag = switchTree.find(node => node.props?.["data-language-flag"]);
+  assert.equal(currentFlag?.props.src, `/flags/${flags[locale]}.svg`);
+  assert.deepEqual(languageLinks.map(link => flatten(link.children).find(node => node.type === "img")?.props.src),
+    LOCALES.map(language => `/flags/${flags[language]}.svg`));
   assert.deepEqual(languageLinks.map(node => text(node)), ["Srpski", "English", "Русский", "Deutsch", "Français", "Español", "Italiano"]);
   assert.deepEqual(languageLinks.map(node => node.props.href), LOCALES.map(language =>
     localizeHref(`/events/exact-event?day=2026-11-07&venue=id%3Aexact-venue&${LOCALE_SELECTION_PARAM}=${language}#details`, language),
