@@ -95,7 +95,7 @@ type UserLibraryContextValue = {
   isEventPending: (eventId: string) => boolean;
   isLibraryLoaded: boolean;
   isSignedIn: boolean;
-  isSyncing: boolean;
+  refreshIfStale: () => Promise<void>;
   isVenuePending: (venueId: string) => boolean;
   refreshLibrary: () => Promise<void>;
   savedEventIds: ReadonlySet<string>;
@@ -128,7 +128,7 @@ const UserLibraryContext = createContext<UserLibraryContextValue>({
   isEventPending: () => false,
   isLibraryLoaded: false,
   isSignedIn: false,
-  isSyncing: false,
+  refreshIfStale: async () => {},
   isVenuePending: () => false,
   refreshLibrary: async () => {},
   savedEventIds: emptySet,
@@ -250,7 +250,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
   const libraryOwnerRef = useRef(libraryUserId);
   libraryOwnerRef.current = libraryUserId;
   const [error, setError] = useState<string | null>(null);
-  const [isSyncing, setIsSyncing] = useState(false);
+  const lastRead = useRef<{ owner: string; time: number } | null>(null);
   const [guestVersion, setGuestVersion] = useState(0);
   const syncingOwners = useRef(new Set<string>());
   const syncAgain = useRef(new Set<string>());
@@ -287,7 +287,8 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
       return;
     }
 
-    setIsLibraryLoaded(false);
+    // Revalidation must not unmount an open route or replace a loaded schedule.
+    if (libraryOwnerRef.current !== userId) setIsLibraryLoaded(false);
     setError(null);
     const startedAt = editClock.current;
     try { claimGuestDiscoverSessions(window.localStorage, userId); } catch {}
@@ -308,6 +309,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
     if (!isCurrent()) return;
     let guest: ReturnType<typeof readGuestSavedEvents> = [];
     try { guest = readGuestSavedEvents(window.localStorage, userId); } catch {}
+    lastRead.current = { owner: userId, time: Date.now() };
     let nextIds = idsFromPayload(body.savedEventIds);
     let nextEvents = eventsFromPayload(body.savedEvents);
     for (const record of guest) {
@@ -383,7 +385,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
   }, [refreshLibrary]);
 
   const setPrivateEvent = useCallback(
-    (eventId: string, saved: boolean, snapshot?: unknown): Promise<SetSavedEventResult> => {
+    (eventId: string, saved: boolean, snapshot?: unknown, background = false): Promise<SetSavedEventResult> => {
       const owner = authRef.current;
       if (!owner.isSignedIn || !owner.userId) {
         try {
@@ -401,7 +403,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
         }
       }
       const requestKey = `${owner.userId}:${eventId}`;
-      explicitIntent.current.set(requestKey, saved);
+      if (!background) explicitIntent.current.set(requestKey, saved);
       const previous = savedEventRequests.current.get(requestKey);
       if (previous?.saved === saved) return previous.promise;
 
@@ -410,8 +412,10 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
         if (authRef.current !== owner) {
           return failedSavedEventResult(eventId, "Authentication required.", true);
         }
-        setError(null);
-        setPendingSavedEventIds((current) => toggleSetValue(current, eventId, true));
+        if (!background) {
+          setError(null);
+          setPendingSavedEventIds((current) => toggleSetValue(current, eventId, true));
+        }
         const result = await requestSavedEventState(eventId, saved);
         if (authRef.current !== owner) {
           return failedSavedEventResult(eventId, "Authentication required.", true);
@@ -427,10 +431,10 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
           setSavedEvents((current) => !saved
             ? removeById(current, eventId)
             : event ? upsertById(current, event) : current);
-        } else {
+        } else if (!background) {
           setError(result.error);
         }
-        setPendingSavedEventIds((current) => toggleSetValue(current, eventId, false));
+        if (!background) setPendingSavedEventIds((current) => toggleSetValue(current, eventId, false));
         return result;
       })();
       savedEventRequests.current.set(requestKey, { promise, saved });
@@ -468,22 +472,26 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
     if (syncingOwners.current.has(userId)) { syncAgain.current.add(userId); return; }
     const owner = userId;
     syncingOwners.current.add(owner);
-    setIsSyncing(true);
     const currentOwner = () => authRef.current.isSignedIn && authRef.current.userId === owner;
-    void Promise.resolve().then(() => syncGuestSavedEvents(window.localStorage, owner, id => setPrivateEvent(id, true), currentOwner,
+    void Promise.resolve().then(() => syncGuestSavedEvents(window.localStorage, owner, id => setPrivateEvent(id, true, undefined, true), currentOwner,
       id => explicitIntent.current.get(`${owner}:${id}`) !== false,
     )).then(result => {
       if (currentOwner() && result.savedEventIds.length === MAX_GUEST_SAVED_EVENTS) syncAgain.current.add(owner);
-      if (currentOwner() && result.failedEventIds.length) setError("Some device saves could not sync. Your local copies are kept. Try again.");
     }).catch(() => {
-      if (currentOwner()) setError("Device saves could not sync. Your local copies are kept. Try again.");
+      // Automatic imports keep unconfirmed records locally. Explicit edits still report failures.
     }).finally(() => {
       syncingOwners.current.delete(owner);
       if (!currentOwner()) return;
-      setIsSyncing(false);
       if (syncAgain.current.delete(owner)) setGuestVersion(value => value + 1);
     });
   }, [guestVersion, isLibraryLoaded, isLoaded, isSignedIn, libraryUserId, setPrivateEvent, userId]);
+
+  useEffect(() => {
+    if (!isSignedIn) return;
+    const retry = () => setGuestVersion(value => value + 1);
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [isSignedIn]);
 
   const toggleSavedEvent = useCallback(
     async (eventId: string, options: ToggleSavedEventOptions = {}) => {
@@ -601,6 +609,12 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
       setError("Could not load saved items. Please try again.");
     }
   }, [refreshLibrary]);
+  const refreshIfStale = useCallback(async () => {
+    const last = lastRead.current;
+    if (!isSignedIn || !userId || libraryOwnerRef.current !== userId ||
+        (last?.owner === userId && Date.now() - last.time < 60_000)) return;
+    await reloadLibrary();
+  }, [isSignedIn, userId, reloadLibrary]);
   const matchingOwner = libraryUserId === (isSignedIn ? userId : null);
 
   const identityAtRender = authRef.current;
@@ -619,7 +633,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
       isEventPending: (eventId: string) => pendingSavedEventIds.has(eventId) || live.pending.has(eventId),
       isLibraryLoaded: isLibraryLoaded && libraryUserId === (isSignedIn ? userId : null),
       isSignedIn,
-      isSyncing: isSignedIn && libraryUserId === userId && isSyncing,
+      refreshIfStale,
       isVenuePending: (venueId: string) => pendingFavoriteVenueIds.has(venueId),
       refreshLibrary: reloadLibrary,
       savedEventIds: matchingOwner ? visibleLibrary.ids : emptySet,
@@ -638,7 +652,7 @@ function LibraryStateProvider({ children, identity }: { children: React.ReactNod
       favoriteVenues,
       isLibraryLoaded,
       isSignedIn,
-      isSyncing,
+      refreshIfStale,
       libraryUserId,
       pendingFavoriteVenueIds,
       pendingSavedEventIds,

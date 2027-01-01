@@ -26,6 +26,12 @@
 .present strong { min-height: 38px; font-weight: 620; }
 .present strong svg, .form strong svg { color: var(--primary); }
 .target { padding: 17px 0; scroll-margin-block: 70px 115px; }
+.allStops { border-bottom: 1px solid var(--border); }
+.allStops summary { display: flex; align-items: center; gap: 7px; font-weight: 600; min-height: 48px; list-style: none; }
+.allStops summary::-webkit-details-marker { display: none; }
+.allStops[open] summary svg { transform: rotate(90deg); }
+.allStops li:last-child { border-bottom: none; }
+.nextLabel { display: block; margin-bottom: 3px; color: var(--muted-foreground); font-size: .8125rem; }
 .target h3 { font-size: 1.5rem; letter-spacing: -.028em; line-height: 1.2; font-weight: 690; }
 .target p { color: var(--muted-foreground); }
 .event { margin-block: 5px 2px; align-items: baseline; font-size: .9375rem; }
@@ -88,7 +94,7 @@
   .target:has(.actions) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 42%); gap: 2px 20px; }
   .target > * { grid-column: 1; }
   .target .links { grid-column: 2; grid-row: 1 / 3; margin: 0; justify-content: space-between; padding-inline: 14px; }
-  .target .actions { grid-column: 2; grid-row: 3; }
+  .target .actions { grid-column: 2; grid-row: 3 / 5; align-self: center; }
 }
 @media (hover: hover) {
   .team summary:hover, .team button:hover, .outing :is(a, .post, .title, .finish, .stops button):hover { color: var(--primary); }

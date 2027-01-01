@@ -42,8 +42,12 @@
 .empty h2 { font-weight: 650; font-size: 1.25rem; line-height: 1.25; }
 .empty p { color: var(--muted-foreground); font-size: .9375rem; max-width: 35ch; }
 .empty a { margin-top: 10px; }
-.loading { background: var(--card); height: 48px; border-radius: 12px; }
-.dayHead { padding-bottom: 12px; }
+.loading { display: grid; gap: 14px; margin-block: 16px; }
+.loading span { height: 64px; border-radius: 10px; background: var(--card); }
+.batch + .batch { border-top: 1px solid var(--border); }
+.batch .place { min-height: 88px; }
+.batch .secondary { margin-bottom: 10px; }
+.dayHead { padding-bottom: 5px; }
 .daySummary { position: relative; min-width: 0; }
 .date { gap: 7px; }
 .date > svg { color: var(--muted-foreground); }
@@ -75,7 +79,11 @@
   font-size: .875rem;
   font-weight: 650;
 }
-.calendar { padding: 0 13px; color: var(--primary-foreground); background: var(--primary); }
+.calendar {
+  padding: 0 12px;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--background));
+}
 .share { border: 1px solid var(--border); color: var(--foreground); background: var(--card); padding: 0 13px; }
 .primary, .secondary, .icon {
   display: inline-flex;
@@ -233,10 +241,21 @@
   .library { gap: 12px; }
   .share span { display: none; }
   .share { padding-inline: 0; }
-  .row { --poster-width: 50px; grid-template-columns: 46px minmax(0,1fr) 42px; column-gap: 9px; }
+  .row { --poster-width: 44px; grid-template-columns: 44px minmax(0,1fr) 40px; column-gap: 8px; align-items: center; }
+  .row:has(.poll) { align-items: start; }
+  .row .info { padding-block: 12px; padding-left: calc(var(--poster-width) + 10px); min-height: 79px; display: flex; flex-direction: column; justify-content: center; }
+  .row:has(.poll) .info { min-height: 72px; }
+  .poster { top: 12px; }
+  .row .eventTitle { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .row:not(:has(.poll)) .time { padding-top: 0; }
+  .time { padding-top: 14px; }
+  .rowAction { padding-top: 0; }
+  .row:has(.poll) .rowAction { padding-top: 6px; }
+  .poll { padding-block: 0 9px; }
+  .row .venue { line-height: 1.4; margin-top: 2px; }
   .time { font-size: 1rem; }
   .eventTitle { font-size: 1rem; }
-  .venue [data-event-meta-row] { flex-basis: 100%; }
+  .venue [data-event-meta-row] { display: none; }
   .venue { font-size: .875rem; }
   .daySummary p { padding-left: 24px; }
   .library .rowAction button { width: 42px; height: 44px; }
@@ -249,11 +268,11 @@
   .daySummary p { padding-left: 0; }
   .calendar { padding-inline: 9px; gap: 3px; }
   .actions { gap: 5px; }
-  .row { --poster-width: 43px; column-gap: 7px; }
+  .row { --poster-width: 37px; column-gap: 6px; }
   .row .eventTitle { font-size: .9375rem; }
 }
 @media (hover: hover) {
-  .primary:enabled:hover, .calendar:hover { background: var(--primary-hover); }
+  .primary:enabled:hover, .calendar:hover { color: var(--primary-foreground); background: var(--primary-hover); }
   .eventTitle:hover, .icon:hover, .remembered a:hover, .togglePlaces:hover, .leave:hover { color: var(--primary); }
   .share:hover, .secondary:hover { border-color: var(--primary); }
 }

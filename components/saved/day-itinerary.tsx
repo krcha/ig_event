@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUpDown, CalendarClock, ChevronDown, CircleHelp, Route, ThumbsDown, ThumbsUp } from "lucide-react";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useLocale } from "@/i18n/client";
 import { useUserLibrary } from "@/components/providers/user-library-provider";
 import { PlanRequestError, type Ballot, type SharedDay, type Tally } from "@/lib/user-library/day-plan";
@@ -73,11 +73,11 @@ export function DayItinerary({ date, rows, active, shared, readOnly, incomplete 
   const tabs = useRef<HTMLDivElement>(null);
   const t = itineraryCopy(useLocale());
   // Only shared days have ballots. Snapshots and personal bookmarks always keep every stop.
-  const votes = shared ? shared.votes ?? {} : undefined;
-  const stops = routeRows(rows, votes);
+  const votes = useMemo(() => shared ? shared.votes ?? {} : undefined, [shared]);
+  const stops = useMemo(() => routeRows(rows, votes), [rows, votes]);
   const outing = useOuting(date, active, stops.map(e => e._id), readOnly);
   const [section, setSection] = useState<Section>(outing.progress ? "route" : "schedule");
-  const sorted = ranked && votes ? byVotes(rows, votes) : rows;
+  const sorted = useMemo(() => ranked && votes ? byVotes(rows, votes) : rows, [rows, votes, ranked]);
 
   function switchView(view: Section, reveal = false) {
     setSection(view);
@@ -98,7 +98,7 @@ export function DayItinerary({ date, rows, active, shared, readOnly, incomplete 
         </button>;
       })}
     </div>
-    <TeamCheckins outing={outing} stops={stops}/>
+    {!(section === "route" && outing.progress && !outing.preview) && <TeamCheckins outing={outing} stops={stops}/>}
     {outing.error && <p role="alert" className={styles.note}>{outing.error}</p>}
     {section === "route" ? (stops.length
       ? outing.progress && !outing.preview
@@ -128,8 +128,8 @@ export function DayItinerary({ date, rows, active, shared, readOnly, incomplete 
               </select>
               <ChevronDown size={14} aria-hidden/>
             </label>
-            <button type="button" aria-expanded={explaining} onClick={() => setExplaining(v => !v)}>
-              <CircleHelp size={15} aria-hidden/>{t.info}
+            <button type="button" aria-label={t.info} title={t.info} aria-expanded={explaining} onClick={() => setExplaining(v => !v)}>
+              <CircleHelp size={18} aria-hidden/><span>{t.info}</span>
             </button>
           </div>
           {explaining && <p className={ui.explain}>{t.routeRule} {active && t.voteHint}</p>}
@@ -140,7 +140,7 @@ export function DayItinerary({ date, rows, active, shared, readOnly, incomplete 
             {votes && <Ballots event={event} day={active} tally={votes[event._id] ?? empty} />}
           </ScheduleRow>)}
         </ol>
-        {rows.length > 3 && stops.length > 0 && <button type="button" className={ui.showRoute} onClick={() => switchView("route")}>
+        {rows.length > 6 && stops.length > 0 && <button type="button" className={ui.showRoute} onClick={() => switchView("route")}>
           <Route size={17} aria-hidden/>{t.showRoute} · {stops.length}
         </button>}
       </>}

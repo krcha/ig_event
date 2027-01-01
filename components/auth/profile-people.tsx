@@ -47,16 +47,19 @@ export function EditProfile({ owner, profile, onUpdate, suggestion }: ProfilePro
     } catch { setError(p.updateFailed); }
     finally { setBusy(false); }
   }
-  return <form className={styles.editor} onSubmit={event => { event.preventDefault(); void save(); }}>
-    <label htmlFor="profile-alias">{t("alias")}</label>
-    <div className={styles.field}>@<input id="profile-alias" required maxLength={25} autoComplete="off" spellCheck={false}
-      autoCapitalize="none" value={handle} onChange={event => { setHandle(event.target.value); setError(""); }} /></div>
-    <label><input type="checkbox" checked={listed} onChange={event => setListed(event.target.checked)} />{t("visible")}</label>
-    <p>{listed ? t("public") : t("hidden")}</p>
-    {listed && <>
-      <label><input type="checkbox" checked={shareVenues} onChange={event => setVenues(event.target.checked)} />{t("shareVenues")}</label>
-      <label><input type="checkbox" checked={shareEvents} onChange={event => setEvents(event.target.checked)} />{t("shareEvents")}</label>
-    </>}
+  return <form className={styles.editor} aria-busy={busy} onSubmit={event => { event.preventDefault(); void save(); }}>
+    <fieldset disabled={busy}>
+      <label htmlFor="profile-alias">{t("alias")}</label>
+      <div className={styles.field}>@<input id="profile-alias" required maxLength={25} autoComplete="off" spellCheck={false}
+        autoCapitalize="none" value={handle} onChange={event => { setHandle(event.target.value); setError(""); }} /></div>
+      <h3>{t("privacy")}</h3>
+      <label><input type="checkbox" checked={listed} onChange={event => setListed(event.target.checked)} />{t("visible")}</label>
+      <p>{listed ? t("public") : t("hidden")}</p>
+      {listed && <>
+        <label><input type="checkbox" checked={shareVenues} onChange={event => setVenues(event.target.checked)} />{t("shareVenues")}</label>
+        <label><input type="checkbox" checked={shareEvents} onChange={event => setEvents(event.target.checked)} />{t("shareEvents")}</label>
+      </>}
+    </fieldset>
     {error && <p role="alert">{error}</p>}
     <button className={styles.primary} disabled={busy}>{busy ? "…" : t("save")}</button>
   </form>;

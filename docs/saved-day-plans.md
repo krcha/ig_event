@@ -6,6 +6,24 @@ times sort last. The share sheet starts with every event on that date checked.
 Changing the selection never changes bookmarks. Copying Instagram posts yields
 distinct canonical post URLs in schedule order.
 
+## Opening the planner
+
+The schedule uses the current account's library provider, which also serves
+the rest of the app. Returning within one minute reuses that read. An older
+library stays visible during refresh. An automatic import keeps unconfirmed
+device bookmarks for the same owner and retries on reconnect. Only a direct
+save or removal failure needs feedback from the bookmark control.
+
+Followed places load their next public announcements when a batch approaches
+the viewport in Places. The authenticated POST /api/user/favorite-venues/upcoming
+accepts up to four unique IDs per request. The schedule makes no such requests.
+
+The walking matrix determines the order and enables Start before the map line
+finishes drawing. A tab can reuse up to four recent venue matrices and four
+paths for two minutes. Requests involving a GPS fix bypass that cache.
+During an outing the next stop and directions appear first. Expand Stops to
+undo a visit, mark another stop or review the entire checklist.
+
 ## Sharing
 
 The public route is /plan. A snapshot fragment contains a calendar date and

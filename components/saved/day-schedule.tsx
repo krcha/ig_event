@@ -1,7 +1,7 @@
 "use client";
 
 import { CalendarDays, ChevronDown, LockKeyhole, Plus, Users } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocale } from "@/i18n/client";
 import { LocalizedLink as Link } from "@/components/i18n/public-text";
 import { useUserLibrary } from "@/components/providers/user-library-provider";
@@ -64,7 +64,9 @@ export function DaySchedule({ date, personal = [], active, readOnly, invitation,
   }, [key, date, attempt]);
 
   const count = ids?.length ?? personal.length;
-  const rows = active || readOnly ? projectDay(data?.rows ?? [], date, ids ?? []) : personal;
+  // Votes and check-ins carry new array identities but keep the same event IDs.
+  const rows = useMemo(() => key === undefined ? personal
+    : projectDay(data?.rows ?? [], date, key ? key.split(".") : []), [data, date, key, personal]);
   const loading = Boolean(active || readOnly) && (!data || data.key !== key);
   const missing = !loading && ids?.find(id => !rows.some(row => row._id === id));
   const label = formatPublicDate(locale, date, { weekday: "long", day: "numeric", month: "short" });
@@ -83,9 +85,9 @@ export function DaySchedule({ date, personal = [], active, readOnly, invitation,
           </>}
         </div>
         <p aria-live="polite">
-          <span>{formatEventCount(locale, count)}</span>
+          {!active && <span>{formatEventCount(locale, count)}</span>}
           {active ? <span className={styles.team}><Users size={14}/>{t.team}</span> :
-            <span><LockKeyhole size={13}/>{readOnly ? t.sharedRead : t.personal}</span>}
+            <span className={readOnly ? undefined : "sr-only"}><LockKeyhole size={13}/>{readOnly ? t.sharedRead : t.personal}</span>}
         </p>
       </div>
       <div className={styles.actions}>

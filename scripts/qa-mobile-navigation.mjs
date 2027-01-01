@@ -61,28 +61,19 @@ for (const prefix of localeConfig.LOCALES.filter(value => value !== "sr").map(va
   assert.equal(back.canGoBackInApp(), false);
 }
 
-let configured=true, identity=null, privateReads=0, venueReads=0, active=0, peak=0, failVenue=false;
-let library={savedEventIds:[],savedEvents:[],favoriteVenueIds:[],favoriteVenues:[]};
-const SavedLibraryPanel="saved-library", SignInPromptCard="sign-in-prompt";
+let configured = true;
+const SavedLibraryPanel="saved-library";
 const jsx=(type,props)=>({type,props});
 let metadataLocale = "sr";
 const metadataCopy = { sr: { savedTitle: "Sačuvano" }, en: { savedTitle: "Saved" }, ru: { savedTitle: "Сохранённое" } };
+// The schedule can render using the root provider even when private HTTP is slow.
+// No server auth or Convex module is available to the page in this harness.
 const pageModule=load("app/(main)/saved/page.tsx",{
   "@/i18n/server": { getLocale: async () => metadataLocale },
   "@/lib/i18n/seo": { SITE_COPY: metadataCopy },
   "react/jsx-runtime":{jsx,jsxs:jsx},
-  "@clerk/nextjs/server":{auth:async()=>({userId:identity})},
-  "@/components/saved/saved-library-panel":{SavedLibraryPanel,SignInPromptCard},
+  "@/components/saved/saved-library-panel":{SavedLibraryPanel},
   "@/lib/utils/env":{hasClerkEnv:()=>configured},
-  "@/lib/events/public-date":{getPublicTodayKey:()=>"2026-10-31"},
-  "@/lib/events/event-time":{resolveEventTimeDisplay:({time})=>({source:time?"event":"unknown",dayPeriod:time?"evening":"unknown",label:time||"Time not announced",startLabel:time})},
-  "@/lib/convex/server":{createAuthenticatedConvexHttpClient:async()=>({query:async(name,args)=>{
-    if(name==="users:getMyLibrary"){privateReads++;return library;}
-    assert.equal(name,"venues:getPublicVenuePage");assert.equal(args.upcomingLimit,1);assert.equal(args.historyLimit,1);
-    venueReads++;active++;peak=Math.max(peak,active);await Promise.resolve();active--;
-    if(failVenue)throw Error("venue unavailable");
-    return {upcomingEvents:[{_id:`next-${args.id}`,title:"Next event",date:"2026-11-01",time:"20:00",venue:"Venue",eventType:"live"}]};
-  }})},
 });
 const page = pageModule.default;
 for (const locale of ["sr", "en", "ru"]) {
@@ -94,12 +85,45 @@ for (const locale of ["sr", "en", "ru"]) {
 }
 const guest=await page({searchParams:Promise.resolve({date:"2026-10-31"})});
 assert.equal(guest.props.children.type,SavedLibraryPanel,"Guests must receive the local Saved library without any private server read.");
-assert.equal(guest.props.children.props.returnPath,"/saved?date=2026-10-31");assert.equal(privateReads,0);assert.equal(venueReads,0);
+assert.equal(guest.props.children.props.returnPath,"/saved?date=2026-10-31");
+assert.equal(guest.props.children.props.authEnabled,true);
 configured=false;
-const unavailable=await page({});assert.equal(unavailable.props.children.type,SavedLibraryPanel);assert.equal(unavailable.props.children.props.authEnabled,false);assert.equal(privateReads,0);
-configured=true;identity="real-account";
-let signedIn=await page({});assert.equal(signedIn.props.children.type,SavedLibraryPanel);assert.equal(privateReads,1);assert.equal(venueReads,0,"No favourite venues must mean no city-wide upcoming scan.");
-library={savedEventIds:["kept"],savedEvents:[{_id:"kept",title:"Kept",date:"2026-10-31",venue:"Venue",time:"21:00",eventType:"live"}],favoriteVenueIds:Array.from({length:9},(_,i)=>`venue-${i}`),favoriteVenues:[]};
-signedIn=await page({});assert.equal(venueReads,9);assert.ok(peak<=4);assert.equal(signedIn.props.children.props.initialSavedEvents[0]._id,"kept");assert.equal(signedIn.props.children.props.upcomingEvents.length,10);
-failVenue=true;signedIn=await page({});assert.equal(signedIn.props.children.props.initialSavedEvents[0]._id,"kept","A next-event lookup failure must not discard the authenticated saved library.");assert.ok(signedIn.props.children.props.initialError);
-console.log("QA passed: mobile navigation date context, public-only intent prefetch, persistent guest Saved library, authenticated library, and bounded favourite reads.");
+const unavailable=await page({});
+assert.equal(unavailable.props.children.type,SavedLibraryPanel);
+assert.equal(unavailable.props.children.props.authEnabled,false);
+assert.deepEqual(Object.keys(unavailable.props.children.props).sort(), ["authEnabled","returnPath"]);
+
+let identity=null, venueReads=0, active=0, peak=0;
+const guard=load("lib/auth/user-api.ts",{}, {Response});
+const preview=load("app/api/user/favorite-venues/upcoming/route.ts",{
+  "@/convex/_generated/api": {api:{venues:{getPublicVenuePage:"venues:getPublicVenuePage"}}},
+  "@/lib/auth/user-api": guard,
+  "@/lib/auth/user-api-server": {requireUserApiAccess:()=>guard.preflightUserApiAccess({authConfigured:true,getUserId:async()=>identity})},
+  "@/lib/convex/public-id": load("lib/convex/public-id.ts",{}),
+  "@/lib/events/public-date": {getPublicTodayKey:()=>"2026-10-31"},
+  "@/lib/reports/request":{readSmallJson:async req=>req.json()},
+  "@/lib/convex/server":{createAuthenticatedConvexHttpClient:async()=>({query:async(name,args)=>{
+    assert.equal(name,"venues:getPublicVenuePage");assert.equal(args.upcomingLimit,1);assert.equal(args.historyLimit,1);
+    venueReads++;active++;peak=Math.max(peak,active);await Promise.resolve();active--;
+    if(args.id[0]==="b") throw Error("unavailable");
+    if(args.id[0]==="c") return null;
+    return {upcomingEvents:[{_id:"next-"+args.id,title:"Next event",date:"2026-11-01",time:"20:00",venue:"Venue",eventType:"live",description:"unneeded"}]};
+  }})},
+},{Response});
+const request = ids=>preview.POST(new Request("https://eventzeka.com/api/user/favorite-venues/upcoming",{method:"POST",body:JSON.stringify(ids)}));
+const ids = [..."abcde"].map(id=>id.repeat(32));
+assert.equal((await request(ids.slice(0,4))).status,401);
+identity="A";
+for(const invalid of [[],ids,["bad"],[ids[0],ids[0]]]) assert.equal((await request(invalid)).status,400);
+assert.equal(venueReads,0);
+const res=await request(ids.slice(0,4));
+assert.equal(res.status,200);
+assert.match(res.headers.get("cache-control"),/no-store/);
+const rows=await res.json();
+assert.equal(rows[0].event._id,"next-"+ids[0]);
+assert.equal(rows[0].event.description,undefined);
+assert.equal(rows[1].failed,true);
+assert.equal(rows[2].event,null);
+assert.equal(rows[3].event.venueId,ids[3]);
+assert.equal(venueReads,4);assert.ok(peak<=4);
+console.log("QA passed: date context, private navigation, nonblocking Planner, authenticated bounded venue previews.");

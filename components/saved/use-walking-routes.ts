@@ -2,28 +2,42 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useUserLocation } from "@/components/travel/user-location";
-import { haversineMeters, type Coordinates } from "@/lib/travel/location";
+import { haversineMeters, isCoordinates, type Coordinates } from "@/lib/travel/location";
 import { routingPoint, venuePoint } from "@/lib/travel/walking-network";
-import { walkingTable, walkingSegments, walkingPaths } from "@/lib/travel/walking-client";
+import { routeTables, walkingSegments, routeLines } from "@/lib/travel/walking-client";
 import { planRoute } from "@/lib/user-library/plan-route";
 import type { PlanEvent } from "@/lib/user-library/plan-events";
 
-function useNetwork<T, U>(input: T, run: (data: T, signal: AbortSignal) => Promise<U>, attempt: number) {
+type Network<U> = {
+  read: (key: string) => U | undefined;
+  load: (key: string, personal: boolean) => { promise: Promise<U>; release: () => void };
+};
+
+function useNetwork<U>(input: unknown[], network: Network<U>, personal: boolean, attempt: number) {
   // Key by the rounded coordinates, not every refresh of a user's bookmarks or GPS.
-  const key = JSON.stringify(input);
-  const [state, setState] = useState<{ key: string; attempt: number; result?: U; failed?: boolean }>();
+  const key = input.length ? JSON.stringify(input) : "";
+  const cached = useMemo(() => personal ? undefined : network.read(key), [personal, key, network]);
+  const [state, setState] = useState<{ key: string; personal: boolean; attempt: number; result?: U; failed?: boolean }>();
   useEffect(() => {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      void run(JSON.parse(key), controller.signal).then(result => {
-        if (!controller.signal.aborted) setState({ key, attempt, result });
+    if (!key || cached) return;
+    let active = true;
+    let release: (() => void) | undefined;
+    // Let an immediate cleanup cancel the effect without adding a timer to
+    // the table request or the subsequent path request.
+    queueMicrotask(() => {
+      if (!active) return;
+      const job = network.load(key, personal);
+      release = job.release;
+      void job.promise.then(result => {
+        if (active) setState({ key, personal, attempt, result });
       }).catch(() => {
-        if (!controller.signal.aborted) setState({ key, attempt, failed: true });
+        if (active) setState({ key, personal, attempt, failed: true });
       });
-    }, 130);
-    return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [attempt, key, run]);
-  return state?.key === key && state.attempt === attempt ? state : undefined;
+    });
+    return () => { active = false; release?.(); };
+  }, [attempt, key, network, personal, cached]);
+  if (cached) return { result: cached, failed: false };
+  return state?.key === key && state.personal === personal && state.attempt === attempt ? state : undefined;
 }
 
 function fix(point: Coordinates) {
@@ -55,16 +69,25 @@ export function useWalkingRoutes(events: PlanEvent[], { mode, votes, order, star
   const origin = fromHere && !outside && location.status !== "error" ? position : undefined;
   const points = events.map(venuePoint);
   if (origin) points.unshift(routingPoint(origin));
-  const costs = useNetwork(points, walkingTable, attempt);
+  const costs = useNetwork(points, routeTables, !!origin, attempt);
   const streets = costs?.result;
-  const route = useMemo(() => planRoute(events, { mode, votes, order, startMinutes, firstId, origin, streets, streetOnly: true }),
-    [events, mode, votes, order, startMinutes, firstId, origin, streets]);
+  const busy = !costs;
+  const route = useMemo<ReturnType<typeof planRoute>>(() => {
+    // Until the street costs arrive, render the timetable without spending a
+    // second optimization pass on an empty matrix or inventing travel times.
+    if (busy) return {
+      stops: events.map(event => ({ event })), distanceMeters: 0, walkMinutes: 0,
+      missing: events.filter(e => !isCoordinates({ latitude: e.venueLatitude, longitude: e.venueLongitude })).length,
+    };
+    return planRoute(events, { mode, votes, order, startMinutes, firstId, origin, streets, streetOnly: true });
+  }, [busy, events, mode, votes, order, startMinutes, firstId, origin, streets]);
 
   const legs = route.stops.map(stop => ({ point: venuePoint(stop.event), connected: stop.distanceMeters !== undefined }));
   if (origin) legs.unshift({ point: routingPoint(origin), connected: false });
   const groups = walkingSegments(legs);
-  const lines = useNetwork(groups, walkingPaths, attempt);
-  const busy = !costs || (!!groups.length && !lines);
+  // Once the table is ready the ordering, arrival estimates and navigation
+  // links are final. Drawing the street line must never block starting.
+  const lines = useNetwork(groups, routeLines, !!origin, attempt);
   const failed = costs?.failed || lines?.failed;
   const partial = legs.slice(1).some(leg => !leg.connected);
   const hasDistance = legs.some(leg => leg.connected);
@@ -80,5 +103,5 @@ export function useWalkingRoutes(events: PlanEvent[], { mode, votes, order, star
 
   return { route, origin, outside, toggleOrigin, locating: fromHere && !position && location.status === "loading",
     locationError: fromHere ? location.error : null, paths: lines?.result,
-    busy, failed, partial, hasDistance, retry: () => setAttempt(a => a + 1) };
+    busy, drawing: !!groups.length && !lines, failed, partial, hasDistance, retry: () => setAttempt(a => a + 1) };
 }

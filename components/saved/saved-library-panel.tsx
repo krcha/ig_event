@@ -1,10 +1,8 @@
 "use client";
 import { PublicText } from "@/components/i18n/public-text";
-
-
 import { ArrowLeft, Bookmark, ChevronRight, Heart, Users } from "lucide-react";
 import { LocalizedLink as Link } from "@/components/i18n/public-text";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { SavedUpdates, useGuestUpdates } from "./saved-updates";
 import type { SavedChange } from "@/lib/user-library/saved-changes";
 import { useSelectedCity } from "@/components/providers/city-provider";
@@ -13,7 +11,7 @@ import { matchesCity, resolveEventCity, type CityFilter } from "@/lib/events/eve
 import { useUserLibrary } from "@/components/providers/user-library-provider";
 import { FavoriteVenueButton } from "@/components/venues/favorite-venue-button";
 import {
-  getDisplayEventTime,
+  getDisplayEventTime, resolveEventTimeDisplay,
   type EventDayPeriod,
 } from "@/lib/events/event-time";
 import { nextEventsByVenue } from "@/lib/user-library/next-venue-events";
@@ -69,12 +67,6 @@ export type SavedLibraryVenue = {
 
 type SavedLibraryPanelProps = {
   authEnabled?: boolean;
-  initialError?: string;
-  initialFavoriteVenueIds: string[];
-  initialFavoriteVenues: SavedLibraryVenue[];
-  initialSavedEventIds: string[];
-  initialSavedEvents: SavedLibraryEvent[];
-  upcomingEvents: SavedLibraryEvent[];
   returnPath?: string;
 };
 
@@ -154,23 +146,11 @@ function getResolvedDisplayTime(event: SavedLibraryEvent): string | undefined {
   return event.displayTimeLabel ?? getDisplayEventTime(event.time);
 }
 
-function mergeDisplayTimeFields(
-  event: SavedLibraryEvent,
-  reference: SavedLibraryEvent | undefined,
-): SavedLibraryEvent {
-  if (!reference?.displayTimeLabel || reference.date !== event.date || reference.time !== event.time ||
-      reference.venueId !== event.venueId || event.timeStatus === "unknown") {
-    return event;
-  }
-
-  return {
-    ...event,
-    dayPeriod: reference.dayPeriod,
-    displayTimeEnd: reference.displayTimeEnd,
-    displayTimeLabel: reference.displayTimeLabel,
-    displayTimeSource: reference.displayTimeSource,
-    displayTimeStart: reference.displayTimeStart,
-  };
+function withDisplayTime(event: SavedLibraryEvent): SavedLibraryEvent {
+  if (event.displayTimeLabel || event.timeStatus === "unknown" || !event.time) return event;
+  const display = resolveEventTimeDisplay({ date: event.date, time: event.time });
+  return { ...event, dayPeriod: display.dayPeriod, displayTimeEnd: display.endLabel,
+    displayTimeLabel: display.label, displayTimeSource: display.source, displayTimeStart: display.startLabel };
 }
 
 function EmptyState({
@@ -227,12 +207,14 @@ function LoadingCard() {
     <section className={styles.library} role="status">
       <h1><PublicText text="Planner" /></h1>
       <p className="sr-only"><PublicText text={"Loading saved items..."} /></p>
-      <div className={styles.loading} aria-hidden />
+      <div className={styles.loading} aria-hidden>
+        <span /><span /><span />
+      </div>
     </section>
   );
 }
 
-function PlaceRow({ item: { venue, nextEvent } }: { item: FavoriteVenueWithNextEvent }) {
+function PlaceRow({ item: { venue, nextEvent }, checked }: { item: FavoriteVenueWithNextEvent; checked: boolean }) {
   const locale = useLocale();
   const t = planCopy(locale);
   return <article className={styles.place}>
@@ -242,10 +224,68 @@ function PlaceRow({ item: { venue, nextEvent } }: { item: FavoriteVenueWithNextE
       {nextEvent ? <PlanPost className={styles.next} event={nextEvent}>
         <strong>{[formatPublicDate(locale, nextEvent.date, { day: "numeric", month: "short" }), getResolvedDisplayTime(nextEvent)].filter(Boolean).join(" · ")}</strong>
         {nextEvent.title}
-      </PlanPost> : <p className={styles.address}>{t.noNext}</p>}
+      </PlanPost> : checked && <p className={styles.address}>{t.noNext}</p>}
     </div>
     <FavoriteVenueButton defaultFavorite venueId={venue._id} venueName={venue.name} variant="icon" />
   </article>;
+}
+
+type Preview = { id: string; event?: SavedLibraryEvent | null; failed?: boolean };
+
+// Keep saved place names and links usable before the public programme arrives.
+// Each observer watches four rows. Lists below the fold cost no queries.
+function PlaceBatch({ items, today, queue }: {
+  items: FavoriteVenueWithNextEvent[]; today: string; queue: RefObject<Promise<void>>;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [result, setResult] = useState<Preview[]>();
+  const [attempt, retry] = useState(0);
+  const t = planCopy(useLocale());
+  const ids = items.map(item => item.venue._id).join(".");
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const controller = new AbortController();
+    let observer: IntersectionObserver | undefined;
+    const load = async () => {
+      if (controller.signal.aborted) return;
+      try {
+        const response = await fetch("/api/user/favorite-venues/upcoming", {
+          method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(ids.split(".")),
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
+        });
+        if (!response.ok) throw Error();
+        const rows: Preview[] = await response.json();
+        if (!controller.signal.aborted) setResult(rows);
+      } catch {
+        if (!controller.signal.aborted) setResult(ids.split(".").map(id => ({ id, failed: true })));
+      }
+    };
+    // Even on large displays, only one batch can query the programme at a time.
+    const enqueue = () => {
+      observer?.disconnect();
+      queue.current = queue.current.then(load);
+    };
+    if (typeof IntersectionObserver === "undefined") enqueue();
+    else {
+      observer = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) enqueue();
+      }, { rootMargin: "100px" });
+      observer.observe(node);
+    }
+    return () => { controller.abort(); observer?.disconnect(); };
+  }, [ids, attempt, today, queue]);
+
+  return <div ref={ref} className={styles.batch} aria-busy={!result}>
+    {items.map(item => {
+      const row = result?.find(row => row.id === item.venue._id);
+      return <PlaceRow key={item.venue._id} checked={!!row && !row.failed}
+        item={row && !row.failed ? { ...item, nextEvent: row.event ? withDisplayTime(row.event) : null } : item} />;
+    })}
+    {result?.some(row => row.failed) && <button type="button" className={styles.secondary}
+      onClick={() => { setResult(undefined); retry(n => n + 1); }}>{t.retry}</button>}
+  </div>;
 }
 
 function RememberedGroups({ storageKey }: { storageKey: string }) {
@@ -298,73 +338,24 @@ function Schedule({ groups, day, setDay }: {
     picker={days.length > 1 ? { days, select } : undefined} />;
 }
 
-export function SavedLibraryPanel({
-  authEnabled = true,
-  initialError,
-  initialFavoriteVenueIds,
-  initialFavoriteVenues,
-  initialSavedEventIds,
-  initialSavedEvents,
-  upcomingEvents,
-  returnPath,
-}: SavedLibraryPanelProps) {
+export function SavedLibraryPanel({ authEnabled = true, returnPath }: SavedLibraryPanelProps) {
   const city = useSelectedCity();
   const t = planCopy(useLocale());
   const {
-    error: libraryError,
-    planStorageKey, live,
-    favoriteVenueIds,
-    favoriteVenues,
-    isLibraryLoaded,
-    isSignedIn,
-    isSyncing,
-    refreshLibrary,
-    outingDate,
-    savedEventIds,
-    savedEvents,
-    savedNotices,
+    error, planStorageKey, live, favoriteVenueIds, favoriteVenues, isLibraryLoaded,
+    isSignedIn, refreshLibrary, refreshIfStale, outingDate, savedEventIds, savedEvents, savedNotices,
   } = useUserLibrary();
-  const openedWithCachedLibrary = useRef(isLibraryLoaded && isSignedIn);
-  useEffect(() => {
-    if (!openedWithCachedLibrary.current) return;
-    openedWithCachedLibrary.current = false;
-    void refreshLibrary();
-  }, [refreshLibrary]);
+  useEffect(() => { void refreshIfStale(); }, [refreshIfStale]);
+  const queue = useRef(Promise.resolve());
   const [places, setPlaces] = useState(false);
   const initialDate = returnPath?.split("?date=")[1];
   const [day, setDay] = useState(initialDate);
   useEffect(() => { setDay(initialDate ?? lastOutingDate(planStorageKey)); }, [initialDate, planStorageKey]);
-  const initialSavedIds = useMemo(() => new Set(initialSavedEventIds), [initialSavedEventIds]);
-  const initialFavoriteIds = useMemo(
-    () => new Set(initialFavoriteVenueIds),
-    [initialFavoriteVenueIds],
-  );
-  const activeSavedIds = isLibraryLoaded ? savedEventIds : initialSavedIds;
-  const activeFavoriteIds = isLibraryLoaded ? favoriteVenueIds : initialFavoriteIds;
-  const baseSavedEvents = useMemo(
-    () => (isLibraryLoaded ? normalizeEvents(savedEvents) : normalizeEvents(initialSavedEvents)),
-    [initialSavedEvents, isLibraryLoaded, savedEvents],
-  );
+  const baseSavedEvents = useMemo(() => normalizeEvents(savedEvents), [savedEvents]);
   const guest = useGuestUpdates(baseSavedEvents, outingDate, isLibraryLoaded);
-  const upcomingEventsById = useMemo(
-    () => new Map(upcomingEvents.map((event) => [event._id, event])),
-    [upcomingEvents],
-  );
-  const hydratedSavedEvents = useMemo(
-    () =>
-      guest.events.map((event) =>
-        mergeDisplayTimeFields(event, upcomingEventsById.get(event._id)),
-      ),
-    [guest.events, upcomingEventsById],
-  );
-  const hydratedFavoriteVenues = useMemo(
-    () => normalizeVenues(isLibraryLoaded ? favoriteVenues : initialFavoriteVenues),
-    [isLibraryLoaded, favoriteVenues, initialFavoriteVenues],
-  );
-
   const allUpcomingSavedEvents = useMemo(
-    () => getUpcomingSavedEvents(hydratedSavedEvents, activeSavedIds, outingDate),
-    [activeSavedIds, hydratedSavedEvents, outingDate],
+    () => getUpcomingSavedEvents(guest.events, savedEventIds, outingDate).map(withDisplayTime),
+    [savedEventIds, guest.events, outingDate],
   );
   // A day is shared in full, even if the last search was limited to a city.
   const savedEventGroups = useMemo(() => {
@@ -375,36 +366,13 @@ export function SavedLibraryPanel({
     return groups.sort((a, b) => a.date.localeCompare(b.date));
   }, [allUpcomingSavedEvents, live.days, outingDate]);
   const favoriteVenueItems = useMemo<FavoriteVenueWithNextEvent[]>(() => {
-    const next = nextEventsByVenue(
-      hydratedFavoriteVenues,
-      upcomingEvents.filter(event => matchesSavedCity(event, city)),
-      orderByTime,
-    );
-    return hydratedFavoriteVenues
-      .filter((venue) => activeFavoriteIds.has(venue._id))
-      .filter(venue => matchesSavedCity({
-        venueLocation: venue.location,
-        venueLatitude: venue.latitude,
-        venueLongitude: venue.longitude,
-      }, city))
-      .map((venue) => ({
-        nextEvent: next.get(venue._id) ?? null,
-        venue,
-      }))
-      .sort((left, right) => {
-        if (left.nextEvent && right.nextEvent) {
-          return orderByTime(left.nextEvent, right.nextEvent);
-        }
-        if (left.nextEvent) {
-          return -1;
-        }
-        if (right.nextEvent) {
-          return 1;
-        }
-        return left.venue.name.localeCompare(right.venue.name, undefined, { sensitivity: "base" });
-      });
-  }, [activeFavoriteIds, city, hydratedFavoriteVenues, upcomingEvents]);
-  const error = libraryError ?? initialError;
+    if (!places) return [];
+    const venues = normalizeVenues(favoriteVenues).filter(venue => favoriteVenueIds.has(venue._id) &&
+      matchesSavedCity({ venueLocation: venue.location, venueLatitude: venue.latitude, venueLongitude: venue.longitude }, city));
+    const next = nextEventsByVenue(venues, allUpcomingSavedEvents, orderByTime);
+    return venues.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
+      .map(venue => ({ venue, nextEvent: next.get(venue._id) ?? null }));
+  }, [places, favoriteVenueIds, favoriteVenues, city, allUpcomingSavedEvents]);
 
   if (!isLibraryLoaded) {
     return <LoadingCard />;
@@ -416,27 +384,30 @@ export function SavedLibraryPanel({
         <h1><PublicText text={places ? "Places" : "Planner"} /></h1>
         <button className={styles.togglePlaces} type="button" onClick={() => setPlaces(!places)}>
           {places ? <><ArrowLeft size={16} aria-hidden/><PublicText text="Planner"/></> :
-            <><Heart size={16} aria-hidden/><PublicText text="Places"/>
-              {favoriteVenueItems.length > 0 && <span>{favoriteVenueItems.length}</span>}</>}
+            <><Heart size={16} aria-hidden/><PublicText text="Places"/></>}
         </button>
       </header>
       {error && <p className={styles.note} role="alert">
         <PublicText text={error} /> <button className="underline" onClick={() => void refreshLibrary()} type="button">{t.retry}</button>
       </p>}
-      <SavedUpdates guest={{ ...guest, events: guest.events.filter(event => matchesSavedCity(event, city)) }} notices={savedNotices} />
+      {!places && <SavedUpdates guest={{ ...guest, events: guest.events.filter(event => matchesSavedCity(event, city)) }} notices={savedNotices} />}
       {!places ? (
-        savedEventGroups.length ? <Schedule groups={savedEventGroups} day={day} setDay={setDay}/>
+        savedEventGroups.length ? <Schedule key={"schedule:" + planStorageKey} groups={savedEventGroups} day={day} setDay={setDay}/>
           : <EmptyState body={t.emptyEventsBody} cta={t.browse} href="/" title={t.emptyEvents}/>
       ) : favoriteVenueItems.length ? (
-        <div>{favoriteVenueItems.map(item => <PlaceRow item={item} key={item.venue._id}/>)}</div>
-      ) : hydratedFavoriteVenues.some(venue => activeFavoriteIds.has(venue._id)) ? (
+        <div>{Array.from({ length: Math.ceil(favoriteVenueItems.length / 4) }, (_, i) => {
+          const items = favoriteVenueItems.slice(i * 4, i * 4 + 4);
+          return <PlaceBatch key={[planStorageKey, outingDate, ...items.map(row => row.venue._id)].join(".")}
+            items={items} today={outingDate} queue={queue}/>;
+        })}</div>
+      ) : favoriteVenueIds.size > 0 ? (
         <EmptyCity returnPath={returnPath} />
       ) : <EmptyState body={t.emptyPlacesBody} cta={t.browseVenues} href="/venues/directory" title={t.emptyPlaces}/>}
       {!places && planStorageKey && <RememberedGroups key={planStorageKey} storageKey={planStorageKey} />}
-      {!isSignedIn && !live.days.length ? <p className={styles.guest} data-guest-saved-notice="true">
+      {!places && !isSignedIn && !live.days.length && !savedEventGroups.length && <p className={styles.guest} data-guest-saved-notice="true">
         <PublicText text="Saved on this device. "/>
         {authEnabled && <Link href={"/sign-in?redirect_url=" + encodeURIComponent(returnPath ?? "/saved")}><PublicText text="Sign in to sync your saved events."/></Link>}
-      </p> : isSyncing && <p className={styles.note} role="status"><PublicText text="Syncing device saves..."/></p>}
+      </p>}
     </section>
   );
 }

@@ -112,9 +112,12 @@ assert.match(
   "Public event detail should return notFound when the public query returns null.",
 );
 assert.doesNotMatch(savedPageSource, /loadUpcomingApprovedEvents/, "Saved must not block on a city-wide public calendar scan.");
-assert.match(savedPageSource, /users:getMyLibrary/, "Saved event bodies must come from the authenticated library.");
-assert.match(savedPageSource, /venues:getPublicVenuePage/, "Favourite next events must retain the existing public venue boundary.");
-assert.match(savedPageSource, /Math\.min\(4, ids\.length\)/, "Favourite lookups must stay bounded in concurrency.");
+assert.doesNotMatch(savedPageSource, /convex|loadSavedLibrary|createAuthenticatedConvexHttpClient/, "Planner navigation must not wait on a second private library or favourite lookups.");
+assert.match(read("app/api/user/library/route.ts"), /users:getMyLibrary/, "The provider must use the authenticated library.");
+const upcomingSource = read("app/api/user/favorite-venues/upcoming/route.ts");
+assert.match(upcomingSource, /api.venues.getPublicVenuePage/, "Favourite previews must use the public venue boundary.");
+assert.match(upcomingSource, /ids.length > 4/, "Only one small batch of venue previews per request.");
+assert.match(read("components/saved/saved-library-panel.tsx"), /queue.current = queue.current.then\(load\)/, "Do not launch all favourite batches at once.");
 assert.match(
   discoverPageLoaderSource,
   /loadPublicCalendarEventsWindow\(view\?\.eventWindow \?\? \{\s*beforeDate: addDaysToDateKey\(date, 1\),\s*fromDate: date/,

@@ -20,10 +20,11 @@ type Props = {
   origin?: Coordinates;
   originLabel?: string;
   paths?: readonly [number, number][][];
+  drawing: boolean;
 };
 
 type Stop = { id: string; number: number; name: string; point: LatLngTuple };
-type Route = Pick<Props, "origin" | "originLabel" | "paths">;
+type Route = Pick<Props, "origin" | "originLabel" | "paths"> & { stops: Stop[] };
 
 function fit(map: LeafletMap, bounds: LatLngBounds, hasOrigin: boolean) {
   map.fitBounds(bounds, {
@@ -50,7 +51,7 @@ function pinGroups(map: LeafletMap, stops: Stop[]) {
   return groups;
 }
 
-export function RouteMap({ events, label, unavailable, onSelect, origin, originLabel, paths }: Props) {
+export function RouteMap({ events, label, unavailable, onSelect, origin, originLabel, paths, drawing }: Props) {
   const locale = useLocale();
   // Live plans refresh in the background. Keep the user's zoom on unchanged stops.
   const snapshot = JSON.stringify(events.flatMap((event, index) => {
@@ -60,10 +61,11 @@ export function RouteMap({ events, label, unavailable, onSelect, origin, originL
       point: [coords.latitude, coords.longitude] }];
   }));
   const stops = useMemo(() => JSON.parse(snapshot) as Stop[], [snapshot]);
+  const hasStops = stops.length > 0;
   const container = useRef<HTMLDivElement>(null);
   const reset = useRef<(() => void) | null>(null);
   const drawRoute = useRef<((route: Route) => void) | null>(null);
-  const route = useRef<Route>({});
+  const route = useRef<Route>({ stops });
   const firstChoice = useRef<HTMLButtonElement>(null);
   const [choice, setChoice] = useState<{ items: Stop[]; trigger: HTMLButtonElement }>();
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
@@ -73,12 +75,12 @@ export function RouteMap({ events, label, unavailable, onSelect, origin, originL
   // Only the current geometry is kept in the mounted map. An empty update
   // removes the previous path before paint, including during a new request.
   useLayoutEffect(() => {
-    route.current = { origin: isCoordinates(origin) ? origin : undefined, originLabel, paths };
+    route.current = { origin: isCoordinates(origin) ? origin : undefined, originLabel, paths, stops };
     drawRoute.current?.(route.current);
-  }, [origin, originLabel, paths]);
+  }, [origin, originLabel, paths, stops]);
 
   useLayoutEffect(() => {
-    if (!stops.length || !container.current) return;
+    if (!hasStops || !container.current) return;
     const node = container.current;
     let cancelled = false;
     let observer: ResizeObserver | undefined;
@@ -99,18 +101,21 @@ export function RouteMap({ events, label, unavailable, onSelect, origin, originL
       L.control.zoom({ position: "topright", zoomInTitle: publicText(locale, "Zoom in"),
         zoomOutTitle: publicText(locale, "Zoom out") }).addTo(view);
       const streets = L.layerGroup().addTo(view);
+      const pins = L.layerGroup().addTo(view);
       let previous: Route | undefined;
       let bounds: LatLngBounds;
       const refit = () => fit(view, bounds, Boolean(previous?.origin));
       reset.current = refit;
       drawRoute.current = next => {
         const start = next.origin;
-        const same = previous && previous.origin?.latitude === start?.latitude &&
+        // Keep the map, tiles and listeners alive when the order changes.
+        const moved = previous?.stops !== next.stops;
+        const same = previous && !moved && previous.origin?.latitude === start?.latitude &&
           previous.origin?.longitude === start?.longitude && samePaths(previous.paths, next.paths);
         if (same && previous?.originLabel === next.originLabel) return;
         streets.clearLayers();
         previous = next;
-        bounds = L.latLngBounds(stops.map(stop => stop.point));
+        bounds = L.latLngBounds(next.stops.map(stop => stop.point));
         // GeoJSON supplies longitude first. Reject an entire malformed leg
         // instead of joining points across a gap in the routing response.
         for (const path of next.paths ?? []) {
@@ -136,6 +141,10 @@ export function RouteMap({ events, label, unavailable, onSelect, origin, originL
           if (point[1] > bounds.getCenter().lng) badge.className = styles.alignRight;
         }
         if (!same) refit();
+        if (moved) {
+          setChoice(undefined);
+          drawPins();
+        }
       };
       drawRoute.current(route.current);
 
@@ -154,10 +163,9 @@ export function RouteMap({ events, label, unavailable, onSelect, origin, originL
       tiles.once("load", failed);
       tiles.addTo(view);
 
-      const pins = L.layerGroup().addTo(view);
       function drawPins() {
         pins.clearLayers();
-        for (const { items } of pinGroups(view, stops)) {
+        for (const { items } of pinGroups(view, route.current.stops)) {
           const first = items[0];
           const shared = items.length > 1;
           const button = document.createElement("button");
@@ -184,7 +192,6 @@ export function RouteMap({ events, label, unavailable, onSelect, origin, originL
           }).addTo(pins);
         }
       }
-      drawPins();
       view.on("zoomend", drawPins);
       observer = new ResizeObserver(() => {
         const { x, y } = view.getSize();
@@ -204,7 +211,7 @@ export function RouteMap({ events, label, unavailable, onSelect, origin, originL
       drawRoute.current = null;
       reset.current = null;
     };
-  }, [stops, locale]);
+  }, [hasStops, locale]);
 
   useEffect(() => { if (choice) firstChoice.current?.focus({ preventScroll: true }); }, [choice]);
   function close() {
@@ -214,9 +221,10 @@ export function RouteMap({ events, label, unavailable, onSelect, origin, originL
 
   if (!stops.length) return <p className={styles.message} role="status">{unavailable}</p>;
   const failed = status === "failed";
-  return <div className={styles.frame} role="group" aria-label={label} aria-busy={status === "loading"}>
+  const loading = !failed && (status === "loading" || drawing);
+  return <div className={styles.frame} role="group" aria-label={label} aria-busy={loading}>
     <div className={styles.map} ref={container} inert={Boolean(choice) || failed}/>
-    {status === "loading" && <LoaderCircle className={styles.spinner} size={22} aria-hidden="true"/>}
+    {loading && <LoaderCircle className={styles.spinner} size={22} aria-hidden="true"/>}
     {!failed && !choice && <button type="button" className={styles.reset} aria-label={publicText(locale, "Show all pins")}
       onClick={() => reset.current?.()}><Expand size={17} aria-hidden="true"/></button>}
     {(choice || failed) && <div className={styles.options} onKeyDown={event => {

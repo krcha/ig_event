@@ -73,3 +73,52 @@ export async function walkingPaths(groups: Point[][], signal: AbortSignal) {
   }
   return paths;
 }
+
+// The planner unmounts the route when you open the schedule or start an
+// outing. Reuse recent, validated street data in this tab, never GPS fixes.
+function streetRequests<T, U>(run: (input: T, signal: AbortSignal) => Promise<U>, small: (result: U) => boolean) {
+  const recent = new Map<string, { result: U; expires: number }>();
+  const pending = new Map<string, { controller: AbortController; promise: Promise<U>; users: number }>();
+
+  function read(key: string) {
+    const item = recent.get(key);
+    if (item && item.expires > Date.now()) return item.result;
+  }
+
+  function load(key: string, personal: boolean) {
+    if (personal) {
+      const controller = new AbortController();
+      return { promise: run(JSON.parse(key), controller.signal), release: () => controller.abort() };
+    }
+    let job = pending.get(key);
+    if (!job) {
+      const controller = new AbortController();
+      const promise = run(JSON.parse(key), controller.signal).then(result => {
+        if (!controller.signal.aborted && small(result)) {
+          const now = Date.now();
+          for (const [id, entry] of recent) if (entry.expires <= now) recent.delete(id);
+          if (recent.size >= 4) recent.delete(recent.keys().next().value!);
+          recent.set(key, { result, expires: now + 120_000 });
+        }
+        return result;
+      }).finally(() => {
+        if (pending.get(key)?.controller === controller) pending.delete(key);
+      });
+      job = { controller, promise, users: 0 };
+      pending.set(key, job);
+    }
+    const request = job;
+    request.users++;
+    return { promise: request.promise, release() {
+      request.users--;
+      if (!request.users && pending.get(key) === request) {
+        pending.delete(key);
+        request.controller.abort();
+      }
+    } };
+  }
+  return { read, load };
+}
+
+export const routeTables = streetRequests(walkingTable, table => table.distances.length <= maxPoints);
+export const routeLines = streetRequests(walkingPaths, paths => paths.reduce((sum, path) => sum + path.length, 0) <= 10_000);

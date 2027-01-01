@@ -24,16 +24,38 @@ function current() {
   return THEME_MODES.find(item => item === document.documentElement.dataset.appearance) ?? "system";
 }
 
+function choose(mode: string) {
+  window.dispatchEvent(new CustomEvent("eventzeka:set-appearance", { detail: mode }));
+}
+
+export function AppearanceOptions() {
+  const [title, ...options] = words[useLocale()];
+  const active = useSyncExternalStore<ThemeMode>(subscribe, current, () => "system");
+  return <fieldset className={styles.options}>
+    <legend>{title}</legend>
+    <div>
+      {THEME_MODES.map((mode, index) => {
+        const Icon = icons[mode];
+        return <label key={mode}>
+          <input type="radio" name="appearance" value={mode} checked={mode === active} onChange={() => choose(mode)} />
+          <Icon aria-hidden size={18}/>
+          <span>{options[index]}{mode === "schedule" && <small>07:00–19:00</small>}</span>
+        </label>;
+      })}
+    </div>
+  </fieldset>;
+}
+
 export function AppearanceChoice() {
   const [title, ...options] = words[useLocale()];
   const mode = useSyncExternalStore<ThemeMode>(subscribe, current, () => "system");
   const Icon = icons[mode];
-  return <label className={styles.choice}>
+  return <label className={styles.choice} title={title + " · " + options[THEME_MODES.indexOf(mode)]}>
     <Icon size={16} aria-hidden />
-    <span>{title} · {options[THEME_MODES.indexOf(mode)]}</span>
+    <span>{title}</span>
     <ChevronDown size={14} aria-hidden />
     <select data-appearance-choice aria-label={title} value={mode}
-      onChange={e => window.dispatchEvent(new CustomEvent("eventzeka:set-appearance", { detail: e.target.value }))}>
+      onChange={e => choose(e.target.value)}>
       {THEME_MODES.map((value, index) =>
         <option key={value} value={value}>{options[index]}{value === "schedule" && " · 07:00–19:00"}</option>)}
     </select>

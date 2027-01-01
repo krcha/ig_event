@@ -445,6 +445,28 @@ for (const ok of [true, false]) {
   assert.equal(test.value.savedEventIds.has("new"), true, "A stale library GET must not undo a confirmed write.");
 }
 {
+  const storage = new MemoryStorage();
+  guests.writeGuestSavedEvent(storage, "guest", true, event("guest"));
+  let reads = 0, writes = 0;
+  const test = providerHarness(storage, async (_url, options) => {
+    if (!options?.method) { reads++; return library([]); }
+    writes++;
+    return Response.json({error:"unavailable"}, {status:404});
+  }, account("A"));
+  await test.settle();
+  assert.equal(writes, 1);
+  assert.equal(test.value.error, null, "An automatic sync failure must stay quiet.");
+  assert.ok(test.value.savedEventIds.has("guest"));
+  assert.equal(guests.readGuestSavedEvents(storage, "A").length, 1);
+  await test.value.refreshIfStale();
+  assert.equal(reads, 1, "Opening the planner with a fresh library must not refetch it.");
+  await test.value.setSavedEvent("explicit", true);
+  await test.settle();
+  assert.equal(test.value.error, "unavailable", "An explicit write must still report a failure.");
+  test.identity(account("B")); await test.settle();
+  assert.equal(test.value.savedEventIds.has("guest"), false);
+}
+{
   const storage = new MemoryStorage(); storage.setItem = () => { throw Error("Quota exceeded"); };
   const test = providerHarness(storage, async () => { throw Error("Guest requested private data"); }); await test.settle();
   const result = await test.value.setSavedEvent("event", true, event("event")); await test.settle();

@@ -26,7 +26,7 @@ export function TeamCheckins({ outing, stops }: Props) {
   if (!people.length) return null;
   const time = new Intl.DateTimeFormat(locale, { timeZone: "Europe/Belgrade", hourCycle: "h23", hour: "2-digit", minute: "2-digit" });
   return <div className={ui.team}>
-    <details open={people.length <= 3}>
+    <details open={people.length <= 2}>
       <summary><Users size={16} aria-hidden/>{planCopy(locale).team} · {people.length}<ChevronRight size={15} aria-hidden/></summary>
       <ul>{people.map((person, i) => <li key={i}>
         <span><strong>{person.name}{person.mine && " (" + t.me + ")"}</strong> · {stops.find(event => event._id === person.id)?.venue}</span>
@@ -107,7 +107,7 @@ export function OutingChecklist({ outing, stops, canShare, focus }: Props & { ca
     }
   }, [nextId]);
   if (!progress) return null;
-  const { order, visited, skipped, departure } = progress;
+  const { order, visited, skipped } = progress;
   const byId = new Map(stops.map(event => [event._id, event]));
   const events = new Map(order.map(id => [id, byId.get(id)!]));
   const current = events.get(visited[visited.length - 1]);
@@ -117,7 +117,7 @@ export function OutingChecklist({ outing, stops, canShare, focus }: Props & { ca
     onClick={() => setSheet("finish")}>{t.finish}</button>;
   return <div className={ui.outing} aria-busy={busy}>
     <div className={ui.top}>
-      <span>{t.visited} <b>{visited.length}/{order.length}</b>{departure && departure !== "now" && " · " + route.departure + " " + departure}</span>
+      <span>{t.visited} <b>{visited.length}/{order.length}</b></span>
       <button type="button" disabled={busy} onClick={() => { outing.setPreview(true); focus(); }}>
         <MapIcon size={16} aria-hidden/>{t.overview}
       </button>
@@ -129,7 +129,7 @@ export function OutingChecklist({ outing, stops, canShare, focus }: Props & { ca
     </div>}
     <div className={ui.target} ref={destination} aria-live="polite" aria-atomic="true">
       {next ? <>
-        <span className="sr-only">{t.next}</span>
+        <span className={ui.nextLabel}>{t.next}</span>
         <Destination event={next} timing={outingTiming(next, progress.estimates?.[next._id])}/>
         <div className={ui.actions}>
           <button className={styles.primary} type="button" data-outing-here="" disabled={busy}
@@ -141,6 +141,9 @@ export function OutingChecklist({ outing, stops, canShare, focus }: Props & { ca
         </div>
       </> : <div className={ui.complete}><h3>{t.complete}</h3>{finish}</div>}
     </div>
+    <TeamCheckins outing={outing} stops={stops}/>
+    <details className={ui.allStops} open={!next}>
+      <summary><ChevronRight size={16} aria-hidden/>{route.stops} · {order.length}</summary>
     <ol className={ui.stops} aria-label={route.stops}>
       {Array.from(events.values(), (event, i) => {
         const id = event._id;
@@ -165,6 +168,7 @@ export function OutingChecklist({ outing, stops, canShare, focus }: Props & { ca
         </li>;
       })}
     </ol>
+    </details>
     {next && finish}
     {sheet === "share" && current && canShare && !mine && <PublishLocation event={current} outing={outing} close={close}/>}
     {sheet === "finish" && <PlanSheet title={t.finish} close={close}>

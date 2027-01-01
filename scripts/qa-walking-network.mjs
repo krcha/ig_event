@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { walkingHandler } from "../lib/travel/walking-service.ts";
 import { routingPoint, venuePoint } from "../lib/travel/walking-network.ts";
-import { walkingTable, walkingSegments, walkingPaths } from "../lib/travel/walking-client.ts";
+import { routeLines, routeTables, walkingTable, walkingSegments, walkingPaths } from "../lib/travel/walking-client.ts";
 import { planRoute } from "../lib/user-library/plan-route.ts";
 
 const origin = {latitude: 44.813926, longitude: 20.445912};
@@ -75,6 +75,27 @@ try {
   const paths=await walkingPaths([segments[0]],signal);
   assert.deepEqual(paths[0],[a,[20.4481,44.8132],b,c]);
   assert.match(calls.at(-1),/^\/route\/v1\/foot\/.+overview=full&geometries=geojson/);
+  const tableKey = JSON.stringify(pts), lineKey = JSON.stringify([pts]);
+  const before = calls.length;
+  const first = routeTables.load(tableKey, false);
+  const second = routeTables.load(tableKey, false);
+  first.release();
+  assert.deepEqual(await second.promise, estimates);
+  assert.equal(calls.length, before + 1, "Same venue coordinates share one live matrix");
+  assert.deepEqual(routeTables.read(tableKey), estimates);
+  assert.equal(routeTables.read(JSON.stringify([b, a, c])), undefined, "Matrix indices depend on the caller's order");
+  const withGPS = routeLines.load(lineKey, true);
+  assert.deepEqual(await withGPS.promise, paths);
+  assert.equal(routeLines.read(lineKey), undefined, "No geometry containing a user location can be reused");
+  const geometry = routeLines.load(lineKey, false);
+  assert.deepEqual(await geometry.promise, paths);
+  assert.deepEqual(routeLines.read(lineKey), paths);
+  const now = Date.now;
+  try {
+    Date.now = () => now() + 121_000;
+    assert.equal(routeTables.read(tableKey), undefined);
+    assert.equal(routeLines.read(lineKey), undefined);
+  } finally { Date.now = now; }
   const split=walkingSegments(Array.from({length:104},(_,i)=>({point:i%2 ? b:a,connected:i>0})));
   assert.equal(split[0].length,101);
   assert.deepEqual(split[0].at(-1),split[1][0]);
@@ -82,5 +103,17 @@ try {
   globalThis.fetch=async()=>new Response(null,{status:503});
   await assert.rejects(walkingTable(pts,signal));
   await assert.rejects(walkingPaths([pts],signal));
+  const failedKey = JSON.stringify([[c,b,a]]);
+  await assert.rejects(routeLines.load(failedKey, false).promise);
+  assert.equal(routeLines.read(failedKey), undefined);
+  let networkSignal;
+  globalThis.fetch = (_, opts) => new Promise((_, reject) => {
+    networkSignal = opts.signal;
+    networkSignal.addEventListener("abort", () => reject(new Error("Aborted")));
+  });
+  const pending = routeLines.load(failedKey, false);
+  pending.release();
+  assert.ok(networkSignal.aborted, "A pending path with no remaining consumers is cancelled");
+  await assert.rejects(pending.promise, /Aborted/);
 } finally { globalThis.fetch=old; }
 console.log("Walking network QA passed for private POSTs, constrained inputs, street-based order, geometry, duplicates and unavailable legs.");

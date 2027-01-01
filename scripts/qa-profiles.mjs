@@ -95,3 +95,5 @@ await toggle(a, other, false);
 assert.equal((await summary._handler(b, {})).followers, 0);
 await assert.rejects(toggle(a, other, true), /unavailable/);
 console.log("Social profiles QA passed: sign-in, alias ownership, two-way follows, independent list consent and publication checks.");
+
+await import("./qa-profile-settings.mjs");

@@ -2,10 +2,10 @@
   position: relative;
   isolation: isolate;
   width: 100%;
-  height: clamp(184px, 27svh, 290px);
+  height: clamp(166px, 23svh, 270px);
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--card);
   font-variant-numeric: tabular-nums;
 }

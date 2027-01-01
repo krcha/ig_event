@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Bell } from "lucide-react";
+import { Bell, ChevronDown } from "lucide-react";
 import { PlanPost } from "./plan-post";
 import { useLocale } from "@/i18n/client";
 import { formatPublicDate } from "@/lib/i18n/display";
@@ -103,8 +103,11 @@ const copy = {
 
 export function useGuestUpdates(events: SavedLibraryEvent[], today: string, ready: boolean) {
   const [attempt, setAttempt] = useState(0);
-  const guests = useMemo(() => ready ? events.filter(event => !event.status && event.date >= today) : [],
-    [events, today, ready]);
+  // Group votes and presence updates replace the containing array, not the
+  // saved snapshots. Keep verification in flight unless those snapshots change.
+  const snapshots = useMemo(() => JSON.stringify(ready
+    ? events.filter(event => !event.status && event.date >= today) : []), [events, today, ready]);
+  const guests = useMemo<SavedLibraryEvent[]>(() => JSON.parse(snapshots), [snapshots]);
   const [result, setResult] = useState<{ guests: SavedLibraryEvent[]; attempt: number; data: GuestCheck }>();
   useEffect(() => {
     if (!guests.length) return;
@@ -137,7 +140,7 @@ export function SavedUpdates({ guest, notices }: {
   const text = copy[locale];
   const changed = guest.events.filter(event => event.changes?.length);
   const counts = { ...notices, unavailable: notices.unavailable + guest.unavailable };
-  const hasUpdates = changed.length || counts.cancelled || counts.postponed || counts.unavailable;
+  const hasUpdates = changed.length + counts.cancelled + counts.postponed + counts.unavailable;
   function details(event: SavedLibraryEvent) {
     const facts = savedFacts(event);
     return event.changes?.map(key => {
@@ -154,8 +157,11 @@ export function SavedUpdates({ guest, notices }: {
       {guest.checking ? <p className="sr-only">{text.checking}</p> : null}
       {guest.failed ? <p>{text.failed} <button type="button" className="underline" onClick={guest.retry}>{text.retry}</button></p> : null}
       {hasUpdates ? (
-        <section className="space-y-2 rounded-2xl border border-primary/35 bg-primary/5 p-4">
-          <h2 className="flex items-center gap-2 font-semibold"><Bell aria-hidden="true" className="h-4 w-4 text-primary" />{text.heading}</h2>
+        <details className="group space-y-2 text-sm" open={counts.cancelled + counts.postponed > 0}>
+          <summary className="flex min-h-10 cursor-pointer items-center gap-2 font-semibold">
+            <Bell aria-hidden="true" className="h-4 w-4 text-primary" />{text.heading} · {hasUpdates}
+            <ChevronDown size={15} className="ml-auto text-primary group-open:rotate-180" aria-hidden/>
+          </summary>
           {(["cancelled", "postponed", "unavailable"] as const).map(key =>
             counts[key] ? <p key={key}>{text[key]} · {counts[key]}</p> : null)}
           {changed.length ? <ul className="divide-y divide-border">
@@ -166,7 +172,7 @@ export function SavedUpdates({ guest, notices }: {
               </li>
             ))}
           </ul> : null}
-        </section>
+        </details>
       ) : null}
     </div>
   );
