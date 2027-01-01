@@ -12,7 +12,7 @@ const { localizeHref, stripLocalePrefix, resolveLocaleRequestPath, LOCALE_PREFER
 
 for (const locale of localeConfig.LOCALES) {
   const prefix = locale === "sr" ? "" : `/${locale}`;
-  for (const route of ["/", "/discover", "/map", "/saved", "/you", "/install", "/events/event_123", "/venues/venue_123", "/venues/directory", "/sign-in/verify", "/sign-up"]) {
+  for (const route of ["/", "/discover", "/map", "/saved", "/you", "/privacy", "/install", "/events/event_123", "/venues/venue_123", "/venues/directory", "/sign-in/verify", "/sign-up"]) {
     const localized = localizeHref(`${route}?date=2026-11-07&q=a%26b#details`, locale);
     assert.equal(localized, `${prefix}${route === "/" ? "" : route}${route === "/" && !prefix ? "/" : ""}?date=2026-11-07&q=a%26b#details`);
     assert.equal(stripLocalePrefix(localized), `${route}?date=2026-11-07&q=a%26b#details`);
@@ -211,7 +211,7 @@ assert.deepEqual(rewrites.afterFiles, []);
 assert.deepEqual(rewrites.fallback, []);
 for (const locale of localeConfig.LOCALES.filter(value => value !== "sr")) {
   assert.ok(rewrites.beforeFiles.some((route) => route.source === `/${locale}` && route.destination === "/"));
-  for (const route of ["discover", "map", "saved", "you", "install", "venues/directory"]) {
+  for (const route of ["discover", "map", "saved", "you", "privacy", "install", "venues/directory"]) {
     assert.ok(rewrites.beforeFiles.some((entry) => entry.source === `/${locale}/${route}` && entry.destination === `/${route}`));
   }
   assert.ok(rewrites.beforeFiles.some((route) => route.source === `/${locale}/events/:eventId` && route.destination === "/events/:eventId"));

@@ -95,7 +95,7 @@ const nextConfig = {
     return {
       beforeFiles: prefixedLocales.flatMap((locale) => [
         { source: `/${locale}`, destination: "/" },
-        ...["discover", "next", "map", "saved", "plan", "you", "install", "venues/directory"].map((page) => ({
+        ...["discover", "next", "map", "saved", "plan", "you", "privacy", "install", "venues/directory"].map((page) => ({
           source: `/${locale}/${page}`, destination: `/${page}`,
         })),
         { source: `/${locale}/events/:eventId`, destination: "/events/:eventId" },

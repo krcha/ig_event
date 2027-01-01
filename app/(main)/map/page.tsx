@@ -15,8 +15,6 @@ import {
 } from "@/lib/events/nightlife-date";
 import { loadPublicCalendarEventsWindow } from "@/lib/events/public-events";
 import { selectOutingEvents } from "@/lib/events/outing-visibility";
-import { resolveEventCity } from "@/lib/events/event-city";
-import { loadPublicCalendarOverviewWindow } from "@/lib/events/public-calendar-overview";
 import reviewedLocations from "@/data/venue-coordinates-2026-10-15.json";
 
 export const dynamic = "force-dynamic";
@@ -61,25 +59,7 @@ async function EventMapResults(view: ReturnType<typeof getEventMapView>) {
   const { hoursMode, selectedDate, todayDate, eventWindow } = view;
   const selectedWeekday = dateKeyToLocalNoonDate(selectedDate).getDay();
   const fromDate = addDaysToDateKey(selectedDate, -((selectedWeekday + 6) % 7));
-  const beforeDate = addDaysToDateKey(fromDate, 7);
-  const eventRequest = loadPublicCalendarEventsWindow(eventWindow);
-  const daysPromise = loadPublicCalendarOverviewWindow({ beforeDate, fromDate }).then(result => {
-    if (result.error) return null;
-    const byVenue = new Map(result.venues.map(venue => [venue.value, resolveEventCity({ venueLocation: venue.location })]));
-    const counts = new Map<string, Record<string, number>>();
-    for (const group of result.groups) {
-      const city = byVenue.get(group.venueValue) ?? "unknown";
-      const daily = counts.get(group.date) ?? {};
-      daily[city] = (daily[city] ?? 0) + group.count;
-      counts.set(group.date, daily);
-    }
-    return Array.from({ length: 7 }, (_, index) => {
-      const date = addDaysToDateKey(fromDate, index);
-      const countsByCity = counts.get(date) ?? {};
-      return { date, countsByCity, eventCount: Object.values(countsByCity).reduce((sum, count) => sum + count, 0) };
-    });
-  }).catch(() => null);
-  const eventResult = await eventRequest;
+  const eventResult = await loadPublicCalendarEventsWindow(eventWindow);
 
   if (eventResult.error) {
     throw new Error(`Failed to load event map: ${eventResult.error}`);
@@ -98,7 +78,6 @@ async function EventMapResults(view: ReturnType<typeof getEventMapView>) {
   return (
     <EventCalendarMap
       days={days}
-      daysPromise={daysPromise}
       events={events}
       possibleEventIds={selectedDayEvents.filter(event => openNowStates.get(event._id) === "possible").map(event => event._id)}
       hoursMode={hoursMode}

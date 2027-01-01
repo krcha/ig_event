@@ -11,8 +11,9 @@ import { publicText } from "@/lib/i18n/public-messages";
 
 
 import { LocalizedLink as Link, useLocalizedRouter } from "@/components/i18n/public-text";
-import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Clock3, MapPin, Navigation, Warehouse } from "lucide-react";
+import { useMapWeekCounts } from "./use-map-week-counts";
 import { EventLocationMap } from "@/components/maps/event-location-map";
 import { EventSessionLabel } from "@/components/events/event-session-label";
 import { EventMetaRow } from "@/components/events/event-meta";
@@ -28,12 +29,11 @@ import type { MapEvent } from "@/lib/events/event-map";
 import { cn } from "@/lib/utils";
 import "./event-calendar-map.css";
 
-type MapDay = { date: string; eventCount?: number; countsByCity?: Record<string, number> };
+type MapDay = { date: string; eventCount?: number };
 type EventCalendarMapProps = {
   selectedDate: string;
   todayDate: string;
   days: readonly MapDay[];
-  daysPromise?: Promise<readonly MapDay[] | null>;
   events: MapEvent[];
   possibleEventIds: string[];
   hoursMode: OutingMode;
@@ -42,11 +42,9 @@ type EventCalendarMapProps = {
 
 const MAP_KEYBOARD_DATE_KEY = "eventzeka-map-keyboard-date";
 
-function DayCount({ date, daysPromise, initialCount, city }: { date: string; city: CityFilter; daysPromise?: EventCalendarMapProps["daysPromise"]; initialCount?: number }) {
+function DayCount({ count }: { count: number | null | undefined }) {
   const locale = useLocale();
-  const loaded = daysPromise ? use(daysPromise) : undefined;
-  const row = loaded?.find(day => day.date === date);
-  const count = row && city !== "all" ? row.countsByCity?.[city] ?? 0 : row?.eventCount ?? initialCount;
+  if (count === undefined) return <LoadingDayCount />;
   return typeof count === "number" ? (
     <><span className="sm:hidden">{count}</span><span className="hidden sm:inline">{formatEventCount(locale, count)}</span></>
   ) : <span aria-label={publicText(locale, "Event count unavailable")}>—</span>;
@@ -91,13 +89,14 @@ function MapEventRow({ event, openNowState }: { event: MapEvent; openNowState?: 
   );
 }
 
-export function EventCalendarMap({ possibleEventIds, hoursMode, refreshAt, selectedDate, todayDate, days, daysPromise, events }: EventCalendarMapProps) {
+export function EventCalendarMap({ possibleEventIds, hoursMode, refreshAt, selectedDate, todayDate, days, events }: EventCalendarMapProps) {
   const openNowActive = hoursMode === "now" || hoursMode === "late";
   const locale = useLocale();
   const formatDate = (date: string, options: Intl.DateTimeFormatOptions) => formatPublicDate(locale, date, options);
   const params = useSearchParams();
   const router = useLocalizedRouter();
   const city = useSelectedCity();
+  const week = useMapWeekCounts(days[0].date, selectedDate);
   const session = sessionSelection(params.get("session"), selectedDate);
   const mapHref = (date: string) => buildEventMapHref(date, { city, showAll: date === selectedDate && openNowActive });
   const visibleEvents = useMemo(() => events.filter(event =>
@@ -186,13 +185,13 @@ export function EventCalendarMap({ possibleEventIds, hoursMode, refreshAt, selec
         <LocalizedElement as="nav" aria-label="Event days" className="grid grid-cols-7 gap-1.5 sm:gap-2">
           {days.map((day) => {
             const selected = day.date === selectedDate;
-            const eventCount = selected ? visibleEvents.length : day.eventCount;
+            const eventCount = selected ? visibleEvents.length : week == null ? week : week.get(day.date)?.[city] ?? 0;
             return (
               <Link aria-current={selected ? "date" : undefined} aria-describedby={`event-map-count-${day.date}`} aria-label={`${formatDate(day.date, { weekday: "long", day: "numeric", month: "long" })}${selected && openNowActive ? ` ${publicText(locale, "Open now")}` : ""}${openNowActive ? `; ${publicText(locale, "Show all events for this day")}` : ""}`} className={cn("flex min-w-0 flex-col items-center rounded-xl border px-1 py-2 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary", selected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-foreground/[0.02] hover:border-primary/40 hover:bg-foreground/[0.05]")} href={mapHref(day.date)} key={day.date} onKeyDown={(event) => preserveDayFocus(event, day.date)} prefetch={false} ref={selected ? selectedDayRef : undefined} scroll={false}>
                 <span className={cn("text-[10px] font-semibold uppercase tracking-wider sm:text-xs", !selected && "text-muted-foreground")}>{formatDate(day.date, { weekday: "short" })}</span>
                 <span className="text-xl font-semibold leading-6">{formatDate(day.date, { day: "numeric" })}</span>
                 <span id={`event-map-count-${day.date}`} className={cn("text-[10px] sm:text-xs", !selected && "text-muted-foreground")}>
-                  <Suspense fallback={<LoadingDayCount />}><DayCount city={city} date={day.date} initialCount={eventCount} daysPromise={selected ? undefined : daysPromise} /></Suspense>
+                  <DayCount count={eventCount} />
                 </span>
               </Link>
             );

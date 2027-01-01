@@ -249,8 +249,7 @@ for (const [instant, expected] of [
   ["2026-10-25T01:15:00Z", "2026-10-25"],
 ]) {
   for (const locale of LOCALES) {
-  let readWindow, readOverviewWindow, releaseOverview;
-  const heldOverview = new Promise(resolve => { releaseOverview = resolve; });
+  let readWindow;
   const evening=dates.addDaysToDateKey(expected,-1);
   const nightDay=dates.dateKeyToLocalNoonDate(evening).getDay();
   const hours=end=>({ hoursJson: JSON.stringify({
@@ -275,7 +274,6 @@ for (const [instant, expected] of [
     "@/components/maps/event-map-loading": { EventMapLoading: "loading" },
     "@/lib/events/event-city": eventCity, "@/lib/events/event-map": maps, "@/lib/events/outing-visibility": outing, "@/lib/events/nightlife-date": dates,
     "@/lib/events/public-events": { loadPublicCalendarEventsWindow: async value => { readWindow=value; return { events }; } },
-    "@/lib/events/public-calendar-overview": { loadPublicCalendarOverviewWindow: async value => { readOverviewWindow=value; return heldOverview; } },
     "@/lib/seo/site": { SITE_ORIGIN: "https://eventzeka.com" },
     "@/data/venue-coordinates-2026-10-15.json": { default: { venues: [] } },
     "@/i18n/server": { getLocale: async () => locale },
@@ -303,19 +301,13 @@ for (const [instant, expected] of [
   assert.deepEqual(unmappedEvents.map(event => event._id).sort(), ["end-only","unknown-unmapped"]);
   const weekday=dates.dateKeyToLocalNoonDate(evening).getDay();
   const expectedWeekStart=dates.addDaysToDateKey(evening,-((weekday+6)%7));
-  assert.equal(readOverviewWindow.fromDate,expectedWeekStart,"Locale must not broaden the map count-read scope.");
-  assert.equal(readOverviewWindow.beforeDate,dates.addDaysToDateKey(expectedWeekStart,7));
+  assert.ok(!("daysPromise" in result.props), "No week-read promise may keep the map response stream open.");
+  assert.equal(result.props.days.length, 7);
+  assert.equal(result.props.days[0].date, expectedWeekStart);
+  assert.equal(result.props.days[6].date, dates.addDaysToDateKey(expectedWeekStart, 6));
   assert.equal(result.props.days.find(day => day.date === evening).eventCount, activeIds.length,
     "The selected chip includes uncertain and unmapped listings for the same outing.");
   assert.ok(result.props.days.filter(day => day.date !== evening).every(day => day.eventCount === undefined), "Pending weekly counts must never pretend to be zero.");
-  releaseOverview({ groups: [
-    { date: expectedWeekStart, venueValue: "id:1", count: 2 },
-    { date: expectedWeekStart, venueValue: "id:2", count: 1 },
-  ], venues: [{ value: "id:1", location: "Beograd" }, { value: "id:2", location: "Novi Sad" }] });
-  const resolvedDays = await result.props.daysPromise;
-  assert.equal(resolvedDays[0].countsByCity["novi-sad"], 1);
-  assert.equal(resolvedDays[0].countsByCity.belgrade, 2);
-  assert.equal(resolvedDays.find(day => day.date === expectedWeekStart).eventCount, 3, "Actual weekly counts stream independently after pins are available.");
   for (const [params,date,ids,possible] of [
     [{date:expected},expected,["today","midnight"],[]],
     [{open:"all"},evening,["late","early","midnight",...possibleIds],[]],
@@ -353,5 +345,63 @@ for (const [instant, expected] of [
   const filteredMetadata=await pageModule.generateMetadata({searchParams:Promise.resolve({date:expected})});
   assert.equal(filteredMetadata.robots.index,false,"Date-filtered map variants retain their exclusion policy in every language.");
   }
+}
+{
+  let result, effect;
+  const calls = [], mediaListeners = new Set(), visibilityListeners = new Set();
+  const desktop = {
+    matches: false,
+    addEventListener: (_name, listener) => mediaListeners.add(listener),
+    removeEventListener: (_name, listener) => mediaListeners.delete(listener),
+  };
+  const document = {
+    visibilityState: "visible",
+    addEventListener: (_name, listener) => visibilityListeners.add(listener),
+    removeEventListener: (_name, listener) => visibilityListeners.delete(listener),
+  };
+  const window = { matchMedia: query => { assert.equal(query, "(min-width: 1024px)"); return desktop; } };
+  const { useMapWeekCounts: runMapWeekHook } = compile("components/maps/use-map-week-counts.ts", {
+    react: { useEffect: fn => { effect = fn; }, useState: () => [result, next => { result = next; }] },
+    "@/lib/events/event-city": eventCity,
+    "@/lib/events/calendar-overview-client": {
+      fetchCalendarOverview: options => new Promise((resolve, reject) => calls.push({ options, resolve, reject })),
+    },
+  }, { window, document });
+  const start = "2026-12-28";
+  const read = () => runMapWeekHook(start, "2027-01-01");
+  assert.equal(read(), undefined);
+  assert.equal(calls.length, 0, "SSR should never begin a week query for the map.");
+  const dispose = effect();
+  assert.equal(calls.length, 0, "The phone layout has no week strip and needs no weekly count request.");
+  desktop.matches = true;
+  document.visibilityState = "hidden";
+  mediaListeners.forEach(refresh => refresh());
+  assert.equal(calls.length, 0, "Hidden documents defer counters.");
+  document.visibilityState = "visible";
+  visibilityListeners.forEach(refresh => refresh());
+  mediaListeners.forEach(refresh => refresh());
+  assert.equal(calls.length, 1, "Resize and visibility changes must not duplicate an in-flight read.");
+  assert.deepEqual({ ...calls[0].options }, { month: "2026-12", weekStart: start, scope: "week" });
+  assert.equal(read(), undefined, "Pending counts are not zero.");
+  calls[0].resolve({ groups: [
+    { date: start, venueValue: "id:1", count: 2 },
+    { date: start, venueValue: "id:2", count: 1 },
+    { date: "2027-01-02", venueValue: "id:3", count: 5 },
+  ], venues: [{ value: "id:1", location: "Beograd" }, { value: "id:2", location: "Novi Sad" }] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual({ ...read().get(start) }, { all: 3, "novi-sad": 1, belgrade: 2 });
+  assert.equal(read().get("2027-01-02").all, 5);
+  assert.equal(runMapWeekHook("2027-01-04", "2027-01-04"), undefined, "A new week cannot show the previous week's counts.");
+  dispose();
+  assert.equal(mediaListeners.size + visibilityListeners.size, 0);
+  const disposeNext = effect();
+  calls[1].reject(Error("Unavailable"));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(runMapWeekHook("2027-01-04", "2027-01-04"), null, "An unavailable count is distinct from a confirmed zero.");
+  visibilityListeners.forEach(refresh => refresh());
+  disposeNext();
+  calls[2].resolve({ groups: [], venues: [] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(runMapWeekHook("2027-01-04", "2027-01-04"), null, "A late response after cleanup cannot overwrite a new selection.");
 }
 console.log("QA passed: streaming-safe Discover viewport fitting, stable scroll baseline, font/viewport settling and cleanup, legacy photo snapping, and identical map date windows across languages and midnight/year/DST.");
