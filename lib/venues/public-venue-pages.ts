@@ -11,6 +11,7 @@ import {
 } from "@/lib/events/event-time";
 import { getPublicTodayKey } from "@/lib/events/public-date";
 import { getCalendarConvexUrl } from "@/lib/events/calendar-convex-url";
+import { fetchPublicQuery, runPublicEventRead } from "@/lib/events/public-query-limit";
 import { groupPublicVenueProfiles } from "./public-venue-groups";
 import { projectPublicEventVenueDisplay } from "@/lib/events/public-event-venue-fields";
 import type { VenueHoursCacheFields, VenueHoursSource } from "@/lib/venues/venue-hours-cache";
@@ -188,10 +189,10 @@ async function loadRecentInstagramPosts(
   }
 
   try {
-    return (await convex.query(listPublicRecentPostsByHandleQuery, {
+    return await runPublicEventRead<PublicInstagramPost[]>(() => convex.query(listPublicRecentPostsByHandleQuery, {
       handle: normalizedHandle,
       limit: DEFAULT_RECENT_INSTAGRAM_POST_LIMIT,
-    })) as PublicInstagramPost[];
+    }));
   } catch {
     return [];
   }
@@ -226,16 +227,14 @@ export async function loadPublicVenuePage(
   }
 
   try {
-    const convex = new ConvexHttpClient(convexUrl, {
-      fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(12_000) }),
-    });
+    const convex = new ConvexHttpClient(convexUrl, { fetch: fetchPublicQuery });
     const today = options.today ?? getPublicVenueTodayKey();
-    const page = (await convex.query(getPublicVenuePageQuery, {
+    const page = await runPublicEventRead<RawPublicVenuePageResponse>(() => convex.query(getPublicVenuePageQuery, {
       id: venueId,
       historyLimit: options.historyLimit,
       today,
       upcomingLimit: options.upcomingLimit,
-    })) as RawPublicVenuePageResponse;
+    }));
 
     if (!page) {
       return {
@@ -290,12 +289,10 @@ export async function loadPublicVenueDirectory(options: {
   }
 
   try {
-    const convex = new ConvexHttpClient(convexUrl, {
-      fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(12_000) }),
-    });
-    const venues = (await convex.query(listPublicVenueDirectoryQuery, {
+    const convex = new ConvexHttpClient(convexUrl, { fetch: fetchPublicQuery });
+    const venues = await runPublicEventRead<PublicVenue[]>(() => convex.query(listPublicVenueDirectoryQuery, {
       limit: options.limit,
-    })) as PublicVenue[];
+    }));
     return { venues };
   } catch (error) {
     return {

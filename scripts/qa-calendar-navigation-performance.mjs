@@ -846,6 +846,38 @@ try {
   if (previousPrivate === undefined) delete process.env.CONVEX_PUBLIC_READ_URL; else process.env.CONVEX_PUBLIC_READ_URL = previousPrivate;
   if (previousPublic === undefined) delete process.env.NEXT_PUBLIC_CONVEX_URL; else process.env.NEXT_PUBLIC_CONVEX_URL = previousPublic;
 }
+const readLimit = compile("lib/events/public-query-limit.ts", { "server-only": {} });
+{
+  const otherChunk = compile("lib/events/public-query-limit.ts", { "server-only": {} });
+  let release;
+  let active = 0;
+  let peak = 0;
+  const gate = new Promise(resolve => { release = resolve; });
+  async function hold() {
+    peak = Math.max(peak, ++active);
+    await gate;
+    active--;
+  }
+  const ordinary = Array.from({ length: 27 }, (_, index) =>
+    (index % 2 ? readLimit : otherChunk).runPublicEventRead(hold));
+  assert.equal(active, 3, "Route bundles should share one process budget and leave a near-term slot.");
+  await assert.rejects(readLimit.runPublicEventRead(hold), /busy/);
+  const urgent = Array.from({ length: 9 }, () => otherChunk.runPublicEventRead(hold, true));
+  assert.equal(active, 4);
+  await assert.rejects(otherChunk.runPublicEventRead(hold, true), /busy/);
+  release();
+  await Promise.all([...ordinary, ...urgent]);
+  assert.equal(peak, 4);
+  assert.equal(active, 0);
+  for (const [message, expected] of [["Not found", 1], ["ExpiredInQueue", 3]]) {
+    let attempts = 0;
+    await assert.rejects(readLimit.runPublicEventRead(async () => {
+      attempts++;
+      throw new Error(message);
+    }), { message });
+    assert.equal(attempts, expected, "Only transient Convex saturation can retry, at most twice.");
+  }
+}
 let dayCalls = 0; let failDay = false; let pendingDay;
 const dayQueryArgs = [];
 const dayLoader = compile("lib/events/public-events.ts", {
@@ -868,6 +900,7 @@ const dayLoader = compile("lib/events/public-events.ts", {
   "@/lib/events/calendar-convex-url": { getCalendarConvexUrl: () => "https://cache-test.example" },
   "@/lib/events/public-calendar-windows": calendarWindows,
   "@/lib/events/public-event-read-cache": readCache,
+  "@/lib/events/public-query-limit": readLimit,
 });
 const realNow = Date.now;
 let dayNow = Date.UTC(2026, 9, 31, 12);

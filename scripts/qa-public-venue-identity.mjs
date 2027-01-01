@@ -7,7 +7,7 @@ import {
   loadPublicCalendarEventsWindow,
   loadPublicEventsWindowPage,
 } from "../lib/events/public-events.ts";
-import { loadPublicDirectoryCards, loadPublicVenuePage, venuePostGallery } from "../lib/venues/public-venue-pages.ts";
+import { loadPublicDirectoryCards, loadPublicVenueDirectory, loadPublicVenuePage, venuePostGallery } from "../lib/venues/public-venue-pages.ts";
 import { matchesPublicEventNameArtistOrVenue } from "../lib/events/public-event-search.ts";
 import {
   buildPublicEventVenueFilterOptions,
@@ -170,6 +170,38 @@ ConvexHttpClient.prototype.query = async function query(name, args) {
 };
 
 try {
+  {
+    const transport = ConvexHttpClient.prototype.query;
+    const attempts = new Map();
+    ConvexHttpClient.prototype.query = async function (name, args) {
+      const count = 1 + (attempts.get(name) ?? 0);
+      attempts.set(name, count);
+      if (count === 1) throw new Error('{"code":"TooManyConcurrentRequests","message":"Please retry"}');
+      return transport.call(this, name, args);
+    };
+    try {
+      const bounds = { fromDate: "2026-10-29", beforeDate: "2026-10-30" };
+      const burst = await Promise.all(Array.from({ length: 8 }, () => loadPublicCalendarEventsWindow(bounds)));
+      assert.ok(burst.every(result => !result.error && result.events.length === originalFixtures.length));
+      assert.equal(attempts.get("events:listPublicCalendarEventsWindowPaginated"), 2,
+        "A retry for venue enrichment must not replay a successful day query.");
+      assert.equal(attempts.get("venues:listPublicVenueFieldsByIds"), 2);
+      const [list, profile, directory] = await Promise.all([
+        loadPublicEventsWindowPage(bounds),
+        loadPublicVenuePage(zappa._id, { today: "2026-10-01" }),
+        loadPublicVenueDirectory(),
+      ]);
+      assert.equal(list.error, undefined);
+      assert.equal(profile.venue?._id, zappa._id);
+      assert.equal(directory.venues[0]?._id, zappa._id);
+      for (const name of [
+        "events:listPublicEventsWindow", "venues:listPublicActiveVenueFields",
+        "venues:listPublicVenueFields", "venues:getPublicVenuePage", "scrapedPosts:listPublicRecentPostsByHandle",
+      ]) assert.equal(attempts.get(name), 2, `${name} must recover from one transient saturation response.`);
+    } finally {
+      ConvexHttpClient.prototype.query = transport;
+    }
+  }
   const page = await loadPublicEventsWindowPage({ fromDate: "2026-10-01", beforeDate: "2026-11-01" });
   assert.equal(page.error, undefined);
   assert.equal(page.events.length, originalFixtures.length);

@@ -1,6 +1,7 @@
 import { ConvexHttpClient } from "convex/browser";
 import type { FunctionReference } from "convex/server";
 import { getCalendarConvexUrl } from "@/lib/events/calendar-convex-url";
+import { fetchPublicQuery, runPublicEventRead } from "@/lib/events/public-query-limit";
 import {
   createPublicEventPostHandler,
   type PublicEventPostRecord,
@@ -25,19 +26,19 @@ export async function GET(request: Request, context: RouteContext) {
     if (!convex) {
       const convexUrl = getCalendarConvexUrl();
       if (!convexUrl) throw new Error("Public data is not configured.");
-      convex = new ConvexHttpClient(convexUrl);
+      convex = new ConvexHttpClient(convexUrl, { fetch: fetchPublicQuery });
     }
     return convex;
   }
 
   return createPublicEventPostHandler({
-    loadEvent: (eventId) => getClient().query(getPublicApprovedEventQuery, {
-      id: eventId,
-    }) as Promise<PublicEventPostRecord | null>,
+    loadEvent: (eventId) => runPublicEventRead<PublicEventPostRecord | null>(
+      () => getClient().query(getPublicApprovedEventQuery, { id: eventId }), true,
+    ),
     loadSourcePost: async (ref) => {
-      const posts = await getClient().query(getManyScrapedPostsByHandleAndPostRefsQuery, {
-        refs: [ref],
-      }) as Array<PublicEventPostSourceRecord | null>;
+      const posts = await runPublicEventRead<Array<PublicEventPostSourceRecord | null>>(
+        () => getClient().query(getManyScrapedPostsByHandleAndPostRefsQuery, { refs: [ref] }), true,
+      );
       return posts[0] ?? null;
     },
   })(request, context);

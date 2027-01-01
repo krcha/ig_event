@@ -3,6 +3,7 @@ import type { FunctionReference } from "convex/server";
 import { createPublicEventImageHandler } from "@/lib/images/public-event-image-delivery";
 import type { PublicEventImageSource } from "@/lib/images/public-event-raster";
 import { getCalendarConvexUrl } from "@/lib/events/calendar-convex-url";
+import { fetchPublicQuery, runPublicEventRead } from "@/lib/events/public-query-limit";
 
 export const runtime = "nodejs";
 
@@ -17,7 +18,7 @@ const getPublicEventImageSourceQuery =
 
 function getConvexClient(): ConvexHttpClient | null {
   const convexUrl = getCalendarConvexUrl();
-  return convexUrl ? new ConvexHttpClient(convexUrl) : null;
+  return convexUrl ? new ConvexHttpClient(convexUrl, { fetch: fetchPublicQuery }) : null;
 }
 
 function placeholderImageResponse(options: {
@@ -53,7 +54,7 @@ const publicEventImage = createPublicEventImageHandler({
   async loadSource(eventId) {
     const convex = getConvexClient();
     if (!convex) throw new Error("Public media backend is unavailable.");
-    return await convex.query(getPublicEventImageSourceQuery, { eventId }) as PublicEventImageSource;
+    return runPublicEventRead<PublicEventImageSource>(() => convex.query(getPublicEventImageSourceQuery, { eventId }));
   },
   placeholderResponse: placeholderImageResponse,
 });

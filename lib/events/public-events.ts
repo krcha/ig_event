@@ -26,6 +26,7 @@ import { chunkPublicVenueIds, loadPublicVenueBatches } from "@/lib/events/public
 import { getCalendarConvexUrl } from "@/lib/events/calendar-convex-url";
 import { buildPublicCalendarDateWindows } from "@/lib/events/public-calendar-windows";
 import { isPriorityCalendarWindow, prunePublicEventReadCache } from "@/lib/events/public-event-read-cache";
+import { fetchPublicQuery, runPublicEventRead } from "@/lib/events/public-query-limit";
 import type { VenueHoursCacheFields } from "@/lib/venues/venue-hours-cache";
 import type { EventDiscoveryTaxonomy } from "@/lib/taxonomy/event-discovery";
 import type { PerformerGenreSource } from "@/lib/taxonomy/performer-genre-research";
@@ -274,25 +275,30 @@ function createVenueRecordFromEvent(
   };
 }
 
+function publicReadClient(convexUrl: string) {
+  return new ConvexHttpClient(convexUrl, { fetch: fetchPublicQuery });
+}
+
 async function loadPublicVenueRecordsByIds(
   convex: ConvexHttpClient,
   venueIds: string[],
+  priority: boolean,
 ): Promise<VenueRecord[]> {
   return loadPublicVenueBatches(chunkPublicVenueIds(venueIds), async (ids) =>
-    await convex.query(listPublicVenueFieldsByIdsQuery, { ids }) as VenueRecord[],
+    await runPublicEventRead(() => convex.query(listPublicVenueFieldsByIdsQuery, { ids }), priority) as VenueRecord[],
   );
 }
 
 async function loadVenueLookup(
   convex: ConvexHttpClient,
   events: PublicEvent[],
-  options: { includeActiveVenueDirectory?: boolean } = {},
+  options: { includeActiveVenueDirectory?: boolean; priority?: boolean } = {},
 ): Promise<VenueLookup> {
   const includeActiveVenueDirectory = options.includeActiveVenueDirectory ?? true;
   const venueIds = [
     ...new Set(events.map((event) => event.venueId).filter(isRealVenueId)),
   ];
-  const venues = await loadPublicVenueRecordsByIds(convex, venueIds);
+  const venues = await loadPublicVenueRecordsByIds(convex, venueIds, options.priority ?? false);
   if (!includeActiveVenueDirectory) {
     // Calendar rows bind strictly by ID. No alias or handle fallback is used.
     const venuesById = new Map(venues.map(venue => [venue._id, venue]));
@@ -301,7 +307,9 @@ async function loadVenueLookup(
       canonicalVenueNamesByHandle: {}, venuesByHandle: new Map(), venuesByName: new Map(),
     };
   }
-  const activeVenues = (await convex.query(listPublicActiveVenueFieldsQuery, { limit: 1000 })) as VenueRecord[];
+  const activeVenues = await runPublicEventRead(() =>
+    convex.query(listPublicActiveVenueFieldsQuery, { limit: 1000 }),
+  ) as VenueRecord[];
   const publicVenueIds = new Set(
     [...activeVenues, ...venues].map((venue) => venue._id),
   );
@@ -458,7 +466,7 @@ async function queryPublicEventsWindowPage(options: {
   fromDate: string;
   beforeDate: string;
 }): Promise<PaginatedEventsResponse> {
-  return (await options.convex.query(listPublicEventsWindowQuery, {
+  return await runPublicEventRead(() => options.convex.query(listPublicEventsWindowQuery, {
     fromDate: options.fromDate,
     beforeDate: options.beforeDate,
     paginationOpts: {
@@ -510,12 +518,12 @@ async function queryPublicCalendarEventsWindowPage(options: {
   beforeDate: string;
   includeEventTaxonomy: boolean;
 }): Promise<PaginatedEventsResponse> {
-  return (await options.convex.query(listPublicCalendarEventsWindowQuery, {
+  return await runPublicEventRead(() => options.convex.query(listPublicCalendarEventsWindowQuery, {
     beforeDate: options.beforeDate,
     cursor: options.cursor ?? null,
     fromDate: options.fromDate,
     ...(options.includeEventTaxonomy ? { includeEventTaxonomy: true, includePerformerGenreResearch: true } : {}),
-  })) as PaginatedEventsResponse;
+  }), isPriorityCalendarWindow(options.fromDate, options.beforeDate, Date.now())) as PaginatedEventsResponse;
 }
 
 async function loadAllPublicCalendarEventsWindow(
@@ -548,6 +556,7 @@ async function loadAllPublicCalendarEventsWindow(
 
   const venueLookup = await loadVenueLookup(convex, events, {
     includeActiveVenueDirectory: false,
+    priority: isPriorityCalendarWindow(fromDate, beforeDate, Date.now()),
   });
 
   return sortPublicEventsByDateVenueTimeTitle(
@@ -627,7 +636,7 @@ export async function loadPublicCalendarEventsWindow(options: {
   }
 
   try {
-    const convex = new ConvexHttpClient(convexUrl);
+    const convex = publicReadClient(convexUrl);
     const events = await getCachedPublicCalendarEventsWindow(convex, fromDate, beforeDate, options.includeEventTaxonomy === true);
     return { events };
   } catch (error) {
@@ -680,7 +689,7 @@ export async function loadPublicEventsWindowPage(options: {
   }
 
   try {
-    const convex = new ConvexHttpClient(convexUrl);
+    const convex = publicReadClient(convexUrl);
     const page = await queryPublicEventsWindowPage({
       convex,
       cursor: options.cursor ?? null,
@@ -762,7 +771,7 @@ export async function loadUpcomingApprovedEvents(
   }
 
   try {
-    const convex = new ConvexHttpClient(convexUrl);
+    const convex = publicReadClient(convexUrl);
     const events = await getCachedApprovedUpcomingEvents(convex, fromDate, beforeDate);
     return { events };
   } catch (error) {
