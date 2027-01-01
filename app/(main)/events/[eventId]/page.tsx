@@ -1,3 +1,4 @@
+import { getClerkPublishableKey } from "@/lib/utils/env";
 import { CompareTravelLink } from "@/components/travel/compare-timing";
 import { getLocale as getMetadataLocale } from "@/i18n/server";
 import { localizedMetadata, SITE_COPY, formatSeoDate } from "@/lib/i18n/seo";
@@ -384,7 +385,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
   const localizedDescription = getLocalizedEventDescription({ ...event, description: preferredText }, locale);
   const whatToKnowText = localizedDescription.text;
   const reviewedSourceUpdate = getPublicReviewedSourceUpdate(event);
-  const authEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
+  const authEnabled = Boolean(getClerkPublishableKey());
   const venueHref = event.venueId ? `/venues/${event.venueId}` : null;
   const calendarHref = buildCalendarHref(event);
   const eventImageUrl = hasDiscoverImageSource(event)

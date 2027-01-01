@@ -1,3 +1,4 @@
+import { getClerkPublishableKey } from "@/lib/utils/env";
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { ClerkProvider } from "@clerk/nextjs";
@@ -75,7 +76,7 @@ export const viewport: Viewport = {
   themeColor: "#10141F",
 };
 
-const clerkPublishableKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
+const clerkPublishableKey = getClerkPublishableKey();
 
 const clerkAppearance = {
   variables: {

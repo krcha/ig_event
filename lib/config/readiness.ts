@@ -23,20 +23,21 @@ function checkEnv(name: string, required: boolean): ReadinessCheck {
 
 export function getReadinessStatus() {
   const production = isProductionRuntime();
+  const primary = process.env.VERCEL !== "1";
   const checks: ReadinessCheck[] = [
     checkEnv("NEXT_PUBLIC_CONVEX_URL", true),
     checkEnv("CRON_SECRET", true),
-    checkEnv("CLERK_JWT_ISSUER_DOMAIN", true),
-    checkEnv("CLERK_AUTHORIZED_PARTIES", production),
-    checkEnv("ADMIN_CLERK_USER_IDS", true),
-    checkEnv("OPENAI_API_KEY", true),
-    checkEnv("OPENAI_VISION_MODEL", production),
-    checkEnv("OPENAI_REVIEW_MODEL", production),
+    checkEnv("CLERK_JWT_ISSUER_DOMAIN", primary),
+    checkEnv("CLERK_AUTHORIZED_PARTIES", primary && production),
+    checkEnv("ADMIN_CLERK_USER_IDS", primary),
+    checkEnv("OPENAI_API_KEY", primary),
+    checkEnv("OPENAI_VISION_MODEL", primary && production),
+    checkEnv("OPENAI_REVIEW_MODEL", primary && production),
     checkEnv("APIFY_API_TOKEN", false),
   ];
 
   try {
-    if (getInstagramScraperProvider() === "instaloader") {
+    if (primary && getInstagramScraperProvider() === "instaloader") {
       checks.push(checkEnv("INSTALOADER_API_URL", true), checkEnv("INSTALOADER_API_TOKEN", true));
     }
   } catch {
@@ -46,7 +47,7 @@ export function getReadinessStatus() {
   checks.push({
     name: "CLERK_NEXT_ENV",
     ok: hasClerkEnv(),
-    required: true,
+    required: primary,
   });
 
   const missingRequired = checks

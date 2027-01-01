@@ -14,7 +14,7 @@ const routePath =
   "app/api/cron/durable-ingestion/recover-definitive-output/route.ts";
 const route = readFileSync(routePath, "utf8");
 
-assert.match(route, /export const maxDuration = 1_200/);
+assert.match(route, /export const maxDuration = 300;/);
 assert.match(route, /MAX_OPENAI_TRANSPORT_ATTEMPTS = 3/);
 assert.match(route, /claimLegacyDefinitiveOutputRecoveryReceipt/);
 assert.match(route, /processSavedScrapedPostForDurableReceipt/);
@@ -73,6 +73,7 @@ function claimFor(receiptId) {
 
 function loadRouteWithMocks({
   authorized = true,
+  vercel = false,
   mutation,
   query = async () => ({ complete: true, status: "completed" }),
   processSavedPost,
@@ -139,6 +140,7 @@ function loadRouteWithMocks({
   ]);
   const routeModule = { exports: {} };
   const sandbox = {
+    process: { env: vercel ? { VERCEL: "1" } : {} },
     Error,
     Object,
     Set,
@@ -190,6 +192,11 @@ function execute(POST, overrides = {}, authorized = true) {
     },
   });
   assert.equal((await execute(POST, {}, false)).status, 401);
+  const hosted = loadRouteWithMocks({
+    vercel: true,
+    mutation: async () => { mutationCalls++; },
+  });
+  assert.equal((await execute(hosted)).status, 409);
   assert.equal(mutationCalls, 0);
 }
 

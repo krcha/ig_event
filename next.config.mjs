@@ -4,7 +4,16 @@ const prefixedLocales = ["en", "ru", "de", "fr", "es", "it"];
 const CANONICAL_APP_ORIGIN = "https://eventzeka.com";
 const WWW_APP_HOST = "www.eventzeka.com";
 const LEGACY_APP_HOST = "events.ineedtofeedmyrabbit.com";
-const VERCEL_PRODUCTION_HOST = "ig-event.vercel.app";
+const onVercel = process.env.VERCEL === "1";
+// Sessions are scoped to the primary domain. FFmpeg and the admin workers
+// also live there. All other public routes run on this deployment.
+const primaryRoutes = [
+  ...["", ...prefixedLocales.map(locale => "/" + locale)].flatMap(prefix =>
+    [prefix + "/sign-in/:path*", prefix + "/sign-up/:path*"]),
+  "/admin/:path*",
+  "/api/social/stories/days/:date",
+  "/api/social/reels/days/:date",
+];
 const applicationSecurityHeaders = buildApplicationSecurityHeaders({
   clerkOrigin: process.env.CLERK_JWT_ISSUER_DOMAIN,
   convexOrigin: process.env.NEXT_PUBLIC_CONVEX_URL,
@@ -35,7 +44,9 @@ const nextConfig = {
     return [
       {
         source: "/:path*",
-        headers: applicationSecurityHeaders,
+        headers: onVercel
+          ? [...applicationSecurityHeaders, { key: "X-Robots-Tag", value: "noindex, follow" }]
+          : applicationSecurityHeaders,
       },
     ];
   },
@@ -47,12 +58,11 @@ const nextConfig = {
         destination: `${CANONICAL_APP_ORIGIN}/:path*`,
         permanent: true,
       },
-      {
-        source: "/:path*",
-        has: [{ type: "host", value: VERCEL_PRODUCTION_HOST }],
-        destination: `${CANONICAL_APP_ORIGIN}/:path*`,
-        permanent: true,
-      },
+      ...(onVercel ? primaryRoutes.map(source => ({
+        source,
+        destination: CANONICAL_APP_ORIGIN + source,
+        permanent: false,
+      })) : []),
       {
         source: "/sign-in/:path*",
         has: [{ type: "host", value: LEGACY_APP_HOST }],

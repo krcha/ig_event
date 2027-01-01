@@ -261,7 +261,13 @@ Moderation:
 
 Deployment:
 
-1. Production runs on the VPS as a Dockerized Next app.
+1. The primary site at `eventzeka.com` runs in Docker on the VPS. The
+   `main` branch also deploys the public app to `ig-event.vercel.app`.
+   Both use the same Convex service and shared-plan secret. Browser storage
+   for guest saves is separate per origin. Clerk sessions, admin pages,
+   video rendering and recovery jobs stay on the primary host. The Vercel
+   walking API sends validated coordinates to the primary walking service.
+   Run `npm run qa:framework-compat` to check the 300-second Hobby limit.
 2. Vercel Cron is intentionally disabled in `vercel.json`. The VPS uses
    [systemd timers](docs/vps-migration-2026-10-31.md#schedulers) for ingestion
    and following discovery.

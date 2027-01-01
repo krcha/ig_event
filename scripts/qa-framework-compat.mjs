@@ -103,13 +103,18 @@ function collectAppEntryFiles(directory) {
     if (entry.isDirectory()) {
       return collectAppEntryFiles(absolutePath);
     }
-    return /(?:page|route)\.tsx?$/.test(entry.name) ? [absolutePath] : [];
+    return /^(?:layout|page|route)\.[jt]sx?$/.test(entry.name) ? [absolutePath] : [];
   });
 }
 
 for (const absolutePath of collectAppEntryFiles(path.join(root, "app"))) {
   const relativePath = path.relative(root, absolutePath);
   const source = readFileSync(absolutePath, "utf8");
+  for (const [, value] of source.matchAll(/export\s+const\s+maxDuration\b\s*=\s*([^;\n]+)/g)) {
+    const duration = Number(value.trim().replaceAll("_", ""));
+    assert.ok(/^\d[\d_]*$/.test(value.trim()) && Number.isInteger(duration) && duration >= 1 && duration <= 300,
+      `${relativePath} must use a static maxDuration of 1–300 seconds on Vercel Hobby. Found ${value}.`);
+  }
   assert.doesNotMatch(
     source,
     /\bparams\s*:\s*\{/,

@@ -1,3 +1,4 @@
+import { getClerkPublishableKey } from "@/lib/utils/env";
 import { getLocale as getMetadataLocale } from "@/i18n/server";
 import type { Locale } from "@/i18n/config";
 import { formatPublicDate } from "@/lib/i18n/display";
@@ -151,7 +152,7 @@ export default async function DiscoverPage({ searchParams }: DiscoverPageProps) 
     possibleEventIds,
     refreshAt,
   } = await loadDiscoverEventsPage(selectedDate, requestedPage, city, view);
-  const authEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
+  const authEnabled = Boolean(getClerkPublishableKey());
 
   return (
     <>

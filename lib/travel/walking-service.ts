@@ -7,6 +7,8 @@ type Router = (path: string, signal: AbortSignal) => Promise<unknown>;
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 const failure = (status: number) => new Response(null, { status, headers });
 const maxSnap = 150;
+const maxResponseBytes = 3_000_000;
+const walkingOrigin = "https://eventzeka.com";
 
 function object(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -35,7 +37,7 @@ const query: Router = (path, signal) => new Promise((resolve, reject) => {
     }
     res.on("data", (chunk: Buffer) => {
       size += chunk.length;
-      if (size > 3_000_000) res.destroy(new Error("Oversized routing response"));
+      if (size > maxResponseBytes) res.destroy(new Error("Oversized routing response"));
       else chunks.push(chunk);
     });
     res.on("end", () => {
@@ -80,6 +82,46 @@ function project(input: Input, response: unknown) {
   return { path: first.geometry.coordinates };
 }
 
+// Vercel cannot resolve the private Docker peer. Send only the validated
+// coordinates to the VPS, which already projects the raw OSRM response.
+async function viaVps(input: Input, signal: AbortSignal) {
+  const points = input.points.map(pair => pair.map(value => Number(value.toFixed(5))));
+  const response = await fetch(walkingOrigin + "/api/travel/walking", {
+    method: "POST", cache: "no-store", credentials: "omit", redirect: "error", signal,
+    headers: { "Content-Type": "application/json", Origin: walkingOrigin },
+    body: JSON.stringify({ task: input.task, points }),
+  });
+  if (response.status !== 200 || !response.body ||
+      response.headers.get("content-type")?.split(";")[0] !== "application/json") {
+    void response.body?.cancel();
+    return failure(response.status === 429 || response.status === 503 ? response.status : 502);
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxResponseBytes) {
+      void reader.cancel();
+      return failure(502);
+    }
+    chunks.push(value);
+  }
+  let data: unknown;
+  try { data = JSON.parse(Buffer.concat(chunks, size).toString("utf8")); }
+  catch { return failure(502); }
+  if (!object(data)) return failure(502);
+  if (input.task === "path") {
+    return validLine(data.path) ? Response.json({ path: data.path }, { headers }) : failure(502);
+  }
+  const { distances, durations } = data;
+  return validCosts(distances, points.length) && validCosts(durations, points.length)
+    ? Response.json({ distances, durations }, { headers }) : failure(502);
+}
+
 export function walkingHandler(router: Router = query) {
   let active = 0;
   let minute = 0;
@@ -95,6 +137,11 @@ export function walkingHandler(router: Router = query) {
     active++;
     calls++;
     try {
+      if (router === query && process.env.VERCEL === "1") {
+        // Fail closed if the VPS hostname ever points back at this deployment.
+        if (new URL(request.url).origin === walkingOrigin) return failure(503);
+        return await viaVps(input, AbortSignal.any([request.signal, AbortSignal.timeout(8500)]));
+      }
       const points = input.points.map(pair => pair.map(value => value.toFixed(5)).join(",")).join(";");
       const path = input.task === "matrix"
         ? "/table/v1/foot/" + points + "?annotations=duration,distance&generate_hints=false"

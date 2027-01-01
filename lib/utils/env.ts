@@ -19,9 +19,15 @@ export function getClerkAuthorizedParties(): string[] | undefined {
   return values.length > 0 ? values : undefined;
 }
 
+// Clerk production sessions are bound to eventzeka.com. The Vercel frontend
+// uses the guest library and hands account navigation to that origin.
+export function getClerkPublishableKey(): string | undefined {
+  return process.env.VERCEL === "1" ? undefined : process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim();
+}
+
 export function hasClerkEnv(): boolean {
   return Boolean(
-    hasEnvValue("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY") &&
+    getClerkPublishableKey() &&
       hasEnvValue("CLERK_SECRET_KEY"),
   );
 }

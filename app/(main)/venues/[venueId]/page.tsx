@@ -1,3 +1,4 @@
+import { getClerkPublishableKey } from "@/lib/utils/env";
 import { resolveEventCity, venueWithCity } from "@/lib/events/event-city";
 import { getLocale as getMetadataLocale } from "@/i18n/server";
 import type { Locale } from "@/i18n/config";
@@ -175,7 +176,7 @@ export default async function VenuePage({ params }: VenuePageProps) {
     notFound();
   }
 
-  const authEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
+  const authEnabled = Boolean(getClerkPublishableKey());
   const profile = venueCard(venue._id, venue.instagramHandle);
   const instagramHref = getInstagramHref(venue);
   const handle = venue.instagramHandle.trim().replace(/^@+/, "");

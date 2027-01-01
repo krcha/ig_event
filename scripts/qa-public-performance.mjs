@@ -514,11 +514,6 @@ assert.match(
 );
 assert.match(
   nextConfigSource,
-  /const VERCEL_PRODUCTION_HOST = "ig-event\.vercel\.app";/,
-  "Next config should define the Vercel production alias host.",
-);
-assert.match(
-  nextConfigSource,
   /const WWW_APP_HOST = "www\.eventzeka\.com";/,
   "Next config should define the www alias host.",
 );
@@ -532,16 +527,28 @@ assert.match(
   /has:\s*\[\{ type: "host", value: WWW_APP_HOST \}\]/,
   "The www hostname should redirect before Clerk-backed application routes.",
 );
-assert.match(
-  nextConfigSource,
-  /has:\s*\[\{ type: "host", value: VERCEL_PRODUCTION_HOST \}\]/,
-  "Vercel production alias should redirect by Host header.",
-);
-assert.match(
-  nextConfigSource,
-  /destination: `\$\{CANONICAL_APP_ORIGIN\}\/:path\*`/,
-  "Vercel production alias should preserve the path on the canonical origin.",
-);
+{
+  const previous = process.env.VERCEL;
+  try {
+    process.env.VERCEL = "1";
+    const { default: hosted } = await import("../next.config.mjs");
+    const redirects = await hosted.redirects();
+    assert.ok(!redirects.some(rule => rule.source === "/:path*" &&
+      (!rule.has || rule.has.some(condition => condition.value === "ig-event.vercel.app"))),
+      "The public Vercel frontend must serve its own pages and API.");
+    for (const source of ["/sign-in/:path*", "/de/sign-up/:path*", "/admin/:path*",
+      "/api/social/stories/days/:date", "/api/social/reels/days/:date"]) {
+      assert.ok(redirects.some(rule => rule.source === source && !rule.has && !rule.permanent &&
+        rule.destination === "https://eventzeka.com" + source), source);
+    }
+    assert.ok((await hosted.headers()).some(rule => rule.source === "/:path*" &&
+      rule.headers.some(header => header.key === "X-Robots-Tag" && header.value.includes("noindex"))));
+    assert.deepEqual(JSON.parse(read("vercel.json")).crons, [], "Run scheduled ingestion only on the worker.");
+  } finally {
+    if (previous === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previous;
+  }
+}
 assert.match(
   nextConfigSource,
   /source: "\/sign-in\/:path\*",[\s\S]*?has: \[\{ type: "host", value: LEGACY_APP_HOST \}\],[\s\S]*?destination: `\$\{CANONICAL_APP_ORIGIN\}\/sign-in\/:path\*`/,

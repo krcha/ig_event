@@ -65,7 +65,7 @@ function ProfileLink({ alias }: { alias: string }) {
   </>;
 }
 
-export function GuestProfile({ unavailable = false }: { unavailable?: boolean }) {
+export function GuestProfile({ unavailable = false, accountOrigin = "" }: { unavailable?: boolean; accountOrigin?: string }) {
   const locale = useLocale();
   const t = (key: Parameters<typeof accountText>[1]) => accountText(locale, key);
   const copy = profileCopy(locale);
@@ -82,8 +82,8 @@ export function GuestProfile({ unavailable = false }: { unavailable?: boolean })
     {unavailable ? <p className={styles.intro}><PublicText text="Prijava trenutno nije dostupna" /></p> :
       <><p className={styles.intro}>{copy("welcome")}</p>
         <div className={styles.actions}>
-          <Link className={styles.primary} href={`${localizeHref("/sign-in", locale)}?redirect_url=${returnTo}`}>{t("auth.signIn")}</Link>
-          <Link className={styles.secondary} href={`${localizeHref("/sign-up", locale)}?redirect_url=${returnTo}`}>{t("auth.signUp")}</Link>
+          <Link className={styles.primary} href={`${accountOrigin}${localizeHref("/sign-in", locale)}?redirect_url=${returnTo}`}>{t("auth.signIn")}</Link>
+          <Link className={styles.secondary} href={`${accountOrigin}${localizeHref("/sign-up", locale)}?redirect_url=${returnTo}`}>{t("auth.signUp")}</Link>
         </div>
       </>}
     <h2 className={styles.guestSaved}><Bookmark size={18}/>{t("profile.savedEvents")}</h2>

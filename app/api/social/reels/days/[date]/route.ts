@@ -8,7 +8,7 @@ import { resolvePosterPublicationDate } from "@/lib/social/poster-directions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 600;
+export const maxDuration = 300;
 const getPublicEvent = "events:getPublicApprovedEvent" as unknown as FunctionReference<"query">;
 const failure = (message: string, status: number) => new Response(message, { status, headers: { "cache-control": "no-store", "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff" } });
 

@@ -1,3 +1,4 @@
+import { getClerkPublishableKey } from "@/lib/utils/env";
 import { getLocale as getMetadataLocale } from "@/i18n/server";
 import { type Locale } from "@/i18n/config";
 import { localizedMetadata, SITE_COPY } from "@/lib/i18n/seo";
@@ -211,7 +212,7 @@ export default async function VenueDirectoryPage({ searchParams }: VenuesPagePro
     totalPages,
   } = paginatePublicVenueDirectory(filteredVenues, requestedPage);
   const activeFilterCount = [selectedCategory, searchQuery].filter(Boolean).length;
-  const authEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
+  const authEnabled = Boolean(getClerkPublishableKey());
   const previousPageHref = buildPublicVenueDirectoryPageHref({
     category: selectedCategory,
     city: cityParam,

@@ -22,7 +22,7 @@ import {
 } from "@/lib/pipeline/run-instagram-ingestion";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 1_200;
+export const maxDuration = 300;
 
 const MAX_SELECTED_RECEIPTS = 3;
 const MAX_OPENAI_TRANSPORT_ATTEMPTS = 3;
@@ -120,6 +120,10 @@ async function readSelection(request: Request): Promise<{
 export async function POST(request: Request) {
   if (!isAuthorizedCronRequestHeader(request.headers.get("authorization"))) {
     return jsonError("Unauthorized recovery request.", 401);
+  }
+  // This one-off recovery claims durable receipts and can outlive a Hobby invocation.
+  if (process.env.VERCEL === "1") {
+    return jsonError("Run recovery on the ingestion worker.", 409);
   }
   const selection = await readSelection(request);
   if (!selection) {

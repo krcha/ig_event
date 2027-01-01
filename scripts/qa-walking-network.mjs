@@ -50,6 +50,58 @@ for (const fixture of [{code:"NoRoute"}, {...valid(), distances:[[null]]}, {...v
   assert.equal((await walkingHandler(async()=>fixture)(request(task))).status,502);
 }
 const old = globalThis.fetch;
+const oldVercel = process.env.VERCEL;
+try {
+  process.env.VERCEL = "1";
+  const bridge = walkingHandler();
+  const vercel = "https://ig-event.vercel.app";
+  const incoming = (body, source = vercel) => new Request(vercel + "/api/travel/walking", {
+    method: "POST", body: JSON.stringify(body),
+    headers: { host: "ig-event.vercel.app", origin: source, "Content-Type": "application/json",
+      cookie: "private", authorization: "private", "x-forwarded-for": "192.0.2.1" },
+  });
+  const forwarded = [];
+  globalThis.fetch = async (url, options) => {
+    forwarded.push({ url, options });
+    const upstream = new Request(url, options);
+    upstream.headers.set("host", new URL(url).host);
+    return api(upstream);
+  };
+  assert.equal((await bridge(incoming(task, "https://outside.test"))).status, 403);
+  assert.equal((await bridge(incoming({ ...task, token: "private" }))).status, 400);
+  assert.equal((await bridge(request(task))).status, 503, "Do not proxy back to the same deployment");
+  assert.equal(forwarded.length, 0);
+  const matrix = await bridge(incoming({ ...task, points: [[origin.longitude, origin.latitude], b, c] }));
+  assert.deepEqual(await matrix.json(), { distances: valid().distances, durations: valid().durations });
+  assert.match(matrix.headers.get("cache-control"), /no-store/);
+  const { url, options } = forwarded[0];
+  assert.equal(url, "https://eventzeka.com/api/travel/walking");
+  assert.deepEqual(options.headers, { "Content-Type": "application/json", Origin: "https://eventzeka.com" });
+  assert.deepEqual(JSON.parse(options.body), task);
+  assert.equal(options.method, "POST");
+  assert.equal(options.credentials, "omit");
+  assert.equal(options.redirect, "error");
+  assert.equal(options.cache, "no-store");
+  assert.ok(options.signal instanceof AbortSignal);
+  const path = await bridge(incoming({ ...task, task: "path" }));
+  assert.deepEqual(await path.json(), { path: [a, [20.4481,44.8132], b, c] });
+  for (const [response, status] of [
+    [Response.json({ distances: [], durations: [] }), 502],
+    [Response.json({ padding: "a".repeat(3_000_000) }), 502],
+    [new Response(null, { status: 429 }), 429],
+    [new Response(null, { status: 503 }), 503],
+    [new Response("html"), 502],
+  ]) {
+    globalThis.fetch = async () => response;
+    assert.equal((await bridge(incoming(task))).status, status);
+  }
+  globalThis.fetch = async () => { throw new Error("Unavailable"); };
+  assert.equal((await bridge(incoming(task))).status, 503);
+} finally {
+  globalThis.fetch = old;
+  if (oldVercel === undefined) delete process.env.VERCEL;
+  else process.env.VERCEL = oldVercel;
+}
 try {
   globalThis.fetch=async (url,opts)=>{
     assert.equal(url,"/api/travel/walking");

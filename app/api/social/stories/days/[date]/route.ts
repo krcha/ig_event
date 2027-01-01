@@ -7,7 +7,7 @@ import { reelVideoResponse, renderDailyAgendaVideo } from "@/lib/social/reel-vid
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 600;
+export const maxDuration = 300;
 
 const getPublicEvent = "events:getPublicApprovedEvent" as unknown as FunctionReference<"query">;
 type PublicEventRecord = DailyCarouselEvent & { status: "approved" };
