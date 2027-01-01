@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { requireViewerIdentity } from "./authz";
 import { publishedLibrary } from "./users";
@@ -62,36 +62,29 @@ export const people = query({
     term: v.string(),
     cursor: v.union(v.null(), v.string()),
   },
-  handler: async (ctx, { view, term, cursor }): Promise<PeoplePage> => {
+  returns: v.object({
+    people: v.array(v.object({
+      id: v.id("socialProfiles"), handle: v.string(), listed: v.boolean(),
+      following: v.boolean(), followsMe: v.boolean(),
+    })),
+    cursor: v.null(),
+  }),
+  handler: async (ctx, { view, term, cursor }) => {
     const me = await viewerProfile(ctx);
-    if (!me || term.length > 25) return { people: [], cursor: null };
-    const options = { numItems: 24, cursor };
-    const results = async () => {
-      if (view === "search") {
-        const prefix = cleanHandle(term);
-        if (!/^[a-z0-9_]{2,24}$/.test(prefix)) return null;
-        return ctx.db.query("socialProfiles")
-          .withIndex("by_listed_handle", q => q.eq("listed", true).gte("handle", prefix).lt("handle", prefix + "~"))
-          .paginate(options);
-      }
-      const refs = await (view === "followers"
-        ? ctx.db.query("userFollows").withIndex("by_to", q => q.eq("to", me._id))
-        : ctx.db.query("userFollows").withIndex("by_from", q => q.eq("from", me._id)))
-        .order("desc").paginate(options);
-      const page = await Promise.all(refs.page.map(row => ctx.db.get(view === "followers" ? row.from : row.to)));
-      return { ...refs, page };
-    };
-    const batch = await results();
-    if (!batch) return { people: [], cursor: null };
-    const contacts = batch.page.filter((row): row is Doc<"socialProfiles"> => Boolean(row && row._id !== me._id));
-    const people = await Promise.all(contacts.map(async person => ({
-      id: person._id,
-      handle: person.handle,
-      listed: person.listed,
-      following: view === "following" || Boolean(await edge(ctx, me._id, person._id)),
-      followsMe: view === "followers" || Boolean(await edge(ctx, person._id, me._id)),
-    })));
-    return { people, cursor: batch.isDone ? null : batch.continueCursor };
+    const empty = { people: [], cursor: null };
+    // A signed-in member may open one shared alias. Legacy directory and
+    // follower-list calls remain valid requests, but never enumerate members.
+    if (!me || view !== "search" || cursor !== null || term.length > 25) return empty;
+    const handle = cleanHandle(term);
+    if (!validHandle(handle) || handle === me.handle) return empty;
+    const person = await ctx.db.query("socialProfiles")
+      .withIndex("by_listed_handle", q => q.eq("listed", true).eq("handle", handle)).unique();
+    if (!person) return empty;
+    const [outgoing, incoming] = await Promise.all([edge(ctx, me._id, person._id), edge(ctx, person._id, me._id)]);
+    return { people: [{
+      id: person._id, handle: person.handle, listed: person.listed,
+      following: Boolean(outgoing), followsMe: Boolean(incoming),
+    }], cursor: null } satisfies PeoplePage;
   },
 });
 

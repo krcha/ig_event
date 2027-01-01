@@ -267,23 +267,42 @@ function SwipeDiscover({active,authEnabled,city,error,events,initialScope,select
           <option value="distance"><PublicText text="Udaljeno od mene" /></option>
         </LocalizedElement>
       </label>
-      <LocalizedElement as="button" aria-label={`${publicText(locale,"Event picks for the day")}: ${formatEventCount(locale,liked.length)}${selection.failedIds.length?`. ${publicText(locale,"Some events could not be saved.")}`:selection.saving?`. ${publicText(locale,"Saving…")}`:""}`} className={styles.count} disabled={locked} onClick={()=>setSummaryOpen(true)} type="button">{selection.failedIds.length?<Info aria-hidden="true" size={16}/>:selection.saving?<LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" size={16}/>:<Heart aria-hidden="true" size={16}/>}{liked.length}</LocalizedElement>
-      {scopedChoices.length>0?<LocalizedElement as="button" aria-label={`Ponovo biraj: ${scopeLabel}`} className={styles.reset} disabled={locked} onClick={()=>restartDialog.current?.showModal()} title={`Ponovo biraj: ${scopeLabel}`} type="button"><RotateCcw aria-hidden="true" size={16}/></LocalizedElement>:null}
+      <LocalizedElement as="button" aria-label={`${publicText(locale,"Event picks for the day")}: ${formatEventCount(locale,liked.length)}${selection.failedIds.length?`. ${publicText(locale,"Some events could not be saved.")}`:selection.saving?`. ${publicText(locale,"Saving…")}`:""}`} className={styles.count} disabled={locked} aria-pressed={showSummary} onClick={()=>setSummaryOpen(!summaryOpen)} type="button">{selection.failedIds.length?<Info aria-hidden="true" size={16}/>:selection.saving?<LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" size={16}/>:<Heart aria-hidden="true" size={16}/>}{liked.length}</LocalizedElement>
+      {!showSummary && scopedChoices.length>0?<LocalizedElement as="button" aria-label={`Ponovo biraj: ${scopeLabel}`} className={styles.reset} disabled={locked} onClick={()=>restartDialog.current?.showModal()} title={`Ponovo biraj: ${scopeLabel}`} type="button"><RotateCcw aria-hidden="true" size={16}/></LocalizedElement>:null}
     </div>
     {sort === "distance" && location.status === "error" ? <div className={styles.locationError} role="status"><span>{location.error}</span><button onClick={location.requestLocation} type="button"><PublicText text="Pokušaj ponovo" /></button></div> : null}
     <div className="flex items-start gap-2">
       <LocalizedElement as="div" aria-label="Kategorije događaja" className={cn(styles.categories, "min-w-0 flex-1")} ref={categories} role="group">
         {DISCOVER_SCOPES.map(category=><button aria-pressed={category===scope} className={styles.chip} data-category={category} disabled={locked} key={category} onClick={()=>switchScope(category)} type="button">{category!=="all"?<span aria-hidden="true" className={styles.dot} style={{backgroundColor:EVENT_CATEGORY_TONES[category].color}}/>:null}<PublicText text={labels[category]} /></button>)}
       </LocalizedElement>
-      <LiveDayIndicator date={selectedDate} compact />
+      {!showSummary && <LiveDayIndicator date={selectedDate} compact />}
     </div>
     {showSummary?<LocalizedElement as="section" aria-label="Izbor događaja za dan" className={styles.summary}>
-      <button className={styles.back} onClick={()=>completed?undo():setSummaryOpen(false)} type="button"><ArrowLeft aria-hidden="true" size={14}/>{completed?<><PublicText text={"Vrati poslednju · "}/>{scopeLabel}</>:<PublicText text={"Nastavi pregledanje"}/>}</button>
+      <div className={styles.summaryBar}>
+        <button className={styles.back} onClick={()=>completed?undo():setSummaryOpen(false)} type="button">
+          <ArrowLeft aria-hidden size={16} />
+          {completed ? <><PublicText text="Vrati poslednju · " />{scopeLabel}</> : <PublicText text="Nastavi pregledanje" />}
+        </button>
+        {scopedChoices.length > 0 && <button className={styles.restart} type="button" onClick={()=>restartDialog.current?.showModal()}>
+          <RotateCcw aria-hidden size={15} /><PublicText text="Ponovo biraj" />
+        </button>}
+      </div>
       {selectedDate === today && completed && <p className={styles.nextDay}><PublicText text="Novi izbor u 0:00" /></p>}
-      {liked.length > 0 ? identity.isSignedIn || sharedDate ? <div aria-live="polite" className={styles.saveStatus}>{waitingForSave?<LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" size={17}/>:selection.failedIds.length?<Info aria-hidden="true" size={17}/>:<Check aria-hidden="true" size={17}/>}<span><PublicText text={waitingForSave?"Čuvanje…":selection.failedIds.length?"Neki događaji nisu sačuvani.":selection.areSaved(liked.map(event=>event._id))?"Izbor je sačuvan.":"Izbor je završen."} /></span>{selection.failedIds.length?<button onClick={selection.retrySave} type="button"><PublicText text={"Pokušaj ponovo"} /></button>:waitingForSave?null:<Link href={`/saved?date=${sharedDate ?? selectedDate}`}><PublicText text={"Planner"} /></Link>}</div> : <div className={styles.callout}><p><PublicText text={"Izbor se čuva na ovom uređaju. Prijavi se da ga sinhronizuješ."} /></p><Link className="button-secondary" href={`/saved?date=${selectedDate}`}><PublicText text={"Planner"} /></Link>{authEnabled?<div><Link className="button-primary" href={`/sign-up?redirect_url=${encodeURIComponent(returnUrl)}`}><PublicText text={"Napravi nalog"} /></Link><Link className="button-secondary" href={`/sign-in?redirect_url=${encodeURIComponent(returnUrl)}`}><PublicText text={"Već imam nalog"} /></Link></div>:<p><PublicText text={"Prijava trenutno nije dostupna."} /></p>}</div>:null}
-      {scopedChoices.length?<div className={styles.summaryActions}>{completed?<button className="button-primary" onClick={undo} type="button"><Undo2 aria-hidden="true" size={14}/><PublicText text={"Vrati poslednju · "} /><PublicText text={labels[scope]} /></button>:<button className="button-primary" onClick={()=>setSummaryOpen(false)} type="button"><PublicText text={"Nastavi · još "} />{remaining.length}</button>}<button className="button-secondary" onClick={()=>restartDialog.current?.showModal()} type="button"><PublicText text={"Ponovo biraj · "} /><PublicText text={labels[scope]} /></button></div>:null}
+      {liked.length > 0 && <div aria-live="polite" className={styles.saveStatus}>
+        {waitingForSave ? <LoaderCircle aria-hidden className="motion-safe:animate-spin" size={17} />
+          : selection.failedIds.length ? <Info aria-hidden size={17} /> : <Check aria-hidden size={17} />}
+        <span><PublicText text={waitingForSave ? "Čuvanje…" : selection.failedIds.length ? "Neki događaji nisu sačuvani."
+          : selection.areSaved(liked.map(event=>event._id)) ? "Izbor je sačuvan." : "Izbor je završen."} /></span>
+        {selection.failedIds.length ? <button onClick={selection.retrySave} type="button"><PublicText text="Pokušaj ponovo" /></button>
+          : waitingForSave ? null : <Link href={`/saved?date=${sharedDate ?? selectedDate}`}><PublicText text="Planner" /></Link>}
+      </div>}
       <div className={styles.likedList}>{liked.map(event=><article className={styles.liked} key={event._id}><button className={styles.likedOpen} onClick={()=>setDetail(event)} type="button"><span className={styles.thumb}><ResponsiveEventImage alt="" className="object-cover" fill sizes="58px" src={imageUrl(event)} version={event.imageVersion}/></span><span><strong>{event.title}</strong><span>{event.venue}</span><span className={styles.likedTime}>{timeLabel(event,locale)}</span></span></button><LocalizedElement as="button" aria-label={`Ukloni iz izbora: ${event.title}`} className={styles.remove} disabled={selection.saving||selection.isEventPending(event._id)} onClick={()=>{setRemoveError(false);void selection.removeLike(selectedDate,event._id).then(success=>setRemoveError(!success));}} type="button"><X aria-hidden="true" size={15}/></LocalizedElement></article>)}</div>
       {!liked.length?<p className={styles.emptyCopy}><PublicText text={"Nijedan događaj nije izabran."} /></p>:null}
+      {liked.length > 0 && !identity.isSignedIn && !sharedDate && authEnabled && <div className={styles.callout}>
+        <p><PublicText text="Izbor se čuva na ovom uređaju. Prijavi se da ga sinhronizuješ." /></p>
+        <Link href={`/sign-in?redirect_url=${encodeURIComponent(returnUrl)}`}><PublicText text="Sign in" /></Link>
+        <Link href={`/sign-up?redirect_url=${encodeURIComponent(returnUrl)}`}><PublicText text="Napravi nalog" /></Link>
+      </div>}
       {removeError?<p className={styles.emptyCopy} role="alert"><PublicText text={"Događaj nije uklonjen. Pokušaj ponovo u Planeru."} /></p>:null}
     </LocalizedElement>:<LocalizedElement as="section" aria-label="Biraj događaje" className={styles.deck}>
       <div className={styles.progress}><LocalizedElement as="div" aria-label={`Pregledani događaji: ${scopeLabel}`} aria-valuemax={queue.length} aria-valuemin={0} aria-valuenow={activeCount} className={styles.progressTrack} role="progressbar"><div style={{width:queue.length?`${activeCount/queue.length*100}%`:"0%"}}/></LocalizedElement><span>{queue.length?`${Math.min(activeCount+1,queue.length)} / ${queue.length}`:"0 / 0"}</span></div>

@@ -4,10 +4,41 @@ import type { PublicEvent } from "./public-events";
 import type { CityFilter, SessionFilter } from "./event-city";
 import type { PublicVenueDirectoryItem } from "../venues/public-venue-pages";
 import { getOutingView } from "./outing-visibility.ts";
+import { resolveEventTimePresentation } from "./event-time-presentation.ts";
+import type { OpenNowEventState } from "../venues/venue-open-now";
 
 export const MAP_MIN_DATE = "2000-01-01";
 export const MAP_MAX_DATE = "2099-12-31";
 const mapNameCollator = new Intl.Collator("sr-Latn", { sensitivity: "base" });
+
+type MapTime = ReturnType<typeof resolveEventTimePresentation>;
+export type MapEvent = PublicEvent & { mapTime?: MapTime; popupTime?: MapTime };
+
+// Send the two localizable clock labels instead of a venue's full weekly
+// schedule. The list avoids inferred ends while filtering. The marker also
+// shows confirmed active venues' closing times. Keep sessions and bookmarks.
+export function projectMapEvent(event: PublicEvent, state?: OpenNowEventState): MapEvent {
+  const mapTime = resolveEventTimePresentation(event, { inferEnd: !state });
+  const popupTime = state === "active" && mapTime.kind === "event" && event.venueHours
+    ? resolveEventTimePresentation(event) : undefined;
+  const row: MapEvent = { ...event, mapTime };
+  if (popupTime?.inferredEnd) row.popupTime = popupTime;
+  delete row.venueHours;
+  delete row.venueAliases;
+  delete row.venueInstagramFollowerCount;
+  delete row.venueInstagramHandle;
+  delete row.venueCategory;
+  delete row.instagramPostUrl;
+  delete row.instagramPostId;
+  delete row.instagramHandle;
+  delete row.imageUrl;
+  delete row.imageStorageId;
+  delete row.sourceCaption;
+  delete row.timeEvidenceText;
+  delete row.timeConfidence;
+  delete row.timeSource;
+  return row;
+}
 
 export type EventMapLocation = {
   id: string;
@@ -16,7 +47,7 @@ export type EventMapLocation = {
   longitude: number;
   address: string | null;
   venueId: string | null;
-  events: PublicEvent[];
+  events: MapEvent[];
 };
 
 type CoordinatePair = { latitude: number; longitude: number };
@@ -151,12 +182,12 @@ function normalizeVenueLabel(value: string): string {
   return value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-export function buildEventMapData(events: readonly PublicEvent[]): {
+export function buildEventMapData(events: readonly MapEvent[]): {
   locations: EventMapLocation[];
-  unmappedEvents: PublicEvent[];
+  unmappedEvents: MapEvent[];
 } {
   const locationsById = new Map<string, EventMapLocation>();
-  const unmappedEvents: PublicEvent[] = [];
+  const unmappedEvents: MapEvent[] = [];
 
   for (const event of [...events].sort(compareEvents)) {
     const coordinates = validCoordinates(event.venueLatitude, event.venueLongitude);

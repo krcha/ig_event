@@ -293,9 +293,15 @@ async function loadVenueLookup(
     ...new Set(events.map((event) => event.venueId).filter(isRealVenueId)),
   ];
   const venues = await loadPublicVenueRecordsByIds(convex, venueIds);
-  const activeVenues = includeActiveVenueDirectory
-    ? ((await convex.query(listPublicActiveVenueFieldsQuery, { limit: 1000 })) as VenueRecord[])
-    : [];
+  if (!includeActiveVenueDirectory) {
+    // Calendar rows bind strictly by ID. No alias or handle fallback is used.
+    const venuesById = new Map(venues.map(venue => [venue._id, venue]));
+    return {
+      venuesById, publicVenueIds: new Set(venuesById.keys()),
+      canonicalVenueNamesByHandle: {}, venuesByHandle: new Map(), venuesByName: new Map(),
+    };
+  }
+  const activeVenues = (await convex.query(listPublicActiveVenueFieldsQuery, { limit: 1000 })) as VenueRecord[];
   const publicVenueIds = new Set(
     [...activeVenues, ...venues].map((venue) => venue._id),
   );
@@ -565,6 +571,22 @@ function getCachedPublicCalendarEventsWindow(
     publicEventsCache.delete(cacheKey);
     publicEventsCache.set(cacheKey, cached);
     return cached.promise;
+  }
+
+  // Map, Discover and Planner often follow the richer agenda read. The
+  // underlying date query is identical except for these two projection fields.
+  // Only reuse a completed read. Don't block on, or extend the TTL of, agenda.
+  if (!includeEventTaxonomy) {
+    const agenda = publicEventsCache.get(cacheKey + ":discovery");
+    if (agenda && Number.isFinite(agenda.expiresAt) && agenda.expiresAt > now) {
+      return agenda.promise.then(events => events.map(event => {
+        if (!event.eventTaxonomy && !event.performerGenreResearch) return event;
+        const plain = { ...event };
+        delete plain.eventTaxonomy;
+        delete plain.performerGenreResearch;
+        return plain;
+      }));
+    }
   }
 
   const promise = loadAllPublicCalendarEventsWindow(convex, fromDate, beforeDate, includeEventTaxonomy).catch((error) => {

@@ -9,9 +9,9 @@ const noSelection = () => {};
 export function EventMapLoading() {
   return (
     <LocalizedElement as="main" aria-busy="true" aria-label="Loading event map" className="app-page event-calendar-page gap-4">
-      <section className="hero-panel hidden px-4 py-5 sm:px-6 lg:block">
+      <div className="h-[46px] animate-pulse rounded-xl bg-muted lg:hidden" aria-hidden />
+      <section className="hidden lg:block">
         <div className="animate-pulse space-y-4">
-          <div className="h-4 w-24 rounded-full bg-muted" />
           <div className="h-9 w-60 rounded-2xl bg-muted" />
           <div className="h-16 rounded-[1rem] bg-muted" />
         </div>

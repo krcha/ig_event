@@ -53,6 +53,7 @@ const { EmailAuthCard } = compile("components/auth/email-auth-card.tsx", {
   "@/i18n/client": { useLocale: () => currentLocale },
   "@/i18n/config": localeConfig,
   "@/lib/i18n/account-messages": accountMessages,
+  "@/lib/i18n/privacy-title": compile("lib/i18n/privacy-title.ts", {}),
   "next/link": { __esModule: true, default: ({ children, ...props }) => createElement("a", props, children) },
   react: {
     useEffect: () => {},

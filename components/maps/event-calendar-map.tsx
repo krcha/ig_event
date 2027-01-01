@@ -10,7 +10,7 @@ import { formatPublicDate, formatEventCount } from "@/lib/i18n/display";
 import { publicText } from "@/lib/i18n/public-messages";
 
 
-import { LocalizedLink as Link } from "@/components/i18n/public-text";
+import { LocalizedLink as Link, useLocalizedRouter } from "@/components/i18n/public-text";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Clock3, MapPin, Navigation, Warehouse } from "lucide-react";
 import { EventLocationMap } from "@/components/maps/event-location-map";
@@ -24,7 +24,7 @@ import { getEventSessionLabel } from "@/lib/events/event-session";
 import { buildEventMapData, buildEventMapHref, MAP_MAX_DATE, MAP_MIN_DATE } from "@/lib/events/event-map";
 import { resolveEventTimePresentation } from "@/lib/events/event-time-presentation";
 import { addDaysToDateKey } from "@/lib/events/nightlife-date";
-import type { PublicEvent } from "@/lib/events/public-events";
+import type { MapEvent } from "@/lib/events/event-map";
 import { cn } from "@/lib/utils";
 import "./event-calendar-map.css";
 
@@ -34,7 +34,7 @@ type EventCalendarMapProps = {
   todayDate: string;
   days: readonly MapDay[];
   daysPromise?: Promise<readonly MapDay[] | null>;
-  events: PublicEvent[];
+  events: MapEvent[];
   possibleEventIds: string[];
   hoursMode: OutingMode;
   refreshAt: number | null;
@@ -65,8 +65,8 @@ function preserveDayFocus(event: KeyboardEvent<HTMLAnchorElement>, date: string)
   }
 }
 
-function MapEventRow({ event, openNowState }: { event: PublicEvent; openNowState?: OpenNowEventState }) {
-  const time = resolveEventTimePresentation(event, { inferEnd: !openNowState });
+function MapEventRow({ event, openNowState }: { event: MapEvent; openNowState?: OpenNowEventState }) {
+  const time = event.mapTime ?? resolveEventTimePresentation(event, { inferEnd: !openNowState });
   return (
     <article className="group relative flex items-start gap-3 rounded-xl px-3 py-3 hover:bg-foreground/[0.045]" data-event-map-event-id={event._id}>
       <Clock3 aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none text-primary" />
@@ -96,6 +96,7 @@ export function EventCalendarMap({ possibleEventIds, hoursMode, refreshAt, selec
   const locale = useLocale();
   const formatDate = (date: string, options: Intl.DateTimeFormatOptions) => formatPublicDate(locale, date, options);
   const params = useSearchParams();
+  const router = useLocalizedRouter();
   const city = useSelectedCity();
   const session = sessionSelection(params.get("session"), selectedDate);
   const mapHref = (date: string) => buildEventMapHref(date, { city, showAll: date === selectedDate && openNowActive });
@@ -131,22 +132,35 @@ export function EventCalendarMap({ possibleEventIds, hoursMode, refreshAt, selec
 
   return (
     <main className="app-page event-calendar-page gap-4" data-event-map-open-now-active={openNowActive ? "true" : "false"} data-event-map-hours={hoursMode}>
-      <h1 className="sr-only lg:hidden"><PublicText text={"Event map"} /></h1>
-      <section className="hero-panel hidden px-4 py-5 sm:px-6 sm:py-6 lg:block">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="min-w-0">
-            <p className="section-kicker flex items-center gap-2"><MapPin aria-hidden="true" className="h-3.5 w-3.5 text-primary" />{cityLabel(city, locale) || <PublicText text={"Event map"} />}</p>
-            <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl"><PublicText text={"Find your next stop."} /></h1>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground"><PublicText text={"Pick a day. See what's happening and where to go."} /></p>
-          </div>
-          <Link className="button-secondary min-h-10 gap-2 px-4 py-0 text-sm" href="/venues/directory" prefetch={false}>
-            <Warehouse aria-hidden="true" className="h-4 w-4" /><PublicText text={"Venue directory"} /><ArrowRight aria-hidden="true" className="h-4 w-4" />
+      <h1 className="sr-only lg:hidden"><PublicText text="Event map" /></h1>
+      <div className="event-map-mobile-row lg:hidden">
+        <LocalizedElement as="nav" aria-label="Choose a map date" className="event-map-day">
+          <Link aria-label="Previous day" href={mapHref(addDaysToDateKey(selectedDate, -1))} prefetch={false} scroll={false}>
+            <ChevronLeft aria-hidden size={19} />
           </Link>
-        </div>
-      </section>
-
-      <LocalizedElement as="section" aria-label="Choose an event date" className="glass-panel hidden min-w-0 p-3 sm:p-4 lg:block">
+          <label>
+            <CalendarDays aria-hidden size={16} />
+            <span>{selectedDate === todayDate ? <PublicText text="Today" /> : formatDate(selectedDate, { weekday: "short" })} · {formatDate(selectedDate, { day: "numeric", month: "short" })}</span>
+            <LocalizedElement as="input" id="event-map-mobile-date" aria-label="Choose date" type="date"
+              key={selectedDate} defaultValue={selectedDate} max={MAP_MAX_DATE} min={MAP_MIN_DATE}
+              onInput={event => {
+                const field = event.currentTarget;
+                if (field.value && field.validity.valid && field.value !== selectedDate) {
+                  router.push(mapHref(field.value), { scroll: false });
+                }
+              }} />
+          </label>
+          <Link aria-label="Next day" href={mapHref(addDaysToDateKey(selectedDate, 1))} prefetch={false} scroll={false}>
+            <ChevronRight aria-hidden size={19} />
+          </Link>
+        </LocalizedElement>
+        <Link className="event-map-directory" aria-label="Venue directory" href="/venues/directory" prefetch={false}>
+          <Warehouse aria-hidden size={17} /><span><PublicText text="Places" /></span>
+        </Link>
+      </div>
+      <LocalizedElement as="section" aria-label="Choose an event date" className="hidden min-w-0 lg:block">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight"><PublicText text="Event map" />{cityLabel(city, locale) && <> · {cityLabel(city, locale)}</>}</h1>
           <div className="flex items-center gap-2">
             <Link aria-label="Previous week" className="button-secondary min-h-10 w-10 p-0" href={mapHref(addDaysToDateKey(selectedDate, -7))} onKeyDown={(event) => preserveDayFocus(event, addDaysToDateKey(selectedDate, -7))} prefetch={false} scroll={false}>
               <ChevronLeft aria-hidden="true" className="h-4 w-4" />
@@ -164,6 +178,9 @@ export function EventCalendarMap({ possibleEventIds, hoursMode, refreshAt, selec
               <input className="min-h-10 min-w-0 max-w-36 rounded-xl border border-border bg-background/80 px-2 text-xs text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:max-w-40" defaultValue={selectedDate} id="event-map-date" key={selectedDate} max={MAP_MAX_DATE} min={MAP_MIN_DATE} name="date" type="date" required />
               <LocalizedElement as="button" aria-label="Go to selected date" className="button-secondary min-h-10 w-10 p-0" type="submit"><ArrowRight aria-hidden="true" className="h-4 w-4" /></LocalizedElement>
             </LocalizedElement>
+            <Link className="button-secondary min-h-10 gap-2 px-4 py-0 text-sm" href="/venues/directory" prefetch={false}>
+              <Warehouse aria-hidden size={16} /><PublicText text="Venue directory" />
+            </Link>
           </div>
         </div>
         <LocalizedElement as="nav" aria-label="Event days" className="grid grid-cols-7 gap-1.5 sm:gap-2">
@@ -171,10 +188,10 @@ export function EventCalendarMap({ possibleEventIds, hoursMode, refreshAt, selec
             const selected = day.date === selectedDate;
             const eventCount = selected ? visibleEvents.length : day.eventCount;
             return (
-              <Link aria-current={selected ? "date" : undefined} aria-describedby={`event-map-count-${day.date}`} aria-label={`${formatDate(day.date, { weekday: "long", day: "numeric", month: "long" })}${selected && openNowActive ? ` ${publicText(locale, "Open now")}` : ""}${openNowActive ? `; ${publicText(locale, "Show all events for this day")}` : ""}`} className={cn("flex min-w-0 flex-col items-center rounded-xl border px-1 py-3 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary", selected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-foreground/[0.02] hover:border-primary/40 hover:bg-foreground/[0.05]")} href={mapHref(day.date)} key={day.date} onKeyDown={(event) => preserveDayFocus(event, day.date)} prefetch={false} ref={selected ? selectedDayRef : undefined} scroll={false}>
+              <Link aria-current={selected ? "date" : undefined} aria-describedby={`event-map-count-${day.date}`} aria-label={`${formatDate(day.date, { weekday: "long", day: "numeric", month: "long" })}${selected && openNowActive ? ` ${publicText(locale, "Open now")}` : ""}${openNowActive ? `; ${publicText(locale, "Show all events for this day")}` : ""}`} className={cn("flex min-w-0 flex-col items-center rounded-xl border px-1 py-2 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary", selected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-foreground/[0.02] hover:border-primary/40 hover:bg-foreground/[0.05]")} href={mapHref(day.date)} key={day.date} onKeyDown={(event) => preserveDayFocus(event, day.date)} prefetch={false} ref={selected ? selectedDayRef : undefined} scroll={false}>
                 <span className={cn("text-[10px] font-semibold uppercase tracking-wider sm:text-xs", !selected && "text-muted-foreground")}>{formatDate(day.date, { weekday: "short" })}</span>
-                <span className="mt-1 text-xl font-semibold leading-7 sm:text-2xl">{formatDate(day.date, { day: "numeric" })}</span>
-                <span id={`event-map-count-${day.date}`} className={cn("mt-1 text-[10px] sm:text-xs", !selected && "text-muted-foreground")}>
+                <span className="text-xl font-semibold leading-6">{formatDate(day.date, { day: "numeric" })}</span>
+                <span id={`event-map-count-${day.date}`} className={cn("text-[10px] sm:text-xs", !selected && "text-muted-foreground")}>
                   <Suspense fallback={<LoadingDayCount />}><DayCount city={city} date={day.date} initialCount={eventCount} daysPromise={selected ? undefined : daysPromise} /></Suspense>
                 </span>
               </Link>
@@ -200,23 +217,10 @@ export function EventCalendarMap({ possibleEventIds, hoursMode, refreshAt, selec
             onSelectLocation={selectFromMap}
             selectedLocationId={selectedLocationId}
           />
-          <LocalizedElement as="section" aria-label="Choose a map date" className="absolute inset-x-3 top-3 z-[600] hidden items-center gap-2 rounded-2xl border border-border bg-card/95 p-2 shadow-lg md:flex lg:hidden">
-            <LocalizedElement as="a" aria-label="Previous day" className="button-secondary min-h-10 w-10 flex-none p-0" href={mapHref(addDaysToDateKey(selectedDate, -1))}>
-              <ChevronLeft aria-hidden="true" className="h-4 w-4" />
-            </LocalizedElement>
-            <LocalizedElement as="form" action="/map" className="flex min-w-0 flex-1 items-center gap-2">
-              {city !== "belgrade" ? <input type="hidden" name="city" value={city} /> : null}
-              <label className="sr-only" htmlFor="event-map-mobile-date"><PublicText text={"Choose date"} /></label>
-              <input className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-background px-2 text-sm text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" defaultValue={selectedDate} id="event-map-mobile-date" key={selectedDate} max={MAP_MAX_DATE} min={MAP_MIN_DATE} name="date" onChange={(event) => { if (event.currentTarget.validity.valid) event.currentTarget.form?.requestSubmit(); }} type="date" required />
-            </LocalizedElement>
-            <LocalizedElement as="a" aria-label="Next day" className="button-secondary min-h-10 w-10 flex-none p-0" href={mapHref(addDaysToDateKey(selectedDate, 1))}>
-              <ChevronRight aria-hidden="true" className="h-4 w-4" />
-            </LocalizedElement>
-          </LocalizedElement>
         </div>
         <LocalizedElement as="section" aria-label={`Events for ${fullDateLabel}`} className="glass-panel hidden min-w-0 overflow-hidden lg:flex lg:max-h-[622px] lg:flex-col">
           <div className="hidden border-b border-border px-4 py-4 lg:block">
-            <p className="section-kicker"><PublicText text={"The lineup"} /></p>
+            <p className="font-semibold"><PublicText text={"The lineup"} /></p>
             <p className="mt-1 text-xs leading-5 text-muted-foreground"><PublicText text={"Tap a pin or a venue to explore its events."} /></p>
           </div>
           <div className="min-h-0 space-y-3 p-3 lg:overflow-y-auto">

@@ -1,5 +1,6 @@
 "use client";
 
+import { allowsAnalytics } from "@/lib/analytics/consent";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { cleanLabel, isPublicAnalyticsPath } from "@/lib/analytics/model";
@@ -47,11 +48,13 @@ export function VisitorTracker() {
   const lastPage = useRef("");
   useEffect(() => {
     if (!isPublicAnalyticsPath(path)) { lastPage.current = ""; return; }
-    if (navigator.doNotTrack === "1" || (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl) return;
+    if (!allowsAnalytics()) return;
     const send = (kind: "pageview" | "click", target = "") => {
+      if (!allowsAnalytics()) return;
       try {
         void fetch("/api/analytics", {
           method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
+          credentials: "omit", referrerPolicy: "no-referrer",
           body: JSON.stringify({ ...identity(search), eventId: crypto.randomUUID(), kind, path, target }),
         }).catch(() => {});
       } catch {}

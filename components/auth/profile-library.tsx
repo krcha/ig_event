@@ -18,24 +18,26 @@ import type { ProfileEvent, ProfileVenue } from "@/lib/user-library/people";
 import { profileCopy } from "./profile-copy";
 import styles from "./profile.module.css";
 
-export function EventRows({ events }: { events: ProfileEvent[] }) {
+export function EventRows({ events, gallery = false }: { events: ProfileEvent[]; gallery?: boolean }) {
   const locale = useLocale();
-  return <ul>{[...events].sort(orderByTime).map(row => {
+  return <ul className={gallery ? styles.gallery : undefined}>{[...events].sort(orderByTime).map(row => {
     const time = row.timeStatus === "unknown" ? undefined : row.displayTimeLabel ?? getDisplayEventTime(row.time);
+    // The grid shows the start only. The full range is available in the post.
+    const label = gallery ? time?.replace(/^(\d{1,2}:\d{2})[–-]\d{1,2}:\d{2}$/, "$1") : time;
     return <li key={row._id} className={styles.row}>
       <EventPostButton className={styles.item} snapshot={row} eventId={row._id} title={row.title} date={row.date} venue={row.venue}
         venueId={row.venueId} venueLatitude={row.venueLatitude ?? undefined} venueLongitude={row.venueLongitude ?? undefined} time={time}>
         <span className={styles.poster}>
           <Bookmark size={20} aria-hidden />
-          <ResponsiveEventImage alt="" fill sizes="56px" maxWidth={192} src={"/api/discover/images/" + encodeURIComponent(row._id)}
+          <ResponsiveEventImage alt="" fill sizes={gallery ? "(max-width: 704px) 32vw, 216px" : "56px"} maxWidth={gallery ? 384 : 192} src={"/api/discover/images/" + encodeURIComponent(row._id)}
             onError={event => { event.currentTarget.hidden = true; }} />
         </span>
         <span className={styles.description}>
-          <time dateTime={row.date}>{formatPublicDate(locale, row.date, { weekday: "short", day: "numeric", month: "short" })}{time && " · " + time}</time>
-          <strong>{row.title}</strong><span>{row.venue}</span>
+          <time dateTime={row.date}>{formatPublicDate(locale, row.date, { weekday: gallery ? undefined : "short", day: "numeric", month: "short" })}{label && " · " + label}</time>
+          {gallery ? <><strong>{row.venue}</strong><span>{row.title}</span></> : <><strong>{row.title}</strong><span>{row.venue}</span></>}
         </span>
       </EventPostButton>
-      <SaveEventButton variant="icon" eventId={row._id} eventTitle={row.title} event={row} />
+      {!gallery && <SaveEventButton variant="icon" eventId={row._id} eventTitle={row.title} event={row} />}
     </li>;
   })}</ul>;
 }
@@ -51,7 +53,7 @@ export function VenueRows({ venues }: { venues: ProfileVenue[] }) {
   </li>)}</ul>;
 }
 
-export function MyLibrary({ venues = false }: { venues?: boolean }) {
+export function MyLibrary({ venues = false, gallery = false }: { venues?: boolean; gallery?: boolean }) {
   const locale = useLocale();
   const t = profileCopy(locale);
   const p = planCopy(locale);
@@ -73,11 +75,11 @@ export function MyLibrary({ venues = false }: { venues?: boolean }) {
       {!venues && <p>{p.emptyEventsBody}</p>}
       <Link className={styles.link} href={venues ? "/venues/directory" : "/"}>{venues ? p.browseVenues : p.browse} <ChevronRight size={16} /></Link>
     </div> : venues ? <VenueRows venues={places} /> : <>
-      <div className={styles.section}><h2>{t("upcoming")}</h2>
-        <Link className={styles.link} href="/saved">{t("planner")} <ChevronRight size={16} /></Link></div>
+      {!gallery && <div className={styles.section}><h2>{t("upcoming")}</h2>
+        <Link className={styles.link} href="/saved">{t("planner")} <ChevronRight size={16} /></Link></div>}
       {groups.map(day => <a key={day.token} className={styles.group} href={dayHref(locale,day)}>
         <Users aria-hidden size={18}/>{p.together} · {formatPublicDate(locale, day.date, { month:"short", day:"numeric" })}<ChevronRight size={16}/></a>)}
-      <EventRows events={events} />
+      <EventRows events={events} gallery={gallery} />
     </>}
   </>;
 }

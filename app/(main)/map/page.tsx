@@ -7,6 +7,7 @@ import { EventMapLoading } from "@/components/maps/event-map-loading";
 import {
   attachReviewedEventMapAddresses,
   getEventMapView,
+  projectMapEvent,
 } from "@/lib/events/event-map";
 import {
   addDaysToDateKey,
@@ -91,7 +92,8 @@ async function EventMapResults(view: ReturnType<typeof getEventMapView>) {
       eventCount: date === selectedDate ? selectedDayEvents.length : undefined,
     };
   });
-  const events = attachReviewedEventMapAddresses(selectedDayEvents, reviewedLocations.venues);
+  const events = attachReviewedEventMapAddresses(selectedDayEvents, reviewedLocations.venues)
+    .map(event => projectMapEvent(event, openNowStates.get(event._id)));
 
   return (
     <EventCalendarMap

@@ -1,4 +1,4 @@
-.main { width:100%; max-width:502px; margin:0 auto; padding:8px 10px 12px; }
+.main { overflow-x:clip; width:100%; max-width:502px; margin:0 auto; padding:8px 10px 12px; }
 .deck { position:relative; min-width:0; }
 .summary { padding-bottom:calc(100px + env(safe-area-inset-bottom)); }
 .session { display:flex; align-items:center; gap:8px; margin-bottom:4px; }
@@ -86,15 +86,18 @@
 .empty>svg { color:var(--primary); }
 .empty h2 { margin:0; font-size:22px; line-height:26px; letter-spacing:-.04em; }
 .empty p,.emptyCopy { color:var(--muted-foreground); font-size:12px; line-height:19px; text-align:center; }
-.back { display:flex; align-items:center; gap:5px; margin-bottom:12px; padding:8px 0; color:var(--muted-foreground); font-size:12px; }
-.summaryActions { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-bottom:20px; }
-.summaryActions button,.callout a { min-height:40px; gap:6px; padding:8px 12px; border-radius:12px; font-size:12px; }
-.saveStatus { display:flex; align-items:center; gap:8px; padding:12px; margin-bottom:12px; border:1px solid color-mix(in srgb,var(--primary) 20%,transparent); border-radius:14px; background:color-mix(in srgb,var(--primary) 6%,var(--card)); color:var(--primary); font-size:12px; }
+.summaryBar { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:0 2px 8px; }
+.back,.restart,.saveStatus a,.saveStatus button,.callout a { display:inline-flex; align-items:center; gap:6px; min-height:44px; font-size:13px; font-weight:600; }
+.back { text-align:start; }
+.back svg,.restart svg,.saveStatus svg { flex:none; }
+.restart { color:var(--muted-foreground); }
+.count[aria-pressed=true] { background:var(--primary); color:var(--primary-foreground); }
+.saveStatus { display:flex; align-items:center; gap:8px; padding:2px 12px; margin-bottom:12px; border:1px solid color-mix(in srgb,var(--primary) 20%,transparent); border-radius:14px; background:color-mix(in srgb,var(--primary) 6%,var(--card)); color:var(--primary); font-size:12px; }
 .saveStatus>span { flex:1; }
 .saveStatus a,.saveStatus button { font-weight:600; }
-.callout { padding:14px; margin-bottom:14px; border:1px solid var(--border); border-radius:16px; background:var(--card); }
-.callout p { margin:0 0 10px; font-size:13px; }
-.callout>div { display:flex; flex-wrap:wrap; gap:8px; }
+.callout { padding:16px 4px; color:var(--muted-foreground); }
+.callout p { font-size:13px; line-height:1.5; }
+.callout a { margin-inline-end:18px; color:var(--primary); text-decoration:underline; text-underline-offset:3px; }
 .likedList { display:grid; gap:9px; }
 .liked { display:flex; align-items:center; gap:10px; padding:9px; border:1px solid var(--border); border-radius:18px; background:linear-gradient(100deg,color-mix(in srgb,var(--primary) 6%,var(--card)),var(--card) 65%); animation:resultIn 300ms ease both; }
 .likedOpen { display:flex; min-width:0; flex:1; gap:12px; align-items:center; text-align:left; }

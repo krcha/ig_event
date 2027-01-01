@@ -10,6 +10,8 @@ import ts from "typescript";
 import * as config from "../i18n/config.ts";
 import * as appearance from "../lib/appearance.ts";
 import * as account from "../lib/i18n/account-messages.ts";
+import * as city from "../lib/events/event-city.ts";
+import { privacyTitle } from "../lib/i18n/privacy-title.ts";
 import * as people from "../lib/user-library/people.ts";
 import * as planner from "../lib/user-library/plan-copy.ts";
 import { profileCopy } from "../components/auth/profile-copy.ts";
@@ -28,6 +30,10 @@ const imports = {
   "@/components/navigation/page-back-link": { PageBackLink: () => null },
   "@/components/providers/taste-provider": { TasteReset: () => null },
   "@/lib/appearance": appearance,
+  "@/lib/i18n/privacy-title": { privacyTitle },
+  "@/lib/events/event-city": city,
+  "@/components/providers/city-provider": { useCityPreference: () => ({ city: "belgrade" }) },
+  "@/components/navigation/use-programme-cities": { useProgrammeCities: () => ["belgrade", "novi-sad"] },
   "@/lib/i18n/account-messages": account,
   "@/lib/user-library/people": people,
   "@/lib/user-library/plan-copy": planner,
@@ -47,6 +53,7 @@ function load(name) {
   } });
   return component;
 }
+imports["@/components/navigation/city-switcher"] = load("navigation/city-switcher");
 imports["@/components/theme/appearance-choice"] = load("theme/appearance-choice");
 imports["./profile-people"] = load("auth/profile-people");
 const { ProfileBar, ProfileSettings } = load("auth/profile-settings");
@@ -55,13 +62,18 @@ const member = { owner: "owner", email: "fixture@example.test", profile: { liste
 for (language of config.LOCALES) {
   const t = profileCopy(language);
   const bar = renderToStaticMarkup(jsx.jsx(ProfileBar, {}));
-  assert.ok(bar.includes(t("settings")) && bar.includes("data-appearance-choice"));
+  assert.ok(bar.includes(t("settings")) && !bar.includes("data-appearance-choice") && !bar.includes("data-city-preference"));
   const guest = render({});
   const accountSettings = render({ member });
   for (const html of [guest, accountSettings]) {
     assert.match(html, /<dialog [^>]*data-profile-settings/);
     assert.ok(html.includes(config.localizeHref("/install#install-guide-title", language)));
-    assert.deepEqual([...html.matchAll(/<input[^>]*type="radio"[^>]*value="([^"]+)"/g)].map(m => m[1]), appearance.THEME_MODES);
+    assert.ok(html.includes(config.localizeHref("/privacy", language)));
+    assert.equal(html.match(/data-city-preference/g)?.length, 1);
+    assert.ok(html.includes(city.cities.belgrade[language]));
+    const theme = html.match(/<select data-appearance-choice[^>]*>(.*?)<\/select>/g) ?? [];
+    assert.equal(theme.length, 1);
+    assert.deepEqual([...theme[0].matchAll(/<option value="([^"]+)"/g)].map(m => m[1]), appearance.THEME_MODES);
     assert.ok(html.includes("07:00–19:00"));
     assert.ok(html.includes(t("language")) && html.includes(config.LOCALE_NAMES[language]));
   }

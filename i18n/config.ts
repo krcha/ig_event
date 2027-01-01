@@ -61,7 +61,7 @@ export function stripLocalePrefix(pathname: string): string {
 }
 
 export function isPublicPagePath(pathname: string): boolean {
-  return /^\/(?:$|discover\/?$|next(?:\/event\/[^/]+)?\/?$|map\/?$|saved\/?$|plan\/?$|you\/?$|install\/?$|calendar\/?$|events(?:\/[^/]+)?\/?$|venues(?:\/[^/]+)?\/?$|sign-in(?:\/.*)?$|sign-up(?:\/.*)?$)/u.test(pathname);
+  return /^\/(?:$|discover\/?$|next(?:\/event\/[^/]+)?\/?$|map\/?$|saved\/?$|plan\/?$|you\/?$|privacy\/?$|install\/?$|calendar\/?$|events(?:\/[^/]+)?\/?$|venues(?:\/[^/]+)?\/?$|sign-in(?:\/.*)?$|sign-up(?:\/.*)?$)/u.test(pathname);
 }
 
 export function localizeHref(href: string, locale: Locale): string {

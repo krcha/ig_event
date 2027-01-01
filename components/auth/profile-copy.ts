@@ -1,18 +1,26 @@
 import { LOCALES, type Locale } from "@/i18n/config";
 
 const phrases = {
+  welcome: ["Sačuvaj događaje na svim uređajima i prati omiljena mesta.", "Keep your events on all devices and follow favourite places.", "Сохраняйте события на всех устройствах и следите за любимыми местами.", "Speichere Events auf allen Geräten und folge deinen Lieblingsorten.", "Retrouve tes événements sur tous tes appareils et suis tes lieux préférés.", "Guarda eventos en todos tus dispositivos y sigue tus lugares favoritos.", "Salva gli eventi su tutti i dispositivi e segui i tuoi luoghi preferiti."],
+  photo: ["Izaberi sliku", "Choose photo", "Выбрать фото", "Foto wählen", "Choisir une photo", "Elegir foto", "Scegli una foto"],
+  removePhoto: ["Ukloni sliku", "Remove photo", "Убрать фото", "Foto entfernen", "Retirer la photo", "Eliminar foto", "Rimuovi foto"],
+  imageError: ["Izaberi JPG, PNG ili WebP do 10 MB.", "Choose a JPG, PNG or WebP up to 10 MB.", "Выберите JPG, PNG или WebP до 10 МБ.", "Wähle JPG, PNG oder WebP bis 10 MB.", "Choisis une image JPG, PNG ou WebP de 10 Mo maximum.", "Elige JPG, PNG o WebP de hasta 10 MB.", "Scegli JPG, PNG o WebP fino a 10 MB."],
+  bio: ["O meni", "Bio", "Обо мне", "Über mich", "À propos de moi", "Sobre mí", "Su di me"],
+  onlyMe: ["Slika i opis su samo na tvom nalogu.", "Your photo and bio stay on your account.", "Фото и описание видны только вам.", "Foto und Text siehst nur du.", "Ta photo et ta bio restent sur ton compte.", "Solo tú ves tu foto y tu biografía.", "Solo tu vedi foto e biografia."],
+  saveError: ["Nisu sve izmene sačuvane. Pokušaj ponovo.", "Some changes didn’t save. Try again.", "Не все изменения сохранились. Повторите попытку.", "Nicht alle Änderungen gespeichert. Versuch es erneut.", "Certaines modifications ont échoué. Réessaie.", "No se guardaron todos los cambios. Inténtalo de nuevo.", "Alcune modifiche non sono state salvate. Riprova."],
+  link: ["Kopiraj link profila", "Copy profile link", "Скопировать ссылку на профиль", "Profillink kopieren", "Copier le lien du profil", "Copiar enlace del perfil", "Copia link del profilo"],
+  copied: ["Link je kopiran", "Link copied", "Ссылка скопирована", "Link kopiert", "Lien copié", "Enlace copiado", "Link copiato"],
+  missing: ["Profil nije dostupan.", "Profile unavailable.", "Профиль недоступен.", "Profil nicht verfügbar.", "Profil indisponible.", "Perfil no disponible.", "Profilo non disponibile."],
   profile: ["Moj profil", "My profile", "Мой профиль", "Mein Profil", "Mon profil", "Mi perfil", "Il mio profilo"],
   guest: ["Gost", "Guest", "Гость", "Gast", "Invité", "Invitado", "Ospite"],
   saved: ["Sačuvano", "Saved", "Сохранено", "Gemerkt", "Enregistrés", "Guardados", "Salvati"],
   venues: ["Mesta", "Places", "Места", "Orte", "Lieux", "Lugares", "Luoghi"],
-  people: ["Ljudi", "People", "Люди", "Leute", "Membres", "Personas", "Persone"],
   followers: ["Pratioci", "Followers", "Подписчики", "Follower", "Abonnés", "Seguidores", "Follower"],
   following: ["Pratim", "Following", "Подписки", "Gefolgt", "Abonnements", "Siguiendo", "Seguiti"],
   follow: ["Prati", "Follow", "Подписаться", "Folgen", "Suivre", "Seguir", "Segui"],
   unfollow: ["Otprati", "Unfollow", "Отписаться", "Entfolgen", "Ne plus suivre", "Dejar de seguir", "Non seguire"],
   back: ["Nazad", "Back", "Назад", "Zurück", "Retour", "Volver", "Indietro"],
   mutual: ["Pratite se", "Mutuals", "Взаимно", "Gegenseitig", "Réciproque", "Mutuo", "Reciproco"],
-  search: ["Pronađi ljude", "Find people", "Найти людей", "Leute finden", "Rechercher", "Buscar personas", "Cerca persone"],
   edit: ["Uredi profil", "Edit profile", "Изменить профиль", "Profil bearbeiten", "Modifier le profil", "Editar perfil", "Modifica profilo"],
   alias: ["Korisničko ime", "Username", "Имя пользователя", "Benutzername", "Nom d’utilisateur", "Usuario", "Nome utente"],
   invalid: ["Unesi 3–24 znaka (a–z, 0–9, _).", "Use 3–24 characters (a–z, 0–9, _).", "Введите 3–24 символа (a–z, 0–9, _).", "3–24 Zeichen (a–z, 0–9, _).", "3 à 24 caractères (a–z, 0–9, _).", "Usa 3–24 caracteres (a–z, 0–9, _).", "Usa 3–24 caratteri (a–z, 0–9, _)."],
@@ -23,9 +31,7 @@ const phrases = {
   shareVenues: ["Mesta koja pratim", "Places I follow", "Мои места", "Orte, denen ich folge", "Lieux suivis", "Lugares que sigo", "Luoghi che seguo"],
   shareEvents: ["Događaji koje lično sačuvam", "Events I save myself", "Мои сохранённые события", "Von mir gespeicherte Events", "Mes événements enregistrés", "Eventos que guardo yo", "Eventi che salvo io"],
   enable: ["Izaberi korisničko ime i uključi vidljivost da biste mogli da se pratite.", "Choose a username and enable discovery to follow each other.", "Выберите имя и включите видимость для подписок.", "Wähle einen Namen und erlaube anderen, dich zu finden.", "Choisis ton pseudo et rends ton profil visible pour suivre des membres.", "Elige tu usuario y activa la visibilidad para seguir a otros.", "Scegli uno username e attiva la visibilità per seguire altre persone."],
-  hint: ["Unesi bar dva znaka korisničkog imena.", "Enter at least two characters of a username.", "Введите хотя бы два символа имени.", "Mindestens zwei Zeichen eingeben.", "Saisis au moins deux caractères du pseudo.", "Escribe al menos dos caracteres del usuario.", "Inserisci almeno due caratteri del nome utente."],
   private: ["Ovaj profil ne deli liste.", "This profile has no public lists.", "У этого профиля нет открытых списков.", "Keine öffentlichen Listen.", "Ce profil ne partage aucune liste.", "Este perfil no comparte listas.", "Questo profilo non condivide liste."],
-  more: ["Prikaži još", "Show more", "Показать ещё", "Mehr anzeigen", "Voir plus", "Mostrar más", "Mostra altro"],
   save: ["Sačuvaj", "Save", "Сохранить", "Speichern", "Enregistrer", "Guardar", "Salva"],
   failed: ["Ne možemo da učitamo podatke.", "Couldn’t load data.", "Не удалось загрузить данные.", "Laden fehlgeschlagen.", "Chargement impossible.", "Error al cargar los datos.", "Dati non disponibili."],
   upcoming: ["Uskoro", "Upcoming", "Предстоящие", "Demnächst", "À venir", "Próximos", "In arrivo"],
@@ -34,7 +40,6 @@ const phrases = {
   signOutFailed: ["Odjava nije uspela. Pokušaj ponovo.", "Couldn’t sign out. Try again.", "Не удалось выйти. Повторите попытку.", "Abmeldung fehlgeschlagen. Versuch es erneut.", "Échec de la déconnexion. Réessaie.", "No se pudo cerrar la sesión. Inténtalo de nuevo.", "Disconnessione non riuscita. Riprova."],
   settings: ["Podešavanja", "Settings", "Настройки", "Einstellungen", "Réglages", "Ajustes", "Impostazioni"],
   planner: ["Planer", "Planner", "Планер", "Planer", "Planning", "Planificador", "Agenda"],
-  welcome: ["Prijavi se da pratiš ljude i mesta i da ti događaji budu dostupni na svim uređajima.", "Sign in to follow people and places and keep your events on all devices.", "Войдите, чтобы подписываться на людей и места и видеть события на всех устройствах.", "Melde dich an, um Leuten und Orten zu folgen und Events zu synchronisieren.", "Connecte-toi pour suivre des membres et des lieux et synchroniser tes événements.", "Inicia sesión para seguir a personas y lugares y sincronizar tus eventos.", "Accedi per seguire persone e luoghi e sincronizzare i tuoi eventi."],
 } satisfies Record<string, [string,string,string,string,string,string,string]>;
 
 export const profileCopy = (locale: Locale) => (key: keyof typeof phrases) => phrases[key][LOCALES.indexOf(locale)];

@@ -1,12 +1,11 @@
 @media (max-width: 1023px) {
   .event-calendar-page {
     position: fixed;
-    top: calc(3.5rem + env(safe-area-inset-top));
+    top: calc(3.875rem + env(safe-area-inset-top));
     right: 0.75rem;
     /* Keep the attribution clear of the raised navigation compass. */
     bottom: calc(6.5rem + env(safe-area-inset-bottom));
     left: 0.75rem;
-    display: block;
     width: auto;
     min-height: 0;
     max-width: none;
@@ -27,4 +26,32 @@
     bottom: 1rem;
     left: 1.25rem;
   }
+}
+
+@media (max-width: 1023px) {
+  .event-calendar-page {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px;
+  }
+  .event-map-mobile-row, .event-map-day, .event-map-day a, .event-map-day label, .event-map-directory {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+  }
+  .event-map-mobile-row { gap: 8px; font-size: 14px; font-weight: 600; }
+  .event-map-day { flex: 1; }
+  .event-map-day, .event-map-directory { background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+  .event-map-directory { gap: 7px; padding-inline: 12px; min-height: 46px; }
+  .event-map-day a { width: 44px; height: 44px; flex: none; }
+  .event-map-day svg, .event-map-directory svg { color: var(--primary); flex: none; }
+  .event-map-day label { position: relative; flex: 1; height: 44px; gap: 8px; font-variant-numeric: tabular-nums; }
+  .event-map-day label span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .event-map-day input { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; opacity: 0; font-size: 16px; }
+  .event-map-day input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .event-map-day label:focus-within { outline: 2px solid var(--detail); outline-offset: -2px; border-radius: 8px; }
+}
+@media (max-width: 359px) {
+  .event-map-directory span { display: none; }
 }

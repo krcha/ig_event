@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { viewPlan } from "../components/saved/view-plan.ts";
 import { LOCALES } from "../i18n/config.ts";
 import { addDaysToDateKey, getPublicTodayKey } from "../lib/events/public-date.ts";
 import {
@@ -12,6 +13,14 @@ const stale = addDaysToDateKey(today, -8);
 const id = n => n.toString(36).padStart(32, "0");
 const token = "Ab_-" + "x".repeat(39);
 const snapshot = { date, ids: [id(3), id(2)] };
+
+// The default link never opts the owner into sharing future saves.
+assert.deepEqual(viewPlan(date, snapshot.ids), snapshot);
+const day = { token: "e".repeat(43), date };
+assert.equal(viewPlan(date, snapshot.ids, day), null);
+assert.equal(viewPlan(date, snapshot.ids, { ...day, plan: { viewToken: day.token } }), null);
+assert.deepEqual(viewPlan(date, snapshot.ids, { ...day, plan: { viewToken: token } }), { token });
+assert.equal(viewPlan(date, []), null);
 
 // Only public IDs or one selected credential belong in the URL fragment.
 for (const locale of LOCALES) {

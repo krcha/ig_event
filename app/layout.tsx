@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { ClerkProvider } from "@clerk/nextjs";
 import { CityProvider } from "@/components/providers/city-provider";
-import { getProgrammeCities, getSelectedCity, requestProgrammeMonth } from "@/lib/events/selected-city-server";
+import { getSelectedCity } from "@/lib/events/selected-city-server";
 import type { CityFilter } from "@/lib/events/event-city";
 import { AppToolbar } from "@/components/navigation/app-toolbar";
 import { NavigationFeedback } from "@/components/navigation/navigation-feedback";
@@ -96,11 +96,6 @@ const clerkAppearance = {
   },
 };
 
-async function ProgrammeToolbar() {
-  const month = await requestProgrammeMonth();
-  return <AppToolbar programme={{ month, cities: await getProgrammeCities(month) }} />;
-}
-
 function AppDocument({
   initialCity,
   authEnabled = false,
@@ -118,14 +113,12 @@ function AppDocument({
         <Suspense fallback={null}>
           <NavigationFeedback />
           <VisitorTracker />
+          <AppToolbar />
         </Suspense>
-        <Suspense fallback={<AppToolbar />}>
-          <ProgrammeToolbar />
+        {children}
+        <Suspense fallback={null}>
+          <InstallPrompt />
         </Suspense>
-          {children}
-          <Suspense fallback={null}>
-            <InstallPrompt />
-          </Suspense>
       </div>
     </CityProvider>
   );

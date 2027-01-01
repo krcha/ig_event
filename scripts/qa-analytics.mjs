@@ -8,6 +8,7 @@ import { getAnalyticsOwnerId, isAnalyticsOwner } from "../lib/analytics/access.t
 import { bucketKey, cleanPath, getAnalyticsRange, localDay, localMidnight } from "../lib/analytics/model.ts";
 import { cleanup, readPage, record, recordTravel, report, travelReport } from "../convex/analytics.ts";
 import * as travelMetrics from "../lib/analytics/travel-metrics.ts";
+import * as consent from "../lib/analytics/consent.ts";
 import * as localeConfig from "../i18n/config.ts";
 
 const require = createRequire(import.meta.url);
@@ -101,7 +102,7 @@ try {
     }
     const tracker = compile("components/analytics/visitor-tracker.tsx", {
       "next/navigation": {}, "@/lib/analytics/model": await import("../lib/analytics/model.ts"),
-      "@/i18n/config": localeConfig,
+      "@/i18n/config": localeConfig, "@/lib/analytics/consent": consent,
     }, "\nexport { identity as qaIdentity };\n");
     const first = tracker.qaIdentity(new URLSearchParams("utm_medium=social"));
     const second = tracker.qaIdentity(new URLSearchParams("utm_source=internal-navigation"));
@@ -143,7 +144,7 @@ try {
       const localizedTracker = compile("components/analytics/visitor-tracker.tsx", {
         "next/navigation": { usePathname: () => `${prefix}/discover`, useSearchParams: () => new URLSearchParams("q=private") },
         "@/lib/analytics/model": await import("../lib/analytics/model.ts"),
-        "@/i18n/config": localeConfig,
+        "@/i18n/config": localeConfig, "@/lib/analytics/consent": consent,
         react: { useRef: (current) => ({ current }), useEffect: (callback) => { cleanupCallbacks.push(callback()); } },
       });
       localizedTracker.VisitorTracker();
@@ -158,6 +159,11 @@ try {
       assert.equal(sent.length, beforePrivate);
       click({ target: new AnalyticsAnchor("https://www.instagram.com/eventzeka/") });
       assert.equal(sent.at(-1).target, "www.instagram.com/eventzeka/");
+      const beforeOptOut = sent.length;
+      consent.setAnalytics(false);
+      click({ target: new AnalyticsAnchor("https://eventzeka.com/map") });
+      assert.equal(sent.length, beforeOptOut);
+      consent.setAnalytics(true);
       cleanupCallbacks.forEach((callback) => callback?.());
       assert.equal(listeners.size, 0);
     }

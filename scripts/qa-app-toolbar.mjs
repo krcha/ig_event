@@ -54,16 +54,18 @@ assert.notEqual(
   "Desktop header source should be separable from the mobile bottom navigation.",
 );
 
+assert.doesNotMatch(source, /CitySwitcher|useProgrammeCities|AppearanceChoice/);
+assert.doesNotMatch(readFileSync("app/layout.tsx", "utf8"), /getProgrammeCities|ProgrammeToolbar/);
 const desktopHeaderSource = source.slice(desktopHeaderStart, mobileNavStart);
 
 assert.ok(
-  mobileTopbarSource.includes("<CitySwitcher availableCities={availableCities}><EventZekaBrand compact /></CitySwitcher>") &&
+  mobileTopbarSource.includes("<EventZekaBrand compact />") &&
     brandSource.includes("Event Zeka") &&
     brandSource.includes("EventZekaMark"),
   "Mobile top header should render the Event Zeka name and rabbit mark.",
 );
 assert.ok(
-  desktopHeaderSource.includes("<CitySwitcher availableCities={availableCities}><EventZekaBrand showTagline /></CitySwitcher>") &&
+  desktopHeaderSource.includes("<EventZekaBrand showTagline />") &&
     brandSource.includes("Belgrade, happening now"),
   "Desktop header should render the Event Zeka lockup and tagline.",
 );

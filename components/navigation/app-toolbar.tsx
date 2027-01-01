@@ -18,8 +18,6 @@ import {
 } from "lucide-react";
 import { EventZekaBrand } from "@/components/brand/event-zeka-brand";
 import { ProfileAvatarLink } from "@/components/navigation/profile-avatar-link";
-import { useProgrammeCities, type ProgrammeCities } from "@/components/navigation/use-programme-cities";
-import { CitySwitcher } from "@/components/navigation/city-switcher";
 import { useSelectedCity } from "@/components/providers/city-provider";
 import { sessionSelection } from "@/lib/events/event-city";
 import { getNightlifeDefaultDateKey } from "@/lib/events/nightlife-date";
@@ -127,7 +125,6 @@ function isAuthRoute(pathname: string): boolean {
 }
 
 type AppToolbarProps = {
-  programme?: ProgrammeCities;
   showAdminNavigation?: boolean;
 };
 
@@ -152,8 +149,7 @@ function InstagramFollowLink({ compact = false }: { compact?: boolean }) {
   );
 }
 
-export function AppToolbar({ showAdminNavigation = false, programme }: AppToolbarProps) {
-  const availableCities = useProgrammeCities(programme);
+export function AppToolbar({ showAdminNavigation = false }: AppToolbarProps) {
   const locale = useLocale();
   const visiblePathname = usePathname();
   const pathname = stripLocalePrefix(visiblePathname);
@@ -263,13 +259,9 @@ export function AppToolbar({ showAdminNavigation = false, programme }: AppToolba
       <div className={cn("mobile-topbar", mobileHeaderScrolls && "mobile-topbar-scrolling")}>
         <div className="app-mobile-header">
           <div className="flex items-center justify-between gap-3">
-            {showLocaleSwitcher ? (
-              <CitySwitcher availableCities={availableCities}><EventZekaBrand compact /></CitySwitcher>
-            ) : (
-              <Link aria-label={accountText(locale, "nav.homeA11y")} className="inline-flex min-w-0" href={cityHref("/")}>
-                <EventZekaBrand compact />
-              </Link>
-            )}
+            <Link aria-label={accountText(locale, "nav.homeA11y")} className="inline-flex min-h-11 items-center min-w-0" href={cityHref("/")} prefetch={false}>
+              <EventZekaBrand compact />
+            </Link>
             <div className="flex shrink-0 items-center gap-1">
               <InstagramFollowLink compact />
               {showLocaleSwitcher ? <LanguageSwitcher /> : null}
@@ -288,13 +280,9 @@ export function AppToolbar({ showAdminNavigation = false, programme }: AppToolba
         <div className="app-header-width">
           <div className="app-desktop-panel">
             <div className="app-header-row">
-              {showLocaleSwitcher ? (
-                <CitySwitcher availableCities={availableCities}><EventZekaBrand showTagline /></CitySwitcher>
-              ) : (
-                <Link aria-label={accountText(locale, "nav.homeA11y")} className="inline-flex w-fit" href={cityHref("/")}>
-                  <EventZekaBrand showTagline />
-                </Link>
-              )}
+              <Link aria-label={accountText(locale, "nav.homeA11y")} className="inline-flex min-h-11 items-center w-fit" href={cityHref("/")} prefetch={false}>
+                <EventZekaBrand showTagline />
+              </Link>
               <div className="app-header-controls">
                 <nav
                   aria-label={accountText(locale, "nav.global")}

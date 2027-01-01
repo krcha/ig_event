@@ -8,6 +8,7 @@ import { getEmailSignInError, getEmailSignInStep } from "@/lib/auth/email-sign-i
 import { getSafeRedirectPath } from "@/lib/auth/safe-redirect";
 import { useLocale } from "@/i18n/client";
 import { localizeHref, LOCALE_LANGUAGE_TAGS } from "@/i18n/config";
+import { privacyTitle } from "@/lib/i18n/privacy-title";
 import { accountText } from "@/lib/i18n/account-messages";
 
 const AUTH_COMPLETE_REDIRECT_PATH = "/";
@@ -636,6 +637,10 @@ export function EmailAuthCard({ mode }: EmailAuthCardProps) {
           </p>
         </div>
       </section>
+      <Link href={localizeHref("/privacy", locale)} prefetch={false}
+        className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+        {privacyTitle[locale]}
+      </Link>
       <Link
         className="inline-flex min-h-11 items-center justify-center text-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
         href={localizeHref("/", locale)}

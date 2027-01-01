@@ -11,7 +11,10 @@ import {
   enrichEventMapCoordinates,
   getEventMapView,
   normalizeMapDateKey,
+  projectMapEvent,
 } from "../lib/events/event-map.ts";
+import { resolveEventTimePresentation } from "../lib/events/event-time-presentation.ts";
+import { guestEventSnapshot } from "../lib/user-library/guest-saved-events.ts";
 
 import { getOutingView, selectOutingEvents } from "../lib/events/outing-visibility.ts";
 
@@ -302,6 +305,17 @@ const openNowEvents = [
   makeEvent({ _id: "future", date: "2026-10-18", time: "22:00", venueHours: overnightHours }),
   makeEvent({ _id: "unknown-hours", date: "2026-10-16", time: "TBD" }),
 ];
+for (const event of openNowEvents) {
+  const original = structuredClone(event);
+  for (const state of [undefined, "active", "possible"]) {
+    const row = projectMapEvent(event, state);
+    assert.deepEqual(row.mapTime, resolveEventTimePresentation(event, { inferEnd: !state }));
+    assert.deepEqual(row.popupTime ?? row.mapTime, resolveEventTimePresentation(event, { inferEnd: state !== "possible" }));
+    assert.deepEqual(guestEventSnapshot(row), guestEventSnapshot(event));
+    assert.ok(!Object.hasOwn(row, "venueHours") && !Object.hasOwn(row, "instagramPostUrl"));
+  }
+  assert.deepEqual(event, original);
+}
 function mapNow(events, instant) {
   return selectOutingEvents(events, getEventMapView(Date.parse(instant), undefined, "now")).events;
 }

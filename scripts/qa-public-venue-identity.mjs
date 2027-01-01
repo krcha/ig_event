@@ -7,7 +7,7 @@ import {
   loadPublicCalendarEventsWindow,
   loadPublicEventsWindowPage,
 } from "../lib/events/public-events.ts";
-import { loadPublicVenuePage, venuePostGallery } from "../lib/venues/public-venue-pages.ts";
+import { loadPublicDirectoryCards, loadPublicVenuePage, venuePostGallery } from "../lib/venues/public-venue-pages.ts";
 import { matchesPublicEventNameArtistOrVenue } from "../lib/events/public-event-search.ts";
 import {
   buildPublicEventVenueFilterOptions,
@@ -119,6 +119,7 @@ let transportEvents = structuredClone(originalFixtures);
 let transportVenues = [zappa, barka, branchOne, branchTwo, removedLocationVenue, partialLocationVenue];
 const originalVenueFixtures = structuredClone(transportVenues);
 const queries = [];
+let directoryFails = false;
 const originalQuery = ConvexHttpClient.prototype.query;
 const originalFetch = globalThis.fetch;
 const originalUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
@@ -138,7 +139,9 @@ ConvexHttpClient.prototype.query = async function query(name, args) {
     return {
       continueCursor: String(offset + page.length),
       isDone: offset + page.length >= windowEvents.length,
-      page: structuredClone(page),
+      page: structuredClone(args.includeEventTaxonomy ? page.map(event => ({
+        ...event, eventTaxonomy: { genres: ["jazz"] }, performerGenreResearch: { sources: [] },
+      })) : page),
     };
   }
   if (name === "venues:listPublicVenueFieldsByIds") {
@@ -147,6 +150,10 @@ ConvexHttpClient.prototype.query = async function query(name, args) {
   }
   if (name === "venues:listPublicActiveVenueFields") {
     return structuredClone(transportVenues);
+  }
+  if (name === "venues:listPublicVenueFields") {
+    if (directoryFails) throw Error("Unavailable");
+    return [{ ...zappa, hoursJson: "raw weekly data" }];
   }
   if (name === "venues:getPublicVenuePage") {
     return {
@@ -253,6 +260,43 @@ try {
   const calendar = await loadPublicCalendarEventsWindow({ fromDate: "2026-10-01", beforeDate: "2026-11-01" });
   assert.equal(calendar.error, undefined);
   assert.deepEqual(calendar.events, page.events, "Calendar and public list must project the same venue identities.");
+  {
+    const shortWindow = { fromDate: "2026-09-30", beforeDate: "2026-11-01" };
+    const rich = await loadPublicCalendarEventsWindow({ ...shortWindow, includeEventTaxonomy: true });
+    assert.ok(rich.events.every(event => event.eventTaxonomy && event.performerGenreResearch));
+    const prior = queries.length;
+    const plain = await loadPublicCalendarEventsWindow(shortWindow);
+    assert.equal(queries.length, prior, "Map can use the fresh agenda snapshot for identical bounds.");
+    assert.deepEqual(plain, calendar);
+    assert.ok(rich.events.every(event => event.eventTaxonomy && event.performerGenreResearch));
+    const now = Date.now;
+    try {
+      const start = now();
+      Date.now = () => start + 60_001;
+      assert.deepEqual(await loadPublicCalendarEventsWindow(shortWindow), calendar);
+      assert.ok(queries.length > prior, "Reading a plain projection must never renew its source's TTL.");
+    } finally { Date.now = now; }
+  }
+  {
+    const prior = queries.length;
+    const [first, second] = await Promise.all([loadPublicDirectoryCards(), loadPublicDirectoryCards()]);
+    assert.equal(queries.length, prior + 1, "The public venue index shares one read while loading.");
+    assert.deepEqual(first, second);
+    assert.equal(first[0].name, zappa.name);
+    assert.equal(first[0].hoursJson, undefined);
+    await loadPublicDirectoryCards();
+    assert.equal(queries.length, prior + 1);
+    const now = Date.now;
+    try {
+      const start = now();
+      Date.now = () => start + 30_001;
+      directoryFails = true;
+      await assert.rejects(loadPublicDirectoryCards(), /Failed to load/);
+      directoryFails = false;
+      assert.deepEqual(await loadPublicDirectoryCards(), first);
+      assert.equal(queries.length, prior + 3, "Expired or failed reads must not mask a retry.");
+    } finally { Date.now = now; }
+  }
   const venuePage = await loadPublicVenuePage(zappa._id, { today: "2026-10-01" });
   assert.equal(venuePage.error, undefined);
   assert.equal(queries.at(-1).name, "scrapedPosts:listPublicRecentPostsByHandle");

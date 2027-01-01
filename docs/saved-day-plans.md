@@ -86,3 +86,11 @@ Daily collection keeps its existing provider budget and time window.
 
 Run npm run qa:day-plan, npm run qa:plan-events, npm run qa:shared-plans and
 npm run qa:manual-daily-source. The release suite also runs these checks.
+
+## Sharing from the planner
+
+The first choice shares a view. For personal plans it captures just the date and
+public event IDs in a link fragment. Later saves remain private. For active
+group plans it uses the separate view credential, showing updates without
+check-ins. Editing, voting and seeing active check-ins require the edit link.
+A profile link contains only an opted-in alias and never a plan credential.

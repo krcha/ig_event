@@ -1,7 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
-import Image from "next/image";
+import { Check, Globe2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useLocale } from "@/i18n/client";
@@ -11,7 +10,6 @@ import { accountText } from "@/lib/i18n/account-messages";
 const LANGUAGE_OPTIONS = LOCALES.map(locale => ({
   locale,
   label: LOCALE_NAMES[locale],
-  flag: locale === "sr" ? "rs" : locale === "en" ? "gb" : locale,
 }));
 
 export function LanguageSwitcher() {
@@ -71,7 +69,8 @@ export function LanguageSwitcher() {
         title={current.label}
         type="button"
       >
-        <Image alt="" aria-hidden="true" className="h-[18px] w-6 rounded-[2px] object-cover" data-language-flag={current.flag} height={18} src={`/flags/${current.flag}.svg`} unoptimized width={24} />
+        <Globe2 size={16} aria-hidden />
+        <span aria-hidden className="ml-1 text-xs font-semibold uppercase">{locale}</span>
       </button>
       {isOpen ? (
         <div className="absolute right-0 top-full z-[90] mt-1 max-h-[calc(100dvh-5rem)] min-w-48 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card p-2 shadow-[0_12px_30px_-10px_rgba(0,0,0,0.6)]">
@@ -98,7 +97,6 @@ export function LanguageSwitcher() {
               ref={element => { options.current[index] = element; }}
             >
               <span className="flex items-center gap-3">
-                <Image alt="" aria-hidden="true" className="h-[18px] w-6 rounded-[2px] object-cover" height={18} src={`/flags/${option.flag}.svg`} unoptimized width={24} />
                 {option.label}
               </span>
               {option.locale === locale ? <Check aria-hidden="true" className="h-4 w-4" /> : null}

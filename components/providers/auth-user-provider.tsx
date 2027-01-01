@@ -27,6 +27,7 @@ export function AuthUserProvider({ children }: { children: React.ReactNode }) {
   const { isLoaded: isAuthLoaded, isSignedIn, userId } = useAuth();
   const { isLoaded: isUserLoaded, user } = useUser();
 
+  const imageUrl = user?.hasImage && user.id === userId ? user.imageUrl : null;
   const value = useMemo<AuthUserContextValue>(() => {
     const email = user?.primaryEmailAddress?.emailAddress ?? null;
     const name = user?.fullName ?? user?.username ?? email ?? null;
@@ -34,12 +35,12 @@ export function AuthUserProvider({ children }: { children: React.ReactNode }) {
     return {
       clerkUserId: userId ?? null,
       email,
-      imageUrl: user?.imageUrl ?? null,
+      imageUrl,
       isLoaded: isAuthLoaded && isUserLoaded,
       isSignedIn: isSignedIn === true,
       name,
     };
-  }, [isAuthLoaded, isSignedIn, isUserLoaded, user, userId]);
+  }, [isAuthLoaded, isSignedIn, isUserLoaded, user, userId, imageUrl]);
 
   return <AuthUserContext.Provider value={value}>{children}</AuthUserContext.Provider>;
 }

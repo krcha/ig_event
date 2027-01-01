@@ -26,10 +26,10 @@ Guests save locally. The existing sign-in and library flow synchronizes guest ch
 - Preserve ingestion and moderation semantics: genuine, unique, source-supported events can be approved automatically; extraction confidence alone does not block approval. Exclude non-events and duplicates, retain actual calendar dates, and resolve source contradictions without inventing facts.
 - Keep duplicate merging conservative and operator outcomes explicit.
 - Preserve original Instagram image/caption/source context and the existing expandable post and Save behavior.
-- Appearance follows the device by default. The settings panel includes language, interests and appearance. Members can edit their username and visibility there. The theme shortcut on the guest or member profile can also stay in light or dark mode or use daylight hours from 07:00 to 19:00 in device time.
+- Appearance follows the device by default. Only Profile settings offers a theme choice, alongside the city (Belgrade by default), language, interests and /privacy. Light, dark and daylight hours from 07:00 to 19:00 in device time are available. Members can edit their private avatar and bio, username and visibility there.
 - Planer can resume an outing on this device. Team check-ins are voluntary, visible only through an edit invitation, and expire three hours after the latest manual check-in. The team sees no device coordinates.
 - Discover switches to the next selection at midnight in Europe/Belgrade. Today's view applies opening hours automatically. Other dates show the selected day's programme. The calendar and map retain their overnight schedule.
-- People choose a username to join search and follow one another. Venue follows and upcoming personal saves each require separate sharing consent. A hidden profile shares neither list.
+- New profiles are private. A member can opt into sharing their exact username with another member via a link. No directory or prefix search is available. Venue follows and upcoming personal saves each require separate sharing consent. A hidden profile shares neither list.
 - The walking planner accepts a preferred first stop, can return to automatic ordering and keeps the remaining stops aligned with the selected order and timed programme.
 - Open now describes venue operating hours; it does not establish that an event has started. Preserve uncertainty and inferred-time labels.
 - Events sorting covers time, popularity, venue name and distance. Sort the complete matching set stably before virtualization, using Serbian Latin comparison.

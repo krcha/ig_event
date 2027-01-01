@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { Download, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
@@ -31,7 +30,7 @@ function hasProtectedInteraction(): boolean {
   return Boolean(
     (focused instanceof HTMLElement && (focused.isContentEditable
       || /^(INPUT|TEXTAREA|SELECT)$/.test(focused.tagName)))
-    || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"], [data-calendar-event-preview-row][data-expanded="true"], [data-calendar-event-post]')
+    || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"], [aria-haspopup][aria-expanded="true"], [data-compass-phase], [data-discover-feed], [data-calendar-event-preview-row][data-expanded="true"], [data-calendar-event-post]')
     || document.body.style.overflow === "hidden",
   );
 }
@@ -43,7 +42,8 @@ export function InstallPrompt() {
   const [isOpen, setIsOpen] = useState(false);
   const [bottomOffset, setBottomOffset] = useState<number | null>(null);
   const [announcement, setAnnouncement] = useState("");
-  const context = useRef({ pathname });
+  const eligible = isInstallPromptRoute(pathname);
+  const visit = useRef<{ day?: string; shown: boolean }>({ shown: false });
   const prompt = useRef<HTMLElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
 
@@ -61,20 +61,22 @@ export function InstallPrompt() {
   }, [isOpen, dismiss]);
 
   useLayoutEffect(() => {
-    context.current = { pathname };
-    if (!isInstallPromptRoute(pathname)) setIsOpen(false);
-  }, [pathname]);
+    if (eligible) return;
+    setIsOpen(false);
+    setAnnouncement("");
+  }, [eligible]);
 
   useEffect(() => {
-    const entryDay = getInstallDayKey();
-    let hasShown = readLastShownDay() === entryDay;
+    const entryDay = visit.current.day ??= getInstallDayKey();
+    if (!eligible) return;
+    let hasShown = visit.current.shown || readLastShownDay() === entryDay;
     if (hasShown || isStandalone()) return;
 
     let disposed = false;
     let activeMs = 0;
     let hasBrowsed = false;
     let pointerDown = false;
-    let lastScrollAt = -Infinity;
+    let lastInteractionAt = -Infinity;
     let lastTick = performance.now();
     let claimInFlight = false;
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -85,24 +87,25 @@ export function InstallPrompt() {
     }
 
     function canShow(): boolean {
-      return !disposed && shouldShowInstallPrompt({
+      if (disposed || !hasBrowsed || pointerDown || performance.now() - lastInteractionAt < 1500) return false;
+      return shouldShowInstallPrompt({
         entryDay,
         currentDay: getInstallDayKey(),
         lastShownDay: readLastShownDay(),
         activeMs,
         hasBrowsed,
         isVisible: document.visibilityState === "visible",
-        isBlocked: hasProtectedInteraction()
-          || pointerDown || performance.now() - lastScrollAt < 500,
+        isBlocked: hasProtectedInteraction(),
         isStandalone: isStandalone(),
         hasShown,
-        pathname: context.current.pathname,
+        pathname,
       });
     }
 
     function reveal() {
       if (!canShow()) return;
       hasShown = true;
+      visit.current.shown = true;
       try { window.localStorage.setItem(INSTALL_PROMPT_STORAGE_KEY, entryDay); }
       catch {}
       previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -130,9 +133,9 @@ export function InstallPrompt() {
     function browse(event: Event) {
       hasBrowsed = true;
       if (event.type === "pointerdown") pointerDown = true;
-      if (event.type === "scroll") lastScrollAt = performance.now();
+      lastInteractionAt = performance.now();
     }
-    function endPointer() { pointerDown = false; }
+    function endPointer() { pointerDown = false; lastInteractionAt = performance.now(); }
     function visibilityChanged() {
       lastTick = performance.now();
       if (document.visibilityState !== "visible") pointerDown = false;
@@ -140,6 +143,7 @@ export function InstallPrompt() {
     function storageChanged(event: StorageEvent) {
       if (event.key !== INSTALL_PROMPT_STORAGE_KEY || event.newValue !== entryDay) return;
       hasShown = true;
+      visit.current.shown = true;
       stopTimer();
       setIsOpen(false);
     }
@@ -154,7 +158,7 @@ export function InstallPrompt() {
     window.addEventListener("storage", storageChanged);
     timer = setInterval(() => {
       const now = performance.now();
-      if (document.visibilityState === "visible" && isInstallPromptRoute(context.current.pathname)) {
+      if (document.visibilityState === "visible" && isInstallPromptRoute(pathname)) {
         activeMs += Math.max(0, Math.min(now - lastTick, 1000));
       }
       lastTick = now;
@@ -173,7 +177,7 @@ export function InstallPrompt() {
       document.removeEventListener("visibilitychange", visibilityChanged);
       window.removeEventListener("storage", storageChanged);
     };
-  }, [t]);
+  }, [t, eligible, pathname]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -184,14 +188,21 @@ export function InstallPrompt() {
         setAnnouncement("");
       }
     }
+    function continueBrowsing(event: Event) {
+      if (event.target instanceof Node && prompt.current?.contains(event.target)) return;
+      setIsOpen(false);
+      setAnnouncement("");
+    }
     function escape(event: KeyboardEvent) {
       if (event.key === "Escape") dismiss();
     }
     const observer = new MutationObserver(hideWhenProtected);
     observer.observe(document.body, {
       childList: true, subtree: true, attributes: true,
-      attributeFilter: ["open", "aria-modal", "data-expanded", "style"],
+      attributeFilter: ["open", "aria-modal", "aria-expanded", "data-expanded", "style"],
     });
+    document.addEventListener("pointerdown", continueBrowsing, { capture: true, passive: true });
+    document.addEventListener("scroll", continueBrowsing, { capture: true, passive: true });
     document.addEventListener("focusin", hideWhenProtected);
     document.addEventListener("visibilitychange", hideWhenProtected);
     document.addEventListener("keydown", escape);
@@ -200,6 +211,8 @@ export function InstallPrompt() {
     return () => {
       observer.disconnect();
       displayMode.removeEventListener("change", hideWhenProtected);
+      document.removeEventListener("pointerdown", continueBrowsing, true);
+      document.removeEventListener("scroll", continueBrowsing, true);
       document.removeEventListener("focusin", hideWhenProtected);
       document.removeEventListener("visibilitychange", hideWhenProtected);
       document.removeEventListener("keydown", escape);
@@ -220,7 +233,7 @@ export function InstallPrompt() {
     return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
   }, [isOpen]);
 
-  const showPanel = isOpen && isInstallPromptRoute(pathname);
+  const showPanel = isOpen && eligible;
   const position = {
     "--install-prompt-duration": `${INSTALL_PROMPT_VISIBLE_MS}ms`,
     ...(bottomOffset === null ? {} : { "--install-prompt-bottom": `${bottomOffset}px` }),
@@ -231,20 +244,13 @@ export function InstallPrompt() {
       <span className="sr-only" lang={LOCALE_LANGUAGE_TAGS[locale]} role="status" aria-live="polite">{announcement}</span>
       {showPanel ? (
         <aside className={styles.prompt} style={position} ref={prompt} lang={LOCALE_LANGUAGE_TAGS[locale]} aria-labelledby="install-prompt-title" data-install-prompt>
-          <button className={styles.close} type="button" onClick={dismiss} aria-label={t("install.promptA11y")} data-analytics="install-prompt-dismiss">
-            <X aria-hidden="true" size={18} />
-          </button>
-          <div className={styles.intro}>
-            <Image className={styles.icon} src="/event-zeka-icon-192.png" alt="" width={64} height={64} />
-            <div className={styles.copy}>
-              <h2 id="install-prompt-title" className={styles.title}>EventZeka <span>App</span></h2>
-              <p className={styles.description}>{t("install.description")}</p>
-            </div>
-          </div>
           <a className={styles.install} href={localizeHref("/install#install-guide-title", locale)} data-analytics="install-prompt-guide" onClick={dismiss}>
-            {t("install.installApp")} <Download aria-hidden="true" size={19} />
+            <Download aria-hidden size={18} />
+            <span id="install-prompt-title">{t("install.installApp")}</span>
           </a>
-          <button className={styles.later} type="button" onClick={dismiss} data-analytics="install-prompt-later">{t("install.notNow")}</button>
+          <button className={styles.close} type="button" onClick={dismiss} aria-label={t("install.promptA11y")} data-analytics="install-prompt-dismiss">
+            <X aria-hidden size={18} />
+          </button>
           <div aria-hidden="true" className={styles.countdown} data-install-countdown><span /></div>
         </aside>
       ) : null}

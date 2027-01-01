@@ -1,12 +1,15 @@
 "use client";
 
-import { ArrowLeft, ChevronDown, ChevronRight, Download, Languages, LogOut, Search, Settings, SlidersHorizontal, UserRoundPen, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Download, Languages, LogOut, Search, Settings, ShieldCheck, SlidersHorizontal, UserRoundPen, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { PublicText } from "@/components/i18n/public-text";
 import { PageBackLink } from "@/components/navigation/page-back-link";
 import { TasteReset } from "@/components/providers/taste-provider";
-import { AppearanceChoice, AppearanceOptions } from "@/components/theme/appearance-choice";
+import { CitySwitcher } from "@/components/navigation/city-switcher";
+import { useProgrammeCities } from "@/components/navigation/use-programme-cities";
+import { privacyTitle } from "@/lib/i18n/privacy-title";
+import { AppearanceChoice } from "@/components/theme/appearance-choice";
 import { useLocale } from "@/i18n/client";
 import { isLocale, localizeHref, LOCALES, LOCALE_NAMES, LOCALE_SELECTION_PARAM } from "@/i18n/config";
 import { accountText } from "@/lib/i18n/account-messages";
@@ -18,13 +21,26 @@ import styles from "./profile.module.css";
 
 export function ProfileBar({ onSettings }: { onSettings: () => void }) {
   const t = profileCopy(useLocale());
+  useEffect(() => {
+    if (location.hash !== "#settings") return;
+    window.history.replaceState(window.history.state, "", location.pathname + location.search);
+    onSettings();
+  }, [onSettings]);
   return <div className={styles.section}>
     <PageBackLink fallbackHref="/" className={styles.back} />
-    <AppearanceChoice />
     <button className={styles.settings} type="button" aria-haspopup="dialog" onClick={onSettings}>
       <Settings aria-hidden size={17}/>{t("settings")}
     </button>
   </div>;
+}
+
+function Preferences() {
+  const cities = useProgrammeCities();
+  return <>
+    <CitySwitcher availableCities={cities} />
+    <LanguagePreference />
+    <AppearanceChoice />
+  </>;
 }
 
 function LanguagePreference() {
@@ -33,7 +49,7 @@ function LanguagePreference() {
     if (!isLocale(value) || value === locale) return;
     const url = new URL(window.location.href);
     url.searchParams.set(LOCALE_SELECTION_PARAM, value);
-    window.location.assign(localizeHref(url.pathname + url.search + url.hash, value));
+    window.location.replace(localizeHref(url.pathname + url.search + (url.hash || "#settings"), value));
   }
   return <label className={styles.preference}>
     <Languages aria-hidden size={19} />
@@ -138,7 +154,7 @@ export function ProfileSettings({ member, close, edit = false }: {
     try { await member.signOut(); }
     catch { setExitFailed(true); setExiting(false); }
   }
-  return <dialog className={styles.preferences} ref={dialog} aria-labelledby={id} data-profile-settings
+  return <dialog className={styles.preferences} data-analytics-ignore ref={dialog} aria-labelledby={id} data-profile-settings
     onCancel={event => { event.preventDefault(); back(); }}
     onClick={event => { if (event.target === event.currentTarget) close(); }}>
     <section>
@@ -157,9 +173,12 @@ export function ProfileSettings({ member, close, edit = false }: {
               <UserRoundPen size={19} aria-hidden/><span>{t("edit")}<small>{t("alias")} · {t("privacy")}</small></span>
               <ChevronRight size={18} aria-hidden/>
             </button>)}
-          <AppearanceOptions />
-          <LanguagePreference />
+          <Preferences />
           <Interests owner={member?.owner ?? "guest"} />
+          <Link href={localizeHref("/privacy", locale)} className={styles.preference} prefetch={false}>
+            <ShieldCheck size={19} aria-hidden/><span>{privacyTitle[locale]}</span>
+            <ChevronRight size={18} aria-hidden/>
+          </Link>
           <Link href={localizeHref("/install#install-guide-title", locale)} className={styles.preference} prefetch={false}>
             <Download size={19} aria-hidden/><span><PublicText text="Instaliraj EventZeka App" /></span>
             <ChevronRight size={18} aria-hidden/>

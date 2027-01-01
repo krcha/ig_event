@@ -137,3 +137,6 @@
 :global(html.light) .intro :is(.heading,.total,.selectedDate) { text-shadow: 0 1px 7px var(--background), 0 1px 3px var(--background); }
 :global(html.light) .eventTime { background: var(--muted); }
 :global(html.light) .eventRow:focus-within { background: var(--card); }
+
+/* The outer search label already provides the focus ring. */
+.searchLabel .search:focus-visible { outline: none; }

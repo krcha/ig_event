@@ -11,7 +11,7 @@ not application behavior. This document describes the implemented app source.
 ## Entry points and copy
 
 - `/install` is a public installation guide and does not require sign-in.
-- `/you` includes an `Instaliraj EventZeka App` link outside the account panel.
+- `/you` includes an `Instaliraj EventZeka App` link in Settings.
   It remains visible for guests and when Clerk is unconfigured.
 - On eligible browsing routes, a small nonmodal prompt links to `/install`.
   The feature is enabled through its eligibility rules; no default-off feature
@@ -19,10 +19,7 @@ not application behavior. This document describes the implemented app source.
 
 | Element | Text |
 | --- | --- |
-| Prompt title | EventZeka App |
-| Prompt description | App za dogadjaje u Beogradu |
 | Primary CTA | Instaliraj EventZeka App |
-| Secondary action | Ne sada |
 | Close accessible name | Zatvori predlog za instalaciju |
 | Guide heading | Instaliraj EventZeka App |
 | Guide introduction | Izaberi uredjaj i prati korake. |
@@ -32,7 +29,7 @@ Documentation uses ASCII. Visible Serbian text in components uses Latin
 diacritics. `EventZeka App` names this installation experience. The manifest and
 the illustrated native confirmation retain their existing name, `Event Zeka`.
 
-Both installation links open a fresh `/install#install-guide-title` document.
+Both installation links open the `/install#install-guide-title` document.
 After device detection has committed, the guide itself focuses
 `Uputstvo za instalaciju` without scrolling, then positions it immediately with
 72 px of clearance for the toolbar. This also handles plain `/install` links
@@ -53,11 +50,10 @@ their browser. The guide explicitly states that viewing events requires internet
 
 ## Timing and the daily limit
 
-`InstallPrompt` mounts once inside the shared `EventsUiProvider` in
-`app/layout.tsx`. It accumulates visible time while the pathname is exactly one
-of `/`, `/events`, `/calendar`, or `/discover`. A pointer, keyboard, or scroll
-interaction is also required. Client navigation between eligible routes keeps
-the accumulated time; hidden time and time on other routes do not count.
+`InstallPrompt` mounts in `app/layout.tsx`. Only `/`, `/events` and `/calendar`
+run the timer. Each eligible route requires a browsing interaction and ten
+visible seconds. Navigating away stops the timer. Discover, the compass,
+map, profile and planning flows remain free of installation prompts.
 
 At 10,000 eligible visible milliseconds, the prompt can appear once all
 interaction blockers clear. The interval checks every 250 ms; it does not make
@@ -77,8 +73,7 @@ civil midnight and daylight saving time; it does not use the events calendar's
 The entry day is pinned when the prompt component mounts. A successful reveal
 records that day immediately, before any dismissal or CTA choice. Reloads and
 new visits on the same browser origin, profile, and device stay suppressed for
-that day. X, Escape, and `Ne sada` only close the prompt; they do not extend the
-daily limit. A fresh document on the following Belgrade day becomes eligible
+that day. X, Escape, scrolling or tapping outside close the prompt. A fresh document on the following Belgrade day becomes eligible
 again after its timer, interaction, and suppression checks.
 
 Once revealed, the panel stays open for 10,000 ms, then closes automatically.
@@ -118,11 +113,12 @@ Before display, the component waits while any of these conditions apply:
 
 - The document is hidden or running in standalone display mode, including the
   iOS `navigator.standalone` signal.
-- Events filters are open through `EventsUiProvider`.
+- A popup menu is open.
 - Focus is in an input, textarea, select, or editable element.
 - A native dialog is open, an ARIA modal dialog is present, an event preview is
   expanded, an inline event post is mounted, or body scroll is locked.
-- A pointer is held down, or less than 500 ms has elapsed since a scroll.
+- A pointer is held down or less than 1.5 seconds have elapsed since the last
+  pointer, keyboard or scroll interaction.
 
 The standalone checks describe the current launch mode. They do not discover
 all prior installations in other browsers.
@@ -142,19 +138,14 @@ rows do not block the prompt.
 The mobile prompt sits above the existing `.mobile-nav-shell`. Its offset uses
 the shell's actual top edge, including safe-area clearance, plus an 8 px gap.
 A `ResizeObserver` and resize listener keep the offset current. On desktop the
-panel is 424 px wide in the lower-right corner, 24 px from the edge.
+banner sits in the lower-right corner, 24 px from the edge.
 
 The panel uses z-index 45, below the mobile navigation's 50. It does not dim the
 page, lock scrolling, trap focus, or move focus on automatic display. It has a
 polite announcement and named close control. Escape and explicit dismissals
 return focus to the previous connected element only if focus was inside the
-panel. The primary CTA is a normal Next.js link.
-
-The normal mobile panel is approximately one third of the lower screen area.
-Large text and short screens take priority over that proportion: titles wrap,
-the text column can shrink, and the viewport-limited panel scrolls internally
-when needed. Motion is a 460 ms upward reveal only when reduced motion is not
-requested.
+panel. The guide link and dismiss button share one compact row. The link
+label can wrap at large text sizes. The countdown respects reduced motion.
 
 The guide detects a likely platform after hydration and keeps a manual choice
 between iPhone, Android, and computer tabs. Arrow Left/Right, Home, and End move
@@ -176,7 +167,7 @@ implementation does not restore the previous page's filters or scroll position.
 | `lib/install/prompt-policy.ts` | Exact routes, civil-day helper, storage key, and pure eligibility decision. |
 | `lib/install/guide-landing.ts` | Initial heading focus/position, bounded layout and scroll-restoration correction, and visitor-input cleanup. |
 | `components/install/install-prompt.tsx` | Timing, local persistence, suppression, cross-tab coordination, and navigation measurement. |
-| `components/install/install-prompt.module.css` | Responsive panel, reflow, scrolling, and reduced-motion reveal. |
+| `components/install/install-prompt.module.css` | Compact banner and reduced-motion countdown. |
 | `components/install/install-guide.tsx` | Manual platform instructions, accessible tabs, and browser-menu diagrams. |
 | `components/install/install-guide.module.css` | Guide layout and illustration styling. |
 | `app/(main)/install/page.tsx` | Public guide route and canonical/title/social metadata. |

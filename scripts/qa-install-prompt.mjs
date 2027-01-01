@@ -64,11 +64,11 @@ assert.equal(decide({ currentDay: "2026-11-07" }), false, "An old tab must not r
 assert.equal(decide({ currentDay: "2026-11-07", lastShownDay: "2026-11-07" }), false, "An old tab must not overwrite a newer day's marker.");
 assert.equal(decide({ currentDay: "2026-11-07", lastShownDay: null, activeMs: 60_000 }), false, "Even an unshown old visit needs a new visit after midnight.");
 
-for (const pathname of ["/", "/events", "/calendar", "/discover"]) {
+for (const pathname of ["/", "/events", "/calendar"]) {
   assert.equal(isInstallPromptRoute(pathname), true, pathname);
   assert.equal(decide({ pathname }), true, `Public browsing is eligible on ${pathname}.`);
 }
-for (const pathname of [null, "", "/admin", "/admin/scraper", "/sign-in", "/sign-up", "/install", "/map", "/saved", "/you", "/events/example", "/venues/example", "/discovery"]) {
+for (const pathname of [null, "", "/admin", "/admin/scraper", "/sign-in", "/sign-up", "/install", "/map", "/discover", "/next", "/plan", "/saved", "/you", "/privacy", "/events/example", "/venues/example", "/discovery"]) {
   assert.equal(isInstallPromptRoute(pathname), false, String(pathname));
   assert.equal(decide({ pathname }), false, `The popup must not interrupt ${pathname}.`);
 }

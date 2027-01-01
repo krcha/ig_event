@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowLeft, Check, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Check, UserRound } from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocale } from "@/i18n/client";
-import { cleanHandle, validHandle, type Contact, type MyProfile, type PeoplePage, type PeopleView, type PublishedLibrary } from "@/lib/user-library/people";
+import { cleanHandle, validHandle, type Contact, type MyProfile, type PublishedLibrary } from "@/lib/user-library/people";
 import { planCopy } from "@/lib/user-library/plan-copy";
 import { profileCopy } from "./profile-copy";
 import { EventRows, VenueRows } from "./profile-library";
@@ -25,43 +25,127 @@ type ProfileProps = {
   onUpdate: (next: MyProfile) => void;
 };
 
+export type PersonalDetails = {
+  bio: string;
+  hasImage: boolean;
+  avatar: (preview?: string) => ReactNode;
+  changeBio: (bio: string) => Promise<void>;
+  changePhoto: (file: File | null) => Promise<void>;
+};
+export const OwnProfile = createContext<(PersonalDetails & {
+  finish: () => void;
+  sync: (next: MyProfile) => void;
+}) | null>(null);
+
+// Upload only the square shown in the preview. Re-encoding discards location
+// metadata, strips the original file name and keeps the upload small.
+async function preparePhoto(file: File) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 10_000_000) throw Error();
+  const image = await createImageBitmap(file);
+  const canvas = document.createElement("canvas");
+  const size = Math.min(image.width, image.height);
+  const side = Math.min(size, 512);
+  canvas.width = canvas.height = side;
+  try {
+    const ctx = canvas.getContext("2d");
+    if (!ctx || !size) throw Error();
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, side, side);
+    ctx.drawImage(image, (image.width-size)/2, (image.height-size)/2, size, size, 0, 0, side, side);
+  } finally { image.close(); }
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
+    value => value ? resolve(value) : reject(new Error()), "image/jpeg", .88));
+  return { preview: canvas.toDataURL("image/jpeg", .88), file: new File([blob], "avatar.jpg", { type: blob.type }) };
+}
+
 export function EditProfile({ owner, profile, onUpdate, suggestion }: ProfileProps & { suggestion?: string }) {
   const locale = useLocale();
   const t = profileCopy(locale);
-  const p = planCopy(locale);
+  const personal = useContext(OwnProfile);
+  const picker = useRef<HTMLInputElement>(null);
+  const [bio, setBio] = useState(personal?.bio ?? "");
+  const [photo, setPhoto] = useState<Awaited<ReturnType<typeof preparePhoto>> | null>();
   const [handle, setHandle] = useState(profile?.handle ?? (suggestion && validHandle(cleanHandle(suggestion)) ? cleanHandle(suggestion) : ""));
-  const [listed, setListed] = useState(profile?.listed ?? true);
+  const [listed, setListed] = useState(profile?.listed ?? false);
   const [shareEvents, setEvents] = useState(profile?.shareEvents ?? false);
   const [shareVenues, setVenues] = useState(profile?.shareVenues ?? false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  async function choose(file: File) {
+    setBusy(true);
+    setError("");
+    try { setPhoto(await preparePhoto(file)); }
+    catch { setError(t("imageError")); }
+    finally { setBusy(false); }
+  }
+
   async function save() {
     if (busy) return;
-    if (!validHandle(cleanHandle(handle))) return setError(t("invalid"));
+    const alias = cleanHandle(handle);
+    const hasAlias = !!(profile || listed || handle.trim());
+    if (hasAlias && !validHandle(alias)) return setError(t("invalid"));
     setBusy(true);
+    setError("");
     try {
-      const result = await profileRequest<{ profile: MyProfile } | { error: "taken" | "invalid" }>(owner,
-        { action: "save", handle, listed, shareEvents, shareVenues });
-      if ("error" in result) setError(t(result.error));
-      else onUpdate(result.profile);
-    } catch { setError(p.updateFailed); }
+      let next = profile;
+      if (hasAlias && (!profile || alias !== profile.handle || profile.listed !== listed ||
+          profile.shareEvents !== shareEvents || profile.shareVenues !== shareVenues)) {
+        const result = await profileRequest<{ profile: MyProfile } | { error: "taken" | "invalid" }>(owner,
+          { action: "save", handle: alias, listed, shareEvents: listed && shareEvents, shareVenues: listed && shareVenues });
+        if ("error" in result) return setError(t(result.error));
+        next = result.profile;
+        personal?.sync(next);
+      }
+      if (personal) {
+        if (bio.trim() !== personal.bio) await personal.changeBio(bio.trim());
+        if (photo !== undefined) await personal.changePhoto(photo?.file ?? null);
+      }
+      if (next) onUpdate(next);
+      else personal?.finish();
+    } catch { setError(t("saveError")); }
     finally { setBusy(false); }
   }
   return <form className={styles.editor} aria-busy={busy} onSubmit={event => { event.preventDefault(); void save(); }}>
     <fieldset disabled={busy}>
+      {personal && <div className={styles.portrait}>
+        <span className={styles.avatar}>{photo === null ? <UserRound size={32} aria-hidden/> : personal.avatar(photo?.preview)}</span>
+        <div>
+          <input ref={picker} hidden type="file" accept="image/jpeg,image/png,image/webp" aria-label={t("photo")}
+            onChange={event => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void choose(file);
+            }} />
+          <button className={styles.link} type="button" onClick={() => picker.current?.click()}>{t("photo")}</button>
+          {(photo || (photo === undefined && personal.hasImage)) &&
+            <button className={styles.remove} type="button" onClick={() => { setPhoto(null); setError(""); }}>{t("removePhoto")}</button>}
+        </div>
+      </div>}
       <label htmlFor="profile-alias">{t("alias")}</label>
-      <div className={styles.field}>@<input id="profile-alias" required maxLength={25} autoComplete="off" spellCheck={false}
-        autoCapitalize="none" value={handle} onChange={event => { setHandle(event.target.value); setError(""); }} /></div>
+      <div className={styles.field}>@<input id="profile-alias" required={Boolean(profile || listed)} maxLength={25}
+        autoComplete="off" spellCheck={false} autoCapitalize="none" value={handle}
+        onChange={event => { setHandle(event.target.value); setError(""); }} /></div>
+      {personal && <>
+        <label htmlFor="profile-bio">{t("bio")} <small>{bio.length}/150</small></label>
+        <textarea id="profile-bio" rows={2} maxLength={150} value={bio} onChange={e => setBio(e.target.value)} />
+        <p>{t("onlyMe")}</p>
+      </>}
       <h3>{t("privacy")}</h3>
-      <label><input type="checkbox" checked={listed} onChange={event => setListed(event.target.checked)} />{t("visible")}</label>
-      <p>{listed ? t("public") : t("hidden")}</p>
+      <label><input type="checkbox" checked={listed} onChange={event => {
+        setListed(event.target.checked);
+        if (!event.target.checked) { setEvents(false); setVenues(false); }
+      }} />{t("visible")}</label>
+      {(profile || listed) && <p>{listed ? t("public") : t("hidden")}</p>}
       {listed && <>
         <label><input type="checkbox" checked={shareVenues} onChange={event => setVenues(event.target.checked)} />{t("shareVenues")}</label>
         <label><input type="checkbox" checked={shareEvents} onChange={event => setEvents(event.target.checked)} />{t("shareEvents")}</label>
       </>}
     </fieldset>
-    {error && <p role="alert">{error}</p>}
-    <button className={styles.primary} disabled={busy}>{busy ? "…" : t("save")}</button>
+    <div className={styles.editorFooter}>
+      {error && <p role="alert">{error}</p>}
+      <button className={styles.primary} disabled={busy}>{busy ? "…" : t("save")}</button>
+    </div>
   </form>;
 }
 
@@ -88,84 +172,59 @@ function PublishedLists({ owner, id }: { owner: string; id: string }) {
   </>;
 }
 
-export function People({ owner, profile, onUpdate, view, onView, onEdit }: ProfileProps & {
-  view: PeopleView; onView: (view: PeopleView) => void; onEdit: () => void;
+export function LinkedProfile({ owner, profile, onUpdate, alias, onEdit }: ProfileProps & {
+  alias: string; onEdit: () => void;
 }) {
   const locale = useLocale();
   const t = profileCopy(locale);
   const p = planCopy(locale);
-  const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState("");
-  const [page, setPage] = useState<PeoplePage>({ people: [], cursor: null });
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const [person, setPerson] = useState<Contact | null>();
+  const [attempt, retry] = useState(0);
   const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const [saving, setSaving] = useState("");
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
-  const term = view === "search" ? cleanHandle(query) : "";
-  const hint = view === "search" && term.length < 2;
   const enabled = Boolean(profile);
   useEffect(() => {
-    setSelected("");
-    setFailed(false);
-    if (!cursor) setPage({ people: [], cursor: null });
-    if (!enabled || hint) { setPending(false); return; }
+    if (!enabled) return;
     const controller = new AbortController();
-    setPending(true);
-    const timer = setTimeout(() => {
-      profileRequest<PeoplePage>(owner, { action: "people", term, view, cursor }, controller.signal)
-        .then(result => {
-          if (!controller.signal.aborted) setPage(prev => cursor ? { people: [...prev.people, ...result.people], cursor: result.cursor } : result);
-        }).catch(() => { if (!controller.signal.aborted) setFailed(true); })
-        .finally(() => { if (!controller.signal.aborted) setPending(false); });
-    }, term && !cursor ? 250 : 0);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [owner, enabled, hint, view, term, cursor, attempt]);
+    setFailed(false);
+    profileRequest<Contact | null>(owner, { action: "contact", handle: alias }, controller.signal)
+      .then(row => { if (!controller.signal.aborted) setPerson(row?.listed && row.handle === alias ? row : null); })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [owner, enabled, alias, attempt]);
+
   async function toggle(row: Contact) {
     if (saving) return;
-    setSaving(row.id);
+    setSaving(true);
     setError(false);
     try {
       const result = await profileRequest<{ profile: MyProfile }>(owner, { action: "follow", id: row.id, follow: !row.following });
-      setPage(prev => ({ ...prev, people: prev.people.map(person => person.id === row.id ? { ...person, following: !row.following } : person) }));
+      setPerson({ ...row, following: !row.following });
       onUpdate(result.profile);
     } catch { setError(true); }
-    finally { setSaving(""); }
+    finally { setSaving(false); }
   }
-  const current = page.people.find(row => row.id === selected);
-  return <section className={styles.people}>
-    {!profile?.listed && <div className={styles.hint}>
-      <p>{t("enable")}</p><button className={styles.link} onClick={onEdit}>{t("edit")}</button>
-    </div>}
-    {profile && <>
-      {current ? <button className={styles.link} onClick={() => setSelected("")}><ArrowLeft size={16}/>{t("back")}</button> :
-        <div className={styles.views}>{(["search", "followers", "following"] as const).map(value =>
-          <button key={value} aria-pressed={view === value} onClick={() => { setCursor(null); onView(value); }}>{t(value)}</button>)}</div>}
-      {view === "search" && !current && <label className={styles.field}>
-        <Search size={18}/><input type="search" aria-label={t("search")} placeholder={"@" + t("alias").toLocaleLowerCase()}
-          autoCapitalize="none" spellCheck={false} value={query} maxLength={25}
-          onChange={event => { setCursor(null); setQuery(event.target.value); }} />
-      </label>}
-      {error && <p role="alert">{p.updateFailed}</p>}
-      {hint ? <p className={styles.hint}>{t("hint")}</p> : <div aria-live="polite">
-        {(current ? [current] : page.people).map(row => <div key={row.id} className={styles.row}>
-          <button className={styles.item} disabled={Boolean(current)} onClick={() => setSelected(row.id)}>
-            <span className={styles.initial} aria-hidden>{row.handle.slice(0, 2).toUpperCase()}</span>
-            <span className={styles.description}><strong>@{row.handle}</strong>{row.following && row.followsMe && <span>{t("mutual")}</span>}</span>
-          </button>
-          {(row.following || (row.listed && profile.listed)) && <button
-            className={row.following ? styles.secondary : styles.primary}
-            disabled={Boolean(saving)} aria-pressed={row.following}
-            aria-label={t(row.following ? "unfollow" : "follow") + " @" + row.handle}
-            onClick={() => void toggle(row)}>{saving === row.id ? "…" : row.following ? <><Check size={15}/>{t("following")}</> : t("follow")}</button>}
-        </div>)}
-        {current && <PublishedLists owner={owner} id={current.id} />}
-        {pending && <div className={styles.skeleton} aria-busy="true"/>}
-        {!pending && !failed && !page.people.length && <p className={styles.hint}>{p.emptySearch}</p>}
-        {!current && !pending && !failed && page.cursor && <button className={styles.link} onClick={() => setCursor(page.cursor)}>{t("more")}</button>}
-        {failed && <button className={styles.link} onClick={() => setAttempt(n => n + 1)}>{p.retry}</button>}
-      </div>}
-    </>}
-  </section>;
+
+  const enable = <div className={styles.hint}><p>{t("enable")}</p>
+    <button className={styles.link} onClick={onEdit}>{t("edit")}</button></div>;
+  if (!profile) return enable;
+  if (failed) return <button onClick={() => retry(n => n + 1)} className={styles.link}>{p.retry}</button>;
+  if (person === undefined) return <div className={styles.skeleton} aria-busy="true" />;
+  if (!person) return <p className={styles.hint}>{t("missing")}</p>;
+  return <>
+    <div className={styles.row}>
+      <span className={styles.initial} aria-hidden>{person.handle.slice(0, 2).toUpperCase()}</span>
+      <div className={styles.item}><h1>@{person.handle}</h1></div>
+      {(person.following || profile.listed) && <button
+        className={person.following ? styles.secondary : styles.primary}
+        disabled={saving} aria-pressed={person.following}
+        aria-label={t(person.following ? "unfollow" : "follow") + " @" + person.handle}
+        onClick={() => void toggle(person)}>{saving ? "…" : person.following ? <><Check size={15}/>{t("following")}</> : t("follow")}</button>}
+    </div>
+    {error && <p role="alert">{p.updateFailed}</p>}
+    {person.following && person.followsMe && <p>{t("mutual")}</p>}
+    {!profile.listed && !person.following && enable}
+    <PublishedLists owner={owner} id={person.id} />
+  </>;
 }

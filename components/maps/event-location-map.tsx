@@ -43,10 +43,33 @@ type EventLocationMapProps = {
   loadingEvents?: boolean;
 };
 
+// Desktop pins correspond to numbered rows. On phones tapping a circle
+// opens all programmes under that finger. Zooming in separates nearby venues.
+// Project in world pixels so panning doesn't reshuffle groups.
+export function groupMapPins(locations: EventMapLocation[], project?: (point: [number, number]) => { x: number; y: number }) {
+  type Pin = { location: EventMapLocation; number: number };
+  const anchors: { x: number; y: number; pins: Pin[] }[] = [];
+  const exact = new Map<string, Pin[]>();
+  locations.forEach((location, index) => {
+    const point: [number, number] = [location.latitude, location.longitude];
+    const id = point.join(",");
+    let pins = exact.get(id);
+    if (!pins) {
+      const pixel = project?.(point);
+      const near = pixel && anchors.find(anchor => Math.hypot(anchor.x - pixel.x, anchor.y - pixel.y) < 46);
+      pins = near?.pins ?? [];
+      if (!near) anchors.push({ x: pixel?.x ?? 0, y: pixel?.y ?? 0, pins });
+      exact.set(id, pins);
+    }
+    pins.push({ location, number: index + 1 });
+  });
+  return anchors.map(anchor => anchor.pins);
+}
+
 export function EventLocationMap({ className, controls, filters, fitSelection, city = "belgrade", locations, selectedLocationId, onSelectLocation, possibleEventIds = [], loadingEvents = false }: EventLocationMapProps) {
   const locale = useLocale();
   const center = city === "other" || city === "all" ? BELGRADE_CENTER : cityViews[city];
-  const locationsSnapshot = JSON.stringify(locations);
+  const locationsSnapshot = useMemo(() => JSON.stringify(locations), [locations]);
   const mapLocations = useMemo(() => JSON.parse(locationsSnapshot) as EventMapLocation[], [locationsSnapshot]);
   const possibleIdsSnapshot = JSON.stringify(possibleEventIds);
   const possibleIds = useMemo(() => new Set<string>(JSON.parse(possibleIdsSnapshot)), [possibleIdsSnapshot]);
@@ -70,7 +93,6 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
     let resizeObserver: ResizeObserver | undefined;
     let removeViewportListener: (() => void) | undefined;
     let locationWatchId: number | undefined;
-    const viewportMarkerCleanup: (() => void)[] = [];
     const markers = markersRef.current;
     const popupButtons = popupButtonsRef.current;
     setStatus("loading");
@@ -183,29 +205,32 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
       });
       tiles.addTo(map);
 
-      const pointGroups = new Map<string, { location: EventMapLocation; number: number }[]>();
-      mapLocations.forEach((location, index) => {
-        const point = JSON.stringify([location.latitude, location.longitude]);
-        const group = pointGroups.get(point) ?? [];
-        group.push({ location, number: index + 1 });
-        pointGroups.set(point, group);
-      });
+      function renderPins() {
+        map.closePopup();
+        new Set(markers.values()).forEach(marker => marker.remove());
+        markers.clear();
+        popupButtons.clear();
+        const groups = groupMapPins(mapLocations, desktopViewport.matches ? undefined : point => map.project(point));
+        groups.forEach(placePin);
+      }
 
-      [...pointGroups.values()].forEach((group, groupIndex) => {
+      function placePin(group: ReturnType<typeof groupMapPins>[number], groupIndex: number) {
         const { location, number } = group[0];
         const shared = group.length > 1;
-        const sharedLocationLabel = `${formatVenueCount(locale, group.length)} · ${publicText(locale, "Events at this location")}`;
+        const sharedLocationLabel = formatVenueCount(locale, group.length);
         const markerLabel = shared
           ? `${sharedLocationLabel}. ${publicText(locale, "Show events.")}`
           : `${location.name}, ${formatEventCount(locale, location.events.length)}. ${publicText(locale, "Show events.")}`;
         const marker = L.marker([location.latitude, location.longitude], {
           icon: L.divIcon({
             className: shared ? "event-map-pin is-shared" : "event-map-pin",
-            html: shared
+            html: !desktopViewport.matches
+              ? `<span class="event-map-spot">${shared ? group.length : ""}</span>`
+              : shared
               ? `<span class="event-map-pin-number">${group.length}<span class="event-map-pin-caption">${publicText(locale, "venues")}</span></span><span class="event-map-pin-dot"></span>`
               : `<span class="event-map-pin-number">${number}</span><span class="event-map-pin-dot"></span>`,
-            iconSize: shared ? [56, 54] : [40, 48],
-            iconAnchor: shared ? [28, 50] : [20, 44],
+            iconSize: !desktopViewport.matches ? [44, 44] : shared ? [56, 54] : [40, 48],
+            iconAnchor: !desktopViewport.matches ? [22, 22] : shared ? [28, 50] : [20, 44],
           }),
           title: markerLabel,
           alt: shared ? formatVenueCount(locale, group.length) : location.name,
@@ -224,7 +249,7 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
         mobileEvents.className = "event-map-mobile-events";
         group.forEach((entry) => {
           entry.location.events.forEach((event) => {
-            const time = resolveEventTimePresentation(event, { inferEnd: !possibleIds.has(event._id) });
+            const time = event.popupTime ?? event.mapTime ?? resolveEventTimePresentation(event, { inferEnd: !possibleIds.has(event._id) });
             const eventRow = document.createElement("article");
             eventRow.className = "event-map-popup-event";
             eventRow.dataset.eventMapPopupEventId = event._id;
@@ -262,7 +287,7 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
             }
             if (possibleIds.has(event._id)) {
               const possibleLabel = document.createElement("p");
-              possibleLabel.className = "mt-1 rounded-md bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-medium leading-4 text-amber-200";
+              possibleLabel.className = "event-map-possible";
               possibleLabel.dataset.openNowStatus = "possible";
               possibleLabel.dataset.openNowEventId = event._id;
               possibleLabel.textContent = publicText(locale, OPEN_NOW_POSSIBLE_LABEL);
@@ -276,8 +301,8 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
           className: "event-map-shared-popup event-map-events-popup",
           minWidth: 210,
           maxWidth: 280,
-          offset: [0, -42],
-          autoPanPaddingTopLeft: [12, 128],
+          offset: [0, desktopViewport.matches ? -42 : -20],
+          autoPanPaddingTopLeft: [12, 64],
           autoPanPaddingBottomRight: [12, 24],
           autoClose: true,
           closeOnClick: true,
@@ -310,7 +335,7 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
           });
         }
 
-        if (shared) {
+        if (shared && desktopViewport.matches) {
           const desktopVenues = document.createElement("div");
           desktopVenues.className = "event-map-shared-venues";
           const heading = document.createElement("p");
@@ -358,8 +383,6 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
           }
         }
         updatePopupSemantics();
-        desktopViewport.addEventListener("change", updatePopupSemantics);
-        viewportMarkerCleanup.push(() => desktopViewport.removeEventListener("change", updatePopupSemantics));
         popupContent.addEventListener("keydown", (event) => {
           if (event.key === "Escape") {
             event.preventDefault();
@@ -383,7 +406,7 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
           }
         });
         group.forEach((entry) => markers.set(entry.location.id, marker));
-      });
+      }
 
       function resetMap() {
         map.setView(center, BELGRADE_ZOOM, { animate: false });
@@ -396,14 +419,21 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
         } else resetMap();
       }
       showSelection();
+      renderPins();
+      const regroup = () => { if (!desktopViewport.matches) renderPins(); };
+      map.on("zoomend", regroup);
       const updateViewport = () => {
         map.closePopup();
         map.invalidateSize({ pan: false });
+        map.off("zoomend", regroup);
         showSelection();
+        renderPins();
+        map.on("zoomend", regroup);
       };
       desktopViewport.addEventListener("change", updateViewport);
       removeViewportListener = () => {
         desktopViewport.removeEventListener("change", updateViewport);
+        map.off("zoomend", regroup);
       };
       resizeObserver = new ResizeObserver(() => map.invalidateSize({ pan: false }));
       resizeObserver.observe(containerRef.current);
@@ -420,7 +450,6 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
       locateUserRef.current = null;
       resizeObserver?.disconnect();
       removeViewportListener?.();
-      viewportMarkerCleanup.forEach((cleanup) => cleanup());
       markers.clear();
       popupButtons.clear();
       resetMapRef.current = null;
@@ -463,17 +492,17 @@ export function EventLocationMap({ className, controls, filters, fitSelection, c
           </div>
         </div>
       ) : null}
-      <div className="pointer-events-none absolute inset-x-2 top-3 z-[600] flex flex-col items-start gap-2 sm:inset-x-3 md:top-20 lg:top-3">
-        <div className="pointer-events-auto flex w-full items-center justify-between gap-1.5 sm:w-auto sm:justify-start sm:gap-2">
+      <div className="pointer-events-none absolute inset-x-2 top-3 z-[600] flex flex-col items-start gap-2 sm:inset-x-3">
+        <div className="pointer-events-auto flex w-full items-center gap-1.5 sm:w-auto sm:gap-2">
           {controls}
           {status === "ready" && !loadingEvents ? (
             <>
-              <LocalizedElement as="button" aria-label={locationStatus === "locating" ? "Finding your location" : "Show my location"} aria-busy={locationStatus === "locating"} className="button-secondary h-8 min-h-8 shrink-0 gap-1.5 whitespace-nowrap bg-card/95 px-2 py-0 text-[11px] leading-none shadow-lg disabled:cursor-wait sm:px-2.5" disabled={locationStatus === "locating"} onClick={() => locateUserRef.current?.()} type="button">
+              <LocalizedElement as="button" aria-label={locationStatus === "locating" ? "Finding your location" : "Show my location"} aria-busy={locationStatus === "locating"} className="button-secondary ml-auto sm:ml-0 h-10 min-h-10 min-w-10 shrink-0 gap-1.5 whitespace-nowrap bg-card/95 px-2 py-0 text-[11px] leading-none shadow-lg disabled:cursor-wait sm:px-2.5" disabled={locationStatus === "locating"} onClick={() => locateUserRef.current?.()} type="button">
                 {locationStatus === "locating" ? <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" /> : <LocateFixed aria-hidden="true" className={cn("size-3.5", locationStatus === "ready" && "text-[var(--info)]")} />}
-                <PublicText text={locationStatus === "locating" ? "Locating..." : "My location"} />
+                <span className="max-[479px]:sr-only"><PublicText text={locationStatus === "locating" ? "Locating..." : "My location"} /></span>
               </LocalizedElement>
-              <LocalizedElement as="button" aria-label={fitSelection ? "Show all pins" : "Reset map to Belgrade"} className="button-secondary h-8 min-h-8 shrink-0 gap-1.5 whitespace-nowrap bg-card/95 px-2 py-0 text-[11px] leading-none shadow-lg sm:px-2.5" onClick={() => { mapRef.current?.closePopup(); resetMapRef.current?.(); }} type="button">
-                <Expand aria-hidden="true" className="size-3.5" /><span className="max-[360px]:sr-only"><PublicText text={fitSelection ? "Show all pins" : "Belgrade"} /></span></LocalizedElement>
+              <LocalizedElement as="button" aria-label={fitSelection ? "Show all pins" : "Reset map to Belgrade"} className="button-secondary h-10 min-h-10 min-w-10 shrink-0 gap-1.5 whitespace-nowrap bg-card/95 px-2 py-0 text-[11px] leading-none shadow-lg sm:px-2.5" onClick={() => { mapRef.current?.closePopup(); resetMapRef.current?.(); }} type="button">
+                <Expand aria-hidden="true" className="size-3.5" /><span className="max-[479px]:sr-only"><PublicText text={fitSelection ? "Show all pins" : "Belgrade"} /></span></LocalizedElement>
             </>
           ) : null}
         </div>

@@ -37,6 +37,7 @@ for (const desktop of [false, true]) for (const pins of [[], locations]) {
   let fitSelection = false, fitted, city;
   const viewport = { matches: desktop, addEventListener: (_type, cb) => viewportListeners.add(cb), removeEventListener: (_type, cb) => viewportListeners.delete(cb) };
   const map = {
+    on() {}, off() {}, project: ([lat, lon]) => ({ x: lon * 1000, y: lat * 1000 }),
     createPane: () => element(), closePopup() {}, invalidateSize() {}, hasLayer: () => false,
     setView(point, zoom) { views.push({ point: [...point], zoom }); return this; },
     fitBounds(points) {
@@ -95,6 +96,14 @@ for (const desktop of [false, true]) for (const pins of [[], locations]) {
     { geolocation: { watchPosition(fix) { locationFix = fix; return 1; }, clearWatch() {} } },
     class { observe() {} disconnect() {} },
   );
+  const local = [locations[0], { ...locations[0], longitude: 20.467 }, locations[1]];
+  const group = compiled.exports.groupMapPins;
+  assert.equal(group(local).length, 3, "Desktop keeps numbered pins separate.");
+  assert.deepEqual(group(local, map.project).map(items => items.map(item => item.number)), [[1, 2], [3]],
+    "Close pins share a reachable popup on mobile without losing any entries.");
+  assert.equal(group(local, ([lat, lon]) => ({ x: lon * 10000, y: lat * 10000 })).length, 3,
+    "Zooming in separates nearby venues.");
+  assert.equal(group([locations[0], locations[0]], map.project).length, 1);
   let selectedLocationId = null;
   function render() {
     refsCursor = 0; stateCursor = 0; effects = [];

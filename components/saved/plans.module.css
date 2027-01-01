@@ -14,7 +14,7 @@
 .library button, .sheet button, .sheet summary, .remembered summary { cursor: pointer; touch-action: manipulation; }
 .library button:disabled, .sheet button:disabled { cursor: default; opacity: .6; }
 .top, .dayHead, .actions, .daySummary p, .daySummary span, .calendar, .share, .leave,
-.explainer, .feedback, .togglePlaces, .date {
+.feedback, .togglePlaces, .date {
   display: flex;
   align-items: center;
 }
@@ -65,7 +65,7 @@
 .dayHead h2::first-letter, .subhead::first-letter { text-transform: uppercase; }
 .daySummary p { flex-wrap: wrap; margin-top: 4px; gap: 3px 11px; font-size: .8125rem; line-height: 1.4; color: var(--muted-foreground); }
 .daySummary span { gap: 4px; }
-.team, .emptyPlan, .explainer svg { color: var(--primary); }
+.team, .emptyPlan { color: var(--primary); }
 .note, .guest, .posts p { font-size: .875rem; line-height: 1.5; color: var(--muted-foreground); }
 .guest { font-size: .8125rem; padding: 8px 0 16px; }
 .guest a, .note button, .note a { text-decoration: underline; text-underline-offset: 4px; color: var(--primary); }
@@ -198,8 +198,24 @@
 .posts p { padding-block: 6px; }
 .manual { font-size: .875rem; margin-top: 8px; }
 .manual textarea { width: 100%; margin-top: 7px; padding: 10px; border-radius: 10px; font-size: 1rem; }
-.explainer { align-items: start; gap: 12px; padding-block: 14px; border-block: 1px solid var(--border); font-size: .9375rem; line-height: 1.45; }
-.explainer svg { margin-top: 2px; }
+.access {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: var(--background);
+  border-radius: 12px;
+  padding: 3px;
+}
+.access button {
+  min-height: 44px;
+  color: var(--muted-foreground);
+  line-height: 1.25;
+  font-size: .875rem;
+  font-weight: 600;
+  border-radius: 10px;
+  padding: 4px;
+}
+.access [aria-pressed=true] { background: var(--accent); color: var(--primary); }
+.sheet .hint { font-size: .875rem; line-height: 1.45; margin-top: 12px; }
 .leave { gap: 7px; justify-content: center; min-height: 42px; font-size: .875rem; }
 .manual span { display: flex; align-items: center; gap: 8px; }
 .feedback {

@@ -67,9 +67,9 @@ export function OpenNowFilter({ active, href, appearance = "events", disabled, s
           ? cn("h-8 flex-none gap-1.5 border px-3 text-xs font-semibold focus-visible:outline-primary md:h-11 md:rounded-xl",
             active ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card text-foreground")
           : onMap
-          ? cn("min-h-8 gap-1.5 px-2.5 py-1 text-[11px] font-medium leading-tight shadow-lg", active
+          ? cn("min-h-10 gap-1.5 px-3 py-1 text-xs font-medium leading-tight shadow-lg", active
             ? "bg-primary text-primary-foreground ring-2 ring-inset ring-primary-foreground/20 focus-visible:outline-primary"
-            : "bg-primary text-primary-foreground ring-1 ring-inset ring-primary-foreground/10 focus-visible:outline-primary")
+            : "bg-card text-foreground ring-1 ring-inset ring-border focus-visible:outline-primary")
           : "border border-input bg-card text-foreground focus-visible:outline-primary",
         pending && "cursor-wait",
       )}

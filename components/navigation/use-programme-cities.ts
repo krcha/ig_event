@@ -2,32 +2,35 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import type { CityKey } from "@/lib/events/event-city";
+import { cityKeys, type CityKey } from "@/lib/events/event-city";
 import { programmeMonth } from "@/lib/events/programme-month";
 
-export type ProgrammeCities = { month: string; cities?: readonly CityKey[] };
+type ProgrammeCities = { month: string; cities?: readonly CityKey[] };
 
-// The root layout persists across calendar navigation. Both headers use the
-// same request, and a late response cannot populate a different month's menu.
-export function useProgrammeCities(initial?: ProgrammeCities) {
+// Loaded only when opening settings. A short, month-specific cache keeps
+// repeated visits instant without adding work to calendar or map navigation.
+let recent: (ProgrammeCities & { expires: number }) | undefined;
+export function useProgrammeCities() {
   const month = programmeMonth(useSearchParams());
   const [loaded, setLoaded] = useState<ProgrammeCities>();
   useEffect(() => {
-    if (!initial) return;
+    if (recent?.month === month && recent.expires > Date.now()) {
+      setLoaded(recent);
+      return;
+    }
     const controller = new AbortController();
     async function load() {
       try {
         const response = await fetch("/api/calendar/cities?month=" + month, { signal: controller.signal });
-        if (!response.ok) throw new Error("City list unavailable");
+        if (!response.ok) return;
         const result: ProgrammeCities = await response.json();
-        if (!controller.signal.aborted && result.month === month) setLoaded(result);
-      } catch {
-        if (!controller.signal.aborted) setLoaded(current => current?.month === month ? current : { month, cities: [] });
-      }
+        if (controller.signal.aborted || result.month !== month || !Array.isArray(result.cities)) return;
+        recent = { month, cities: cityKeys.filter(key => result.cities?.includes(key)), expires: Date.now() + 120_000 };
+        setLoaded(recent);
+      } catch { /* Belgrade, the saved city and all cities remain available offline. */ }
     }
-    if (month !== initial.month || !initial.cities) void load();
+    queueMicrotask(() => { if (!controller.signal.aborted) void load(); });
     return () => controller.abort();
-  }, [month, initial]);
-  if (initial?.month === month && initial.cities) return initial.cities;
+  }, [month]);
   return loaded?.month === month ? loaded.cities : undefined;
 }

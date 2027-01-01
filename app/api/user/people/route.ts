@@ -1,3 +1,4 @@
+import { cleanHandle, validHandle } from "@/lib/user-library/people";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { requireUserApiAccess } from "@/lib/auth/user-api-server";
@@ -16,7 +17,7 @@ async function handle(request: Request) {
     let input: unknown;
     try { input = JSON.parse(body); } catch { badUserApiRequest("Malformed request."); }
     if (!input || typeof input !== "object") badUserApiRequest("Invalid request.");
-    const { action, handle, listed, id, follow, view, term, cursor, shareEvents, shareVenues } = input as Record<string, unknown>;
+    const { action, handle, listed, id, follow, shareEvents, shareVenues } = input as Record<string, unknown>;
     if (action === "save" && typeof handle === "string" && typeof listed === "boolean" &&
         typeof shareEvents === "boolean" && typeof shareVenues === "boolean")
       return client.mutation(api.profiles.save, { handle, listed, shareEvents, shareVenues });
@@ -24,9 +25,14 @@ async function handle(request: Request) {
       return client.query(api.profiles.library, { id: id as Id<"socialProfiles"> });
     if (action === "follow" && typeof id === "string" && typeof follow === "boolean")
       return client.mutation(api.profiles.follow, { id: id as Id<"socialProfiles">, follow });
-    if (action === "people" && (view === "followers" || view === "following" || view === "search") &&
-        typeof term === "string" && (cursor === null || typeof cursor === "string"))
-      return client.query(api.profiles.people, { view, term, cursor });
+    // A shared alias opens that one opted-in profile. Do not expose prefix
+    // suggestions, the viewer’s contacts or a directory through this endpoint.
+    if (action === "contact" && typeof handle === "string") {
+      const term = cleanHandle(handle);
+      if (!validHandle(term)) badUserApiRequest("Invalid username.");
+      const result = await client.query(api.profiles.people, { view: "search", term, cursor: null });
+      return result.people.find(person => person.listed && person.handle === term) ?? null;
+    }
     badUserApiRequest("Unknown action.");
   });
   response.headers.set("Cache-Control", "private, no-store");

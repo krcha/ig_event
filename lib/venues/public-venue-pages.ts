@@ -10,6 +10,8 @@ import {
   type EventTimeDisplaySource,
 } from "@/lib/events/event-time";
 import { getPublicTodayKey } from "@/lib/events/public-date";
+import { getCalendarConvexUrl } from "@/lib/events/calendar-convex-url";
+import { groupPublicVenueProfiles } from "./public-venue-groups";
 import { projectPublicEventVenueDisplay } from "@/lib/events/public-event-venue-fields";
 import type { VenueHoursCacheFields, VenueHoursSource } from "@/lib/venues/venue-hours-cache";
 
@@ -211,7 +213,7 @@ export async function loadPublicVenuePage(
   upcomingEvents: PublicVenueEvent[];
   venue: PublicVenue | null;
 }> {
-  const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
+  const convexUrl = getCalendarConvexUrl();
   if (!convexUrl) {
     return {
       venue: null,
@@ -224,7 +226,9 @@ export async function loadPublicVenuePage(
   }
 
   try {
-    const convex = new ConvexHttpClient(convexUrl);
+    const convex = new ConvexHttpClient(convexUrl, {
+      fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(12_000) }),
+    });
     const today = options.today ?? getPublicVenueTodayKey();
     const page = (await convex.query(getPublicVenuePageQuery, {
       id: venueId,
@@ -280,13 +284,15 @@ export async function loadPublicVenueDirectory(options: {
   error?: string;
   venues: PublicVenueDirectoryItem[];
 }> {
-  const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
+  const convexUrl = getCalendarConvexUrl();
   if (!convexUrl) {
     return { venues: [], error: "Convex is not configured yet." };
   }
 
   try {
-    const convex = new ConvexHttpClient(convexUrl);
+    const convex = new ConvexHttpClient(convexUrl, {
+      fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(12_000) }),
+    });
     const venues = (await convex.query(listPublicVenueDirectoryQuery, {
       limit: options.limit,
     })) as PublicVenue[];
@@ -300,4 +306,28 @@ export async function loadPublicVenueDirectory(options: {
           : "Failed to load venues.",
     };
   }
+}
+
+// The directory and all of its filters use one public, grouped list. Avoid
+// retaining full weekly schedules for up to 2,000 venues between requests.
+let directory: { url: string; expiresAt: number; cards: Promise<PublicVenueDirectoryItem[]> } | undefined;
+
+export function loadPublicDirectoryCards(): Promise<PublicVenueDirectoryItem[]> {
+  const url = getCalendarConvexUrl();
+  if (!url) return Promise.reject(new Error("Convex is not configured yet."));
+  if (directory?.url === url && directory.expiresAt > Date.now()) return directory.cards;
+  const cards = loadPublicVenueDirectory().then(({ error, venues }) => {
+    if (error) throw new Error("Failed to load public venue directory.");
+    return groupPublicVenueProfiles(venues).map(venue => ({
+      _id: venue._id, name: venue.name, aliases: venue.aliases, category: venue.category,
+      location: venue.location, neighborhood: venue.neighborhood,
+      latitude: venue.latitude, longitude: venue.longitude, instagramHandle: venue.instagramHandle,
+    }));
+  });
+  directory = { url, expiresAt: Date.now() + 12_000, cards };
+  void cards.then(
+    () => { if (directory?.cards === cards) directory.expiresAt = Date.now() + 30_000; },
+    () => { if (directory?.cards === cards) directory = undefined; },
+  );
+  return cards;
 }

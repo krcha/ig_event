@@ -21,7 +21,7 @@ function isAppPage(from: URL, to: URL) {
 export function pendingPageBack(href: string) {
   if (browserNavigation()) return;
   const target = new URL(href);
-  if (!/^\/(?:venues\/|events\/|next\/event\/|install$|you$)/.test(stripLocalePrefix(target.pathname))) return;
+  if (!/^\/(?:venues\/|events\/|next\/event\/|privacy$|install$|you$)/.test(stripLocalePrefix(target.pathname))) return;
   if (isAppPage(new URL(window.location.href), target)) return target.pathname + target.search;
 }
 

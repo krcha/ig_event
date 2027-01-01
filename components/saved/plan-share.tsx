@@ -1,15 +1,27 @@
 "use client";
 
-import { Check, ClipboardCopy, Instagram, Link2, LoaderCircle, Share2, Users, X, LogOut } from "lucide-react";
+import { Check, ClipboardCopy, Instagram, Link2, LoaderCircle, Share2, X, LogOut } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocale } from "@/i18n/client";
 import { formatEventCount, formatPublicDate } from "@/lib/i18n/display";
 import { useUserLibrary } from "@/components/providers/user-library-provider";
 import { planCopy } from "@/lib/user-library/plan-copy";
 import type { PlanEvent } from "@/lib/user-library/plan-events";
-import { dayHref, loadSelection, PlanRequestError, postLinks, type DevicePlan } from "@/lib/user-library/day-plan";
+import { dayHref, loadSelection, PlanRequestError, postLinks } from "@/lib/user-library/day-plan";
 import { MAX_PLAN_EVENTS } from "@/lib/user-library/shared-plan-store";
+import type { LiveDay } from "@/lib/user-library/live-plans";
+import { viewPlan } from "./view-plan";
 import styles from "./plans.module.css";
+
+const accessCopy = {
+  sr: ["Sa izmenama", "Deliš samo ovaj izbor događaja. Nova čuvanja ostaju privatna.", "Ekipa vidi izmene plana, bez prijava dolaska."],
+  en: ["Can edit", "Only these events are shared. Future saves stay private.", "Viewers see live updates without team check-ins."],
+  ru: ["С правкой", "Только эти события. Новые сохранения останутся личными.", "Видны изменения плана, но не отметки о прибытии."],
+  de: ["Mit Bearbeitung", "Du teilst nur diese Events. Neue Einträge bleiben privat.", "Änderungen sind sichtbar. Check-ins bleiben verborgen."],
+  fr: ["Modification", "Tu partages ces événements. Les prochains ajouts restent privés.", "Les changements sont visibles. Les arrivées restent masquées."],
+  es: ["Con edición", "Solo compartes estos eventos. Lo que guardes después será privado.", "Se ven los cambios del plan sin las llegadas del grupo."],
+  it: ["Con modifiche", "Condividi solo questi eventi. I prossimi salvataggi restano privati.", "Si vedono gli aggiornamenti del piano senza i check-in."],
+};
 
 export function PlanSheet({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -36,7 +48,7 @@ export function PlanSheet({ title, close, children }: { title: string; close: ()
 type ShareProps = {
   date: string;
   events: PlanEvent[];
-  active?: DevicePlan;
+  active?: LiveDay;
   readOnlyUrl?: string;
   onLeave?: () => void;
 };
@@ -56,6 +68,8 @@ function ShareSheet({ date, events, active, readOnlyUrl, onLeave, close }: Share
   const locale = useLocale();
   const t = planCopy(locale);
   const { plans } = useUserLibrary();
+  const [edit, setEdit] = useState(false);
+  const [editLabel, snapshotHint, viewHint] = accessCopy[locale];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -67,7 +81,10 @@ function ShareSheet({ date, events, active, readOnlyUrl, onLeave, close }: Share
   const eventKeys = events.map(e => e._id).join(".");
   const label = formatPublicDate(locale, date, { weekday: "long", day: "numeric", month: "long" });
   const posts = postLinks(active || readOnlyUrl ? events : catalog ?? []);
-  const full = !active && !readOnlyUrl && events.length > MAX_PLAN_EVENTS;
+  const ids = events.map(event => event._id);
+  const view = viewPlan(date, ids, active);
+  const snapshot = readOnlyUrl ? new URL(readOnlyUrl).hash.includes(".") : !active && !edit;
+  const full = !active && !readOnlyUrl && events.length > (edit ? MAX_PLAN_EVENTS : 500);
   useEffect(() => {
     if (active || readOnlyUrl || !eventKeys) return;
     const controller = new AbortController();
@@ -93,7 +110,8 @@ function ShareSheet({ date, events, active, readOnlyUrl, onLeave, close }: Share
     try {
       let url = readOnlyUrl;
       if (!url) {
-        const day = active ?? await plans.share(date, events.map(event => event._id));
+        const day = edit ? active ?? await plans.share(date, ids) : view;
+        if (!day) return setError(t.failed);
         url = new URL(dayHref(locale, day), window.location.origin).href;
       }
       if (!native) return await copy(url, "link");
@@ -123,10 +141,14 @@ function ShareSheet({ date, events, active, readOnlyUrl, onLeave, close }: Share
         <button type="button" className={styles.secondary} onClick={() => setConfirmLeave(false)}>{t.close}</button>
       </div>
     </> : <>
-      <div className={styles.explainer}>
-        {!readOnlyUrl && <Users size={19} aria-hidden/>}
-        <p>{readOnlyUrl ? t.viewOnly : t.liveHint}</p>
-      </div>
+      {!readOnlyUrl && <div className={styles.access} role="group" aria-label={t.share}>
+        {[t.sharedRead, editLabel].map((text, index) =>
+          <button type="button" key={text} disabled={busy} aria-pressed={edit === Boolean(index)}
+            onClick={() => { reset(); setEdit(Boolean(index)); }}>{text}</button>)}
+      </div>}
+      <p className={styles.hint} aria-live="polite">
+        {readOnlyUrl ? t.viewOnly : edit ? t.liveHint : snapshot ? snapshotHint : viewHint}
+      </p>
       <div className={styles.commands} aria-busy={busy}>
         {full ? <p className={styles.note}>{t.full}</p> : <>
           <button className={styles.primary} disabled={busy} type="button" onClick={() => void send(false)}>
@@ -147,7 +169,7 @@ function ShareSheet({ date, events, active, readOnlyUrl, onLeave, close }: Share
               {copied === "posts" ? t.copied : t.copyPosts} · {posts.length}
             </button> : <p>{t.noPosts}</p>}
         </div>}
-        {!readOnlyUrl && <p className={styles.note}>{t.expires}</p>}
+        {!snapshot && <p className={styles.note}>{t.expires}</p>}
         {active && <button type="button" className={styles.leave} disabled={busy} onClick={() => { reset(); setConfirmLeave(true); }}>
           <LogOut size={16}/>{t.leave}
         </button>}

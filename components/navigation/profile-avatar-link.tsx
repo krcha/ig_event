@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
+import { useAuthUser } from "@/components/providers/auth-user-provider";
 import { CircleUserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/i18n/client";
@@ -19,6 +21,7 @@ export function ProfileAvatarLink({
   variant = "mobile",
 }: ProfileAvatarLinkProps) {
   const locale = useLocale();
+  const { isSignedIn, imageUrl } = useAuthUser();
   return (
     <Link
       aria-current={isActive ? "page" : undefined}
@@ -31,10 +34,13 @@ export function ProfileAvatarLink({
           : "bg-white/[0.05] text-muted-foreground ring-white/[0.08] hover:bg-primary/[0.16] hover:text-primary",
         className,
       )}
+      prefetch={false}
       href={localizeHref("/you", locale)}
       title={accountText(locale, "nav.profile")}
     >
-      <CircleUserRound className="h-4 w-4" />
+      {isSignedIn && imageUrl
+        ? <Image src={imageUrl} width={34} height={34} unoptimized alt="" className="size-full rounded-full object-cover" />
+        : <CircleUserRound aria-hidden className="size-5" />}
     </Link>
   );
 }

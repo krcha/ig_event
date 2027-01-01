@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { publicText } from "../lib/i18n/public-messages.ts";
 import { SITE_COPY } from "../lib/i18n/seo.ts";
-import { calendarCopy } from "../lib/seo/site.ts";
+import { privacyTitle } from "../lib/i18n/privacy-title.ts";
 import * as eventCity from "../lib/events/event-city.ts";
 
 import { readFileSync } from "node:fs";
@@ -56,7 +56,7 @@ function loadComponent(path, imports) {
   runInNewContext(source, { exports: compiledModule.exports, require(name) {
     if (name in imports) return imports[name];
     throw new Error(`Unexpected localized component dependency: ${name}`);
-  }, URLSearchParams, Map, Date, Set, requestAnimationFrame() {} });
+  }, URL, window: { location: { href: "https://eventzeka.com/you" } }, URLSearchParams, Map, Date, Set, requestAnimationFrame() {} });
   return compiledModule.exports;
 }
 const jsx = (type, props) => ({ type, props });
@@ -110,7 +110,8 @@ for (const locale of LOCALES) {
     assert.ok(flatten(follow.children).some(node => node.type === "svg"), "Instagram icon stays present.");
   }
   assert.equal(tree.filter(node => node.type === "language-switcher").length, 2);
-  assert.equal(tree.filter(node => node.type === "city-switcher").length, 2);
+  assert.equal(tree.filter(node => node.type === "city-switcher").length, 0);
+  assert.equal(tree.filter(node => node.type === "brand").length, 2);
   assert.ok(tree.some(node => node.type === "a" && node.props.href === `${prefix}/saved?date=2026-11-07`));
 
   const planner = { sr: "Planer", en: "Planner", ru: "Планер", de: "Planer", fr: "Planning", es: "Agenda", it: "Planner" }[locale];
@@ -158,32 +159,32 @@ for (const locale of LOCALES) {
   const picker = loadComponent("components/navigation/city-switcher.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx }, react: hooks,
     "next/navigation": { usePathname: () => prefix + "/discover", useSearchParams: () => new URLSearchParams("date=2026-12-26&page=2&venue=old"), useRouter: () => ({ replace: href => cityWrites.push(href) }) },
-    "lucide-react": { ChevronDown: icon },
+    "lucide-react": { ChevronDown: icon, MapPin: icon },
     "@/lib/events/event-city": eventCity,
-    "@/lib/seo/site": { calendarCopy },
+    "../auth/profile.module.css": { default: {} },
     "@/components/providers/city-provider": { useSelectedCity: () => "belgrade", useCityPreference: () => ({ city: "belgrade", save: value => cityWrites.push(value) }) },
     "@/i18n/client": { useLocale: () => locale },
     "@/i18n/config": { localizeHref, stripLocalePrefix },
   });
   const cityTree = flatten(resolve(picker.CitySwitcher({
-    availableCities: ["belgrade", "novi-sad"], children: jsx("span", { children: "Event Zeka" }),
+    availableCities: ["belgrade", "novi-sad"],
   })));
   const citySelect = cityTree.find(node => node.type === "select");
   assert.equal(citySelect.props.value, "belgrade");
-  assert.ok(cityTree.some(node => node.type === "span" && text(node) === "BG"));
-  assert.ok(cityTree.some(node => node.type === "span" && text(node) === "Event Zeka"));
+  assert.ok(cityTree.some(node => node.type === "span" && text(node) === eventCity.cities.belgrade[locale]));
+  assert.equal(citySelect.props["data-city-preference"], true);
   assert.deepEqual(cityTree.filter(node => node.type === "option").map(node => node.props.value), ["belgrade", "novi-sad", "all"]);
   assert.ok(cityTree.some(node => node.props?.value === "novi-sad" && text(node) === eventCity.cities["novi-sad"][locale]));
   citySelect.props.onChange({ currentTarget: { value: "nis" } });
   assert.deepEqual(cityWrites, []);
   citySelect.props.onChange({ currentTarget: { value: "novi-sad" } });
-  assert.deepEqual(cityWrites, ["novi-sad", prefix + "/discover?date=2026-12-26&city=novi-sad"]);
+  assert.deepEqual(cityWrites, ["novi-sad"]);
 
   const switcher = loadComponent("components/navigation/language-switcher.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "react": { ...hooks, useState(value) { return [value === false ? true : value === "" ? "#details" : value, () => {}]; } },
     "next/navigation": { usePathname: () => `${prefix}/events/exact-event`, useSearchParams: () => new URLSearchParams("day=2026-11-07&venue=id%3Aexact-venue") },
-    "lucide-react": { Check: icon },
+    "lucide-react": { Check: icon, Globe2: icon },
     "next/image": { default: "img" },
     "@/i18n/client": { useLocale: () => locale },
     "@/i18n/config": { localizeHref, LOCALE_SELECTION_PARAM, LOCALES, LOCALE_NAMES },
@@ -205,11 +206,13 @@ for (const locale of LOCALES) {
     "@/i18n/client": { useLocale: () => locale },
     "@/i18n/config": { localizeHref, LOCALE_LANGUAGE_TAGS },
     "@/lib/i18n/account-messages": { accountText },
+    "@/lib/i18n/privacy-title": { privacyTitle },
     "@/lib/auth/safe-redirect": { getSafeRedirectPath },
     "@/lib/auth/email-sign-in": { getEmailSignInError, getEmailSignInStep },
   });
   for (const mode of ["sign-in", "sign-up"]) {
     const authNodes = flatten(resolve(authCard.EmailAuthCard({ mode })));
+    assert.ok(authNodes.some(node => node.type === "a" && node.props.href === prefix + "/privacy"));
     assert.ok(authNodes.some(node => node.type === "h1" && text(node) === accountText(locale, mode === "sign-in" ? "auth.signIn" : "auth.signUp")));
     assert.ok(authNodes.some(node => node.props?.lang === LOCALE_LANGUAGE_TAGS[locale]));
     assert.ok(authNodes.some(node => node.type === "a" && node.props.href === (prefix || "/")), "Auth back link preserves the current locale.");

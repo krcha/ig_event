@@ -289,3 +289,26 @@ html.light .event-location-map .leaflet-tile-pane {
     transition: none;
   }
 }
+
+.event-map-pin:has(.event-map-spot) { justify-content: center; }
+.event-map-spot {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border: 2px solid var(--background);
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: var(--map-pin-shadow);
+}
+.event-map-spot:empty { width: 20px; height: 20px; }
+.event-map-pin:is(:focus-visible,[aria-expanded=true]) .event-map-spot { background: var(--foreground); }
+.event-map-events-popup .leaflet-popup-content p.event-map-possible {
+  margin: 6px 0 0;
+  color: var(--warning);
+  font-size: 12px;
+  font-weight: 600;
+}
