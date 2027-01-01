@@ -3,6 +3,7 @@ import * as crypto from "node:crypto";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as sharedPlans from "../convex/sharedPlans.ts";
+import * as primaryApi from "../lib/http/primary-api.ts";
 import * as requests from "../lib/reports/request.ts";
 import * as store from "../lib/user-library/shared-plan-store.ts";
 import { addDaysToDateKey, getPublicTodayKey } from "../lib/events/public-date.ts";
@@ -89,6 +90,7 @@ const invoke = (fn, args) => {
 let visitorIp = "192.0.2.1";
 const imports = {
   "node:crypto": crypto, "@/convex/_generated/api": { api: { sharedPlans } },
+  "@/lib/http/primary-api": primaryApi,
   "@/lib/reports/request": requests, "@/lib/user-library/shared-plan-store": store,
   "@/lib/analytics/geolocation": { getTrustedVisitorIp: () => visitorIp },
   "@/lib/convex/server": {
@@ -100,7 +102,9 @@ const route = {};
 const code = ts.transpileModule(readFileSync("app/api/shared-plans/route.ts", "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-new Function("require", "exports", code)(name => imports[name], route);
+// Keep the local suite offline even when the runner itself is hosted on Vercel.
+const loadRoute = new Function("require", "exports", "process", code);
+loadRoute(name => imports[name], route, { env: { ...process.env, VERCEL: "0" } });
 async function post(body, status = 200, origin = "https://example.test") {
   const response = await route.POST(new Request("https://example.test/api/shared-plans", {
     method: "POST", headers: { host: "example.test", origin, "content-type": "application/json" }, body: JSON.stringify(body),
@@ -379,4 +383,61 @@ assert.equal((await post({ ...report, version: 15, checkin: null })).checkins.le
 for (const raw of [alice, bob, trip.editToken, trip.viewToken, visitorIp]) {
   assert.ok(!JSON.stringify([plans, calls, timers]).includes(raw));
 }
-console.log("QA passed: shared plans, private group check-ins, votes, ordering, access, conflicts, limits and expiry.");
+// Run a fresh Vercel handler with an isolated environment and a stubbed primary.
+const vercel = {};
+const originalFetch = globalThis.fetch;
+const beforeProxy = calls.length;
+const forwarded = [];
+let upstream = () => Response.json(initial, { headers: { "set-cookie": "private=1" } });
+globalThis.fetch = async (url, init) => {
+  forwarded.push({ url, init });
+  return upstream();
+};
+try {
+  loadRoute(name => imports[name], vercel, { env: { ...process.env, VERCEL: "1" } });
+  async function relay(body, status, origin = "https://ig-event.vercel.app") {
+    const response = await vercel.POST(new Request("https://ig-event.vercel.app/api/shared-plans?private=1", {
+      method: "POST", body: JSON.stringify(body), headers: {
+        host: "ig-event.vercel.app", origin, "content-type": "application/json",
+        cookie: "session=private", authorization: "Bearer private", "x-forwarded-for": visitorIp,
+      },
+    }));
+    assert.equal(response.status, status);
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    assert.equal(response.headers.get("set-cookie"), null);
+    if (status === 200) return response.json();
+    assert.equal(await response.text(), "");
+  }
+  await relay(create, 403, "https://other.test");
+  await relay({ ...create, ids: [] }, 400);
+  await relay({ ...report, longitude: 21 }, 400);
+  await relay({ ...create, padding: "x".repeat(4097) }, 400);
+  assert.equal(forwarded.length, 0);
+
+  assert.deepEqual(await relay({ ...create, private: "discard" }, 200), initial);
+  const { url, init } = forwarded[0];
+  assert.equal(String(url), "https://eventzeka.com/api/shared-plans");
+  assert.equal(init.method, "POST");
+  assert.equal(init.cache, "no-store");
+  assert.equal(init.credentials, "omit");
+  assert.equal(init.redirect, "error");
+  assert.ok(init.signal instanceof AbortSignal);
+  assert.deepEqual(Object.fromEntries(new Headers(init.headers)), {
+    "content-type": "application/json", origin: "https://eventzeka.com",
+  });
+  assert.deepEqual(JSON.parse(init.body), create);
+  upstream = () => new Response("private", { status: 409 });
+  await relay(report, 409);
+  assert.deepEqual(JSON.parse(forwarded[1].init.body), { ...report, checkin: { id: a, name: "Žana Č" } });
+  upstream = () => new Response("private", { status: 500 });
+  await relay(create, 502);
+  upstream = () => new Response("<html>private</html>", { headers: { "content-type": "text/html" } });
+  await relay(create, 502);
+  upstream = () => { throw new Error("Network unavailable"); };
+  await relay(create, 503);
+  assert.equal(forwarded.length, 5, "Never retry a write on the primary.");
+  assert.equal(calls.length, beforeProxy, "No local Convex calls, even on upstream failure.");
+} finally {
+  globalThis.fetch = originalFetch;
+}
+console.log("QA passed: shared plans, Vercel forwarding, private group check-ins, votes, ordering, access, conflicts, limits and expiry.");

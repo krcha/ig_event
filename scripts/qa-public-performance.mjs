@@ -536,7 +536,7 @@ assert.match(
     assert.ok(!redirects.some(rule => rule.source === "/:path*" &&
       (!rule.has || rule.has.some(condition => condition.value === "ig-event.vercel.app"))),
       "The public Vercel frontend must serve its own pages and API.");
-    for (const source of ["/sign-in/:path*", "/de/sign-up/:path*", "/admin/:path*",
+    for (const source of ["/sign-in", "/de/sign-up", "/sign-in/:path+", "/admin", "/admin/:path+",
       "/api/social/stories/days/:date", "/api/social/reels/days/:date"]) {
       assert.ok(redirects.some(rule => rule.source === source && !rule.has && !rule.permanent &&
         rule.destination === "https://eventzeka.com" + source), source);

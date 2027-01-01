@@ -1,3 +1,4 @@
+import { postToPrimary } from "@/lib/http/primary-api";
 import { createHmac } from "node:crypto";
 import { NextResponse, userAgent, type NextRequest } from "next/server";
 import { api } from "@/convex/_generated/api";
@@ -46,6 +47,7 @@ export async function POST(request: NextRequest) {
     if (data?.kind === "travel") {
       if (!isTravelMeasurement(data)) return new NextResponse(null, { status: 400, headers: noStore });
       if (agent.device.type === "mobile") {
+        if (process.env.VERCEL === "1") return await postToPrimary(request, "analytics", data);
         await createConvexHttpClient().mutation(api.analytics.recordTravel, {
           serviceSecret: requireServiceSecret(), stage: data.stage, outcome: data.outcome,
           ...(data.outcome === "ready" ? { ms: data.ms } : {}),
@@ -54,8 +56,17 @@ export async function POST(request: NextRequest) {
       return new NextResponse(null, { status: 204, headers: noStore });
     }
     const path = cleanPath(data.path);
-    if (!path || !uuid.test(data.eventId) || !uuid.test(data.visitorId) || !uuid.test(data.sessionId) || !["pageview", "click"].includes(data.kind)) {
+    if (!path || ![data.eventId, data.visitorId, data.sessionId].every(value => typeof value === "string" && uuid.test(value)) || !["pageview", "click"].includes(data.kind)) {
       return new NextResponse(null, { status: 400, headers: noStore });
+    }
+    const event = {
+      eventId: data.eventId, kind: data.kind, path,
+      target: data.kind === "click" ? cleanLabel(data.target, 160) || "Button" : "",
+      source: cleanLabel(data.source, 100) || "Direct", medium: cleanLabel(data.medium, 80),
+      campaign: cleanLabel(data.campaign, 100),
+    };
+    if (process.env.VERCEL === "1") {
+      return await postToPrimary(request, "analytics", { ...event, visitorId: data.visitorId, sessionId: data.sessionId });
     }
     const secret = requireServiceSecret();
     const hash = (value: string) => createHmac("sha256", secret).update(`analytics:${value}`).digest("hex");
@@ -63,9 +74,7 @@ export async function POST(request: NextRequest) {
     await createConvexHttpClient().mutation(api.analytics.record, {
       serviceSecret: secret,
       event: {
-        eventId: data.eventId, visitorId: hash(data.visitorId), sessionId: hash(data.sessionId),
-        kind: data.kind, path, target: data.kind === "click" ? cleanLabel(data.target, 160) || "Button" : "",
-        source: cleanLabel(data.source, 100) || "Direct", medium: cleanLabel(data.medium, 80), campaign: cleanLabel(data.campaign, 100),
+        ...event, visitorId: hash(data.visitorId), sessionId: hash(data.sessionId),
         country, device: agent.device.type === "tablet" ? "Tablet" : agent.device.type === "mobile" ? "Mobile" : agent.device.type ? "Other" : "Desktop",
         browser: cleanLabel(agent.browser.name, 40) || "Unknown", os: cleanLabel(agent.os.name, 40) || "Unknown", at: Date.now(),
       },

@@ -1,3 +1,4 @@
+import { postToPrimary } from "@/lib/http/primary-api";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { getTrustedVisitorIp } from "@/lib/analytics/geolocation";
@@ -14,6 +15,7 @@ export async function POST(request: Request) {
   const input = parseIssue(await readSmallJson(request));
   if (!input) return result(400);
   try {
+    if (process.env.VERCEL === "1") return await postToPrimary(request, "reports", input);
     const serviceSecret = requireServiceSecret();
     const ip = getTrustedVisitorIp(request.headers, process.env.ANALYTICS_TRUST_PROXY === "true");
     const state = await createConvexHttpClient().mutation(api.issueReports.submit, {

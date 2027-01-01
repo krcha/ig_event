@@ -9,8 +9,8 @@ const onVercel = process.env.VERCEL === "1";
 // also live there. All other public routes run on this deployment.
 const primaryRoutes = [
   ...["", ...prefixedLocales.map(locale => "/" + locale)].flatMap(prefix =>
-    [prefix + "/sign-in/:path*", prefix + "/sign-up/:path*"]),
-  "/admin/:path*",
+    [prefix + "/sign-in", prefix + "/sign-up", prefix + "/sign-in/:path+", prefix + "/sign-up/:path+"]),
+  "/admin", "/admin/:path+",
   "/api/social/stories/days/:date",
   "/api/social/reels/days/:date",
 ];

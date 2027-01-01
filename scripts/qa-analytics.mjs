@@ -267,6 +267,7 @@ try {
   assert.equal(await geo.getVisitorCountry(forwarded, { ANALYTICS_COUNTRY_DB_PATH: "/country.mmdb", ANALYTICS_TRUST_PROXY: "true" }), "RS");
   assert.equal(geoReads, 1, "the immutable country database is loaded once");
   const collector = compile("app/api/analytics/route.ts", {
+    "@/lib/http/primary-api": await import("../lib/http/primary-api.ts"),
     "@/convex/_generated/api": { api: { analytics: { record: "analytics:record", recordTravel: "analytics:recordTravel" } } },
     "@/lib/convex/server": {
       requireServiceSecret: () => process.env.CRON_SECRET,
@@ -279,6 +280,37 @@ try {
   const payload = { eventId: "d26ed1ac-31ee-4c4e-88b0-062db05e3312", visitorId: "d26ed1ac-31ee-4c4e-88b0-062db05e3313", sessionId: "d26ed1ac-31ee-4c4e-88b0-062db05e3314", kind: "pageview", path: "/calendar?token=do-not-store", source: "instagram.com" };
   const request = (body = payload, headers = {}) => new NextRequest("https://eventzeka.com/api/analytics", { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://eventzeka.com", "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1", ...headers }, body: JSON.stringify(body) });
   const travelSample = { kind: "travel", stage: "places", outcome: "ready", ms: 511 };
+  const originalFetch = globalThis.fetch;
+  const hostedCalls = [];
+  try {
+    process.env.VERCEL = "1";
+    globalThis.fetch = async (url, init) => {
+      hostedCalls.push({ url, headers: new Headers(init.headers), body: JSON.parse(init.body) });
+      return new Response(null, { status: 204 });
+    };
+    const origin = "https://ig-event.vercel.app";
+    const hostedRequest = (body, headers) => new NextRequest(origin + "/api/analytics", {
+      method: "POST", body: JSON.stringify(body),
+      headers: { origin, "Content-Type": "application/json", "User-Agent": request().headers.get("user-agent"),
+        cookie: "private", "x-forwarded-for": "192.0.2.1", ...headers },
+    });
+    assert.equal((await collector.POST(hostedRequest(payload, { DNT: "1" }))).status, 204);
+    assert.equal((await collector.POST(hostedRequest(travelSample, { "Sec-GPC": "1" }))).status, 204);
+    assert.equal((await collector.POST(hostedRequest({ ...travelSample, latitude: 44 }))).status, 400);
+    assert.equal(hostedCalls.length, 0);
+    assert.equal((await collector.POST(hostedRequest({ ...payload, extra: "private" }))).status, 204);
+    assert.equal((await collector.POST(hostedRequest(travelSample))).status, 204);
+    assert.equal(hostedCalls.length, 2);
+    assert.equal(hostedCalls[0].url, "https://eventzeka.com/api/analytics");
+    assert.equal(hostedCalls[0].body.path, "/calendar");
+    assert.equal(hostedCalls[0].body.extra, undefined);
+    assert.equal(hostedCalls[0].headers.get("cookie"), null);
+    assert.equal(hostedCalls[0].headers.get("x-forwarded-for"), null);
+    assert.deepEqual(hostedCalls[1].body, travelSample);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.VERCEL;
+  }
   for (const headers of [{ DNT: "1" }, { "Sec-GPC": "1" }, { "User-Agent": "Googlebot/2.1" }, { "User-Agent": "Desktop" }]) {
     assert.equal((await collector.POST(request(travelSample, headers))).status, 204);
   }

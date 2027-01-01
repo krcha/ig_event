@@ -53,6 +53,11 @@ assert.ok(
   "The Clerk-backed user API guard must be explicitly server-only.",
 );
 
+await assert.rejects(preflightUserApiAccess({
+  authConfigured: false, guestOnly: true,
+  getUserId: async () => { throw new Error("Guest deployments must never read Clerk sessions."); },
+}), { status: 401 });
+
 function configuredAccess(userId = signedInUserId) {
   return () =>
     preflightUserApiAccess({

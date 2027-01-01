@@ -1,3 +1,4 @@
+import { postToPrimary } from "@/lib/http/primary-api";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { api } from "@/convex/_generated/api";
 import { getTrustedVisitorIp } from "@/lib/analytics/geolocation";
@@ -52,6 +53,7 @@ export async function POST(request: Request) {
     const creatorDigest = reporterDigest(serviceSecret, "shared-plan:" + (ip ?? "shared"), now);
     const read = input.action === "read";
     if (!allowRequest((read ? "read:" : "write:") + creatorDigest, now.getTime(), read ? 180 : 60)) return failure(429);
+    if (process.env.VERCEL === "1") return await postToPrimary(request, "shared-plans", input);
     const client = createConvexHttpClient();
     if (input.action === "create") {
       const editToken = randomBytes(32).toString("base64url");

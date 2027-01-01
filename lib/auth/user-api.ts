@@ -2,6 +2,7 @@ export type RequireUserApiAccess = () => Promise<string>;
 
 type UserApiAuthPreflightOptions = {
   authConfigured: boolean;
+  guestOnly?: boolean;
   getUserId: () => Promise<string | null>;
 };
 
@@ -22,8 +23,10 @@ class UserApiHttpError extends Error {
 
 export async function preflightUserApiAccess({
   authConfigured,
+  guestOnly,
   getUserId,
 }: UserApiAuthPreflightOptions): Promise<string> {
+  if (guestOnly) throw new UserApiHttpError(401, "Unauthorized");
   if (!authConfigured) {
     throw new UserApiHttpError(503, "Authentication is not configured.");
   }
