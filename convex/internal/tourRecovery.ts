@@ -8,7 +8,7 @@ import { readEventEvidenceRecord as read } from "../../lib/events/confirmed-even
 import { toSearchableText as fold } from "../../lib/domain/venues/normalization";
 import { loadReconciliationSourceDocument } from "../repositories/reconciliationSourceContext";
 import { refreshEventPublicationStates } from "../publicationPolicy";
-import { syncSourceOccurrencePlan } from "../sourceOccurrences";
+import { retireResolvedSourceChildren, syncSourceOccurrencePlan } from "../sourceOccurrences";
 import { loadVenueFields, readCanonicalEventPayload, readNormalizedOccurrence } from "./reconciliationOccurrenceContext";
 import { createSourceOccurrenceCanonicalEvent } from "./reconciliationCanonicalEventWriter";
 import { assertExistingSourceOccurrenceReceiptWithinBounds, assertSourceOccurrencePlanMatchesSourceDocument,
@@ -121,5 +121,70 @@ export const restore = internalMutation({
       processingError: undefined, processingRetryAt: undefined, lastProcessedAt: Date.now(), blocksPaidFetch: false });
     await writeEventAuditLog(ctx, id, "tour_stop_recovered", { actor: "service:tour", patch: { post: post._id, revision: input.revision, date: add.date } });
     return id;
+  },
+});
+
+// One completed replay predates deferred-child retirement. Do not rebuild
+// receipts or overwrite any published or represented performance.
+export const retire = internalMutation({
+  args, returns: v.number(),
+  handler: async (ctx, { post: id, revision, expectedUpdatedAt, replay }) => {
+    assertSourceOccurrencePlanWithinBounds(replay);
+    const post = await ctx.db.get(id);
+    if (!post || post.canonicalSourceUrl !== "https://www.instagram.com/p/DhgPV78vl3-/" ||
+        post.processingLeaseOwner || post.processingStatus !== "completed" || post.processingOutcome !== "receipt_complete" ||
+        (post.sourceRevision ?? 1) !== revision || post.analysisRevision !== revision || !post.analysisIsEvent ||
+        post.analysisContractVersion !== "event_evidence_v2" || !isSupportedExtractionModel(post.analysisModel) ||
+        replay.deferredChildCount || replay.deferredChildKeys.length || replay.observedChildKeys.length !== 8 ||
+        replay.expectedKeys.length !== 8 || replay.confirmedPastKeys?.length) throw Error("Changed tour");
+    assertSourceOccurrencePlanMatchesSourceDocument(replay, post);
+    const receipt = await ctx.db.query("instagramSourceOccurrenceReceipts").withIndex("by_sourceIdentity",
+      q => q.eq("sourceIdentity", replay.sourceIdentity)).unique();
+    if (!receipt || receipt.updatedAt !== expectedUpdatedAt || receipt.sourceFingerprint !== replay.sourceFingerprint ||
+        receipt.deferredChildCount || receipt.deferredChildKeys.length || receipt.expectedOccurrences?.length !== 8 ||
+        receipt.satisfiedOccurrences.length !== 8 || receipt.satisfiedKeys.length !== 8 ||
+        JSON.stringify(receipt.expectedKeys) !== JSON.stringify(replay.expectedKeys)) throw Error("Changed tour receipt");
+    assertExistingSourceOccurrenceReceiptWithinBounds(receipt);
+    const rows = tourRows(post.caption);
+    const occurrences = await ctx.db.query("sourceOccurrences").withIndex("by_source_occurrence",
+      q => q.eq("sourceIdentity", replay.sourceIdentity)).take(10);
+    const child = occurrences.find(o => o.state === "deferred");
+    if (rows.length !== 8 || occurrences.length !== 9 || !child || child.canonicalEventId ||
+        child.occurrenceOrdinal !== 7 || child.sourceOccurrenceKey !== replay.observedChildKeys[7] ||
+        occurrences.some(o => o.sourceDocumentId !== id || o.sourceRevision !== revision ||
+          o.sourceFingerprint !== receipt.sourceFingerprint || o.canonicalSourceUrl !== post.canonicalSourceUrl))
+      throw Error("No single stale tour child");
+    const ids: Id<"events">[] = [];
+    for (const [i, stop] of rows.entries()) {
+      const expected = receipt.expectedOccurrences[i];
+      const key = receipt.expectedKeys[i];
+      const occurrence = occurrences.find(o => o.sourceOccurrenceKey === key);
+      const target = receipt.satisfiedOccurrences.find(item => item.key === key)?.eventId;
+      const event = target && await ctx.db.get(target);
+      if (!event || event.status !== "approved" || event.instagramPostId !== post.postId ||
+          event.rawExtractionJson !== post.analysisResultJson || event.sourceOccurrenceKey !== key ||
+          event.title !== stop.artist || event.date !== stop.date || event.venueInstagramHandle !== stop.venueHandle ||
+          !event.venueId || expected.key !== key || expected.title !== event.title || expected.date !== event.date ||
+          !receipt.satisfiedKeys.includes(key) || occurrence?.state !== "satisfied" || occurrence.canonicalEventId !== target ||
+          occurrence.venueId !== event.venueId || occurrence.occurrenceOrdinal !== i || ids.includes(event._id))
+        throw Error("Changed performance");
+      if (i === 0) {
+        const main = event.reviewedDuplicateOf && await ctx.db.get(event.reviewedDuplicateOf);
+        if (!main || main.publicationState !== "publishable" || main.date !== event.date || main.venueId !== event.venueId ||
+            event.publicationState !== "hidden") throw Error("Lost representative");
+      } else if (event.reviewedDuplicateOf || (i === 7 ? event.date !== "2027-05-25" ||
+          event.publicationState !== "pending_verification" || event.publicationReason !== "occurrence_incomplete" :
+          event.publicationState !== "publishable")) throw Error("Changed publication");
+      ids.push(event._id);
+    }
+    if (await retireResolvedSourceChildren(ctx, replay, post, [child.sourceOccurrenceKey]) !== 1 ||
+        (await ctx.db.get(child._id))?.state !== "superseded") throw Error("Tour retirement failed");
+    for (const eventId of ids) await refreshEventPublicationStates(ctx, [eventId]);
+    for (const [i, eventId] of ids.entries()) {
+      if ((await ctx.db.get(eventId))?.publicationState !== (i === 0 ? "hidden" : "publishable"))
+        throw Error("Tour publication incomplete");
+    }
+    await writeEventAuditLog(ctx, ids[7], "tour_child_retired", { actor: "service:tour", patch: { post: id, revision } });
+    return 1;
   },
 });

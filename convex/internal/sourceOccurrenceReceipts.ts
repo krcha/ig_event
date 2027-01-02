@@ -7,7 +7,7 @@ import { adaptInstagramScrapedPostToSourceDocument } from "../../lib/domain/sour
 import { isCrossPostCampaignLineageEvent } from "../../lib/events/cross-post-campaign-aggregate-attestation";
 import { markSourceOccurrenceTopologyMutation } from "./sourceOccurrenceTopologyEpoch";
 import { sourceOccurrenceRepresentativeMatchesExpected } from "../../lib/events/source-occurrence-representation";
-import { syncSourceOccurrencePlan } from "../sourceOccurrences";
+import { retireResolvedSourceChildren, syncSourceOccurrencePlan } from "../sourceOccurrences";
 import { loadPublicationMigrationState } from "../publicationCutover";
 import { hasCompleteReceiptTopologyCoverage } from "./receiptTopologyCoverage";
 import {
@@ -869,6 +869,9 @@ export async function recordSourceOccurrenceSatisfaction(
   await deleteValidatedRetiredOccurrenceLinks(ctx, retiredBindings);
   if (receiptNeedsPatch) {
     await ctx.db.patch(existing._id, { ...receiptPatch, updatedAt: now });
+    if (!sourceChanged && existing.deferredChildKeys.some(key => resolvedObservedChildKeys.has(key))) {
+      await retireResolvedSourceChildren(ctx, plan, sourceDocument, existing.deferredChildKeys);
+    }
   }
   const syncedOccurrence = await syncSourceOccurrencePlan({
     ctx,

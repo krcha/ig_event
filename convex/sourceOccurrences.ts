@@ -26,7 +26,7 @@ import {
   resolveVenueForWrite,
   type ConvexVenueResolution,
 } from "./venueResolver";
-import { assertSourceOccurrenceSyncPlanWithinBounds } from "./internal/sourceOccurrenceLimits";
+import { assertSourceOccurrenceSyncPlanWithinBounds, MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE } from "./internal/sourceOccurrenceLimits";
 import { markSourceOccurrenceTopologyMutation } from "./internal/sourceOccurrenceTopologyEpoch";
 
 const venueResolutionStatusValidator = v.union(
@@ -83,6 +83,7 @@ const normalizedOccurrenceCandidatesResultValidator = v.object({
 });
 
 export type SourceOccurrencePlanRecord = {
+  observedChildKeys?: string[];
   confirmedPastKeys?: string[];
   deferredChildKeys: string[];
   expectedKeys: string[];
@@ -346,6 +347,37 @@ async function upsertSourceOccurrenceRow(
     venueId: row.venueId,
   });
   return existing._id;
+}
+
+// Child tracking keys and dated occurrence keys are distinct. A successful
+// retry removes the former from the receipt. Retire its corresponding
+// unbound placeholder in the same transaction, or publication still sees
+// a missing slot after every expected event has been linked.
+export async function retireResolvedSourceChildren(
+  ctx: MutationCtx,
+  plan: SourceOccurrencePlanRecord,
+  post: Doc<"scrapedPosts">,
+  previous: readonly string[] = plan.observedChildKeys ?? [],
+): Promise<number> {
+  if (!previous.length || !plan.expectedKeys.length || !plan.observedChildKeys?.length) return 0;
+  if (previous.length > MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE ||
+      plan.observedChildKeys.length > MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE)
+    throw Error("Deferred resolution exceeds the source bound");
+  const observed = new Set(plan.observedChildKeys);
+  const retained = new Set([...plan.expectedKeys, ...plan.deferredChildKeys]);
+  let retired = 0;
+  for (const key of new Set(previous)) {
+    if (!observed.has(key) || retained.has(key) || !/^instagram-source-child-v1:[a-f0-9]{64}$/.test(key)) continue;
+    const row = await ctx.db.query("sourceOccurrences").withIndex("by_source_occurrence", q =>
+      q.eq("sourceIdentity", plan.sourceIdentity).eq("sourceOccurrenceKey", key)).unique();
+    if (!row || row.state !== "deferred" || row.canonicalEventId || row.occurrenceDateKey !== "unknown-date" ||
+        row.sourceDocumentId !== post._id || row.sourceRevision !== (post.sourceRevision ?? 1) ||
+        row.sourceFingerprint !== plan.sourceFingerprint) continue;
+    await ctx.db.patch(row._id, { state: "superseded", updatedAt: Date.now() });
+    retired++;
+  }
+  if (retired) await markSourceOccurrenceTopologyMutation(ctx, { verified: true });
+  return retired;
 }
 
 export async function syncSourceOccurrencePlan(options: {

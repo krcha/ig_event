@@ -92,3 +92,37 @@ for (const entries of [[], [{ ...log, actor: "other" }], [{ ...log, patchJson: "
   history = entries;
   assert.ok(!await confirmedProgrammeBookmark(ledger, alias, main));
 }
+
+// The receipt and first-class occurrences must agree after a formerly
+// out-of-window tour stop becomes a verified calendar date.
+const { retireResolvedSourceChildren: retire } = await import("../convex/sourceOccurrences.ts");
+const key = "instagram-source-child-v1:" + "a".repeat(64);
+const replay = { expectedKeys: ["concert"], deferredChildKeys: [], observedChildKeys: [key], sourceFingerprint: "f", sourceIdentity: "tour" };
+const post = { _id: "tour-post", sourceRevision: 2 };
+const deferred = { _id: "slot", sourceDocumentId: post._id, sourceRevision: post.sourceRevision, sourceFingerprint: "f",
+  sourceOccurrenceKey: key, sourceIdentity: "tour", occurrenceDateKey: "unknown-date", state: "deferred" };
+let current, epoch = { _id: "epoch", currentEpoch: 10, verifiedEpoch: 10 };
+const memory = { db: {
+  query(name) {
+    const seen = {};
+    return { withIndex(index, select) { select(this); return this; },
+      eq(k, v) { seen[k] = v; return this; },
+      take() { return name === "sourceOccurrenceTopologyEpoch" ? [epoch] : []; },
+      unique() { assert.equal(name, "sourceOccurrences"); assert.deepEqual(seen, { sourceIdentity: "tour", sourceOccurrenceKey: key }); return current; } };
+  },
+  patch(id, patch) { if (id === "slot") Object.assign(current, patch); else if (id === "epoch") Object.assign(epoch, patch); else assert.fail(); },
+} };
+for (const changes of [{state:"satisfied"}, {canonicalEventId:"real"}, {sourceRevision:1}, {sourceFingerprint:"changed"},
+  {sourceDocumentId:"other"}, {occurrenceDateKey:"2027-05-25"}]) {
+  current = { ...deferred, ...changes };
+  assert.equal(await retire(memory, replay, post), 0);
+}
+current = { ...deferred };
+for (const changes of [{deferredChildKeys:[key]}, {observedChildKeys:[]}, {expectedKeys:[]}])
+  assert.equal(await retire(memory, { ...replay, ...changes }, post), 0);
+assert.equal(epoch.currentEpoch, 10);
+assert.equal(await retire(memory, replay, post, [key]), 1);
+assert.equal(current.state, "superseded");
+assert.equal(await retire(memory, replay, post, [key]), 0);
+assert.ok(epoch.currentEpoch > 10);
+assert.equal(epoch.verifiedEpoch, epoch.currentEpoch);
