@@ -9,7 +9,7 @@ import { buildInstagramSourceOccurrenceFingerprint } from "../../lib/domain/occu
 import { terminalSupplement } from "../../lib/events/programme-supplement";
 import { programmeAmendment, programmeDates, programmeNotice } from "../../lib/events/programme-notice";
 import {
-  noticeIdentifies, programmeAnnouncement, programmeStreet, programmeUpdateText, samePerformance, sameStreetProgramme, sourceSpace,
+  namedNightSlot, noticeIdentifies, programmeAnnouncement, programmeStreet, programmeUpdateText, samePerformance, sameStreetProgramme, sourceSpace,
 } from "../../lib/events/programme-reconciliation";
 import { readEventEvidenceRecord } from "../../lib/events/confirmed-event-schema-facts";
 import { toSearchableText } from "../../lib/domain/venues/normalization";
@@ -20,7 +20,7 @@ import { venueRequiresPhysicalDetails } from "../../lib/taxonomy/venue-types";
 import { isEventPubliclyVisible, refreshEventPublicationStates } from "../publicationPolicy";
 import { reassignSavedEventReferences, writeEventAuditLog } from "../eventDomain/persistence";
 import {
-  attachedProgrammeSources, combinedProgramme, programmeOrigin, programmeRefs, readProgrammeSource, PROGRAMME_ACTOR, PROGRAMME_LIMIT,
+  attachedProgrammeSources, combinedProgramme, programmeOrigin, programmeRefs, readProgrammeSource, reconciledDisplay, PROGRAMME_ACTOR, PROGRAMME_LIMIT,
   type ProgrammeSource,
 } from "../eventDomain/programmeSources";
 import { resolveVenueForWrite } from "../venueResolver";
@@ -98,10 +98,23 @@ function brandedBill(seed: Event, a: Event, b: Event) {
     ["w", "with", "sa", "presents"].some(join => quote.includes(name + join + artist));
 }
 
+function upgradedNight(event: Event) {
+  return event.reviewedSourceUpdate?.text === programmeUpdateText && event.eventType === "nightlife" &&
+    event.timeStatus === "unknown" && !event.artists.length && /^[A-Za-z]+ Night at /u.test(event.title);
+}
+
 // Once the headliner and a branded party share one listing, a follow-up
 // may use just the artist's name. Only accept an independently revalidated
 // supporting announcement from the same account at the same start.
 async function confirmedHeadliner(ctx: Reader, main: Event, seed: Event) {
+  if (upgradedNight(main) && seed.venueId === main.venueId) {
+    for (const ref of await programmeRefs(ctx, main) ?? []) {
+      if (!ref.event || ref.confirmationOnly) continue;
+      const source = await readProgrammeSource(ctx, main, ref);
+      if (source && namedNightSlot(main, source.event) && samePerformance(source.event, seed)) return true;
+    }
+    return false;
+  }
   if (main.artists.length || !seed.artists.length || main.reviewedSourceUpdate?.text !== programmeUpdateText ||
       main.timeStatus !== "confirmed" || seed.timeStatus !== "confirmed" ||
       main.time?.slice(0, 5) !== seed.time?.slice(0, 5) ||
@@ -111,7 +124,7 @@ async function confirmedHeadliner(ctx: Reader, main: Event, seed: Event) {
   const refs = await programmeRefs(ctx, main);
   if (!refs) return false;
   for (const ref of refs) {
-    if (!ref.event) continue;
+    if (!ref.event || ref.confirmationOnly) continue;
     const source = await readProgrammeSource(ctx, main, ref);
     if (source && toSearchableText(source.event.title) === name &&
       source.event.time?.slice(0, 5) === main.time?.slice(0, 5) &&
@@ -142,7 +155,7 @@ async function addressBill(ctx: Reader, item: Event) {
   for (const ref of refs) {
     const proof = await readProgrammeSource(ctx, main, ref);
     if (!proof) return;
-    if (!proof.amendment) others.push(proof.event);
+    if (!proof.amendment && !ref.confirmationOnly) others.push(proof.event);
   }
   return sameStreetProgramme(main, item, others) ? main : undefined;
 }
@@ -163,8 +176,10 @@ async function plan(ctx: Reader, id: Id<"events">, expected?: number) {
   const matches: Event[] = [];
   for (const event of publicRows) {
     if (event.publicationState !== "publishable" || !usable(event)) continue;
+    const singleNight = !address && !event.reviewedSourceUpdate && seed.status === "pending" &&
+      pending.length === 1 && pending[0]._id === id && publicRows.length === 1 && namedNightSlot(event, seed);
     if (address ? event._id === address._id :
-      event._id === id || samePerformance(event, seed) || await confirmedHeadliner(ctx, event, seed)) matches.push(event);
+      event._id === id || singleNight || samePerformance(event, seed) || await confirmedHeadliner(ctx, event, seed)) matches.push(event);
   }
   matches.sort(stable);
   if (!matches.length) return { outcome: "no_published_match" };
@@ -181,7 +196,7 @@ async function plan(ctx: Reader, id: Id<"events">, expected?: number) {
   for (const row of [...extras]) {
     if (!row.reviewedSourceUpdate) continue;
     const refs = await programmeRefs(ctx, row);
-    if (!refs?.length || refs.some(ref => !ref.occurrence)) return { outcome: "linked_group" };
+    if (!refs?.length || refs.some(ref => !ref.occurrence || ref.confirmationOnly)) return { outcome: "linked_group" };
     for (const ref of refs) {
       const proof = await readProgrammeSource(ctx, row, ref);
       if (!proof) return { outcome: "stale_link" };
@@ -209,11 +224,12 @@ async function plan(ctx: Reader, id: Id<"events">, expected?: number) {
     if (!linked.some(x => x.ref.occurrence === item.ref.occurrence)) linked.push(item);
   }
   for (const event of extras) {
-    const ref = await programmeOrigin(ctx, event);
+    const ref = await programmeOrigin(ctx, event, main);
     if (!ref) return { outcome: "unverified_secondary" };
     linked.push({ event, ref });
     const supplements = await attachedProgrammeSources(ctx, event);
     if (!supplements) return { outcome: "source_limit" };
+    if (ref.confirmationOnly && supplements.length) return { outcome: "linked_group" };
     for (const other of supplements) {
       linked.push({ event: other.event, ref: { ...other.ref, parent: event._id } });
     }
@@ -358,10 +374,19 @@ async function noticeTarget(ctx: Reader, input: NoticeInput) {
     await ctx.db.query("events").withIndex("by_publicationState_date", q =>
       q.eq("publicationState", "publishable").eq("date", date)).take(97);
   if (rows.length > (scope ? 24 : 96)) return;
-  const candidates = rows.filter(row => row.publicationState === "publishable" && !row.reviewedDuplicateOf &&
+  const available = rows.filter(row => row.publicationState === "publishable" && !row.reviewedDuplicateOf &&
     row.status === "approved" && row.venueId && (row.venueId === owner?._id || programmeFacts(row).handle === post.handle) &&
-    row.instagramPostId !== post.postId && (terminal && reason === "programme_amendment"
-      ? row.venueId === owner?._id && !!terminalSupplement(row, post) : noticeIdentifies(row, post.caption!)));
+    row.instagramPostId !== post.postId);
+  const candidates = [];
+  for (const row of available) {
+    if (terminal && reason === "programme_amendment") {
+      if (row.venueId === owner?._id && terminalSupplement(row, post)) candidates.push(row);
+    } else {
+      const display = upgradedNight(row) ? await reconciledDisplay(ctx, row) : row;
+      if (noticeIdentifies(display, post.caption)) candidates.push(row);
+    }
+    if (candidates.length > 1) return;
+  }
   if (candidates.length !== 1) return;
   const event = candidates[0];
   const place = await ctx.db.get(event.venueId!);
@@ -440,6 +465,7 @@ async function revisitNotices(ctx: MutationCtx, event: Event) {
   const since = Date.parse(event.sourcePostedAt ?? "");
   if (!Number.isFinite(since)) return;
   const handles = new Set([programmeFacts(event).handle, event.venueInstagramHandle]);
+  const display = upgradedNight(event) ? await reconciledDisplay(ctx, event) : event;
   const candidates: Doc<"scrapedPosts">[] = [];
   for (const handle of handles) {
     if (!handle) continue;
@@ -448,7 +474,7 @@ async function revisitNotices(ctx: MutationCtx, event: Event) {
     for (const post of posts) {
       if (!post.caption || !post.postedAt || post.processingStatus !== "completed" ||
           (post.sourceRevision ?? 1) !== post.analysisRevision ||
-          !(noticeIdentifies(event, post.caption) || terminalSupplement(event, post))) continue;
+          !(noticeIdentifies(display, post.caption) || terminalSupplement(event, post))) continue;
       candidates.push(post);
     }
   }

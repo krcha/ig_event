@@ -23,11 +23,12 @@ export type ProgrammeRef = {
   version?: number;
   parent?: Id<"events">;
   fingerprint?: string;
+  confirmationOnly?: true;
 };
 export type ProgrammeSource = { event: Event; ref: ProgrammeRef; amendment?: ProgrammeAmendment };
 
 export function combinedProgramme(main: Event, sources: ProgrammeSource[]) {
-  return reconcileProgramme(main, sources.filter(s => !s.amendment).map(s => s.event),
+  return reconcileProgramme(main, sources.filter(s => !s.amendment && !s.ref.confirmationOnly).map(s => s.event),
     sources.flatMap(s => s.amendment ? [s.amendment] : []));
 }
 
@@ -52,6 +53,59 @@ function bound(event: Event, post: Post, occurrence: Occurrence) {
     f.sourceOccurrenceSourceFingerprint === occurrence.sourceFingerprint && programmeAnnouncement(event);
 }
 
+// A venue may correct the wording of its ticket instructions after extraction.
+// This narrow exception can only point an existing copy at a published event.
+// It cannot supply any facts, authorize a new approval or replace a valid source.
+function ticketInstructions(text: string) {
+  return text.trim().split(/\r?\n/u).map(line =>
+    /(?:^|[^\p{L}])(?:karte|ulaznice|biletarnica|tickets|карте|улазнице)(?!\p{L})/iu.test(line)
+      ? line.replace(/[ \t]+(?:i|и|and)[ \t]+/giu, " ") : line
+  ).join("\n").replace(/[ \t]+/gu, " ");
+}
+
+function confirmsRevisedCopy(main: Event, copy: Event, post: Post, occurrence: Occurrence) {
+  if (main.status !== "approved" || main.publicationState !== "publishable" || main._id === copy._id ||
+      !main.venueId || copy.venueId !== main.venueId || occurrence.venueId !== main.venueId ||
+      occurrence.venueResolutionStatus !== "resolved" || occurrence.occurrenceDateKey !== main.date ||
+      occurrence.sourceOccurrenceKey !== copy.sourceOccurrenceKey || occurrence.canonicalEventId !== copy._id ||
+      !post.handle || main.venueInstagramHandle !== post.handle || copy.venueInstagramHandle !== post.handle ||
+      programmeFacts(main).handle !== post.handle || post.processingStatus !== "completed" ||
+      post.processingOutcome !== "receipt_complete" || occurrence.sourceRevision < 2 || !validSource(post, occurrence) ||
+      !post.caption || !copy.sourceCaption || post.caption === copy.sourceCaption ||
+      ticketInstructions(post.caption) !== ticketInstructions(copy.sourceCaption) ||
+      copy.date !== main.date || copy.eventType !== main.eventType || copy.title !== main.title ||
+      !copy.time || copy.time !== main.time || copy.timeStatus !== "confirmed" || main.timeStatus !== "confirmed" ||
+      copy.ticketPrice || copy.sourceConflictFields?.length || !samePerformance(main, copy)) return false;
+  for (const [json, caption] of [[copy.rawExtractionJson, copy.sourceCaption], [post.analysisResultJson, post.caption]]) {
+    const raw = readEventEvidenceRecord(json);
+    if (raw.extraction_contract_version !== "event_evidence_v2" || raw.is_event !== true ||
+        raw.source_url !== post.canonicalSourceUrl || raw.source_caption !== caption || raw.price ||
+        raw.date !== main.date || raw.title !== main.title || raw.venue !== copy.venue || raw.time !== main.time ||
+        !Array.isArray(raw.source_conflicts) || raw.source_conflicts.length ||
+        !Array.isArray(raw.schedule_entries) || raw.schedule_entries.length !== 1) return false;
+  }
+  const updated = readEventEvidenceRecord(occurrence.canonicalEventJson);
+  if (updated.time !== main.time || updated.timeStatus !== "confirmed" ||
+      updated.dateEvidenceResolvedDate !== main.date || updated.dateEvidenceIsRelative !== false ||
+      updated.ticketPrice || !Array.isArray(updated.sourceConflictFields) || updated.sourceConflictFields.length ||
+      typeof updated.normalizedFieldsJson !== "string") return false;
+  const previous = readEventEvidenceRecord(copy.normalizedFieldsJson);
+  const current = readEventEvidenceRecord(updated.normalizedFieldsJson);
+  if (previous.sourceOccurrenceSourceFingerprint !== buildInstagramSourceOccurrenceFingerprint({
+    ...post, caption: copy.sourceCaption,
+  }) || previous.sourceGroundingSourceCaption !== copy.sourceCaption || current.sourceGroundingSourceCaption !== post.caption) return false;
+  for (const fields of [previous, current]) {
+    if (fields.sourceOccurrenceKey !== copy.sourceOccurrenceKey || fields.sourceAccountRole !== "venue" ||
+      fields.sourceGroundingInstagramHandle !== post.handle || fields.splitEventTotal !== 1 ||
+      fields.title !== main.title || fields.titleUsedFallback !== false || fields.normalizedDate !== main.date ||
+      fields.normalizedVenue !== copy.venue || fields.sourceOccurrenceAmbiguousProvenance === true ||
+      fields.sourceGroundingTitleVerified !== true || fields.timeEvidenceVerified !== true ||
+      fields.dateEvidenceVerified !== true || fields.venueEvidenceVerified !== true) return false;
+  }
+  return bound({ ...copy, sourceCaption: post.caption, normalizedFieldsJson: updated.normalizedFieldsJson,
+    rawExtractionJson: post.analysisResultJson }, post, occurrence);
+}
+
 function refOf(occurrence: Occurrence, event?: Event): ProgrammeRef {
   return {
     occurrence: occurrence._id, post: occurrence.sourceDocumentId, revision: occurrence.sourceRevision,
@@ -61,7 +115,7 @@ function refOf(occurrence: Occurrence, event?: Event): ProgrammeRef {
 
 // Each split occurrence stands on its own. Another missing carousel slide is
 // never permission to manufacture a row, or to discard a satisfied one.
-export async function programmeOrigin(ctx: Reader, event: Event) {
+export async function programmeOrigin(ctx: Reader, event: Event, duplicateOf?: Event) {
   if (!event.sourceOccurrenceKey || !event.canonicalSourceUrl) return;
   const fields = readEventEvidenceRecord(event.normalizedFieldsJson);
   const key = await corroboratedOccurrenceKey(ctx, event, fields);
@@ -71,7 +125,17 @@ export async function programmeOrigin(ctx: Reader, event: Event) {
   const occurrence = matches[0];
   if (matches.length !== 1 || occurrence.canonicalEventId !== event._id) return;
   const post = await ctx.db.get(occurrence.sourceDocumentId);
-  if (!post || !bound(event, post, occurrence)) return;
+  if (!post) return;
+  if (!bound(event, post, occurrence)) {
+    if (!duplicateOf || event.status !== "pending" || !confirmsRevisedCopy(duplicateOf, event, post, occurrence)) return;
+    const receipts = await ctx.db.query("instagramSourceOccurrenceReceipts").withIndex("by_sourceIdentity",
+      q => q.eq("sourceIdentity", occurrence.sourceIdentity)).take(2);
+    const receipt = receipts[0];
+    if (receipts.length !== 1 || receipt.sourceFingerprint !== occurrence.sourceFingerprint ||
+      receipt.deferredChildCount !== 0 || receipt.expectedKeys.length !== 1 || receipt.satisfiedKeys.length !== 1 ||
+      receipt.expectedKeys[0] !== key || receipt.satisfiedKeys[0] !== key) return;
+    return { ...refOf(occurrence, event), confirmationOnly: true as const, fingerprint: occurrence.sourceFingerprint };
+  }
   if (fields.sourceOccurrenceAmbiguousProvenance === true) {
     const receipts = await ctx.db.query("instagramSourceOccurrenceReceipts").withIndex("by_sourceIdentity",
       q => q.eq("sourceIdentity", occurrence.sourceIdentity)).take(2);
@@ -163,7 +227,10 @@ export async function readProgrammeSource(ctx: Reader, main: Event, ref: Program
   }
   if (!sibling || sibling.reviewedDuplicateOf !== main._id || sibling.status !== "approved" ||
     sibling.updatedAt !== ref.version || sibling.date !== main.date ||
-    occurrence.canonicalEventId !== sibling._id || !bound(sibling, post, occurrence)) return;
+    occurrence.canonicalEventId !== sibling._id) return;
+  if (ref.confirmationOnly) {
+    if (ref.fingerprint !== occurrence.sourceFingerprint || !confirmsRevisedCopy(main, sibling, post, occurrence)) return;
+  } else if (!bound(sibling, post, occurrence)) return;
   if (sibling.venueId && sibling.venueId !== main.venueId && sourceSpace(sibling) !== main.venue) return;
   return { event: { ...sibling, venue: main.venue, venueId: main.venueId }, ref };
 }

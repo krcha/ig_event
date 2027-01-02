@@ -8,10 +8,10 @@ import { programmeAmendment, programmeDates, programmeNotice, retrospectiveOnly 
 import { terminalSupplement } from "../lib/events/programme-supplement.ts";
 import { extractEventTimeEvidenceFromText, resolveEventTimeDisplay } from "../lib/events/event-time.ts";
 import {
-  noticeIdentifies, programmeAnnouncement, programmeStreet, programmeUpdateText, reconcileProgramme, samePerformance, sameStreetProgramme, sourceSpace,
+  namedNightSlot, noticeIdentifies, programmeAnnouncement, programmeStreet, programmeUpdateText, reconcileProgramme, samePerformance, sameStreetProgramme, sourceSpace,
 } from "../lib/events/programme-reconciliation.ts";
 import { programmeDisplay } from "../convex/eventDomain/programme.ts";
-import { PROGRAMME_ACTOR } from "../convex/eventDomain/programmeSources.ts";
+import { combinedProgramme, programmeOrigin, readProgrammeSource, PROGRAMME_ACTOR } from "../convex/eventDomain/programmeSources.ts";
 import { loadOccurrenceCandidates } from "../convex/repositories/occurrenceCandidates.ts";
 import { processPost, reconcile } from "../convex/internal/programmeSync.ts";
 import { matchesPrintedBill } from "../convex/internal/listedProgramme.ts";
@@ -67,6 +67,42 @@ function example(id, day, time, price, options = {}) {
 const a = example("firstShow", 10, "21:00", "900 RSD");
 const b = example("newerShow", 13, "22:00", "1200 RSD");
 const c = example("finalPost", 15, undefined, "1500 RSD");
+{
+  function night(single, edits = {}) {
+    const title = single ? "GRADSKI" : "Saturday Night at Club";
+    const sourceCaption = (single ? "Subota 02.01.2027. rezervisana je za GRADSKI! U 23h." : "Nedeljni program.") +
+      " Rezervacije: " + (edits.phone ?? "060 000 00 00");
+    const time = single ? "23:00" : "";
+    const entry = { title: single ? title : "", artists: single ? [title] : [], venue: "Club", time,
+      date: a.date, date_evidence: { resolved_date: a.date }, source_text: single ? "GRADSKI · 02.01. 23h" : "Saturday 02.01.",
+      ...edits.row };
+    const schedule_entries = single ? [entry] : [entry, { ...entry, date: "2027-01-01",
+      date_evidence: { resolved_date: "2027-01-01" }, ...edits.second }];
+    const row = example(single ? "bill" : "weekly", single ? 20 : 10, time || undefined, undefined, {
+      title, sourceCaption, eventType: "nightlife", artists: entry.artists,
+    });
+    return { ...row, rawExtractionJson: JSON.stringify({ ...JSON.parse(row.rawExtractionJson), schedule_entries,
+        source_url: row.canonicalSourceUrl, source_caption: sourceCaption }),
+      normalizedFieldsJson: JSON.stringify({ ...JSON.parse(row.normalizedFieldsJson), venueEvidenceVerified: true,
+        sourceGroundingSourceCaption: sourceCaption, titleUsedFallback: !single, rowSourceText: entry.source_text,
+        splitEventIndex: 1, splitEventTotal: schedule_entries.length }), ...edits.event };
+  }
+  const placeholder = night(false), dedicated = night(true);
+  assert(namedNightSlot(placeholder, dedicated));
+  const result = reconcileProgramme(placeholder, [dedicated]);
+  assert.equal(result._id, placeholder._id);
+  assert.equal(result.title, dedicated.title);
+  assert.equal(result.time, dedicated.time);
+  assert.deepEqual(result.artists, dedicated.artists);
+  assert(noticeIdentifies(result, "Žurka GRADSKI 02.01.2027. je otkazana."));
+  for (const change of [
+    { phone: "060 000 00 01" }, { row: { title: "Different bill" } }, { row: { time: "19:00" } },
+    { row: { source_text: "02.01. Matine" } }, { row: { source_text: "02.01. Mala bina" } },
+    { second: { date: a.date, date_evidence: { resolved_date: a.date } } },
+    { event: { artists: ["Another artist"] } }, { event: { venueId: "other" } },
+  ]) assert(!namedNightSlot(night(false, change), dedicated));
+  assert(!namedNightSlot(placeholder, night(true, { event: { timeStatus: "inferred" } })));
+}
 const concertName = "Божићни концерт хора";
 const museumName = "Етнографски музеј у Београду";
 const institutionCaption = concertName + " 02.01.2027 у Етнографском музеју у Београду. На програму су дела Мокрањца. Програм ће употпунити и гости.";
@@ -415,6 +451,62 @@ const oldPost = { ...post, _id: old.sourceDocumentId, canonicalSourceUrl: old.ca
 const joined = { ...b, sourceOccurrenceKey: old.sourceOccurrenceKey };
 const grounded = { ...JSON.parse(b.normalizedFieldsJson), venueEvidenceVerified: true, rawVenue: b.venue,
   sourceOccurrenceSourceFingerprint: live.sourceFingerprint };
+
+// Same show, edited ticket instructions, unresolved supporting cast.
+// Only the original price and credits are public. This cannot create a show.
+{
+  const head = { ...a, publicationState: "publishable" };
+  const line = "02.01.2027 Texas Flood 21:00\nKarte na sajtu na blagajni";
+  const extracted = (caption, changes = {}) => JSON.stringify({
+    extraction_contract_version: "event_evidence_v2", is_event: true, source_caption: caption,
+    source_url: b.canonicalSourceUrl, title: b.title, date: b.date, venue: b.venue, time: head.time,
+    schedule_entries: [{ title: b.title, date: b.date }], source_conflicts: [], ...changes,
+  });
+  const makeFields = caption => JSON.stringify({ ...grounded, sourceGroundingSourceCaption: caption,
+    sourceOccurrenceSourceFingerprint: buildInstagramSourceOccurrenceFingerprint({ caption }),
+    normalizedVenue: b.venue, normalizedDate: b.date, title: b.title,
+    identityEvidenceVerified: false, rowSourceText: caption });
+  const copy = { ...example(b._id, 15, "21:00"), sourceCaption: line, status: "pending",
+    rawExtractionJson: extracted(line), normalizedFieldsJson: makeFields(line), artists: ["Texas Flood", "Unconfirmed"] };
+  const confirm = async ({ caption = line.replace("sajtu na", "sajtu i na"), row = {}, payload = {},
+      document = {}, receipt = {}, candidate = copy, target = head } = {}) => {
+    const current = { ...post, postedAt: copy.sourcePostedAt, sourceRevision: 2, analysisRevision: 2,
+      processingStatus: "completed", processingOutcome: "receipt_complete", caption,
+      analysisResultJson: extracted(caption), ...document };
+    const sourceFingerprint = buildInstagramSourceOccurrenceFingerprint(current);
+    const version = { ...live, sourceRevision: 2, sourceFingerprint, canonicalEventJson: JSON.stringify({
+      normalizedFieldsJson: makeFields(caption), time: copy.time, timeStatus: "confirmed",
+      dateEvidenceResolvedDate: copy.date, dateEvidenceIsRelative: false, sourceConflictFields: [], ...payload,
+    }), ...row };
+    const receiptDoc = { expectedKeys: [copy.sourceOccurrenceKey], satisfiedKeys: [copy.sourceOccurrenceKey],
+      sourceFingerprint, deferredChildCount: 0, ...receipt };
+    const linked = { ...candidate, status: "approved", reviewedDuplicateOf: head._id };
+    const db = { get: async id => [current, version, linked].find(x => x._id === id),
+      query: table => ({ withIndex() { return this; },
+        take: async () => table === "sourceOccurrences" ? [version] : [receiptDoc] }) };
+    assert.equal(await programmeOrigin({ db }, candidate), undefined);
+    const ref = await programmeOrigin({ db }, candidate, target);
+    if (!ref) return;
+    assert.equal(ref.confirmationOnly, true);
+    const proof = await readProgrammeSource({ db }, head, ref);
+    assert(proof);
+    assert.deepEqual(combinedProgramme(head, [proof]), head);
+    current.sourceRevision++;
+    assert.equal(await readProgrammeSource({ db }, head, ref), undefined);
+    return ref;
+  };
+  assert(await confirm());
+  for (const edit of [
+    { caption: line + "\nKoncert se otkazuje." }, { caption: line.replace("21:00", "20:00") },
+    { caption: line + " 800 RSD" }, { caption: line + " i drugi nastup" },
+    { row: { venueId: "other" } }, { row: { state: "superseded" } }, { payload: { ticketPrice: "1200 RSD" } },
+    { document: { altText: "another poster" } }, { document: { processingOutcome: "incomplete_occurrence_receipt" } },
+    { receipt: { deferredChildCount: 1 } }, { receipt: { satisfiedKeys: [] } },
+    { candidate: { ...copy, rawExtractionJson: extracted(line, { price: "1500 RSD" }) } },
+    { candidate: { ...copy, rawExtractionJson: extracted(line, { is_event: false }) } },
+    { candidate: { ...copy, title: "Other show" } }, { target: { ...head, time: "22:00" } },
+  ]) assert.equal(await confirm(edit), undefined);
+}
 const corroborate = (before, current, inputPost = post) => corroboratedOccurrenceKey({ db: {
   get: async id => id === oldPost._id ? oldPost : inputPost,
   query: () => ({ withIndex() { return this; }, take: async () => [before, current] }),

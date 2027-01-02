@@ -4,6 +4,38 @@ import { announcementChanges, duplicateProgramme, matchingStart } from "../lib/e
 import { reorderedClubClaim } from "../convex/internal/eventRepairs/upcomingVenueRepairs.ts";
 import { programmeDisplay } from "../convex/eventDomain/programme.ts";
 import { reviewedUpdateText } from "../lib/events/reviewed-source-update.ts";
+import { programmeName, programmeTicketLabel } from "../lib/events/programme-labels.ts";
+import { normalizeTicketPrice } from "../lib/pipeline/ingestion/parsing-time.ts";
+import { projectPublicEvent } from "../convex/publicEventProjection.ts";
+
+const balcony = "1000 РСД партер, 600 РСД галерија";
+for (const price of [balcony, "500 динара", "500 дин.", "1000РСД", "500 dinara", "500 RSD"]) {
+  assert.equal(normalizeTicketPrice(price, "RSD"), price);
+}
+assert.equal(normalizeTicketPrice("500", "RSD"), "500 RSD");
+assert.equal(normalizeTicketPrice("500", "РСД"), "500 РСД");
+assert.equal(normalizeTicketPrice("500 RSD", "РСД"), "500 RSD");
+assert.equal(normalizeTicketPrice("", "RSD"), "");
+assert.equal(normalizeTicketPrice(" ", "EUR"), "");
+assert.equal(programmeTicketLabel(balcony + " RSD"), balcony);
+assert.equal(programmeTicketLabel("500 динара RSD"), "500 динара");
+for (const price of [undefined, "400 RSD", "100 РСД, 250 RSD", "500 динара + 5 EUR", "2000 RSD, ulaz 2500 RSD"]) {
+  assert.equal(programmeTicketLabel(price), price);
+}
+assert.equal(programmeName("Album „Ostani", "Album „Ostani“"), "Album „Ostani“");
+assert.equal(programmeName("Album „Ostani", "Album „Ostani tu“"), "Album „Ostani");
+assert.equal(programmeName("Album „Ostani“", "Album „Ostani“"), "Album „Ostani“");
+assert.equal(programmeName("Album „Ostani"), "Album „Ostani");
+const choir = Object.freeze({
+  title: "Концерт хора „Пример", artists: Object.freeze(["Хор „Пример", "Гост"]),
+  sourceCaption: "КОНЦЕРТ ХОРА „ПРИМЕР”", ticketPrice: balcony + " RSD", venue: "Музеј",
+});
+const listing = projectPublicEvent(choir, false);
+assert.equal(listing.title, "Концерт хора „Пример”");
+assert.deepEqual(listing.artists, ["Хор „Пример”", "Гост"]);
+assert.equal(listing.ticketPrice, balcony);
+assert.equal(listing.sourceCaption, choir.sourceCaption);
+assert.equal(projectPublicEvent({ ...choir, updatedAt: 50, programmePriceFloorAt: 50 }, false).ticketPrice, "od " + balcony);
 
 const facts = (rowSourceText, role = "venue") => JSON.stringify({
   sourceGroundingInstagramHandle: "venue", sourceAccountRole: role, rowSourceText,

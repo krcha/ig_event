@@ -1,4 +1,5 @@
 import { type ExtractedEventData } from "@/lib/ai/extract-event-data";
+import { hasDinarMarker } from "@/lib/events/programme-labels";
 import { type EventTimeProvenance, type EventTimeSource, extractEventTimeEvidenceFromText, extractEventTimeFromText, isTbdEventTime } from "@/lib/events/event-time";
 import { type EventConsistencyIssue, sanitizeTimeAgainstDate } from "@/lib/events/event-validation";
 import { normalizeConfidenceScore } from "@/lib/utils/confidence";
@@ -185,8 +186,8 @@ export function buildScheduleEntryTimeProvenance(entry: SplitEventCandidate): Ev
 }
 
 export function normalizeTicketPrice(price: string, currency: string): string {
-  if (!price) {
-    return currency;
+  if (!price.trim()) {
+    return "";
   }
 
   if (!currency) {
@@ -202,8 +203,7 @@ export function normalizeTicketPrice(price: string, currency: string): string {
   const hasCurrencyMarker =
     (/\b(?:eur|euro|euros)\b|\u20ac/i.test(searchablePrice) &&
       /\b(?:eur|euro|euros)\b|\u20ac/i.test(searchableCurrency)) ||
-    (/\b(?:rsd|din|dinar|dinara)\b/i.test(searchablePrice) &&
-      /\b(?:rsd|din|dinar|dinara)\b/i.test(searchableCurrency)) ||
+    (hasDinarMarker(price) && hasDinarMarker(currency)) ||
     (/\b(?:usd|dollar|dollars)\b|\$/i.test(searchablePrice) &&
       /\b(?:usd|dollar|dollars)\b|\$/i.test(searchableCurrency)) ||
     (/\b(?:gbp|pound|pounds)\b|\u00a3/i.test(searchablePrice) &&

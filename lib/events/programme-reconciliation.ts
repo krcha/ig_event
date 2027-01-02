@@ -458,6 +458,46 @@ function verifiedClock(e: Event) {
   return !!clockQuote(e);
 }
 
+// A dated nightlife calendar can leave the entire night unnamed. A later
+// bill is useful only when the venue dedicates that night to the named act.
+// Never use a shared address, account or phone number alone as identity.
+export function namedNightSlot(calendar: Event, bill: Event) {
+  if (calendar.eventType !== "nightlife" || bill.eventType !== "nightlife" ||
+      !calendar.venueId || calendar.venueId !== bill.venueId || calendar.date !== bill.date ||
+      calendar.venue !== bill.venue || calendar.artists.length || calendar.ticketPrice ||
+      calendar.timeStatus !== "unknown" || !/^[A-Za-z]+ Night at /u.test(calendar.title) ||
+      !calendar.sourceCaption || !bill.sourceCaption || !realTitle(bill.title) ||
+      bill.title.length > 90 || !bill.artists.includes(bill.title) || !verifiedClock(bill) ||
+      !(posted(calendar) < posted(bill)) || !programmeAnnouncement(calendar) || !programmeAnnouncement(bill)) return false;
+  const week = evidence(calendar), single = evidence(bill);
+  if (!week.facts.handle || week.facts.handle !== single.facts.handle || !single.facts.owner || !week.facts.owner ||
+      week.f.titleUsedFallback !== true || single.f.titleUsedFallback !== false || single.f.identityEvidenceVerified !== true ||
+      single.f.sourceGroundingTitleVerified !== true || single.f.splitEventTotal !== 1 ||
+      Number(week.f.splitEventTotal) < 2 || !supports(bill, bill.title) ||
+      !(" " + fold(bill.sourceCaption) + " ").includes(" rezervisana je za " + fold(bill.title) + " ")) return false;
+  for (const event of [calendar, bill]) {
+    const { raw, facts, f, normalized } = evidence(event);
+    if (event.sourceConflictFields?.length || f.dateEvidenceVerified !== true || f.venueEvidenceVerified !== true ||
+        f.sourceAccountRole !== "venue" || f.sourceGroundingSourceCaption !== event.sourceCaption ||
+        raw.source_caption !== event.sourceCaption || raw.source_url !== event.canonicalSourceUrl ||
+        sourceSpace(event) || auditorium(event) || stage(event) || sessions.test(normalized) || separate.test(normalized) ||
+        /\b(?:stage|stejdz|bina|dve zurke|druga zurka|druga sala|floor|sala|sprat|gornji|donji)\b/.test(normalized) ||
+        !Array.isArray(raw.schedule_entries) || raw.schedule_entries.length !== f.splitEventTotal) return false;
+    const rows = raw.schedule_entries.filter(r => r?.date_evidence?.resolved_date === event.date || r?.date === event.date);
+    const row = rows[0];
+    if (rows.length !== 1 || row.date_evidence?.resolved_date !== event.date || row.date !== event.date ||
+        row.venue !== event.venue || row.source_text !== facts.row || !Array.isArray(row.artists) ||
+        (event === calendar ? row.title !== "" || row.time !== "" || row.artists.length || row.price :
+          row.title !== bill.title || row.time !== bill.time || !row.artists.includes(bill.title))) return false;
+  }
+  const number = (text: string) => {
+    const phones = text.match(/\b0\d{2}(?:[ ./-]?\d){6,7}\b/gu);
+    return phones?.length === 1 ? phones[0].replace(/\D/g, "") : "";
+  };
+  const phone = number(calendar.sourceCaption);
+  return !!phone && phone === number(bill.sourceCaption);
+}
+
 // A street printed in place of a venue is useful only for corroboration.
 // It must never become a permanent alias or establish a new public listing.
 export function programmeStreet(e: Event) {
@@ -548,9 +588,10 @@ export function reconcileProgramme(main: Event, others: readonly Event[], change
         fold(name) === fold(artist).replace(/c(?=[ie])/, "s") && transcribedHeadliner(item, main))) artists.push(name);
     }
   }
-  const named = evidence(main).f.titleUsedFallback === true && workshopRange(main)
-    ? sources.find(e => workshopRange(e) === workshopRange(main) && evidence(e).f.sourceGroundingTitleVerified === true &&
-        evidence(e).f.titleUsedFallback === false && e.title.length <= 120) : undefined;
+  const workshop = evidence(main).f.titleUsedFallback === true && workshopRange(main);
+  const named = workshop ? sources.find(e => workshopRange(e) === workshop && evidence(e).f.sourceGroundingTitleVerified === true &&
+    evidence(e).f.titleUsedFallback === false && e.title.length <= 120) :
+    sources.find(e => e !== main && namedNightSlot(main, e));
   return {
     ...main, artists, ...(named ? { title: named.title } : {}),
     ...(clock && clock !== main ? {

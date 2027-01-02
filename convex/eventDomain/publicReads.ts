@@ -33,6 +33,7 @@ import { getConfirmedEventSchemaFacts } from "../../lib/events/confirmed-event-s
 import { isBoundDetailSource, readSourceDetails, readSplitSessionPrice } from "../../lib/events/source-details";
 import { parseCanonicalEventPayload } from "../../lib/domain/occurrences/canonical-event-payload";
 import { getEventArtistDisplayCredits } from "../../lib/events/event-artist-display-credits";
+import { programmeCredits } from "../../lib/events/programme-labels";
 import { loadPublicEventDiscoveryLabels } from "../eventDiscovery";
 import { getDisplayEventTime, resolveEventTimeProvenance } from "../../lib/events/event-time";
 import { toPublicCalendarOverviewRow } from "../../lib/events/public-calendar-overview-types";
@@ -531,7 +532,8 @@ export async function getPublicApprovedEventHandler(
     if (projected.timeStatus === "confirmed" && projected.time) structuredDataFacts.time = projected.time.slice(0, 5);
     else delete structuredDataFacts.time;
   }
-  const artistDisplayCredits = projected.artists.length === event.artists.length ? getEventArtistDisplayCredits(event) : [];
+  const artistDisplayCredits = projected.artists.length === event.artists.length
+    ? programmeCredits(getEventArtistDisplayCredits(event), event.sourceCaption) : [];
   const discovery = args.includeEventTaxonomy
     ? await loadPublicEventDiscoveryLabels(ctx, event, true)
     : undefined;

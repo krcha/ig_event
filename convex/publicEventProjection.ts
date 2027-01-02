@@ -1,6 +1,7 @@
 import type { Doc } from "./_generated/dataModel";
 import { projectPublicEventVenueDisplay, sanitizeVenueLinkedPublicEventFields } from "../lib/events/public-event-venue-fields";
 import { normalizeVenueComparableText } from "../lib/domain/venues/normalization";
+import { programmeCredits, programmeName, programmeTicketLabel } from "../lib/events/programme-labels";
 import { venueRequiresPhysicalDetails } from "../lib/taxonomy/venue-types";
 
 export function performerSearchOccurrence(event: Doc<"events">): string {
@@ -30,6 +31,7 @@ export function projectPublicEvent(
     ? projectPublicEventVenueDisplay({ venue: publicEvent.venue, venueId: publicEvent.venueId }, linkedVenue)
     : publicEvent;
   const venueClaim = normalizeVenueComparableText(event.venue);
+  const ticketPrice = programmeTicketLabel(publicEvent.ticketPrice);
   const claimsLinkedPromoter = linkedVenue && isLinkedPromoter &&
     Boolean(venueClaim) &&
     [linkedVenue.name, linkedVenue.instagramHandle, ...(linkedVenue.aliases ?? [])]
@@ -37,7 +39,7 @@ export function projectPublicEvent(
 
   return {
     _id: publicEvent._id,
-    artists: publicEvent.artists,
+    artists: programmeCredits(publicEvent.artists, publicEvent.sourceCaption),
     createdAt: publicEvent.createdAt,
     date: publicEvent.date,
     dateEvidenceIsRelative: publicEvent.dateEvidenceIsRelative,
@@ -54,15 +56,15 @@ export function projectPublicEvent(
     sourceCaption: publicEvent.sourceCaption,
     sourcePostedAt: publicEvent.sourcePostedAt,
     status: publicEvent.status,
-    ticketPrice: publicEvent.ticketPrice && event.programmePriceFloorAt === event.updatedAt && event.programmePriceFloorAt !== undefined
-      ? "od " + publicEvent.ticketPrice : publicEvent.ticketPrice,
+    ticketPrice: ticketPrice && event.programmePriceFloorAt === event.updatedAt && event.programmePriceFloorAt !== undefined
+      ? "od " + ticketPrice : ticketPrice,
     time: publicEvent.time,
     timeConfidence: publicEvent.timeConfidence,
     timeEvidenceText: publicEvent.timeEvidenceText,
     timeEvidenceKind: publicEvent.timeEvidenceKind,
     timeSource: publicEvent.timeSource,
     timeStatus: publicEvent.timeStatus,
-    title: publicEvent.title,
+    title: programmeName(publicEvent.title, publicEvent.sourceCaption),
     updatedAt: publicEvent.updatedAt,
     venue: claimsLinkedPromoter ? "Venue to be announced" : publicEvent.venue,
     venueCategory: publicEvent.venueCategory,

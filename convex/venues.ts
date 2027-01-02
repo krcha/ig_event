@@ -6,6 +6,7 @@ import { eventDiscoveryTaxonomy } from "./eventDiscoveryValues";
 import { loadPublicEventDiscoveryLabels } from "./eventDiscovery";
 import { resolveEventTimeProvenance } from "../lib/events/event-time";
 import { programmeDisplay } from "./eventDomain/programme";
+import { programmeCredits, programmeName, programmeTicketLabel } from "../lib/events/programme-labels";
 import { isCalendarCandidateAtPublicVenue } from "./eventDomain/publicReads";
 import { resolvePublicationReadMode } from "./publicationCutover";
 import { isProgrammeMonth } from "../lib/events/programme-month";
@@ -650,6 +651,7 @@ function toPublicVenue(venue: Doc<"venues">) {
 function toPublicEvent(event: {
   _id: Id<"events">;
   artists: string[];
+  sourceCaption?: string;
   date: string;
   description?: string;
   eventType: string;
@@ -666,7 +668,7 @@ function toPublicEvent(event: {
 }) {
   return {
     _id: event._id,
-    artists: event.artists,
+    artists: programmeCredits(event.artists, event.sourceCaption),
     date: event.date,
     description: event.description,
     eventType: event.eventType,
@@ -674,9 +676,9 @@ function toPublicEvent(event: {
     imageStorageId: event.imageStorageId,
     instagramPostId: event.instagramPostId,
     instagramPostUrl: event.instagramPostUrl,
-    ticketPrice: event.ticketPrice,
+    ticketPrice: programmeTicketLabel(event.ticketPrice),
     time: event.time,
-    title: event.title,
+    title: programmeName(event.title, event.sourceCaption),
     venue: event.venue,
     venueCategory: event.venueCategory,
     venueId: event.venueId,
@@ -1096,10 +1098,11 @@ export const getPublicVenueMusicEvents = query({
         const timeStatus = event.timeEvidenceKind && event.timeEvidenceKind !== "start_time_stated"
           ? "unknown" as const : provenance.status;
         return {
-          _id: event._id, title: event.title, date: event.date,
+          _id: event._id, title: programmeName(event.title, event.sourceCaption), date: event.date,
           ...(event.time && timeStatus === "confirmed" ? { time: event.time } : {}),
           timeStatus,
-          venueId: id, venue: venue.name, eventType: event.eventType, artists: event.artists.slice(0, 20),
+          venueId: id, venue: venue.name, eventType: event.eventType,
+          artists: programmeCredits(event.artists.slice(0, 20), event.sourceCaption),
           updatedAt: event.updatedAt, ...discovery,
         };
       }));
