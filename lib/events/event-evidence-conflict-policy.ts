@@ -1,4 +1,5 @@
 import { normalizeEventTime } from "./event-time.ts";
+import { programmeDates } from "./programme-notice.ts";
 
 export type EventEvidenceSourceConflict = {
   field: string;
@@ -696,15 +697,78 @@ export function selectEarlierConflictingStartTime(
   return earlier ? { time, source: index === 0 ? "poster" : "caption", evidenceText: earlier.quote } : null;
 }
 
+// A source-wide poster warning cannot invalidate unrelated rows. Only
+// isolate it when the exact quote is bound to a different printed day.
+function otherPrintedDay(conflict: EventEvidenceSourceConflict, context: EventEvidenceConflictContext) {
+  const row = context.occurrenceSourceText?.trim();
+  const rows = context.sourceScheduleRows ?? [];
+  if (!row || context.singleOccurrenceSource || !context.sourceWideScheduleConflicts ||
+      context.sourceAccountRole !== "venue" || !context.venueEvidenceVerified || !context.dateEvidenceVerified ||
+      !context.identityEvidenceVerified || !rows.includes(row) || !context.selectedTitle ||
+      !textContainsIdentity(row, context.selectedTitle)) return false;
+  const year = Number(context.resolvedDate.slice(0, 4));
+  const date = programmeDates(row, year);
+  if (date.size !== 1 || !date.has(context.resolvedDate)) return false;
+  const siblings = rows.filter(text => text !== row);
+  if (conflict.field === "date") {
+    const warning = programmeDates(conflict.poster_value, year);
+    const [other] = warning;
+    if (warning.size !== 1 || warning.has(context.resolvedDate) || conflict.caption_value.trim() ||
+        !WEEKDAY_TOKENS.flat().some(day => comparableText(conflict.poster_value).split(" ").includes(day))) return false;
+    return siblings.filter(text => textContainsIdentity(text, conflict.poster_value) &&
+      programmeDates(text, year).size === 1 && programmeDates(text, year).has(other)).length === 1;
+  }
+  if (conflict.field !== "time" || !context.timeEvidenceVerified || !context.selectedTime ||
+      singleConflictClock(conflict.poster_value) !== context.selectedTime ||
+      !textContainsIdentity(row, conflict.poster_value) ||
+      !/\b(?:veceras|tonight)\b/.test(comparableText(context.sourceCaption)) ||
+      sourceWasPostedOnResolvedBelgradeDate(context.sourcePostedAt, context.resolvedDate) ||
+      !textContainsIdentity(context.sourceCaption, conflict.caption_value) ||
+      textContainsIdentity(context.sourceCaption, context.selectedTitle) ||
+      !context.sourcePostedAt || !Number.isFinite(Date.parse(context.sourcePostedAt))) return false;
+  const from = new Date(context.sourcePostedAt).getUTCFullYear();
+  const stated = singleConflictClock(conflict.caption_value);
+  const times = sourceClocks(context.sourceCaption);
+  if (!stated || times.length !== 1 || times[0].clock !== stated ||
+      programmeDates(context.sourceCaption, from).size || !rows.every(text => programmeDates(text, from).size === 1)) return false;
+  return siblings.filter(text => {
+    const [day] = programmeDates(text, from);
+    return day.slice(5) !== context.resolvedDate.slice(5) && sourceWasPostedOnResolvedBelgradeDate(context.sourcePostedAt, day) &&
+      textContainsIdentity(text, conflict.poster_value) && !textContainsIdentity(text, context.selectedTitle);
+  }).length === 1;
+}
+
+function reorderedMusicTitle(conflict: EventEvidenceSourceConflict, context: EventEvidenceConflictContext) {
+  if (context.sourceAccountRole !== "venue" || !context.singleOccurrenceSource || !context.dateEvidenceVerified ||
+      !context.timeEvidenceVerified || !context.venueEvidenceVerified || !context.identityEvidenceVerified ||
+      !context.artists.length || comparableText(context.selectedTitle) !== comparableText(conflict.caption_value) ||
+      !textContainsIdentity(context.sourceCaption, context.selectedTitle)) return false;
+  const a = comparableTitleTokens(conflict.poster_value);
+  const b = comparableTitleTokens(conflict.caption_value);
+  if (a.length !== b.length || a.length < 2 || a.length > 5 || new Set(a).size !== a.length) return false;
+  const genre = /^(?:funk|disco|soul|rock|jazz|pop|house|techno|blues|indie|disko|fank|sevdah|reggae)$/;
+  const tail = /^(?:night|vece|party|zurka)$/;
+  if (tail.test(a.at(-1)!) && a.at(-1) === b.at(-1) && a.length >= 3 &&
+      a.slice(0, -1).every(token => genre.test(token))) return a.every(token => b.includes(token));
+  // A genre and a declined noun may be printed in the opposite order,
+  // e.g. "Sevdah pobede" and "Pobednički sevdah".
+  if (a.length !== 2 || !genre.test(a[0]) || b[1] !== a[0] || !/^[a-z]{5,}e$/.test(a[1]) ||
+      b[0] !== a[1].slice(0, -1) + "nicki" || context.artists.length < 2) return false;
+  return textContainsIdentity(context.occurrenceSourceText ?? "", conflict.poster_value) &&
+    context.artists.every(name => textContainsIdentity(context.sourceCaption, name));
+}
+
 export function eventEvidenceConflictIsBenign(
   conflict: EventEvidenceSourceConflict,
   context: EventEvidenceConflictContext,
 ): boolean {
-  if (conflict.field === "date") return dateConflictIsBenign(conflict, context);
+  if (conflict.field === "date") return dateConflictIsBenign(conflict, context) || otherPrintedDay(conflict, context);
   if (conflict.field === "time") {
-    return timesAreCompatible(conflict.poster_value, conflict.caption_value) || doorsAndPerformanceTimesAreSeparate(conflict, context);
+    return timesAreCompatible(conflict.poster_value, conflict.caption_value) || doorsAndPerformanceTimesAreSeparate(conflict, context) ||
+      otherPrintedDay(conflict, context);
   }
   if (conflict.field === "title") {
+    if (reorderedMusicTitle(conflict, context)) return true;
     return (
       eventTitlesDifferOnlyByMinorConnectors(conflict.poster_value, conflict.caption_value) &&
       (eventTitlesDifferOnlyByMinorConnectors(context.selectedTitle, conflict.poster_value) ||

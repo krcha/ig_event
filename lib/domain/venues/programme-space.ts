@@ -2,6 +2,7 @@ import { normalizeHandle, toSearchableText } from "./normalization";
 
 export const PROSLOST = "Prošlost – Klub Budućnost";
 export const CHERI = "Chéri Restaurant & Bar";
+export const SAJAM_HALL_TWO = "Novosadski sajam – Hala 2";
 
 const secondStage = /\b(?:proslost (?:stage|stejdz|bina)|(?:stage|stejdz|bina) proslost|u proslosti|na bini proslost)\b/;
 const mainStage = /\b(?:main (?:stage|stejdz)|glavn(?:a bina|oj bini)|(?:stage|stejdz|bina) buducnost|buducnost (?:stage|stejdz|bina)(?! proslost))\b/;
@@ -27,6 +28,14 @@ export function namedProgrammeSpace(input: {
   const text = toSearchableText(input.caption);
   const row = toSearchableText(input.row ?? "");
   const claim = toSearchableText(input.claim);
+  if (/^((?:novosadski sajam)(?: hala ?2)?|hala ?2 novosadskog sajma)?$/.test(claim)) {
+    const fair = /\b(?:novosadski sajam hala ?2|hala ?2 novosadskog sajma)\b/;
+    const otherHall = /\b(?:master|hal[aiue] ?(?:[013-9]|[a-z]\b)|hala ?2 (?:i|and) \d+)\b/;
+    if (fair.test(row) && !otherHall.test(row)) return SAJAM_HALL_TWO;
+    if (fair.test(text) && !otherHall.test(row + " " + text) && (input.caption.match(/📍/g)?.length ?? 0) <= 1) {
+      return SAJAM_HALL_TWO;
+    }
+  }
   if (claim && !/^(?:(?:klub |club )?buducnost(?: club)?|proslost(?: stage| klub buducnost)?|beton hala|lozionic[aiu]|cher[iy](?: lozionica| restaurant bar| belgrade)?)$/.test(claim)) return;
   const club = handle === "buducnost.belgrade" || handle === "buducnost.club" || /\bbuducnost\b/.test(text);
   if (club && !/lozionic|cher[iy]/.test(claim)) {

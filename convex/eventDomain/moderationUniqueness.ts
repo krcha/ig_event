@@ -4,7 +4,9 @@ import { isHumanApprovalIneligibleError } from "../../lib/domain/moderation/inde
 import { isSensibleEventTitleForApproval } from "../../lib/events/event-title-approval";
 import { getEventTimeSortMinutes } from "../../lib/events/event-time";
 import { sameNamedPendingRepresentativeSlot } from "../../lib/domain/reconciliation/occurrence-relation";
-import { namedRoomGroup } from "../../lib/domain/reconciliation/named-rooms";
+import { distinctStageProgrammes, namedRoomGroup } from "../../lib/domain/reconciliation/named-rooms";
+import { samePerformance, sourceSpace } from "../../lib/events/programme-reconciliation";
+import { programmeOrigin } from "./programmeSources";
 import {
   getEffectiveEventEvidenceV2Conflicts,
   hasUnverifiedRepeatedTitleCaptionContradiction,
@@ -108,6 +110,7 @@ async function findPendingRepresentativeGroup(
   cohort: PendingModerationDateCohort,
   prepare: (event: Doc<"events">) => PreparedHumanApprovalCandidate,
   rejectedByDate: Map<string, Doc<"events">[]>,
+  unlocated = false,
 ): Promise<Doc<"events">[]> {
   if (!duplicateIds.length || duplicateIds.length >= MAX_PENDING_REPRESENTATIVES) return [];
   const ids = new Set([event._id, ...duplicateIds]);
@@ -115,9 +118,21 @@ async function findPendingRepresentativeGroup(
   if (members.length !== ids.size || members.some((row) => !row.instagramPostId?.trim() || !row.instagramPostUrl?.trim() || hasPreservedReview(row))) return [];
   if (new Set(members.map((row) => row.instagramPostId?.trim())).size !== ids.size ||
       new Set(members.map((row) => row.instagramPostUrl?.trim())).size !== ids.size) return [];
-  for (const [index, member] of members.entries()) {
-    if (members.slice(index + 1).some((other) => !sameNamedPendingRepresentativeSlot(member, other) ||
-        classifyApprovalCandidates(member, other) !== "proven_duplicate")) return [];
+  if (unlocated) {
+    // A pending repost can name the venue in the body without having a
+    // canonical venue itself. Only the fully located row may represent it.
+    const other = members.find(row => row._id !== event._id);
+    if (members.length !== 2 || !event.venueId || !other || other.venueId || other.venue ||
+        other.title !== event.title || event.time !== other.time || !event.artists.length ||
+        JSON.stringify(event.artists) !== JSON.stringify(other.artists) ||
+        sourceSpace(other) !== event.venue ||
+        !samePerformance(event, { ...other, venue: event.venue, venueId: event.venueId }) ||
+        !await programmeOrigin(ctx, other) || !await programmeOrigin(ctx, event)) return [];
+  } else {
+    for (const [index, member] of members.entries()) {
+      if (members.slice(index + 1).some((other) => !sameNamedPendingRepresentativeSlot(member, other) ||
+          classifyApprovalCandidates(member, other) !== "proven_duplicate")) return [];
+    }
   }
   const blocksGroup = (other: Doc<"events">) =>
     !ids.has(other._id) && members.some((row) => couldOccupySameSlot(row, prepare(other).candidate));
@@ -129,6 +144,7 @@ async function findPendingRepresentativeGroup(
     rejectedByDate.set(event.date, rejected);
   }
   if (rejected.length > MAX_REJECTED_PER_DATE || rejected.some(blocksGroup)) return [];
+  if (unlocated) return [event, ...members.filter(row => row._id !== event._id)];
   return members.sort((a, b) => a._creationTime - b._creationTime || String(a._id).localeCompare(String(b._id)));
 }
 
@@ -449,7 +465,7 @@ export async function buildPendingModerationUniquenessReview(
         prepare(other).candidate,
       );
       if (relation === "proven_duplicate") duplicateIds.push(other._id);
-      if (relation === "ambiguous") ambiguousIds.push(other._id);
+      if (relation === "ambiguous" && !distinctStageProgrammes(event, other)) ambiguousIds.push(other._id);
     }
     if (options.automaticRepresentatives && dates.length === 1 && !representativeGroups.has(event._id) &&
       event.venueId && event.timeStatus === "confirmed" && event.eventType === "nightlife") {
@@ -477,8 +493,11 @@ export async function buildPendingModerationUniquenessReview(
         }
       }
     }
-    if (options.automaticRepresentatives && dates.length === 1 && !representativeGroups.has(event._id) && !ambiguousIds.length) {
-      const members = await findPendingRepresentativeGroup(ctx, event, duplicateIds, cohort, prepare, rejectedByDate);
+    if (options.automaticRepresentatives && dates.length === 1 && !representativeGroups.has(event._id) &&
+        (!ambiguousIds.length || (ambiguousIds.length === 1 && !duplicateIds.length && event.venueId))) {
+      const unlocated = ambiguousIds.length === 1;
+      const members = await findPendingRepresentativeGroup(ctx, event, unlocated ? ambiguousIds : duplicateIds,
+        cohort, prepare, rejectedByDate, unlocated);
       for (const member of members) {
         representativeGroups.set(member._id, members);
         if (!queuedIds.has(member._id)) {

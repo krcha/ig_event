@@ -35,12 +35,14 @@ const input = { id: v.id("events"), expectedUpdatedAt: v.optional(v.number()) };
 function usable(e: Event) {
   return e.status !== "rejected" && !e.reviewedDuplicateOf && !e.programmeStart && !e.programmePriceFloorAt &&
     !isReviewedVenueNotice(e.publicationReason) && (!e.reviewedSourceUpdate || e.reviewedSourceUpdate.text === programmeUpdateText) &&
-    (!e.reviewedBy || e.reviewedBy === "service:cron") && programmeAnnouncement(e);
+    (!e.reviewedBy || e.reviewedBy === "service:cron" ||
+      e.reviewedBy === "service:reviewed-source-start" && e.status === "approved" && e.timeStatus === "inferred") &&
+    programmeAnnouncement(e);
 }
 
 async function withVenue(ctx: Reader, e: Event) {
   const room = sourceSpace(e);
-  if (e.venueId && !room) return e;
+  if (e.venueId && (!room || room === e.venue)) return e;
   const facts = programmeFacts(e);
   const fields = readEventEvidenceRecord(e.normalizedFieldsJson);
   let venue;
@@ -197,6 +199,14 @@ async function plan(ctx: Reader, id: Id<"events">, expected?: number) {
 }
 
 type Plan = NonNullable<Awaited<ReturnType<typeof plan>>["payload"]>;
+export async function linkRestoredDay(ctx: MutationCtx, id: Id<"events">, target: Id<"events">) {
+  const { payload } = await plan(ctx, id);
+  if (!payload || payload.main._id !== target || payload.extras.length !== 1 || payload.extras[0]._id !== id) {
+    throw new Error("The restored day has no single matching public programme.");
+  }
+  return persist(ctx, payload);
+}
+
 function summary(p: Plan) {
   return { main: p.main._id, time: p.updated.time, price: p.updated.ticketPrice, artists: p.updated.artists,
     represented: p.extras.map(x => x._id), sources: p.linked.length + 1 };

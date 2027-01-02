@@ -7,6 +7,8 @@ import { getDayScopedSourceBlocks, sourceIdentityMatchesSelectedDay } from "../l
 import { hasPerformingArtistEvidence } from "../lib/pipeline/ingestion/performer-credit-evidence.ts";
 import { artistIdentityAppearsInText, isVerifiedEventIdentityEvidence, isVerifiedEventVenueEvidence } from "../lib/pipeline/ingestion/structured-fact-verification.ts";
 import { normalizeVenue, produceStructuredFactsForInsert } from "../lib/pipeline/ingestion/structured-facts.ts";
+import { extractModelSplitEventCandidates } from "../lib/pipeline/ingestion/parsing-schedule.ts";
+import { collectSharedMonthDateListDates } from "../lib/pipeline/ingestion/parsing-source-evidence.ts";
 import { buildIngestionVenueResolver, findPositiveLocativeVenueHandleEvidence } from "../lib/domain/venues/index.ts";
 import {
   bindSourceOccurrenceMetadata,
@@ -144,6 +146,41 @@ function prepare(post, rows, venue, category = "nightlife") {
     `Independently attendable sessions must have distinct occurrence keys: ${JSON.stringify(bound.map(({ event, normalizedFields }) => ({ date: event.date, time: event.time, venue: event.venue, key: normalizedFields.sourceOccurrenceKey })))}`,
   );
   return bound;
+}
+
+// Numeric dates 01–12 can be scored below the final explicit named month
+// in the shared line. The earlier occurrence must not disappear at dedupe.
+for (const [printed, days] of [
+  ["11, 13. и 15. октобар 2026. године.", ["11", "13", "15"]],
+  ["11. • 13. • 15. ОКТОБАР 2026.", ["11", "13", "15"]],
+  ["2. i 3. oktobar 2026.", ["02", "03"]],
+]) {
+  const caption = "Radionica gitare u Centru\n" + printed;
+  const post = makePost({ handle: "centar", sourceUrl: "https://www.instagram.com/p/qaDateList/", caption });
+  const dates = days.map(d => "2026-10-" + d);
+  const rows = dates.map((date, i) => ({ ...entry({ date, dateText: printed, source: "caption", sourceText: caption,
+    title: "Radionica gitare", venue: "Centar" }), date: days[i] + ".10.2026" }));
+  const items = prepare(post, rows, "Centar", "arts & culture");
+  assert.deepEqual(items.map(r => r.event.date), dates);
+  assert.ok(items.every(r => r.normalizedFields.dateEvidenceVerified), printed);
+  assert.deepEqual(collectSharedMonthDateListDates(printed, post.postedAt), dates);
+  const split = test => extractModelSplitEventCandidates(post, extraction(test), "live music", "Centar")
+    .map(r => r.normalizedDate.isoDate);
+  assert.deepEqual(split(rows), dates);
+  assert.deepEqual(split(rows.slice(1)), dates.slice(1), "A missing row is never synthesized");
+  assert.ok(!split(rows.map(row => ({ ...row, date: "07.10.2026", date_evidence: {
+    ...row.date_evidence, resolved_date: "2026-10-07" } }))).includes("2026-10-07"));
+}
+{
+  const caption = "Koncerti Zoster, prvobitno zakazani za 17. i 18. septembar, pomeraju se za 2. i 3. oktobar 2026.";
+  const post = makePost({ handle: "barka", sourceUrl: "https://www.instagram.com/p/qaRebooked/", caption });
+  const rows = ["02", "03"].map(day => ({ ...entry({ date: "2026-10-" + day, dateText: day + ". OKTOBAR",
+    sourceText: caption, title: "Zoster", time: "21:00", venue: "Barka" }), date: day + ".10.2026" }));
+  assert.deepEqual(prepare(post, rows, "Barka", "live music").map(r => r.event.date), ["2026-10-02", "2026-10-03"]);
+}
+for (const quote of ["18:30, 3. januar", "2.500, 3. januar", "11–15. januar", "1 i 2 martini", "1 i 2. majice",
+  "11.01.2027, 3 januar", "11\n• 13. januar", "31 i 3 februara"]) {
+  assert.deepEqual(collectSharedMonthDateListDates(quote, "2026-12-20T12:00:00Z"), [], quote);
 }
 
 const jazzAnnouncement = "Jazz Night 21.10.2026 at 19:00";

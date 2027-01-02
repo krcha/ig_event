@@ -10,6 +10,7 @@ import { normalizeArtistDisplayName } from "@/lib/pipeline/ingestion/parsing-eve
 import { buildSharedScheduleIdentitySegments, collectSharedMonthDateListDates, collectSupportedDates, containsNormalizedTokenSequence, isNonBillingEvidenceClause, stripDoorOpeningClockValues } from "@/lib/pipeline/ingestion/parsing-source-evidence";
 import { normalizeString } from "@/lib/pipeline/ingestion/values";
 import { sourceCalendarSupportsDate } from "@/lib/pipeline/ingestion/source-calendar-validation";
+import { sharedMonthDateGroups } from "@/lib/pipeline/ingestion/parsing-source-evidence";
 import { findScopedBranchVenueEvidence, type ScopedBranchVenueEvidence } from "@/lib/pipeline/ingestion/scoped-branch-venue-evidence";
 import { sourceIdentityMatchesSelectedDay } from "@/lib/pipeline/ingestion/day-scoped-identity-evidence";
 import { hasPerformingArtistEvidence } from "@/lib/pipeline/ingestion/performer-credit-evidence";
@@ -113,7 +114,14 @@ export function isVerifiedDateEvidence(options: {
     evidenceText,
     options.post.postedAt,
   );
-  const resolvesToExpectedDate =
+  // An exact schedule quote may enumerate non-consecutive dates with
+  // one trailing month. Do not authorize any unprinted days in between.
+  const listedDate = options.sourceRow && !options.evidence.is_relative && options.resolvedDate &&
+    options.sourceRow.normalize("NFKC").includes(evidenceText.normalize("NFKC")) &&
+    sharedMonthDateGroups(evidenceText, options.post.postedAt).some(({ quote, dates }) =>
+      /^(?:\.?\s*(?:godine|године)?\.?)$/iu.test(evidenceText.normalize("NFKC").slice(quote.length)) &&
+      evidenceText.normalize("NFKC").startsWith(quote) && dates.includes(options.resolvedDate!));
+  const resolvesToExpectedDate = listedDate || (
     options.enforceCalendarConsistency
       ? sourceCalendarSupportsDate({
           exactText: evidenceText,
@@ -123,7 +131,7 @@ export function isVerifiedDateEvidence(options: {
           allowBareDayWithMonthHeading: options.allowBareDayWithMonthHeading,
         })
       : independentlyResolved.isoDate === options.resolvedDate ||
-        independentlyExpandedRange?.includes(options.resolvedDate ?? "") === true;
+        independentlyExpandedRange?.includes(options.resolvedDate ?? "") === true);
   const relativeSemanticsCompatible =
     hasExplicitDateText(evidenceText) ||
     options.evidence.is_relative === independentlyRelative;

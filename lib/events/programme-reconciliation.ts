@@ -1,6 +1,8 @@
 import type { Doc } from "../../convex/_generated/dataModel";
 import { toSearchableText as fold } from "../domain/venues/normalization";
 import { namedProgrammeSpace, organisationOnlyVenue } from "../domain/venues/programme-space";
+import { auditorium } from "../domain/reconciliation/named-rooms";
+import { printedDayLists } from "./printed-day-lists";
 import { readEventEvidenceRecord } from "./confirmed-event-schema-facts";
 import { programmeAmendment, programmeDates, programmeNotice, retrospectiveOnly, type ProgrammeAmendment } from "./programme-notice";
 import { programmeFacts } from "./programme-review";
@@ -24,8 +26,22 @@ const posted = (e: Event) => Date.parse(e.sourcePostedAt ?? "");
 export const programmeUpdateText = "Details confirmed across announcements.";
 
 export function sourceSpace(e: Event) {
-  const facts = programmeFacts(e);
-  return namedProgrammeSpace({ handle: facts.handle, caption: e.sourceCaption ?? "", row: facts.row, claim: e.venue });
+  const { facts, raw, f } = evidence(e);
+  const named = namedProgrammeSpace({ handle: facts.handle, caption: e.sourceCaption ?? "", row: facts.row, claim: e.venue });
+  if (named || e.venueId || e.venue || !e.sourceCaption || !realTitle(e.title) ||
+      f.sourceAccountRole !== "promoter" || f.sourceGroundingSourceCaption !== e.sourceCaption) return named;
+  // Evidence for linking to an existing programme only. Neither a district
+  // nor the name of the festival by itself establishes the physical venue.
+  const caption = fold(e.sourceCaption);
+  if (/\b(?:nova lokacija|novo mesto|premesten\w*|promen\w* lokacij\w*|umesto|moved to|new venue)\b/.test(caption)) return;
+  if (f.splitEventTotal === 1 && /\bu (?:nekadasnjem )?beogradskom brodogradilistu\b/.test(caption) &&
+      caption.includes(fold(e.title)) && (e.sourceCaption.match(/📍/gu)?.length ?? 0) <= 1) return "Beogradsko brodogradilište";
+  const entries = raw.schedule_entries;
+  if (Array.isArray(entries) && entries.length >= 1 && entries.length <= 8 &&
+      /\b(?:na|u) (?:novoj )?zappa bar[ck]i\b/.test(caption) && caption.includes(fold(e.title)) &&
+      !/\bzappa (?:bar|baza|bazi)\b/.test(caption) && entries.every(row => typeof row?.venue === "string" &&
+        /^(?:nova )?zappa bar[ck]a$/.test(fold(row.venue)) && row.title === e.title) &&
+      entries.some(row => row.date_evidence?.resolved_date === e.date)) return "NOVA ZAPPA BARKA";
 }
 
 function readEvidence(e: Event) {
@@ -73,12 +89,95 @@ function insideDatedSection(caption: string, heading: string, row: string, date:
       programmeDates(line, Number(date.slice(0, 4))).size === 0);
 }
 
+// A poster row can use a month heading or shared list of dates. Require the
+// venue's caption to agree independently, and an actual extracted row with
+// that date, title and verbatim quote. This never expands a calendar.
+function captionConfirmsRow(e: Event, days: Set<string>) {
+  const { facts, f, raw } = evidence(e);
+  const entry = raw.schedule_entries;
+  const poster = Array.isArray(entry) && entry.length === 1 && e.dateEvidenceSource === "poster" &&
+    f.sourceAccountRole === "promoter" && f.identityEvidenceVerified === true && f.venueEvidenceVerified === true &&
+    days.size === 1 && Boolean(e.venueId) && e.venue === sourceSpace(e);
+  if ((!facts.owner && !poster) || !e.sourceCaption || !realTitle(e.title) || titleKey(e.title).length < 6 ||
+      e.sourceCaption !== f.sourceGroundingSourceCaption || f.normalizedDate !== e.date ||
+      f.titleUsedFallback !== false || !Array.isArray(entry) || entry.length > 64 ||
+      !entry.some(row => row?.source_text === facts.row && typeof row.title === "string" &&
+        titleKey(row.title) === titleKey(e.title) && row.date_evidence?.resolved_date === e.date &&
+        row.date_evidence?.exact_text === e.dateEvidenceText)) return false;
+  const year = Number(e.date.slice(0, 4));
+  const lines = e.sourceCaption.split(/\r?\n/).filter(Boolean);
+  const namesShow = (line: string) => (" " + fold(line) + " ").includes(" " + fold(e.title) + " ");
+  if (!days.size && facts.owner && e.dateEvidenceSource === "poster" && /^\d{1,2}\.?$/.test(e.dateEvidenceText ?? "") &&
+      f.identityEvidenceVerified === true && f.venueEvidenceVerified === true && entry.length >= 3 &&
+      fold(facts.row) === fold(e.dateEvidenceText + " " + e.title) && fold(lines[0] ?? "").split(" ").length >= 2) {
+    const month = fold(lines[0]).split(" ")[0];
+    return /\b(?:programski kalendar|mesecni program|raspored programa)\b/.test(fold(e.sourceCaption)) &&
+      fold(e.sourceCaption).split(" ").includes(String(year)) && entry.every(row => {
+        const evidence = row?.date_evidence;
+        return evidence?.source === "poster" && evidence.is_relative === false && row.venue === e.venue &&
+          typeof evidence.exact_text === "string" && /^\d{1,2}\.?$/.test(evidence.exact_text) &&
+          programmeDates(evidence.exact_text + " " + month, year).has(evidence.resolved_date) &&
+          typeof row.date === "string" && programmeDates(row.date, year).has(evidence.resolved_date);
+      });
+  }
+  if (!lines.some(namesShow)) return false;
+  if (!days.size) {
+    const header = e.dateEvidenceText?.split(";");
+    if (header?.length !== 2 || !fold(facts.row).startsWith(fold(header[1]) + " ") ||
+      !namesShow(facts.row) || !programmeDates(e.date.slice(-2) + " " + header[0], year).has(e.date) ||
+      Number(fold(header[1]).split(" ")[0]) !== Number(e.date.slice(-2))) return false;
+    return lines.some(line => namesShow(line) && programmeDates(line, year).size === 1 && programmeDates(line, year).has(e.date));
+  }
+  if (!days.has(e.date) || days.size > 8) return false;
+  if (days.size === 1) {
+    const stated = programmeDates(e.sourceCaption, year);
+    return stated.size === 1 && stated.has(e.date) && namesShow(facts.row) &&
+      fold(facts.row).includes(fold(e.dateEvidenceText ?? ""));
+  }
+  return entry.length === days.size && new Set(entry.map(row => row?.date_evidence?.resolved_date)).size === days.size &&
+  lines.some(line => {
+    const stated = programmeDates(line, year);
+    return stated.size === days.size && [...days].every(day => stated.has(day));
+  }) && entry.every(row => typeof row?.title === "string" && titleKey(row.title) === titleKey(e.title) &&
+    days.has(row.date_evidence?.resolved_date));
+}
+
+// Some saved split rows inherited their neighbour's date quote before
+// de-duplication. Only reconcile an existing, already bound date when the
+// owner's literal list and one identical bill per day prove both dates.
+// Never construct another session or borrow a different time or line-up.
+function repeatedBillOnListedDay(e: Event) {
+  const { facts, f, raw } = evidence(e);
+  const rows = raw.schedule_entries;
+  if (!facts.owner || !e.dateEvidenceResolvedDate || !e.sourceCaption || !realTitle(e.title) ||
+      !fold(e.sourceCaption).includes(fold(e.title)) || f.title !== e.title || f.titleUsedFallback !== false ||
+      f.normalizedDate !== e.date || f.sourceGroundingSourceCaption !== e.sourceCaption || !e.venueId ||
+      !Array.isArray(rows) || rows.length < 2 || rows.length > 8 || f.splitEventTotal !== rows.length - 1 ||
+      !rows.some(row => row?.date_evidence?.resolved_date === e.dateEvidenceResolvedDate &&
+        row.date_evidence.exact_text === e.dateEvidenceText)) return false;
+  const year = Number(e.date.slice(0, 4));
+  return printedDayLists(e.sourceCaption).some(list => {
+    const dates = programmeDates(list.quote, year);
+    if (list.year !== String(year) || dates.size !== rows.length || !dates.has(e.date) ||
+        !dates.has(e.dateEvidenceResolvedDate!) || new Set(rows.map(r => r?.date_evidence?.resolved_date)).size !== dates.size) return false;
+    return rows.every(row => {
+      const proof = row?.date_evidence;
+      return row?.source_text === facts.row && row.title === e.title && row.venue === e.venue &&
+        row.time === (e.timeStatus === "confirmed" ? e.time : "") && JSON.stringify(row.artists) === JSON.stringify(e.artists) &&
+        proof?.is_relative === false && proof.source === e.dateEvidenceSource && dates.has(proof.resolved_date) &&
+        typeof row.date === "string" && programmeDates(row.date, year).has(proof.resolved_date) &&
+        typeof proof.exact_text === "string" && programmeDates(proof.exact_text, year).has(proof.resolved_date) &&
+        (proof.source === "poster" || proof.source === "caption" && e.sourceCaption!.includes(proof.exact_text));
+    });
+  });
+}
+
 export function programmeAnnouncement(e: Event) {
   const { f, raw, facts } = evidence(e);
   const caption = fold(e.sourceCaption ?? "");
   const additional = facts.owner && e.status === "approved" && /\b(?:sold out|rasprodat\w*)\b.*\botvorili smo novi datum\b/.test(caption);
   if (!e.instagramPostId || !e.instagramPostUrl || !e.canonicalSourceUrl || !facts.handle ||
-    !Number.isFinite(posted(e)) || e.dateEvidenceResolvedDate !== e.date ||
+    !Number.isFinite(posted(e)) ||
     !e.dateEvidenceText || e.dateEvidenceIsRelative || !e.sourceOccurrenceKey || raw.is_event !== true ||
     f.extractionContractVersion !== "event_evidence_v2" || f.extractionIsEvent === false ||
     f.sourceOccurrencePlanUnverified === true ||
@@ -86,7 +185,9 @@ export function programmeAnnouncement(e: Event) {
     organisationOnlyVenue(facts.handle, e.venue, e.sourceCaption ?? "") || retrospectiveOnly(e.sourceCaption ?? "") ||
     wrongKind.test(additional ? caption.replace("otvorili smo novi datum", "") : caption) || programmeNotice(e.sourceCaption ?? "") ||
     e.sourceConflictFields?.some(k => !["price", "ticketPrice", "time"].includes(k))) return false;
+  if (e.dateEvidenceResolvedDate !== e.date) return repeatedBillOnListedDay(e);
   const days = programmeDates(e.dateEvidenceText, Number(e.date.slice(0, 4)));
+  if ((days.size > 1 || f.dateEvidenceVerified !== true) && captionConfirmsRow(e, days)) return true;
   const entries = raw.schedule_entries;
   const joint = days.size === 2 && days.has(e.date) && /\b\d{1,2} (?:i|and) \d{1,2} /.test(fold(e.dateEvidenceText)) &&
     Array.isArray(entries) && [...days].every(day => entries.some(r =>
@@ -127,6 +228,7 @@ function supports(e: Event, name: string) {
 function matchingTitle(a: Event, b: Event) {
   const first = titleKey(a.title), second = titleKey(b.title);
   if (realTitle(a.title) && first === second) return true;
+  if (identicalScheduleLine(a, b)) return true;
   if (workshopRange(a) && workshopRange(a) === workshopRange(b)) return true;
   if (programmeFacts(a).owner && programmeFacts(b).owner && a.time === b.time && a.timeStatus === "confirmed" &&
     b.timeStatus === "confirmed" && !a.artists.length && !b.artists.length &&
@@ -146,6 +248,46 @@ function matchingTitle(a: Event, b: Event) {
     return realTitle(item.title) && key.length >= 8 && compact(evidence(other).text).includes(key) &&
       (compact(evidence(item).text).includes(key) || evidence(item).f.identityEvidenceVerified === true);
   });
+}
+
+// An anonymous date reminder from the venue may repeat the exact line on
+// a named poster. One shared hour alone could just be the opening time.
+function identicalScheduleLine(a: Event, b: Event) {
+  if (a.timeStatus !== "confirmed" || a.time !== b.time || a.venueInstagramHandle !== b.venueInstagramHandle ||
+      evidence(a).f.titleUsedFallback === evidence(b).f.titleUsedFallback || [a, b].some(e =>
+        e.artists.length || e.eventType !== "nightlife" || !evidence(e).facts.owner ||
+        e.timeStatus !== "confirmed" || !e.sourceCaption || evidence(e).f.timeEvidenceVerified !== true ||
+        evidence(e).f.dateEvidenceVerified !== true || evidence(e).f.sourceGroundingSourceCaption !== e.sourceCaption)) return false;
+  const year = Number(a.date.slice(0, 4));
+  const other = b.sourceCaption!.split(/\r?\n/).map(fold);
+  return a.sourceCaption!.split(/\r?\n/).some(line => {
+    const dates = programmeDates(line, year);
+    if (dates.size < 2 || dates.size > 5 || !dates.has(a.date) || !other.includes(fold(line)) ||
+        extractEventTimeFromText(line)?.slice(0, 5) !== a.time?.slice(0, 5)) return false;
+    return [a, b].every(event => {
+      const rows = evidence(event).raw.schedule_entries;
+      return Array.isArray(rows) && rows.length === dates.size && new Set(rows.map(row => row?.date_evidence?.resolved_date)).size === dates.size &&
+        rows.every(row => dates.has(row?.date_evidence?.resolved_date) && row.time === event.time &&
+          (!row.title && evidence(event).f.titleUsedFallback === true || row.title === event.title) &&
+          Array.isArray(row.artists) && !row.artists.length);
+    });
+  });
+}
+
+function transcribedHeadliner(poster: Event, venue: Event) {
+  if (venue.artists.length !== 1 || !poster.artists.length || venue.time !== poster.time ||
+      !evidence(venue).facts.owner || evidence(poster).f.sourceAccountRole !== "promoter" ||
+      [poster, venue].some(e => e.timeStatus !== "confirmed" || e.eventType !== "live music" ||
+        evidence(e).f.dateEvidenceVerified !== true || evidence(e).f.timeEvidenceVerified !== true)) return false;
+  const name = venue.artists[0];
+  const normalized = fold(name);
+  // An accented Spanish full name on a venue's programme and its Serbian
+  // phonetic transcription on the promoter's poster (Plácido / Plasido).
+  if (!/[áéíóú]/iu.test(name) || !/^[a-z]{4,} [a-z]{5,}$/.test(normalized) ||
+      fold(venue.title) !== normalized || !fold(evidence(venue).facts.row).includes(normalized)) return false;
+  const phonetic = normalized.replace(/c(?=[ie])/, "s");
+  return phonetic !== normalized && poster.artists.filter(s => fold(s) === phonetic).length === 1 &&
+    fold(evidence(poster).facts.row).includes(phonetic) && fold(poster.sourceCaption ?? "").includes(phonetic);
 }
 
 // Serbian posters sometimes omit the stroke in Đ. Never fold "dj" globally.
@@ -177,6 +319,32 @@ function quotedPromoterBill(venue: Event, promo: Event) {
     compact(evidence(promo).facts.row).includes(act) && fold(promo.sourceCaption ?? "").split(" ").includes(brand);
 }
 
+// A festival may introduce a single DJ or a group of account handles in
+// follow-ups. Match the exact printed hall and the poster's actual credits.
+function lineupPost(bill: Event, update: Event) {
+  if (bill.eventType !== "nightlife" || update.eventType !== "nightlife" ||
+      bill.artists.length < 4 || !update.artists.length || update.artists.length >= bill.artists.length ||
+      bill.time !== update.time || !sourceSpace(bill) || sourceSpace(bill) !== sourceSpace(update) ||
+      posted(bill) >= posted(update) || [bill, update].some(item => {
+        const { f } = evidence(item);
+        return f.splitEventTotal !== 1 || f.identityEvidenceVerified !== true ||
+          f.sourceGroundingArtistsVerified !== true || f.sourceAccountRole !== "promoter";
+      })) return false;
+  const names = bill.artists.filter(name => compact(evidence(bill).facts.row).includes(actKey(name))).map(actKey);
+  const caption = fold(update.sourceCaption ?? "");
+  if (update.artists.length === 1) {
+    const key = actKey(update.artists[0]);
+    return key.length >= 6 && actKey(update.title) === key && names.includes(key) &&
+      /\b(?:line ?up|postav[aeiu]|predstavljamo)\b/.test(caption) && supports(update, key);
+  }
+  const handles = update.artists.map(handle => {
+    if (!handle.startsWith("@") || !update.sourceCaption?.toLowerCase().includes(handle.toLowerCase())) return;
+    const key = actKey(handle.split(/[._]/u)[0]);
+    return key.length >= 6 && names.includes(key) ? key : undefined;
+  });
+  return handles.length >= 3 && handles.every(Boolean) && new Set(handles).size === handles.length;
+}
+
 export function samePerformance(a: Event, b: Event, attached = false) {
   // The caller resolves the physical venue first. Never use the same calendar
   // slot, a shared promoter, or an approximate text score as the identity.
@@ -185,9 +353,13 @@ export function samePerformance(a: Event, b: Event, attached = false) {
       !programmeAnnouncement(a) || !programmeAnnouncement(b)) return false;
   const aa = evidence(a), bb = evidence(b);
   if ([a, b].some(item => sourceSpace(item) && sourceSpace(item) !== item.venue)) return false;
+  const roomA = auditorium(a), roomB = auditorium(b);
+  if (roomA === "mixed" || roomB === "mixed" || roomA && roomB && roomA !== roomB) return false;
   const leftRoom = stage(a), rightRoom = stage(b);
   if (leftRoom && rightRoom && leftRoom !== rightRoom || leftRoom.includes(",") || rightRoom.includes(",")) return false;
   if (separate.test(fold(a.title)) !== separate.test(fold(b.title))) return false;
+  if (lineupPost(a, b) || lineupPost(b, a)) return true;
+  if (transcribedHeadliner(a, b) || transcribedHeadliner(b, a)) return true;
   const left = performers(a), right = performers(b);
   const shared = [...left].filter(k => right.has(k) && supports(a, k) && supports(b, k));
   if ((!shared.length || shared.length < left.size && shared.length < right.size) &&
@@ -262,7 +434,9 @@ function verifiedPrice(e: Event) {
 
 export function reconcileProgramme(main: Event, others: readonly Event[], changes: ProgrammeAmendment[] = []): Event {
   const sources = [main, ...others].sort((a, b) => posted(b) - posted(a) || String(a._id).localeCompare(String(b._id)));
-  const clock = sources.find(item => item === main ? item.timeStatus === "confirmed" : verifiedClock(item));
+  const clock = sources.find(item => item === main
+    ? item.timeStatus === "confirmed" || item.timeStatus === "inferred" && item.reviewedBy === "service:reviewed-source-start"
+    : verifiedClock(item));
   const price = sources.find(item => item === main ? !!item.ticketPrice : !!verifiedPrice(item));
   const edits = [...changes].sort((a, b) => b.postedAt - a.postedAt);
   const timeEdit = edits.find(edit => edit.start && (!clock || edit.postedAt > posted(clock)));
@@ -273,7 +447,9 @@ export function reconcileProgramme(main: Event, others: readonly Event[], change
     for (const name of item.artists) {
       if (artists.length >= 16 || name.length > 85 || /^@/.test(name) || !supports(item, name)) continue;
       if (!artists.some(artist => actKey(artist) === actKey(name) ||
-        plainD(artist) === plainD(name) && matchingSpellings(main, item))) artists.push(name);
+        plainD(artist) === plainD(name) && matchingSpellings(main, item) ||
+        fold(artist) === fold(name).replace(/c(?=[ie])/, "s") && transcribedHeadliner(main, item) ||
+        fold(name) === fold(artist).replace(/c(?=[ie])/, "s") && transcribedHeadliner(item, main))) artists.push(name);
     }
   }
   const named = evidence(main).f.titleUsedFallback === true && workshopRange(main)

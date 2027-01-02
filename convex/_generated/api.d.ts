@@ -86,6 +86,7 @@ import type * as internal_extractionModel from "../internal/extractionModel.js";
 import type * as internal_focusedConflictReviewProof from "../internal/focusedConflictReviewProof.js";
 import type * as internal_independentSchedule from "../internal/independentSchedule.js";
 import type * as internal_legacySourceOccurrenceAdmissionProof from "../internal/legacySourceOccurrenceAdmissionProof.js";
+import type * as internal_listedProgramme from "../internal/listedProgramme.js";
 import type * as internal_migrations_campaignLineage from "../internal/migrations/campaignLineage.js";
 import type * as internal_migrations_canonicalFields from "../internal/migrations/canonicalFields.js";
 import type * as internal_migrations_eventDomain from "../internal/migrations/eventDomain.js";
@@ -277,6 +278,7 @@ declare const fullApi: ApiFromModules<{
   "internal/focusedConflictReviewProof": typeof internal_focusedConflictReviewProof;
   "internal/independentSchedule": typeof internal_independentSchedule;
   "internal/legacySourceOccurrenceAdmissionProof": typeof internal_legacySourceOccurrenceAdmissionProof;
+  "internal/listedProgramme": typeof internal_listedProgramme;
   "internal/migrations/campaignLineage": typeof internal_migrations_campaignLineage;
   "internal/migrations/canonicalFields": typeof internal_migrations_canonicalFields;
   "internal/migrations/eventDomain": typeof internal_migrations_eventDomain;

@@ -1,4 +1,5 @@
-import { toSearchableText } from "../domain/venues/normalization";
+import { toSearchableText } from "../domain/venues/normalization.ts";
+import { printedDayLists } from "./printed-day-lists.ts";
 
 // Full words only. A prefix match would read "02.01. Novi početak" as
 // January 2 and November 1. Exclude clock times from the word-date parser.
@@ -12,7 +13,6 @@ const monthNames = [
 const months = new Map(monthNames.flatMap((words, index) => words.split(" ").map(word => [word, index + 1] as const)));
 const month = [...months.keys()].join("|");
 const names = new RegExp("\\b(\\d{1,2}) (" + month + ")(?: (20\\d\\d))?\\b", "g");
-const twoDays = new RegExp("\\b(\\d{1,2}) (?:i|and) (\\d{1,2}) (" + month + ")(?: (20\\d\\d))?\\b", "g");
 const reversed = new RegExp("\\b(" + month + ") (\\d{1,2})(?:st|nd|rd|th)?(?: (20\\d\\d))?\\b", "g");
 
 // Only literal calendar dates, never an inferred weekday, time, or relative offset.
@@ -32,7 +32,12 @@ export function programmeDates(text: string, year: number) {
       "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split(" ").indexOf(word.toLowerCase())
     ]));
   const index = (s: string) => months.get(s) ?? 0;
-  for (const match of value.matchAll(twoDays)) add(match[1], index(match[3]), match[4]);
+  // Preserve punctuation until the dates in lists such as "11, 13. i 15.
+  // januara" have been read. Do not expand intervening days or times.
+  for (const list of printedDayLists(text)) {
+    const printedYear = list.year?.length === 2 ? "20" + list.year : list.year;
+    for (const day of list.days) add(day, index(toSearchableText(list.month)), printedYear);
+  }
   for (const match of value.matchAll(names)) add(match[1], index(match[2]), match[3]);
   for (const match of value.matchAll(reversed)) add(match[2], index(match[1]), match[3]);
   return found;

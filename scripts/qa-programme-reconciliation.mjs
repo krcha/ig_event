@@ -2,15 +2,17 @@ import assert from "node:assert/strict";
 import { buildInstagramSourceOccurrenceFingerprint } from "../lib/domain/occurrences/source-fingerprint.ts";
 import { namedProgrammeSpace, organisationOnlyVenue, CHERI, PROSLOST } from "../lib/domain/venues/programme-space.ts";
 import { corroboratedOccurrenceKey } from "../convex/internal/automaticUniqueSourceProof.ts";
-import { namedRoomGroup } from "../lib/domain/reconciliation/named-rooms.ts";
+import { auditorium, distinctStageProgrammes, namedRoomGroup } from "../lib/domain/reconciliation/named-rooms.ts";
 import { programmeAmendment, programmeDates, programmeNotice, retrospectiveOnly } from "../lib/events/programme-notice.ts";
 import {
-  noticeIdentifies, programmeAnnouncement, programmeUpdateText, reconcileProgramme, samePerformance,
+  noticeIdentifies, programmeAnnouncement, programmeUpdateText, reconcileProgramme, samePerformance, sourceSpace,
 } from "../lib/events/programme-reconciliation.ts";
 import { programmeDisplay } from "../convex/eventDomain/programme.ts";
 import { PROGRAMME_ACTOR } from "../convex/eventDomain/programmeSources.ts";
 import { loadOccurrenceCandidates } from "../convex/repositories/occurrenceCandidates.ts";
 import { processPost } from "../convex/internal/programmeSync.ts";
+import { matchesPrintedBill } from "../convex/internal/listedProgramme.ts";
+import { eventEvidenceConflictIsBenign as benign } from "../lib/events/event-evidence-conflict-policy.ts";
 
 const place = (handle, claim, caption, row = "") => namedProgrammeSpace({ handle, claim, caption, row });
 assert.equal(place("cheri_belgrade", "Ložionica", "Saturday - Anani & Rossa\n📍 Ložionica, Belgrade"), CHERI);
@@ -24,6 +26,12 @@ assert.equal(place("buducnost.belgrade", "Beton Hala", "Ove nedelje u Prošlosti
 assert.equal(place("buducnost.belgrade", "Budućnost", "Main stage: A, Prošlost stage: B"), undefined);
 assert.equal(place("buducnost.belgrade", "Budućnost", "Main stage: A, Prošlost stage: B", "Prošlost stage: B"), PROSLOST);
 assert.equal(place("buducnost.belgrade", "Budućnost", "Nedeljni program u Klubu Budućnost"), undefined);
+assert.equal(place("promoter", "Novosadski Sajam", "📍 Novosadski Sajam / Hala 2"), "Novosadski sajam – Hala 2");
+assert.equal(place("promoter", "Novosadski sajam", "Hala 2 Novosadskog sajma i Master hala"), undefined);
+assert.equal(place("promoter", "Novosadski sajam", "Novosadski sajam / Hala 2 i 3"), undefined);
+assert.equal(place("promoter", "Druga lokacija", "Novosadski sajam / Hala 2"), undefined);
+assert.equal(place("promoter", "", "Novosadski sajam, Hala 20"), undefined);
+assert.equal(place("promoter", "Novosadski sajam", "Novi Sad, Hala 2"), undefined);
 assert.equal(organisationOnlyVenue("tickets.rs", "кућа", "u organizaciji producentske kuće Long Play."), true);
 assert.equal(organisationOnlyVenue("tickets.rs", "кућа", "Producentska kuća Long Play. 📍 Kuća Record Store"), false);
 assert.equal(organisationOnlyVenue("kuca_record_store", "Kuća", "U organizaciji izdavačke kuće XY"), false);
@@ -56,6 +64,71 @@ function example(id, day, time, price, options = {}) {
 const a = example("firstShow", 10, "21:00", "900 RSD");
 const b = example("newerShow", 13, "22:00", "1200 RSD");
 const c = example("finalPost", 15, undefined, "1500 RSD");
+const provisional = { ...b, timeStatus: "inferred", reviewedBy: "service:reviewed-source-start" };
+assert.equal(reconcileProgramme(provisional, [a]).time, "22:00");
+assert.equal(reconcileProgramme(provisional, [example("revision", 14, "22:30", undefined)]).time, "22:30");
+
+const wide = {
+  sourceAccountRole: "venue", sourceWideScheduleConflicts: true, singleOccurrenceSource: false,
+  timeEvidenceVerified: true, dateEvidenceVerified: true, venueEvidenceVerified: true, identityEvidenceVerified: true,
+  sourcePostedAt: "2026-12-26T11:57:45Z", resolvedDate: "2027-01-02", selectedTitle: "Repriza reprize",
+  sourceCaption: "Večeras DJ Neutron od 21h!", selectedTime: "20:00", artists: [],
+  occurrenceSourceText: "JAN 02 Repriza reprize 20H",
+  sourceScheduleRows: ["DEC 26 DJ Neutron DJ SET 20H", "JAN 02 Repriza reprize 20H", "MONDAY 29. DEC | DJ LAST MONDAY"],
+};
+const oldDate = { field: "date", poster_value: "MONDAY 29. DEC", caption_value: "", reason: "Weekday mismatch" };
+const tonight = { field: "time", poster_value: "20H", caption_value: "od 21h", reason: "Two starts" };
+assert.equal(benign(tonight, wide), true);
+assert.equal(benign(oldDate, wide), true);
+for (const change of [{ sourceScheduleRows: [wide.occurrenceSourceText] }, { sourceWideScheduleConflicts: false },
+  { sourceAccountRole: "unknown" }, { dateEvidenceVerified: false }, { singleOccurrenceSource: true }]) {
+  assert.equal(benign(tonight, { ...wide, ...change }), false);
+  assert.equal(benign(oldDate, { ...wide, ...change }), false);
+}
+assert.equal(benign({ ...oldDate, caption_value: "JAN 02" }, wide), false);
+assert.equal(benign(tonight, { ...wide, sourcePostedAt: "2027-01-01T23:15:00Z" }), false);
+assert.equal(benign(tonight, { ...wide, sourceCaption: "Za Reprizu od 21h" }), false);
+assert.equal(benign(tonight, { ...wide, sourceCaption: "Večeras od 21h, 02.01. opet!" }), false);
+const music = { ...wide, sourceWideScheduleConflicts: false, singleOccurrenceSource: true, artists: ["Artist One", "Artist Two"],
+  selectedTitle: "FUNK & DISCO NIGHT", sourceCaption: "FUNK & DISCO NIGHT uz Artist One i Artist Two" };
+const flipped = { field: "title", poster_value: "Disco & Funk night", caption_value: music.selectedTitle, reason: "Title order" };
+assert.equal(benign(flipped, music), true);
+assert.equal(benign(flipped, { ...music, singleOccurrenceSource: false }), false);
+assert.equal(benign({ ...flipped, poster_value: "Rock & Funk Night" }, music), false);
+assert.equal(benign(flipped, { ...music, artists: [] }), false);
+const sevdah = { ...music, selectedTitle: "Pobednički Sevdah", occurrenceSourceText: "SEVDAH POBEDE",
+  sourceCaption: "Artist One i Artist Two vas pozivaju na Pobednički Sevdah" };
+const variant = { ...flipped, poster_value: "SEVDAH POBEDE", caption_value: sevdah.selectedTitle };
+assert.equal(benign(variant, sevdah), true);
+assert.equal(benign(variant, { ...sevdah, artists: ["Artist One", "Unrelated"] }), false);
+assert.equal(benign({ ...variant, poster_value: "SEVDAH ZIME" }, sevdah), false);
+
+const bilingual = (item, owner, artist) => {
+  const title = owner ? artist : "Novogodišnji gala koncert";
+  const row = "02.01.2027. " + title + " " + artist + " 21:00";
+  return { ...item, title, sourceCaption: row, time: "21:00", artists: owner ? [artist] : [artist, "Marija Jelić"],
+    normalizedFieldsJson: JSON.stringify({ ...JSON.parse(item.normalizedFieldsJson), rowSourceText: row,
+      sourceGroundingSourceCaption: row, sourceGroundingInstagramHandle: owner ? "club" : "tickets",
+      sourceAccountRole: owner ? "venue" : "promoter" }) };
+};
+const promoter = bilingual(a, false, "Plasido Domingo");
+const house = bilingual(b, true, "Plácido Domingo");
+assert.equal(samePerformance(promoter, house), true);
+assert.equal(samePerformance(promoter, { ...house, time: "23:00" }), false);
+assert.equal(samePerformance(promoter, bilingual(b, true, "Plácido Dominguez")), false);
+assert.equal(samePerformance(promoter, bilingual(b, true, "Placido Domingo")), false);
+assert.deepEqual(reconcileProgramme(promoter, [house]).artists, promoter.artists);
+const reminder = (input, title, text) => ({
+  ...input, artists: [], eventType: "nightlife", time: "21:00", title: title || "Saturday Night at Club",
+  sourceCaption: text, normalizedFieldsJson: JSON.stringify({ ...JSON.parse(input.normalizedFieldsJson),
+    sourceGroundingSourceCaption: text, titleUsedFallback: !title, splitEventTotal: 2 }),
+  rawExtractionJson: JSON.stringify({ is_event: true, schedule_entries: ["01", "02"].map(d =>
+    ({ time: "21:00", title, artists: [], date_evidence: { resolved_date: "2027-01-" + d } })) }),
+});
+const schedule = "PETAK 01.01. / SUBOTA 02.01. | 21H";
+assert.equal(samePerformance(reminder(a, "Tri dana slavlja", schedule), reminder(b, "", schedule)), true);
+assert.equal(samePerformance(reminder(a, "Tri dana slavlja", schedule), reminder(b, "", "SUBOTA 02.01. | 21H")), false);
+assert.equal(samePerformance(reminder(a, "Tri dana slavlja", schedule), reminder(b, "Druga žurka", schedule)), false);
 assert.equal(samePerformance(a, b), true);
 assert.equal(samePerformance(a, c), true);
 for (const order of [[b, c], [c, b]]) {
@@ -115,6 +188,10 @@ assert.equal(retrospectiveOnly("Recap 02.01. Vidimo se sledeće subote 09.01."),
 assert.deepEqual([...programmeDates("02.01.2027 / 22:00, 1.500 RSD", 2026)], ["2027-01-02"]);
 assert.deepEqual([...programmeDates("3 января, воскресенье", 2027)], ["2027-01-03"]);
 assert.deepEqual([...programmeDates("14. i 15. januara 2027. godine", 2026)], ["2027-01-14", "2027-01-15"]);
+for (const dates of ["11, 13. и 15. јануар 2027", "11. • 13. • 15. ЈАНУАР 2027.", "11, 13, and 15 January 2027"]) {
+  assert.deepEqual([...programmeDates(dates, 2026)], ["2027-01-11", "2027-01-13", "2027-01-15"]);
+}
+assert.deepEqual([...programmeDates("Satnica 18:30, 2. januar 2027", 2026)], ["2027-01-02"]);
 assert.deepEqual([...programmeDates("29.02.2027", 2026)], []);
 assert.deepEqual([...programmeDates("Texas Flood 02.01. Novi početak 23h.", 2027)], ["2027-01-02"]);
 assert.deepEqual([...programmeDates("2. januara 20:00", 2027)], ["2027-01-02"]);
@@ -128,6 +205,74 @@ const multi = { ...a, dateEvidenceText: "2 i 3 januara", sourceCaption: bothDate
     ({ date_evidence: { resolved_date: day }, source_text: bothDates })) }) };
 assert.equal(programmeAnnouncement(multi), true);
 assert.equal(programmeAnnouncement({ ...multi, rawExtractionJson: a.rawExtractionJson }), false);
+const listRow = "2. • 3. • 5. JANUAR 2027.";
+const listCaption = "Texas Flood\n2, 3. i 5. januar 2027.";
+const listEntries = ["02","03","05"].map(d => ({
+  date: d + ".01.2027", title: a.title, time: a.time, venue: a.venue, source_text: listRow, artists: a.artists,
+  date_evidence: { source: "poster", exact_text: listRow, resolved_date: "2027-01-" + d, is_relative: false },
+}));
+function listed(day, resolved, rows = listEntries, sourceCaption = listCaption, owner = "venue") {
+  return { ...a, date: day, sourceCaption, dateEvidenceResolvedDate: resolved, dateEvidenceText: listRow,
+    dateEvidenceSource: "poster", normalizedFieldsJson: JSON.stringify({ ...JSON.parse(a.normalizedFieldsJson),
+      title: a.title, sourceGroundingSourceCaption: sourceCaption, rowSourceText: listRow, sourceAccountRole: owner,
+      dateEvidenceVerified: false, normalizedDate: day, splitEventTotal: 2 }),
+    rawExtractionJson: JSON.stringify({ is_event: true, schedule_entries: rows }) };
+}
+assert.equal(programmeAnnouncement(listed(a.date, a.date)), true);
+const displaced = listed("2027-01-05", a.date);
+assert.equal(programmeAnnouncement(displaced), true);
+const replay = { expectedOccurrences: listEntries.map(row => ({
+  date: row.date_evidence.resolved_date, title: a.title, artists: a.artists, time: a.time, venue: a.venue,
+})) };
+assert.equal(matchesPrintedBill(displaced, replay), true);
+assert.equal(matchesPrintedBill({ ...displaced, sourceCaption: "Texas Flood od 2. do 5. januara 2027." }, replay), false);
+assert.equal(matchesPrintedBill({ ...displaced, sourceCaption: "Otkazani koncerti " + listCaption }, replay), false);
+assert.equal(matchesPrintedBill({ ...displaced, sourceCaption: "Recap " + listCaption }, replay), false);
+for (const bad of [{ date: "2027-01-04" }, { date: "2027-01-03" }, { time: "23:00" }, { title: "Other" },
+  { venue: "Another" }, { artists: ["Another"] }]) {
+  assert.equal(matchesPrintedBill(displaced, { expectedOccurrences:
+    replay.expectedOccurrences.map((row, i) => i ? row : { ...row, ...bad }) }), false);
+}
+for (const event of [
+  listed("2027-01-04", a.date), listed("2027-01-05", "2027-01-01"),
+  listed("2027-01-05", a.date, listEntries.slice(1)), listed("2027-01-05", a.date, listEntries, "Texas Flood 5. januar"),
+  listed("2027-01-05", a.date, listEntries, listCaption, "promoter"),
+  ...[{ title: "Other" }, { venue: "Outside" }, { artists: ["Other"] }, { time: "23:00" }].map(patch =>
+    listed("2027-01-05", a.date, [{ ...listEntries[0], ...patch }, ...listEntries.slice(1)])),
+]) assert.equal(programmeAnnouncement(event), false);
+const venueClaim = (caption, venue = "Zappa Barka") => ({
+  ...a, venue: "", venueId: undefined, sourceCaption: caption, normalizedFieldsJson: JSON.stringify({
+    ...JSON.parse(a.normalizedFieldsJson), sourceAccountRole: "promoter", sourceGroundingSourceCaption: caption,
+  }), rawExtractionJson: JSON.stringify({ is_event: true, schedule_entries: [{ title: a.title, venue,
+    date_evidence: { resolved_date: a.date } }] }),
+});
+assert.equal(sourceSpace(venueClaim("Koncert Texas Flood na Zappa Barci")), "NOVA ZAPPA BARKA");
+assert.equal(sourceSpace(venueClaim("Koncert Texas Flood u Zappa Bazi")), undefined);
+assert.equal(sourceSpace(venueClaim("Koncert Texas Flood na Zappa Barci", "Drugi klub")), undefined);
+assert.equal(sourceSpace(venueClaim("Texas Flood na Zappa Barci, nova lokacija")), undefined);
+assert.equal(sourceSpace(venueClaim("Texas Flood na Savskom nasipu")), undefined);
+assert.equal(sourceSpace(venueClaim("Texas Flood u nekadašnjem beogradskom brodogradilištu")), "Beogradsko brodogradilište");
+
+function festivalPost(base, handle, artists, text, title = artists.join(", ")) {
+  const sourceCaption = text + "\n📍 Novosadski Sajam, Hala 2\n02.01.2027.";
+  return { ...base, venue: "Novosadski sajam – Hala 2", sourceCaption, title, artists,
+    eventType: "nightlife", time: "TBD", timeStatus: "unknown",
+    normalizedFieldsJson: JSON.stringify({ ...JSON.parse(base.normalizedFieldsJson), rowSourceText: sourceCaption,
+      sourceGroundingSourceCaption: sourceCaption, sourceGroundingInstagramHandle: handle, sourceAccountRole: "promoter",
+      sourceGroundingArtistsVerified: true }) };
+}
+const bill = festivalPost(a, "producer", ["Undercover Babas","Braincell","Mandala","Marina"],
+  "Undercover Babas | Braincell | Mandala | Marina", "Primal Instinct");
+const lineup = festivalPost(b, "team", ["Marina"], "Na lineup-u je DJ Marina!");
+assert.equal(samePerformance(bill, lineup), true);
+assert.equal(samePerformance(bill, festivalPost(b, "team", ["Marina"], "Marina u gostima")), false);
+assert.equal(samePerformance(bill, { ...lineup, date: "2027-01-03" }), false);
+assert.equal(samePerformance(bill, { ...lineup, title: "Afterparty Marina" }), false);
+assert.equal(samePerformance(bill, { ...lineup, time: "19:00", timeStatus: "confirmed" }), false);
+const trio = ["@undercoverbabas","@braincell.music","@mandala_nano"];
+assert.equal(samePerformance(bill, festivalPost(b, "team", trio, trio.join(" "))), true);
+assert.equal(samePerformance(bill, festivalPost(b, "team", ["@undercoverbabas","@braincell.music","@unlisted"],
+  "@undercoverbabas @braincell.music @unlisted")), false);
 const correction = "Texas Flood, 02.01.2027. Novi početak: 23h. Nova cena karte: 1.800 RSD";
 const edit = programmeAmendment(correction, Date.parse("2026-12-16T00:00:00Z"));
 assert.equal(noticeIdentifies(a, correction), true);
@@ -147,6 +292,26 @@ assert.equal(namedRoomGroup(downstairs, upstairs, [])?.length, 1);
 assert.equal(namedRoomGroup({ ...downstairs, time: "20:00" }, upstairs, []), undefined);
 assert.equal(namedRoomGroup(downstairs, { ...upstairs, sourceCaption: "Donji klub" }, []), undefined);
 assert.equal(namedRoomGroup(downstairs, upstairs, [{ ...b, title: "Other", status: "pending" }]), undefined);
+
+function play(input, title, heading, role = "venue", row = "02 " + title) {
+  return { ...input, title, artists: [], eventType: "arts & culture", sourceCaption: heading,
+    publicationState: "publishable", normalizedFieldsJson: JSON.stringify({ ...JSON.parse(input.normalizedFieldsJson),
+      sourceGroundingSourceCaption: heading, rowSourceText: row, sourceAccountRole: role, title, normalizedDate: input.date }) };
+}
+const premiere = play(a, "Kralj Lir", "РЕПЕРТОАР – ВЕЛИКА СЦЕНА");
+const comedy = play(b, "Gospođa ministarka", "Repertoar – Scena „Raša Plaović“");
+assert.equal(auditorium(premiere), "large");
+assert.equal(auditorium(comedy), "small");
+assert.equal(distinctStageProgrammes({ ...comedy, status: "pending" }, premiere), true);
+assert.equal(distinctStageProgrammes(play(b, "Kralj Lir", "Mala scena"), premiere), false);
+assert.equal(samePerformance(play(b, "Kralj Lir", "Mala scena"), premiere), false);
+assert.equal(distinctStageProgrammes(play(b, "Gospođa ministarka", "Mala scena", "promoter"), premiere), false);
+assert.equal(distinctStageProgrammes(play(b, "Gospođa ministarka", "Mala scena\nVelika scena"), premiere), false);
+assert.equal(distinctStageProgrammes(play(b, "Gospođa ministarka", "Mala scena – promena scene"), premiere), false);
+assert.equal(distinctStageProgrammes({ ...comedy, sourceCaption: "Mala scena" }, premiere), false);
+assert.equal(distinctStageProgrammes({ ...comedy, dateEvidenceIsRelative: true }, premiere), false);
+assert.equal(distinctStageProgrammes(comedy, { ...premiere, status: "pending" }), false);
+assert.equal(auditorium(play(b, "Opera", "Mala scena\nVelika scena", "venue", "02 Opera na velikoj sceni")), "large");
 
 // Version-bound public reads must never show a correction from a changed
 // post or a manually edited supporting event.

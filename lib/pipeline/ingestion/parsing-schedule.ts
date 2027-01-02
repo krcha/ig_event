@@ -12,6 +12,7 @@ import { resolveEventTimeFromExtractionAndEvidence } from "@/lib/pipeline/ingest
 import { parsePostedAt } from "@/lib/pipeline/ingestion/source-documents";
 import { normalizeString } from "@/lib/pipeline/ingestion/values";
 import { scheduleCityBranches } from "@/lib/pipeline/ingestion/schedule-city-branches";
+import { sharedMonthDateGroups } from "@/lib/pipeline/ingestion/parsing-source-evidence";
 
 export const RECURRING_SCHEDULE_START_PATTERN =
   /(?:weekly|every\s+week|svake\s+(?:nedelje|sedmice)|svakog\s+tjedna|nedeljno|tjedno|недељно|еженедельно)\s*[\p{P}\p{S}]{0,3}\s*(?:(?:starting|beginning|starts?|begins?)\s*[\p{P}\p{S}]{0,3}\s*(?:(?:from|on)\s*[\p{P}\p{S}]{0,3}\s*)?|(?:from|on|od|с)\s*[\p{P}\p{S}]{0,3}\s*)((?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:\d{2}|\d{4}))/iu;
@@ -234,6 +235,36 @@ function collectSingleOccurrenceComplementaryIdentities(options: {
   };
 }
 
+// The shared month at the end of "2. i 3. januar" can outrank an
+// ambiguous numeric 02.01. in single-date scoring. Keep a row only on its
+// stated date when the source and independent entries agree on the list.
+function listedScheduleDate(
+  row: ExtractedEventData["schedule_entries"][number],
+  entries: ExtractedEventData["schedule_entries"],
+  postedAt: string | null,
+  selected: ReturnType<typeof normalizeEventDate>,
+) {
+  const expected = row.date_evidence.resolved_date;
+  if (!selected.isoDate || !expected || selected.isoDate === expected || row.date_evidence.is_relative ||
+      entries.length < 2 || row.date_evidence.source === "unknown") return selected;
+  const explicit = normalizeEventDate(row.date, null, postedAt);
+  if (explicit.isoDate !== expected || explicit.inferredYear || explicit.suspiciousYear) return selected;
+  const source = normalizeString(row.source_text);
+  const group = sharedMonthDateGroups(source, postedAt).find(({ dates }) =>
+    dates.includes(expected) && dates.includes(selected.isoDate!));
+  if (!group) return selected;
+  const quote = row.date_evidence.exact_text;
+  const printed = sharedMonthDateGroups(quote, postedAt);
+  const quoted = printed.some(({ dates }) => dates.length === group.dates.length &&
+    dates.every((date, i) => date === group.dates[i]));
+  if (!quoted && !(row.date_evidence.source === "poster" && !printed.length &&
+      normalizeEventDate(quote, null, postedAt).isoDate === expected)) return selected;
+  return group.dates.every(date => entries.some(other =>
+    other.date_evidence.resolved_date === date && other.date_evidence.is_relative === false &&
+    other.title === row.title && other.venue === row.venue && normalizeString(other.source_text) === source &&
+    normalizeEventDate(other.date, null, postedAt).isoDate === date)) ? explicit : selected;
+}
+
 export function extractModelSplitEventCandidates(
   post: InstagramScrapedPost,
   extracted: ExtractedEventData,
@@ -341,7 +372,10 @@ export function extractModelSplitEventCandidates(
       ],
     });
     const rawTime = timeResolution.rawTime;
-    const baseNormalizedDate = normalizeEventDate(rawDate, sourceLine || rawDate, post.postedAt);
+    const selected = normalizeEventDate(rawDate, sourceLine || rawDate, post.postedAt);
+    const baseNormalizedDate = usesStructuredEvidence && !recurringContext
+      ? listedScheduleDate(scheduleEntry, extracted.schedule_entries, post.postedAt, selected)
+      : selected;
     const occurrenceDates = recurringContext
       ? listRecurringScheduleDates(
           recurringContext,

@@ -8,6 +8,48 @@ const title = (name: string) => fold(name).replace(/^the /, "").replace(/\bnite\
 const heading = /^(gornji klub|donji klub|upper floor|lower floor|main stage|second stage) (.+)$/;
 const named = (text: string, key: string) => title(text) === key || title(text).startsWith(key + " by ");
 
+// A theatre's monthly repertoire often names the auditorium in the heading
+// and prints only the play and day in each poster row. A mixed heading is
+// intentionally unusable unless the row itself specifies the stage.
+export function auditorium(event: Event) {
+  const room = (text: string) => {
+    const big = /\b(?:velik(?:a scena|oj sceni|u scenu)|large stage)\b/.test(text);
+    const small = /\b(?:mal(?:a scena|oj sceni|u scenu)|scen[aiu] rasa plaovic|small stage)\b/.test(text);
+    return big && small ? "mixed" : big ? "large" : small ? "small" : undefined;
+  };
+  const fromRow = room(fold(programmeFacts(event).row));
+  if (fromRow) return fromRow;
+  const caption = event.sourceCaption ?? "";
+  const firstLine = fold(caption.trim().split(/\r?\n/)[0]);
+  const section = room(firstLine);
+  if (section && /\b(?:repertoar|program|na sceni|scena|stage)\b/.test(firstLine)) return room(fold(caption));
+}
+
+export function distinctStageProgrammes(candidate: Event, other: Event) {
+  if (!candidate.venueId || candidate.venueId !== other.venueId || candidate.date !== other.date ||
+      !candidate.venueInstagramHandle || candidate.venueInstagramHandle !== other.venueInstagramHandle ||
+      candidate.instagramPostId === other.instagramPostId || !candidate.canonicalSourceUrl || !other.canonicalSourceUrl ||
+      candidate.canonicalSourceUrl === other.canonicalSourceUrl || other.publicationState !== "publishable" ||
+      other.status !== "approved" || other.reviewedDuplicateOf) return false;
+  const a = title(candidate.title), b = title(other.title);
+  if (Math.min(a.length, b.length) < 4 || a.includes(b) || b.includes(a) ||
+    candidate.artists.some(x => other.artists.some(y => fold(x) === fold(y)))) return false;
+  for (const event of [candidate, other]) {
+    const f = readEventEvidenceRecord(event.normalizedFieldsJson);
+    const facts = programmeFacts(event);
+    if (event.eventType !== "arts & culture" || !facts.owner || !event.sourceCaption ||
+        f.sourceGroundingSourceCaption !== event.sourceCaption || event.dateEvidenceResolvedDate !== event.date ||
+        event.dateEvidenceIsRelative !== false || event.sourceConflictFields?.length || !event.sourceOccurrenceKey ||
+        f.extractionContractVersion !== "event_evidence_v2" || f.sourceOccurrencePlanUnverified === true ||
+        f.sourceOccurrenceAmbiguousProvenance === true || f.dateEvidenceVerified !== true ||
+        f.titleUsedFallback !== false || f.normalizedDate !== event.date || f.title !== event.title ||
+        !(f.sourceGroundingTitleVerified === true || f.identityEvidenceVerified === true && title(facts.row).includes(title(event.title))) ||
+        /\b(?:otkazan\w*|odlozen\w*|promena scene|premesten\w*|umesto|zamena|moved to|cancelled|postponed)\b/.test(fold(event.sourceCaption))) return false;
+  }
+  const first = auditorium(candidate), second = auditorium(other);
+  return first === "large" && second === "small" || first === "small" && second === "large";
+}
+
 // Prove two advertised rooms from the venue's own already published bill.
 // Do not let a shared address, a DJ in another room or a shared opening hour
 // either collapse them or create a new show without its own announcement.

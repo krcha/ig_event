@@ -30,7 +30,7 @@ import {
 } from "./reconciliationOccurrenceContext";
 import type { GeneratedSourceOccurrenceOutcome } from "./reconciliationSourceOutcome";
 
-async function createSourceOccurrenceCanonicalEvent(options: {
+export async function createSourceOccurrenceCanonicalEvent(options: {
   ctx: MutationCtx;
   forcePending: boolean;
   normalized: NormalizedOccurrencePayload;
@@ -154,7 +154,7 @@ async function createSourceOccurrenceCanonicalEvent(options: {
     createdAt: now,
     eventId: canonicalEventId,
     patchJson: JSON.stringify({
-      ...(forcePending ? { unresolvedVenuePending: true } : {}),
+      ...(forcePending ? venueFields ? { listedDayVerification: true } : { unresolvedVenuePending: true } : {}),
       sourceOccurrenceId: occurrence._id,
     }),
   });

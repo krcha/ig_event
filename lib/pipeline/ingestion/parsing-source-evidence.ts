@@ -6,7 +6,8 @@ import { toSearchableText } from "@/lib/pipeline/venue-normalization";
 import { type InstagramScrapedPost } from "@/lib/scraper/instagram-scraper";
 import type { CoreEventSourceGrounding, SplitEventCandidate } from "@/lib/pipeline/ingestion/contracts";
 import { collectDateCandidates, normalizeEventDate } from "@/lib/pipeline/ingestion/parsing-date";
-import { DATE_MONTH_WORD_PATTERN, MONTH_ALIASES } from "@/lib/pipeline/ingestion/date-lexicon";
+import { MONTH_ALIASES } from "@/lib/pipeline/ingestion/date-lexicon";
+import { printedDayLists } from "@/lib/events/printed-day-lists";
 import { dedupeArtistDisplayNames, extractPostAltTextEvidence, extractQuotedCulturalWorkTitleCandidate, formatArtistTitleList, normalizeArtistDisplayName, titleContainsAlphanumeric } from "@/lib/pipeline/ingestion/parsing-event-text";
 import { parsePostedAt } from "@/lib/pipeline/ingestion/source-documents";
 import { normalizeString } from "@/lib/pipeline/ingestion/values";
@@ -265,26 +266,20 @@ export function collectSharedMonthDateListDates(
   value: string,
   postedAt: string | null | undefined,
 ): string[] {
-  const dates: string[] = [];
-  const pattern = new RegExp(
-    String.raw`(?:^|[^\p{L}\p{N}_])((?:\d{1,2}\.?\s*(?:,|i|and|&)\s*)+\d{1,2}\.?)\s+(${DATE_MONTH_WORD_PATTERN})(?:\s*,?\s*(\d{2,4}))?`,
-    "giu",
-  );
-  for (const match of normalizeString(value).matchAll(pattern)) {
-    const days = [...(match[1] ?? "").matchAll(/\d{1,2}/gu)]
-      .map((dayMatch) => Number.parseInt(dayMatch[0], 10))
-      .filter((day) => day >= 1 && day <= 31);
-    if (days.length < 2 || new Set(days).size !== days.length) continue;
+  return [...new Set(sharedMonthDateGroups(value, postedAt).flatMap(group => group.dates))];
+}
+
+export function sharedMonthDateGroups(text: string, postedAt: string | null | undefined) {
+  return printedDayLists(text).flatMap(({ days, quote, month, year }) => {
+    if (!Object.hasOwn(MONTH_ALIASES, month.toLowerCase())) return [];
+    const dates: string[] = [];
     for (const day of days) {
-      const normalized = normalizeEventDate(
-        `${day}. ${match[2] ?? ""}${match[3] ? ` ${match[3]}` : ""}`,
-        null,
-        postedAt ?? null,
-      ).isoDate;
-      if (normalized) dates.push(normalized);
+      const normalized = normalizeEventDate(day + ". " + month + (year ? " " + year : ""), null, postedAt ?? null).isoDate;
+      if (!normalized || Number(normalized.slice(-2)) !== Number(day)) return [];
+      dates.push(normalized);
     }
-  }
-  return [...new Set(dates)];
+    return [{ quote, dates }];
+  });
 }
 
 export function prefixSupportsNormalizedEventDate(
