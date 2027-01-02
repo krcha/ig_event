@@ -789,6 +789,50 @@ const unavailable = await unavailableApi.GET(new NextRequest("https://eventzeka.
 assert.equal(unavailable.status, 503);
 assert.ok(!(await unavailable.text()).includes("Internal backend failure"));
 
+{
+  const originalFetch = globalThis.fetch;
+  const originalVercel = process.env.VERCEL;
+  const forwarded = [];
+  const guest = "https://ig-event.vercel.app/api/calendar/overview?month=2026-10&weekStart=2026-10-30&scope=week";
+  try {
+    process.env.VERCEL = "1";
+    globalThis.fetch = async (url, init) => {
+      forwarded.push({ url, init });
+      return Response.json({ groups: [], venues: [], generatedAt: 123, extra: "private" },
+        { headers: { "Set-Cookie": "never=forward", "X-Debug": "diagnostic" } });
+    };
+    apiCalls.length = 0;
+    const proxied = await api.GET(new NextRequest(guest + "&extra=ignored", {
+      headers: { cookie: "visitor=session", authorization: "Bearer test", "x-forwarded-for": "192.0.2.1" },
+    }));
+    assert.equal(proxied.status, 200);
+    assert.equal(proxied.headers.get("cache-control"), "no-store");
+    assert.equal(proxied.headers.get("set-cookie"), null);
+    assert.equal(proxied.headers.get("x-debug"), null);
+    assert.deepEqual(await proxied.json(), { groups: [], venues: [], generatedAt: 123 });
+    assert.equal(forwarded.length, 1);
+    assert.equal(forwarded[0].url, guest.replace("ig-event.vercel.app", "eventzeka.com"));
+    assert.equal(forwarded[0].init.headers, undefined);
+    assert.equal(forwarded[0].init.credentials, "omit");
+    assert.equal(forwarded[0].init.redirect, "error");
+    assert.equal(apiCalls.length, 0, "No second scan of the same week in Vercel");
+    assert.equal((await api.GET(new NextRequest(guest.replace("2026-10-30", "2026-02-30")))).status, 400);
+    await api.GET(new NextRequest(guest + "&q=local"));
+    await api.GET(new NextRequest(guest + "&venue=id%3Avenue"));
+    await api.GET(new NextRequest(guest.replace("ig-event.vercel.app", "eventzeka.com")));
+    assert.equal(apiCalls.length, 3);
+    assert.equal(forwarded.length, 1, "Never relay free text or recursively forward the primary domain");
+    globalThis.fetch = async () => new Response("upstream details", { status: 502 });
+    const blocked = await api.GET(new NextRequest(guest));
+    assert.equal(blocked.status, 503);
+    assert.ok(!(await blocked.text()).includes("upstream details"));
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = originalVercel;
+  }
+}
+
 const home = compile("app/page.tsx", {
   "@/lib/venues/venue-open-now": hours,
   react: { Suspense: "suspense" }, "./(main)/events-browse-page": { __esModule: true, default: "DayPage" },

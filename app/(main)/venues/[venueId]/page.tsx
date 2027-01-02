@@ -52,13 +52,17 @@ export const revalidate = 60;
 
 type VenuePageProps = {
   params: Promise<{ venueId: string }>;
+  searchParams?: Promise<{ show?: string | string[] }>;
 };
 
-const loadVenuePage = cache((venueId: string) =>
+// Two rows on the profile, plus a verified extra date in each direction
+// to determine whether the full programme or gallery can be opened.
+const PREVIEW_SIZE = 6;
+const loadVenuePage = cache((venueId: string, expanded: boolean) =>
   loadPublicVenuePage(venueId, {
-    historyLimit: 50,
+    historyLimit: expanded ? 50 : PREVIEW_SIZE + 1,
     includeRecentInstagramPosts: false,
-    upcomingLimit: 50,
+    upcomingLimit: expanded ? 50 : PREVIEW_SIZE + 1,
   }),
 );
 
@@ -145,11 +149,11 @@ function EventPostTile({ event, locale, venue, upcoming, priority }: {
   </EventPostButton>;
 }
 
-export async function generateMetadata({ params }: VenuePageProps): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: VenuePageProps): Promise<Metadata> {
   const locale = await getMetadataLocale();
   const { venueId } = await params;
   if (!isPlausibleConvexPublicId(venueId)) notFound();
-  const { error, historyEvents, upcomingEvents, venue } = await loadVenuePage(venueId);
+  const { error, historyEvents, upcomingEvents, venue } = await loadVenuePage(venueId, (await searchParams)?.show === "all");
   if (error) throw new Error(`Failed to load public venue metadata: ${error}`);
   if (!venue) notFound();
   const location = getLocationLabel(venue);
@@ -160,14 +164,15 @@ export async function generateMetadata({ params }: VenuePageProps): Promise<Meta
   return localizedMetadata({ locale, path: `/venues/${venue._id}`, title: `${title} — ${SITE_COPY[locale].venueTitle}`, description: clipText(description, 180), image: imageEvent ? buildDiscoverImageUrl(imageEvent) : null });
 }
 
-export default async function VenuePage({ params }: VenuePageProps) {
+export default async function VenuePage({ params, searchParams }: VenuePageProps) {
   const locale = await getMetadataLocale();
   const { venueId } = await params;
   if (!isPlausibleConvexPublicId(venueId)) {
     notFound();
   }
 
-  const { error, historyEvents, upcomingEvents, venue } = await loadVenuePage(venueId);
+  const expanded = (await searchParams)?.show === "all";
+  const { error, historyEvents, upcomingEvents, venue } = await loadVenuePage(venueId, expanded);
 
   if (error) {
     throw new Error(`Failed to load public venue page: ${error}`);
@@ -180,8 +185,12 @@ export default async function VenuePage({ params }: VenuePageProps) {
   const profile = venueCard(venue._id, venue.instagramHandle);
   const instagramHref = getInstagramHref(venue);
   const handle = venue.instagramHandle.trim().replace(/^@+/, "");
-  const posts = venuePostGallery(upcomingEvents, historyEvents);
-  const avatarPost = posts.find(({ event }) => hasDiscoverImageSource(event))?.event;
+  const gallery = venuePostGallery(upcomingEvents, historyEvents);
+  const posts = expanded ? gallery : gallery.slice(0, PREVIEW_SIZE);
+  const programme = expanded ? upcomingEvents : upcomingEvents.slice(0, PREVIEW_SIZE);
+  const moreSchedule = programme.length < upcomingEvents.length;
+  const morePosts = !expanded && (gallery.length > posts.length || moreSchedule || historyEvents.length > PREVIEW_SIZE);
+  const avatarPost = gallery.find(({ event }) => hasDiscoverImageSource(event))?.event;
   const branches = getVenueBranches(venue.location);
   const point = branches.length ? null : getVenueCoordinates(venue.latitude, venue.longitude);
   const directions = getDirectionsHref(venue);
@@ -230,13 +239,13 @@ export default async function VenuePage({ params }: VenuePageProps) {
       {point && <YandexTaxiButton latitude={point.latitude} longitude={point.longitude} venueName={venue.name} />}
     </div>
 
-    <VenueContent hours={hoursSummary} address={address}
+    <VenueContent hours={hoursSummary} address={address} morePosts={morePosts} moreSchedule={moreSchedule}
       posts={posts.length ? <section id="posts" className={styles.gallery} aria-label={venue.name}>
         {posts.map(({ event, upcoming }, i) => <EventPostTile key={event._id} event={event} locale={locale} venue={venue}
           upcoming={upcoming} priority={i < 3} />)}
       </section> : <p className={styles.empty}><PublicText text="No event posts yet." /></p>}
-      schedule={upcomingEvents.length ? <ol className={styles.schedule}>
-        {upcomingEvents.map(event => {
+      schedule={programme.length ? <ol className={styles.schedule}>
+        {programme.map(event => {
           const props = eventProps(event, venue);
           return <li key={event._id}>
             <EventPostButton {...props}>

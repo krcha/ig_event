@@ -20,32 +20,33 @@ type Overview = {
 type Options = { fromDate: string; beforeDate: string; q?: string; venue?: string };
 type Bounds = Pick<Options, "fromDate" | "beforeDate">;
 type RowsPage = { page: PublicCalendarOverviewRow[]; isDone: boolean; continueCursor: string };
-type Entry = { expiresAt: number; bytes: number; promise: Promise<PublicCalendarOverviewRow[][]> };
+type Entry = Bounds & { origin: string; expiresAt: number; bytes: number; promise: Promise<PublicCalendarOverviewRow[][]> };
+type Lane = "shared" | "week";
 
-const overviewCache = new Map<string, Entry>();
+const cacheKey = Symbol.for("eventzeka.calendar-overview.v2");
+const overviewCache = (globalThis as typeof globalThis & {
+  [cacheKey]?: Map<string, Entry>;
+})[cacheKey] ??= new Map<string, Entry>();
 const CACHE_TTL_MS = 60_000;
 const CACHE_MAX_ENTRIES = 12;
 const CACHE_MAX_BYTES = 8 * 1024 * 1024;
 const OVERVIEW_WINDOW_DAYS = 7;
 const rowsQuery = "events:listPublicCalendarOverviewRowsPaginated" as unknown as FunctionReference<"query">;
 
-async function loadRows(convex: ConvexHttpClient, bounds: Bounds): Promise<PublicCalendarOverviewRow[][]> {
+async function loadRows(convex: ConvexHttpClient, bounds: Bounds, lane: Lane): Promise<PublicCalendarOverviewRow[][]> {
   const pages = [];
-  for (const window of buildPublicCalendarDateWindows(bounds.fromDate, bounds.beforeDate, OVERVIEW_WINDOW_DAYS)) {
-    const seenCursors = new Set<string>();
-    let cursor: string | null = null;
-    while (true) {
-      const result: RowsPage = await runCalendarOverviewRead(() => convex.query(rowsQuery, { ...window, cursor }));
-      pages.push(result.page);
-      if (result.isDone) break;
-      if (!result.continueCursor || seenCursors.has(result.continueCursor)) {
-        throw new Error("Calendar overview pagination did not advance.");
-      }
-      seenCursors.add(result.continueCursor);
-      cursor = result.continueCursor;
+  const seenCursors = new Set<string>();
+  let cursor: string | null = null;
+  while (true) {
+    const result: RowsPage = await runCalendarOverviewRead(() => convex.query(rowsQuery, { ...bounds, cursor }), lane);
+    pages.push(result.page);
+    if (result.isDone) return pages;
+    if (!result.continueCursor || seenCursors.has(result.continueCursor)) {
+      throw new Error("Calendar overview pagination did not advance.");
     }
+    seenCursors.add(result.continueCursor);
+    cursor = result.continueCursor;
   }
-  return pages;
 }
 
 function aggregate(pages: PublicCalendarOverviewRow[][], options: Options): Overview {
@@ -86,51 +87,91 @@ function aggregate(pages: PublicCalendarOverviewRow[][], options: Options): Over
   return { groups: [...groups.values()], venues: optionsList };
 }
 
-export async function loadPublicCalendarOverviewWindow(options: Options): Promise<Overview & { error?: string }> {
-  const convexUrl = getCalendarConvexUrl();
-  if (!convexUrl) return { groups: [], venues: [], error: "Convex is not configured yet." };
-  if (buildPublicCalendarDateWindows(options.fromDate, options.beforeDate).length === 0) {
-    return { groups: [], venues: [], error: "Calendar overview requires valid date boundaries." };
-  }
-  const cacheKey = JSON.stringify([convexUrl, options.fromDate, options.beforeDate]);
+// Reuse the unfiltered rows of overlapping requests, including in-flight
+// scans. Never create a fresh TTL for an already cached slice.
+async function readRange(origin: string, bounds: Bounds, lane: Lane) {
   const now = Date.now();
+  const { fromDate } = bounds;
+  let { beforeDate } = bounds;
+  let covering: Entry | undefined;
   for (const [key, entry] of overviewCache) {
-    if (entry.expiresAt <= now) overviewCache.delete(key);
-  }
-  let cached = overviewCache.get(cacheKey);
-  if (cached) {
-    overviewCache.delete(cacheKey);
-    overviewCache.set(cacheKey, cached);
-  } else {
-    if (overviewCache.size >= CACHE_MAX_ENTRIES) {
-      const oldest = [...overviewCache].find(([, entry]) => Number.isFinite(entry.expiresAt));
-      if (!oldest) return { groups: [], venues: [], error: "Calendar counts are busy." };
-      overviewCache.delete(oldest[0]);
+    if (entry.expiresAt <= now) {
+      overviewCache.delete(key);
+      continue;
     }
-    const promise = loadRows(new ConvexHttpClient(convexUrl), options);
-    const entry: Entry = { expiresAt: Infinity, bytes: 0, promise };
-    cached = entry;
-    overviewCache.set(cacheKey, entry);
-    void promise.then(pages => {
-      entry.expiresAt = Date.now() + CACHE_TTL_MS;
-      entry.bytes = pages.reduce((size, page) => size + Buffer.byteLength(JSON.stringify(page)), 0);
-      if (entry.bytes > CACHE_MAX_BYTES) {
-        overviewCache.delete(cacheKey);
-        return;
+    if (entry.origin !== origin || entry.beforeDate <= fromDate) continue;
+    if (entry.fromDate <= fromDate) {
+      covering = entry;
+      overviewCache.delete(key);
+      overviewCache.set(key, entry);
+      break;
+    }
+    if (entry.fromDate < beforeDate) beforeDate = entry.fromDate;
+  }
+  if (covering) {
+    if (covering.beforeDate < beforeDate) beforeDate = covering.beforeDate;
+    const pages = await covering.promise;
+    return { beforeDate, pages: covering.fromDate === fromDate && covering.beforeDate === beforeDate ? pages :
+      pages.map(rows => rows.filter(row => row.date >= fromDate && row.date < beforeDate)) };
+  }
+  if (overviewCache.size >= CACHE_MAX_ENTRIES) {
+    const oldest = [...overviewCache].find(([, entry]) => Number.isFinite(entry.expiresAt));
+    if (!oldest) throw new Error("Calendar counts are busy.");
+    overviewCache.delete(oldest[0]);
+  }
+  const key = JSON.stringify([origin, fromDate, beforeDate]);
+  const promise = loadRows(new ConvexHttpClient(origin), { fromDate, beforeDate }, lane);
+  const entry: Entry = { origin, fromDate, beforeDate, expiresAt: Infinity, bytes: 0, promise };
+  overviewCache.set(key, entry);
+  try {
+    const pages = await promise;
+    entry.expiresAt = Date.now() + CACHE_TTL_MS;
+    entry.bytes = pages.reduce((size, page) => size + Buffer.byteLength(JSON.stringify(page)), 0);
+    if (entry.bytes > CACHE_MAX_BYTES) overviewCache.delete(key);
+    let bytes = [...overviewCache.values()].reduce((total, item) => total + item.bytes, 0);
+    for (const [otherKey, item] of overviewCache) {
+      if (bytes <= CACHE_MAX_BYTES) break;
+      if (item !== entry && Number.isFinite(item.expiresAt)) {
+        overviewCache.delete(otherKey);
+        bytes -= item.bytes;
       }
-      let bytes = [...overviewCache.values()].reduce((total, item) => total + item.bytes, 0);
-      for (const [key, item] of overviewCache) {
-        if (bytes <= CACHE_MAX_BYTES) break;
-        if (item !== entry && Number.isFinite(item.expiresAt)) {
-          overviewCache.delete(key);
-          bytes -= item.bytes;
-        }
+    }
+    return { beforeDate, pages };
+  } catch (error) {
+    overviewCache.delete(key);
+    throw error;
+  }
+}
+
+export async function loadPublicCalendarOverviewWindow(options: Options): Promise<Overview & { error?: string }> {
+  const origin = getCalendarConvexUrl();
+  if (!origin) return { groups: [], venues: [], error: "Convex is not configured yet." };
+  const ranges = buildPublicCalendarDateWindows(options.fromDate, options.beforeDate, OVERVIEW_WINDOW_DAYS);
+  if (!ranges.length) return { groups: [], venues: [], error: "Calendar overview requires valid date boundaries." };
+  const week = ranges.length === 1;
+  const windows = week ? buildPublicCalendarDateWindows(options.fromDate, options.beforeDate, 1) : ranges;
+  const parts: PublicCalendarOverviewRow[][][] = [];
+  let next = 0;
+  let stopped = false;
+  async function read(lane: Lane) {
+    while (!stopped && next < windows.length) {
+      const index = next++;
+      const window = windows[index];
+      const pages: PublicCalendarOverviewRow[][] = [];
+      let fromDate = window.fromDate;
+      while (!stopped && fromDate < window.beforeDate) {
+        const result = await readRange(origin!, { fromDate, beforeDate: window.beforeDate }, lane);
+        pages.push(...result.pages);
+        fromDate = result.beforeDate;
       }
-    }, () => overviewCache.delete(cacheKey));
+      parts[index] = pages;
+    }
   }
   try {
-    return aggregate(await cached.promise, { ...options, q: options.q?.trim(), venue: options.venue?.trim() });
+    await Promise.all(week ? [read("shared"), read("week")] : [read("shared")]);
+    return aggregate(parts.flat(), { ...options, q: options.q?.trim(), venue: options.venue?.trim() });
   } catch (error) {
+    stopped = true;
     return { groups: [], venues: [], error: error instanceof Error ? error.message : "Failed to load calendar counters." };
   }
 }

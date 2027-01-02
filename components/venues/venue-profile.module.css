@@ -41,6 +41,8 @@
 .about a { text-decoration: underline; text-underline-offset: 3px; color: var(--muted-foreground); }
 .about .week { padding: 14px 0 0; background: none; border: 0; border-radius: 0; border-top: 1px solid var(--border); }
 .empty { padding: 42px 12px; text-align: center; color: var(--muted-foreground); }
+.more { display: flex; align-items: center; gap: 6px; min-height: 44px; margin: 14px auto; padding-inline: 18px; font-size: 14px; font-weight: 600; color: var(--primary); }
+.more:disabled { color: var(--muted-foreground); }
 @media (max-width: 370px) {
   .page { padding-inline: 12px; }
   .identity { grid-template-columns: 70px minmax(0, 1fr); gap: 14px; }

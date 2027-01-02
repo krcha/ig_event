@@ -17,6 +17,27 @@ export async function GET(request: NextRequest) {
   if (!/^(?:19|20)\d{2}-(?:0[1-9]|1[0-2])$/.test(month) || !weekDate || !Number.isFinite(weekDate.getTime()) || weekDate.toISOString().slice(0, 10) !== weekStart || (q?.length ?? 0) > 200 || (venue?.length ?? 0) > 200 || (scope !== null && scope !== "week" && scope !== "month")) {
     return NextResponse.json({ error: "Invalid calendar range." }, { status: 400 });
   }
+  // Let the primary app page through Convex on its private network and share
+  // the same cache. Keep searches local and never relay viewer credentials.
+  if (process.env.VERCEL === "1" && request.nextUrl.hostname.endsWith(".vercel.app") && !q && !venue) {
+    const query = new URLSearchParams({ month, weekStart });
+    if (scope) query.set("scope", scope);
+    try {
+      const response = await fetch("https://eventzeka.com/api/calendar/overview?" + query, {
+        credentials: "omit", redirect: "error", cache: "no-store",
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(15_000)]),
+      });
+      if (response.status !== 200 || response.headers.get("content-type")?.split(";")[0] !== "application/json") {
+        await response.body?.cancel();
+        return unavailable();
+      }
+      const { groups, venues, generatedAt } = await response.json();
+      if (!Array.isArray(groups) || !Array.isArray(venues) || !Number.isFinite(generatedAt)) return unavailable();
+      return publicJsonResponse({ groups, venues, generatedAt }, request.headers, { headers: { "Cache-Control": "no-store" } });
+    } catch {
+      return unavailable();
+    }
+  }
   if (scope === "week") {
     const [window] = getMobileWeekOverviewWindows(weekStart);
     const overview = await loadPublicCalendarOverviewWindow({ ...window, q, venue });

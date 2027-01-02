@@ -138,7 +138,9 @@ try {
   const beforeLong=calls.length;
   const long={fromDate:"2026-01-01",beforeDate:"2026-04-01"};
   await load(long);
-  assert.deepEqual(calls.slice(beforeLong),buildPublicCalendarDateWindows(long.fromDate,long.beforeDate,7).map(w=>({...w,cursor:null})));
+  const missing=buildPublicCalendarDateWindows(long.fromDate,long.beforeDate,7);
+  missing[0].fromDate=day.beforeDate;
+  assert.deepEqual(calls.slice(beforeLong),missing.map(w=>({...w,cursor:null})),"Reuse Jan 1 from the saved day scan");
   delete process.env.NEXT_PUBLIC_CONVEX_URL;
   const beforeConfig=calls.length; assert.match((await load()).error,/not configured/); assert.equal(calls.length,beforeConfig);
   process.env.NEXT_PUBLIC_CONVEX_URL="https://lru.convex.cloud";
@@ -152,6 +154,49 @@ try {
   const beforeBig = calls.length;
   for (let i=0;i<2;i++) assert.equal((await load(bigRange)).groups[0].count,11);
   assert.equal(calls.length,beforeBig+2,"Deliver complete results but do not retain snapshots over 8 MiB");
+
+  // Seven dense days, each with ten dependent pages. A whole crowd must share
+  // those reads without changing date order or running more than two at once.
+  process.env.NEXT_PUBLIC_CONVEX_URL="https://week.convex.cloud";
+  const week={fromDate:"2026-12-28",beforeDate:"2027-01-04"};
+  const weekDays=buildPublicCalendarDateWindows(week.fromDate,week.beforeDate,1);
+  const beforeWeek=calls.length;
+  waitMs=3; peak=0;
+  query=({fromDate,beforeDate,cursor})=>{
+    assert.equal(buildPublicCalendarDateWindows(fromDate,beforeDate,1).length,1);
+    const index=Number(cursor);
+    return {page:Array.from({length:10},(_,i)=>({date:fromDate,category:"live",title:"Test",artists:[],venue:"Hall",
+      venueId:"venue-"+(index*10+i)})),isDone:index===9,continueCursor:String(index+1)};
+  };
+  const startWeek=performance.now();
+  const crowd=await Promise.all(Array.from({length:20},(_,i)=>load({...week, q:i%2 ? "Test" : undefined})));
+  const elapsed=performance.now()-startWeek;
+  assert.equal(peak,2);
+  assert.equal(calls.length-beforeWeek,70);
+  assert.equal(crowd[0].groups.length,700);
+  assert.deepEqual([...new Set(crowd[0].groups.map(row=>row.date))],weekDays.map(day=>day.fromDate));
+  for(const result of crowd)assert.deepEqual(result,crowd[0]);
+  console.log(`Seven-day counter QA: 20 callers, 700 groups, 70 shared RPCs, peak ${peak}, ${elapsed.toFixed(1)}ms including aggregation with 3ms simulated latency.`);
+  waitMs=0;
+  const nextWeek=await load({fromDate:"2026-12-29",beforeDate:"2027-01-05"});
+  assert.equal(calls.length-beforeWeek,80,"Moving the seven-day strip by a day reads only that new day");
+  assert.equal(nextWeek.groups.length,700);
+  assert.ok(nextWeek.groups.every(row=>row.date>="2026-12-29"&&row.date<"2027-01-05"));
+  const beforeMonth=calls.length;
+  query=({fromDate,beforeDate})=>({...empty,page:buildPublicCalendarDateWindows(fromDate,beforeDate,1).map(({fromDate:date})=>({
+    date,category:"live",title:"Test",artists:[],venue:"Hall",venueId:"venue-0",
+  }))});
+  const january=await load({fromDate:"2027-01-01",beforeDate:"2027-02-01"});
+  assert.ok(calls.slice(beforeMonth).every(args=>args.fromDate>="2027-01-05"));
+  assert.equal(january.groups.length,427);
+  const afterMonth=calls.length;
+  const fromMonth=await load({fromDate:"2027-01-12",beforeDate:"2027-01-19"});
+  assert.equal(calls.length,afterMonth,"Clip an already loaded month to exactly the requested week");
+  assert.equal(fromMonth.groups.length,7);
+  assert.ok(fromMonth.groups.every(row=>row.date>="2027-01-12"&&row.date<"2027-01-19"));
+  now+=60_000;
+  query=()=>empty;
+  assert.deepEqual((await load(week)).groups,[],"Expired slices may not reintroduce withdrawn public listings");
 } finally {
   ConvexHttpClient.prototype.query=original.query;ConvexHttpClient.prototype.action=original.action;
   Date.now=original.now;globalThis.fetch=original.fetch;

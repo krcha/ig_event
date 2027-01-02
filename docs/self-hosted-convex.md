@@ -277,13 +277,21 @@ Convex versions or importing data.
 
 ## Upgrade
 
-Pin the image tag for predictable upgrades if needed:
+The overlay pins the official backend and dashboard images by digest at
+[498db5e](https://github.com/convex/convex-backend/releases/tag/precompiled-2026-12-30-498db5e).
+Verify both images against the same upstream release. Update the actual private
+Compose configuration on the host as well as the repository overlay. The VPS
+uses `/opt/eventzeka/compose.json`. Its dashboard working directory must match
+the image default, currently `/app/dashboard-self-hosted`.
 
-```env
-CONVEX_SELF_HOSTED_IMAGE_TAG=<known-good-tag>
-```
+Rehearse on an isolated, disposable volume with networking disabled. For the
+actual upgrade, pause the deployment, let writes settle and stop the backend.
+Preserve a complete offline copy including credentials, SQLite and storage.
+Verify the copy before continuing. Never query the live SQLite file from a
+second process. Keep the original image and volume intact until the upgrade is
+verified. See the [upstream procedure](https://github.com/convex/convex-backend/blob/precompiled-2026-12-30-498db5e/self-hosted/advanced/upgrading.md).
 
-Upgrade sequence:
+For hosts using the repository Compose overlay:
 
 ```bash
 # 1. Export the isolated snapshot described in Backups and verify restoration.
@@ -310,14 +318,23 @@ docker compose --env-file .env.production \
 curl -fsS http://127.0.0.1:3210/version
 ```
 
-The backend health check uses a five-second startup probe for up to five
-minutes, then a two-hour steady-state interval. Keep the startup grace period
+Require the migration-complete log and the expected metadata version (137 for
+this release) before resuming writes. Check credentials, storage and application
+queries. The backend health check uses a five-second startup probe for up to 15
+minutes, then a 30-second steady-state interval. Keep the startup grace period
 long enough for a cold VPS start. If local `/version` returns `200` while the
 container remains `health: starting` and the public hostname returns `404`, an
 older short startup window probably expired before Convex became ready; apply
 the current Compose configuration and recreate only `convex-backend`.
 
 ## Rollback
+
+For an engine upgrade, before resuming user traffic, stop the candidate
+and restore the previous image, configuration and untouched volume together.
+Never open upgraded storage with the older engine. After new writes have been
+accepted, preserve them and reconcile before any restore.
+
+### Initial migration from Convex Cloud
 
 If the web app cannot read Convex after migration:
 

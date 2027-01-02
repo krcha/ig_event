@@ -505,6 +505,22 @@ async function loadBoundedVenueEventCards(
     grounded.push(...batch.filter((_, index) => visible[index]));
     start += batch.length;
   }
+  // These indexes order by date, not time or title. A short preview can
+  // stop only when every remaining candidate is on a strictly later day
+  // (earlier for history). Legacy matches and rejected proofs can also
+  // leave a short page. Widen just that direction once, within the same
+  // snapshot and proof cache, to recover the exact full-profile prefix.
+  if (wanted > 1 && options.limit < MAX_PUBLIC_VENUE_EVENT_LIMIT) {
+    const last = grounded[wanted - 1];
+    const incomplete = [linked, handleMatches, identityMatches].some(rows => {
+      if (rows.length < options.limit) return false;
+      const boundary = rows[rows.length - 1].date;
+      return !last || (isHistory ? boundary >= last.date : boundary <= last.date);
+    });
+    if (incomplete) return loadBoundedVenueEventCards(ctx, venue, {
+      ...options, limit: MAX_PUBLIC_VENUE_EVENT_LIMIT, resultLimit: wanted,
+    }, reads);
+  }
   return grounded.slice(0, wanted);
 }
 
@@ -1001,16 +1017,18 @@ export const getPublicVenuePage = query({
       venueCache: new Map([[venueId, Promise.resolve(venue)]]),
       sourceCache: { posts: new Map(), representatives: new Map(), receipts: new Map() },
     };
+    const withBoundary = (count: number) => Math.min(count + 1, MAX_PUBLIC_VENUE_EVENT_LIMIT);
     const [upcomingEvents, historyEvents] = await Promise.all([
       loadBoundedVenueEventCards(ctx, venue, {
         direction: "upcoming",
-        limit: Math.max(upcomingLimit, DEFAULT_PUBLIC_VENUE_EVENT_LIMIT),
+        limit: upcomingLimit === 1 ? DEFAULT_PUBLIC_VENUE_EVENT_LIMIT : withBoundary(upcomingLimit),
         resultLimit: upcomingLimit,
         today: args.today,
       }, reads),
       loadBoundedVenueEventCards(ctx, venue, {
         direction: "history",
-        limit: historyLimit,
+        limit: historyLimit === 1 ? 1 : withBoundary(historyLimit),
+        resultLimit: historyLimit,
         today: args.today,
       }, reads),
     ]);

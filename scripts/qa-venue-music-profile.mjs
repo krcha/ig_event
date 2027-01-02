@@ -153,6 +153,37 @@ try {
   const fullPage = { id: venue._id, today, historyLimit: 50, upcomingLimit: 50 };
   const readPage = () => getPublicVenuePage._handler(programmePage.ctx, fullPage);
   const firstPage = await readPage();
+  const previewArgs = { ...fullPage, historyLimit: 7, upcomingLimit: 7 };
+  const short = fixture({ events: programmes, scrapedPosts: programmeSources });
+  const previewPage = await getPublicVenuePage._handler(short.ctx, previewArgs);
+  assert.deepEqual(previewPage.upcomingEvents, firstPage.upcomingEvents.slice(0, 7));
+  assert.deepEqual(previewPage.historyEvents, firstPage.historyEvents.slice(0, 7));
+  assert.deepEqual(short.reads.filter(r => r.table === "events").map(r => r.limit), Array(6).fill(8),
+    "The first profile request reads a bounded preview and its date boundary on all three indexes.");
+  assert.equal(short.reads.filter(r => r.table === "scrapedPosts").length, 14);
+  short.assertUnchanged();
+
+  for (const direction of ["upcoming", "history"]) {
+    const past = direction === "history";
+    const date = addDaysToDateKey(today, past ? -1 : 0);
+    const rows = [
+      ...Array.from({ length: 12 }, (_, i) => event("slot-" + i, { date, time: "18:00" })),
+      event("preferred-slot", { date, time: past ? "23:30" : "09:00", venueId: undefined }),
+    ];
+    const tied = fixture({ events: rows, scrapedPosts: withSources(rows) });
+    const page = await getPublicVenuePage._handler(tied.ctx, previewArgs);
+    const key = past ? "historyEvents" : "upcomingEvents";
+    assert.equal(page[key][0]._id, "preferred-slot", "A legacy time beyond an indexed date tie must still win.");
+    assert.deepEqual(page[key], (await getPublicVenuePage._handler(tied.ctx, fullPage))[key].slice(0, 7));
+  }
+
+  const hiddenRows = programmes.map((value, i) =>
+    i >= 50 && i < 59 ? { ...value, publicationState: "hidden" } : value);
+  const hiddenFirst = fixture({ events: hiddenRows, scrapedPosts: programmeSources });
+  const visibleAfterGap = await getPublicVenuePage._handler(hiddenFirst.ctx, previewArgs);
+  assert.equal(visibleAfterGap.upcomingEvents[0]._id, "programme-59");
+  assert.deepEqual(visibleAfterGap.upcomingEvents,
+    (await getPublicVenuePage._handler(hiddenFirst.ctx, fullPage)).upcomingEvents.slice(0, 7));
   assert.deepEqual(firstPage.upcomingEvents.map(e => e._id), programmes.slice(50).map(e => e._id));
   assert.deepEqual(firstPage.historyEvents.map(e => e._id), programmes.slice(0, 50).reverse().map(e => e._id));
   assert.equal(programmePage.reads.filter(r => r.operation === "get" && r.id === venue._id).length, 1);

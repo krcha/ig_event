@@ -277,6 +277,22 @@ Deployment:
 4. Convex functions still deploy separately through Convex tooling, targeting
    either the cloud deployment or `CONVEX_SELF_HOSTED_URL`.
 
+### Keeping production aligned
+
+Use the full commit ID from `origin/main` for both web builds and the Convex
+function bundle. Verify the GitHub release checks for that commit, apply
+backwards-compatible functions first and promote the matching VPS image only
+after its smoke tests pass. Never edit a running checkout. Keep scheduled work
+on the primary host. When Vercel and the VPS have both finished, run
+`npm run verify:production`. It compares both public health responses to the
+current remote branch and exits with an error on missing or different revisions.
+It checks web versions only. Separately verify the Convex deployment receipt
+and compare public results for the same date across both origins.
+
+The database engine uses upstream release digests independent of the app
+commit. Follow the [self-hosted upgrade steps](docs/self-hosted-convex.md#upgrade)
+when those digests change.
+
 ## Repository Map
 
 ```text

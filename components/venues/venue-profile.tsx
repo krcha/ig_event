@@ -1,8 +1,8 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
-import { CalendarDays, Check, Clock3, Grid3X3, Info, Share2 } from "lucide-react";
-import { LocalizedElement, PublicText } from "@/components/i18n/public-text";
+import { useId, useState, useTransition, type ReactNode } from "react";
+import { CalendarDays, Check, ChevronDown, Clock3, Grid3X3, Info, Share2 } from "lucide-react";
+import { LocalizedElement, PublicText, useLocalizedRouter } from "@/components/i18n/public-text";
 import styles from "./venue-profile.module.css";
 
 export function VenueShare({ name }: { name: string }) {
@@ -35,10 +35,19 @@ const tabs = [
   { key: "about", title: "O mestu", Icon: Info },
 ] as const;
 
-export function VenueContent({ posts, schedule, about, hours, address }: {
+export function VenueContent({ posts, schedule, about, hours, address, morePosts, moreSchedule }: {
   posts: ReactNode; schedule: ReactNode; about: ReactNode; hours?: ReactNode; address: ReactNode;
+  morePosts: boolean; moreSchedule: boolean;
 }) {
   const [active, select] = useState<typeof tabs[number]["key"]>("posts");
+  const router = useLocalizedRouter();
+  const [pending, startTransition] = useTransition();
+  const more = active === "posts" ? morePosts : active === "schedule" && moreSchedule;
+  function showAll() {
+    const url = new URL(window.location.href);
+    url.searchParams.set("show", "all");
+    startTransition(() => router.replace(url.pathname + url.search + url.hash, { scroll: false }));
+  }
   const prefix = useId();
   return <>
     <div className={styles.facts}>
@@ -57,5 +66,10 @@ export function VenueContent({ posts, schedule, about, hours, address }: {
     {tabs.map(({ key }) => <div id={prefix + key} key={key} hidden={key !== active}>
       {key === active ? { posts, schedule, about }[key] : null}
     </div>)}
+    {more && <button type="button" className={styles.more} aria-controls={prefix + active}
+      onClick={showAll} disabled={pending} aria-busy={pending}>
+      {pending ? <PublicText text={active === "posts" ? "Loading more posts…" : "Učitavanje događaja"} />
+        : <><PublicText text="Prikaži sve" /><ChevronDown size={16} aria-hidden="true" /></>}
+    </button>}
   </>;
 }

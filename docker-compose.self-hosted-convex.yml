@@ -1,8 +1,9 @@
 
 services:
   convex-backend:
-    image: ghcr.io/get-convex/convex-backend@sha256:edd7959f3464ed661f6663f646db205d5d61bda606c969b074dfb3c69ed71463
-    stop_grace_period: 10s
+    # Both services use precompiled-2026-12-30-498db5e.
+    image: ghcr.io/convex/convex-backend@sha256:b5e131149f29ab48a6d7a6f0d0c8faf4f72dda35ea6401cb774cd3803d47dabd
+    stop_grace_period: 60s
     stop_signal: SIGINT
     ports:
       - "${CONVEX_BACKEND_BIND:-127.0.0.1}:${CONVEX_BACKEND_PORT:-3210}:3210"
@@ -10,7 +11,8 @@ services:
     volumes:
       - convex-data:/convex/data
     environment:
-      ACTIONS_USER_TIMEOUT_SECS: ${CONVEX_ACTIONS_USER_TIMEOUT_SECS:-}
+      V8_ACTION_USER_TIMEOUT_SECS: ${CONVEX_ACTIONS_USER_TIMEOUT_SECS:-}
+      NODE_ACTION_USER_TIMEOUT_SECS: ${CONVEX_ACTIONS_USER_TIMEOUT_SECS:-}
       APPLICATION_MAX_CONCURRENT_MUTATIONS: ${CONVEX_APPLICATION_MAX_CONCURRENT_MUTATIONS:-16}
       APPLICATION_MAX_CONCURRENT_NODE_ACTIONS: ${CONVEX_APPLICATION_MAX_CONCURRENT_NODE_ACTIONS:-16}
       APPLICATION_MAX_CONCURRENT_QUERIES: ${CONVEX_APPLICATION_MAX_CONCURRENT_QUERIES:-16}
@@ -48,7 +50,7 @@ services:
       start_interval: 5s
 
   convex-dashboard:
-    image: ghcr.io/get-convex/convex-dashboard@sha256:bbc4d2c43d19fd6f2791dd6c5153a76e127f3eea489c1639e5acf66999c216bf
+    image: ghcr.io/convex/convex-dashboard@sha256:94c86b29c5bc7002bc17bc7bf140ab3f283acae7eac6b3f4b251bb005113acb6
     stop_grace_period: 10s
     stop_signal: SIGINT
     ports:
