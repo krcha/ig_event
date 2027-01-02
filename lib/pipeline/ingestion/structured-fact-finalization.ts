@@ -1,4 +1,5 @@
 import type { ExtractedEventData } from "@/lib/ai/extract-event-data";
+import { cities } from "@/lib/events/venue-city";
 import {
   prepareModerationDecision,
   unwrapModerationResult,
@@ -230,7 +231,8 @@ export function finalizeStructuredFactVariants({
         ? [calendarContext, ...carouselMonthHeadings].filter(Boolean).join("\n") : calendarContext,
       allowBareDayWithMonthHeading: carouselMonthHeadings.length > 0,
     });
-    const identityEvidenceVerified = isVerifiedEventIdentityEvidence({
+    const identityEvidenceVerified = (variant.cityBranch?.quotedTitle === variant.title && !variant.titleUsedFallback &&
+      !variant.artists.length) || isVerifiedEventIdentityEvidence({
       extracted,
       resolvedDate: date,
       title: variant.title,
@@ -346,7 +348,7 @@ export function finalizeStructuredFactVariants({
       title: variant.title,
       date,
       venue: variant.venue,
-      city: extracted.city,
+      city: variant.cityBranch?.city ? cities[variant.cityBranch.city].sr : extracted.city,
       country: extracted.country,
       configuredVenueLocation,
       singleOccurrence: exactSingleOccurrenceSource && (carouselSource?.rowCount ?? 1) === 1,
@@ -422,6 +424,7 @@ export function finalizeStructuredFactVariants({
     );
     const normalizedFields: Record<string, unknown> = {
       ...normalizedFieldsCommon,
+      ...(variant.cityBranch?.city ? { city: cities[variant.cityBranch.city].sr } : {}),
       sourceConflictResolutionVersion: 1,
       materialSourceConflicts: sourceConflictPartition.material,
       materialSourceConflictCount: sourceConflictPartition.material.length,

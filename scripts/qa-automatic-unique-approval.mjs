@@ -1,3 +1,4 @@
+import { pinnedProgrammeRow } from "../convex/internal/independentSchedule.ts";
 import assert from "node:assert/strict";
 import { recheck, canRecheck, dueForReview, sweep as recheckSweep } from "../convex/internal/publicationRecheck.ts";
 
@@ -1194,6 +1195,25 @@ try {
   assert.equal(hasNamedPendingVenueEvidence(heading), true);
   assert.equal(hasNamedPendingVenueEvidence({ ...heading, sourceCaption: "Druga predstava." }), false);
   assert.equal(hasNamedPendingVenueEvidence({ ...heading, rawExtractionJson: JSON.stringify({ ...headingRaw, schedule_entries: [headingEntry, headingEntry] }) }), false);
+  const pinned = {
+    status: "pending", venue: "", title: "SCA Judges Class", date: "2027-01-29",
+    dateEvidenceResolvedDate: "2027-01-29", dateEvidenceSource: "poster", dateEvidenceIsRelative: false,
+    dateEvidenceText: "29–30. JANUAR 2027; PETAK · 29. JANUAR",
+    sourceCaption: "Petak, 29. januar: SCA Judges Class. Prijave.\n📍 Gastro Hub, Žorža Klemansoa 27G, Beograd",
+  };
+  const workshop = { venue: "Gastro Hub", title: pinned.title, source_text: "PETAK · 29. JANUAR / SCA Judges Class",
+    date_evidence: { source: "poster", is_relative: false, resolved_date: pinned.date, exact_text: pinned.dateEvidenceText } };
+  const workshopRaw = { extraction_contract_version: "event_evidence_v2", is_event: true, source_conflicts: [],
+    schedule_entries: [workshop, { title: "", date_evidence: { resolved_date: "2027-04-24" } }] };
+  pinned.rawExtractionJson = JSON.stringify(workshopRaw);
+  assert.deepEqual(pinnedProgrammeRow(pinned), { place: "Gastro Hub", address: "Žorža Klemansoa 27G, Beograd" });
+  for (const patch of [
+    { sourceCaption: pinned.sourceCaption.replace("29.", "30.") },
+    { sourceCaption: pinned.sourceCaption.replace("Gastro Hub", "Vespa") },
+    { sourceCaption: pinned.sourceCaption + "\n📍 Gastro Hub, Žorža Klemansoa 27G, Beograd" },
+    { sourceCaption: pinned.sourceCaption + "\nOtkazano" },
+    { rawExtractionJson: JSON.stringify({ ...workshopRaw, schedule_entries: [workshop, workshop] }) },
+  ]) assert.equal(pinnedProgrammeRow({ ...pinned, ...patch }), undefined);
   const namedPlan = (await previewVenueRepair._handler(named.ctx, repairArgs)).plan;
   const namedArgs = { plan: namedPlan, serviceSecret: repairArgs.serviceSecret };
   assert.equal((await recheckNamed._handler(named.ctx, { ...namedArgs, plan: { ...namedPlan, expectedReceiptUpdatedAt: -1 } })).outcome, "stale");

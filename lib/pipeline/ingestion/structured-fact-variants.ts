@@ -3,6 +3,7 @@ import type { EventTimeProvenance } from "@/lib/events/event-time";
 import { buildUnnamedScheduleFallbackTitle, venueValueAppearsInEventEvidence } from "@/lib/events/unnamed-schedule-fallback";
 import { hasCorroboratedPosterVenue, hasSharedCaptionVenue, rowHasMultipleProgrammeRooms } from "@/lib/domain/venues/shared-caption-venue";
 import type { IngestionVenueResolver } from "@/lib/domain/venues/index";
+import { exactScheduleBranch } from "@/lib/pipeline/ingestion/schedule-city-branches";
 import { findPositiveLocativeVenueHandleEvidence, resolveIngestionVenue } from "@/lib/domain/venues/index";
 import type { DateNormalization, EventDateEvidenceSource, EventVariant, SplitEventCandidate } from "@/lib/pipeline/ingestion/contracts";
 import { coalesceNightlifeLineupEventVariants } from "@/lib/pipeline/ingestion/occurrence-coalescing";
@@ -457,7 +458,10 @@ export function buildStructuredFactVariants(input: BuildStructuredFactVariantsIn
               canonicalVenueAliasesByHandle: ingestionVenueResolver.canonicalVenueAliasesByHandle,
             })
           : null;
-        const variantVenue = usesStructuredEvidence && variantVenueCanonicalization?.reason === "compatible"
+        const branchName = entry.cityBranch && exactScheduleBranch(ingestionVenueResolver, entry.cityBranch);
+        const variantVenue = entry.cityBranch
+          ? branchName ?? entry.cityBranch.label
+          : usesStructuredEvidence && variantVenueCanonicalization?.reason === "compatible"
           ? variantVenueRaw
           : variantVenueRaw
           ? resolveIngestionVenue(ingestionVenueResolver, {
@@ -621,6 +625,7 @@ export function buildStructuredFactVariants(input: BuildStructuredFactVariantsIn
           description: variantDescription,
           venue: variantVenue,
           venueEvidenceValue:
+            entry.cityBranch ? entry.cityBranch.label :
             rowVenueIsDirect ? rowVenue : sharedVenueValue || scopedRowCanonicalVenue ||
               (singleOccurrenceModelVenueVerified ? rawModelVenue : ""),
           scopedBranchVenueEvidence,
@@ -636,7 +641,9 @@ export function buildStructuredFactVariants(input: BuildStructuredFactVariantsIn
           canonicalVenueEvidenceHandle: variantCanonicalVenueEvidenceHandle,
           splitSource: entry.source,
           splitSourceLine: entry.sourceLine,
-          occurrencePlanUnverified: multipleProgrammeRooms || (entry.occurrencePlanUnverified ?? false),
+          ...(entry.cityBranch ? { cityBranch: entry.cityBranch } : {}),
+          occurrencePlanUnverified: multipleProgrammeRooms || Boolean(entry.cityBranch && !branchName) ||
+            (entry.occurrencePlanUnverified ?? false),
         };
       })
     : candidateDates.map((date) => ({

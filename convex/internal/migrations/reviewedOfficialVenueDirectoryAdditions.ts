@@ -599,6 +599,33 @@ export const addJanuaryBranch = internalMutation({
   }),
 });
 
+// The chain name on its own must remain ambiguous. Only a supported city or
+// branch name identifies a specific cinema. Do not repurpose the bar account.
+export const addReviewedPhysicalBranches = internalMutation({
+  args: eventDomainMigrationBatchArgs,
+  returns: eventDomainMigrationBatchResult,
+  handler: (ctx, args) => applyDirectoryReview(ctx, args, {
+    key: "reviewed-physical-branches-2027-01-v1",
+    specs: [
+      {
+        name: "Gastro Hub", location: "Žorža Klemansoa 27G, Beograd",
+        aliases: [], instagramHandle: "",
+        evidenceUrl: "https://www.instagram.com/p/DhOSI5cB2Zi/",
+      },
+      {
+        name: "CineStar Concept Cinema Ada Mall", location: "Radnička 9, Beograd",
+        aliases: ["CineStar Beograd", "CineStar Ada Mall"], instagramHandle: "",
+        evidenceUrl: "https://cinestarcinemas.rs/pregled-svih-bioskopa",
+      },
+      {
+        name: "CineStar BIG Novi Sad", location: "Sentandrejski put 11, Novi Sad",
+        aliases: ["CineStar Novi Sad"], instagramHandle: "",
+        evidenceUrl: "https://cinestarcinemas.rs/pregled-svih-bioskopa",
+      },
+    ],
+  }),
+});
+
 export const addReviewedJanuaryProgrammeVenues = internalMutation({
   args: eventDomainMigrationBatchArgs,
   returns: eventDomainMigrationBatchResult,

@@ -59,6 +59,7 @@ import type * as internal_eventRepairs_pendingSourceConflictReclassification fro
 import type * as internal_eventRepairs_publicationEligibility from "../internal/eventRepairs/publicationEligibility.js";
 import type * as internal_eventRepairs_revertFalseCinemaAutomaticApproval from "../internal/eventRepairs/revertFalseCinemaAutomaticApproval.js";
 import type * as internal_eventRepairs_reviewedCaptionEvidence from "../internal/eventRepairs/reviewedCaptionEvidence.js";
+import type * as internal_eventRepairs_reviewedCityScreenings from "../internal/eventRepairs/reviewedCityScreenings.js";
 import type * as internal_eventRepairs_reviewedContinuationFold from "../internal/eventRepairs/reviewedContinuationFold.js";
 import type * as internal_eventRepairs_reviewedDrugstoreNovember2026Repairs from "../internal/eventRepairs/reviewedDrugstoreNovember2026Repairs.js";
 import type * as internal_eventRepairs_reviewedFabrikaDjNightEnrichment from "../internal/eventRepairs/reviewedFabrikaDjNightEnrichment.js";
@@ -247,6 +248,7 @@ declare const fullApi: ApiFromModules<{
   "internal/eventRepairs/publicationEligibility": typeof internal_eventRepairs_publicationEligibility;
   "internal/eventRepairs/revertFalseCinemaAutomaticApproval": typeof internal_eventRepairs_revertFalseCinemaAutomaticApproval;
   "internal/eventRepairs/reviewedCaptionEvidence": typeof internal_eventRepairs_reviewedCaptionEvidence;
+  "internal/eventRepairs/reviewedCityScreenings": typeof internal_eventRepairs_reviewedCityScreenings;
   "internal/eventRepairs/reviewedContinuationFold": typeof internal_eventRepairs_reviewedContinuationFold;
   "internal/eventRepairs/reviewedDrugstoreNovember2026Repairs": typeof internal_eventRepairs_reviewedDrugstoreNovember2026Repairs;
   "internal/eventRepairs/reviewedFabrikaDjNightEnrichment": typeof internal_eventRepairs_reviewedFabrikaDjNightEnrichment;

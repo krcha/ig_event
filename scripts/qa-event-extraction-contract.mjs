@@ -2517,6 +2517,63 @@ function runSemanticNormalizationQa() {
     }
   });
 
+  runCase("one screening in two explicitly named cities stays two physical occurrences", () => {
+    const source = "3. februara u CineStar bioskopima u Beogradu i Novom Sadu.";
+    const post = makePost({ caption: "„Sumrak bogova“ u izvođenju Kraljevske opere.\n" + source + "\n#SumrakBogova",
+      username: "conceptcinema_bg", postedAt: "2027-01-01T12:00:00Z", postId: "qa-chain" });
+    const venues = [
+      { id: "bg", name: "CineStar Concept Cinema Ada Mall", location: "Radnička 9, Beograd",
+        aliases: ["CineStar Beograd"], instagramHandle: "" },
+      { id: "ns", name: "CineStar BIG Novi Sad", location: "Sentandrejski put 11, Novi Sad",
+        aliases: ["CineStar Novi Sad"], instagramHandle: "" },
+    ];
+    const rows = ["Beogradu", "Novom Sadu"].map(city => ({
+      date: "03.02.2027", time: "", venue: "CineStar", title: "Sumrak bogova", artists: [],
+      source_text: source, description: "Projekcija opere u " + city + ".",
+      date_evidence: { source: "poster", exact_text: "3.2.2027.", resolved_date: "2027-02-03", is_relative: false },
+      time_evidence: { status: "not_stated", exact_text: "", source: "unknown" },
+    }));
+    const ingest = (directory = venues, entries = rows, quote = source) => {
+      const caption = post.caption.replace(source, quote);
+      const extracted = makeEventExtraction({
+        caption, date: "", dateEvidenceText: "", postUrl: post.instagramPostUrl, title: "",
+        venue: "CineStar", schedule_entries: entries.map(row => ({ ...row, source_text: quote })),
+        shared_schedule_context: { ...emptySharedScheduleContext(),
+          venue: { applies_to_all: true, value: "CineStar", source: "caption", evidence: quote } },
+      });
+      extracted._extractionPolicyVersion = "event_quality_v1";
+      extracted.field_confirmation.title = confirmation("Sumrak bogova", "poster");
+      return prepareEventsForInsert({ ...post, caption }, extracted, "https://example.org/qa-screening.jpg", {}, {}, {}, {
+        eventDateFilterNow: new Date("2027-01-02T12:00:00Z"), sourceRolesByHandle: { [post.username]: "venue" },
+        venueResolverSnapshot: { venues: directory, identities: [] },
+      });
+    };
+    const results = ingest();
+    assert.deepEqual(results.map(r => r.event.venue), venues.map(v => v.name));
+    assert.deepEqual(results.map(r => r.normalizedFields.city), ["Beograd", "Novi Sad"]);
+    for (const result of results) {
+      assert.equal(result.event.title, "Sumrak bogova");
+      assert.equal(result.event.date, "2027-02-03");
+      assert.equal(result.event.time, TBD_EVENT_TIME);
+      assert.equal(result.normalizedFields.rowSourceText, source);
+      assert.equal(result.event.status, "approved");
+    }
+    assert.equal(ingest(venues, [...rows, rows[0]]).length, 2, "same-city repeated notice is still deduplicated");
+    for (const catalog of [venues.slice(1), [...venues, { ...venues[0], id: "second-bg" }],
+      [{ ...venues[0], location: "Other address, Novi Sad" }, venues[1]]]) {
+      const [uncertain, supported] = ingest(catalog);
+      assert.equal(uncertain.event.status, "pending");
+      assert.equal(uncertain.normalizedFields.sourceOccurrencePlanUnverified, true);
+      assert.equal(supported.event.venue, venues[1].name);
+      assert.equal(supported.event.status, "approved");
+    }
+    for (const unsupported of [ingest(venues, rows, "3. februara u CineStar bioskopima u Beogradu."),
+      ingest(venues, rows, "3. februara u CineStar bioskopima u Beogradu za goste iz Novog Sada."),
+      ingest(venues, [rows[0], { ...rows[1], description: "Projekcija u Nišu." }])]) {
+      assert.ok(unsupported.length > 0 && unsupported.every(r => r.event.status === "pending" && !r.event.venue));
+    }
+  });
+
   runCase("complex and promoter announcements bind the tenant and keep each poster row's own act", () => {
     const publisher = "gastrosor.rs";
     const postedAt = "2026-12-23T13:00:00.000Z";

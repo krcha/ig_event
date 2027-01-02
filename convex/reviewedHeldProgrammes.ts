@@ -1,3 +1,4 @@
+import { applyScreenings, previewScreenings } from "./internal/eventRepairs/reviewedCityScreenings";
 import type { Doc } from "./_generated/dataModel";
 import { prepareUpcomingVenueRepair, persistUpcomingVenueRepair } from "./internal/eventRepairs/upcomingVenueRepairs";
 import { withNovember2026ReadCache } from "./internal/eventRepairs/reviewedNovember2026Repairs";
@@ -109,6 +110,10 @@ export const apply = internalMutation({
 // carousel, and a promoter supplement to a venue's own announcement. Bind the
 // decision to immutable source evidence so an intervening venue rebind is safe.
 const programmeEvidence = new Set([
+  // Two January 23 teasers from the same promoter. The full Move Your Way
+  // announcement identifies Dorćol Platz, start and lineup for this edition.
+  "dad70fafb4194402c650d32034d3b16c9b74852a016aff8e73f1707a89a21308",
+  "c53b8d8e9f8569585b951a84eb2c03d46faaf806650c91670f49da205f8dca28",
   "e757042ade6d9d3eccf5c1275034fd43c646514c0cfa60ba0c0e9da80738d947", // Vespa Fest, Dolce Vita closing night with DJ Djanluka, 21:00.
   "016bdc0492caa2e71c03ed34a100d9719f146305ded7e73962779863598aaff0", // Gastrošor schedule confirms Dolce Vita, Vespa Bar, free entry, 21:00.
   "d351ac404f513dc8396a1b9e22275e4a60550c26b014d414346aadf3db086b49", // KULT owner lineup includes Mihai Popoviciu, also in the Grotto ticket giveaway.
@@ -181,4 +186,10 @@ export const reconcileProgramme = internalMutation({
     }
     return { state: "linked", title: primary.title, venue: primary.venue, saved };
   },
+});
+
+export const previewCityScreenings = internalQuery({ args: {}, handler: previewScreenings });
+export const applyCityScreenings = internalMutation({
+  args: { expectedContextSha256: v.string() },
+  handler: applyScreenings,
 });

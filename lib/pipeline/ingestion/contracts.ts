@@ -9,6 +9,7 @@ import { type CanonicalVenueAliasesByHandle } from "@/lib/pipeline/venue-normali
 import { type InstagramScrapedPost } from "@/lib/scraper/instagram-scraper";
 import { ConvexHttpClient } from "convex/browser";
 import type { ScopedBranchVenueEvidence } from "@/lib/pipeline/ingestion/scoped-branch-venue-evidence";
+import type { ScheduleCityBranch } from "@/lib/pipeline/ingestion/schedule-city-branches";
 
 export type RunInstagramIngestionOptions = {
   handles: string[];
@@ -260,6 +261,7 @@ export type DateNormalization = {
 export type SplitEventCandidateSource = "caption_schedule" | "poster_schedule" | "alt_text_schedule";
 
 export type SplitEventCandidate = {
+  cityBranch?: ScheduleCityBranch;
   rawDate: string;
   normalizedDate: DateNormalization;
   lineTitle: string;
@@ -280,6 +282,7 @@ export type SplitEventCandidate = {
 };
 
 export type EventVariant = {
+  cityBranch?: ScheduleCityBranch;
   title: string;
   titleSource: string;
   titleUsedFallback: boolean;

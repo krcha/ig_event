@@ -11,6 +11,7 @@ import { buildSplitEventSourceLine, containsNonHashtagIdentity, containsNormaliz
 import { resolveEventTimeFromExtractionAndEvidence } from "@/lib/pipeline/ingestion/parsing-time";
 import { parsePostedAt } from "@/lib/pipeline/ingestion/source-documents";
 import { normalizeString } from "@/lib/pipeline/ingestion/values";
+import { scheduleCityBranches } from "@/lib/pipeline/ingestion/schedule-city-branches";
 
 export const RECURRING_SCHEDULE_START_PATTERN =
   /(?:weekly|every\s+week|svake\s+(?:nedelje|sedmice)|svakog\s+tjedna|nedeljno|tjedno|недељно|еженедельно)\s*[\p{P}\p{S}]{0,3}\s*(?:(?:starting|beginning|starts?|begins?)\s*[\p{P}\p{S}]{0,3}\s*(?:(?:from|on)\s*[\p{P}\p{S}]{0,3}\s*)?|(?:from|on|od|с)\s*[\p{P}\p{S}]{0,3}\s*)((?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:\d{2}|\d{4}))/iu;
@@ -267,7 +268,9 @@ export function extractModelSplitEventCandidates(
 
   const usesStructuredEvidence =
     normalizeString(extracted.extraction_contract_version) === "event_evidence_v2";
+  const cityBranches = scheduleCityBranches(post, extracted);
   for (const [scheduleEntryIndex, scheduleEntry] of extracted.schedule_entries.entries()) {
+    const cityBranch = cityBranches.get(scheduleEntryIndex);
     const rawDate = normalizeString(scheduleEntry.date);
     const description = normalizeExtractedDescription(scheduleEntry.description);
     const sharedTime = !usesStructuredEvidence && extracted.shared_schedule_context.time.applies_to_all
@@ -277,7 +280,7 @@ export function extractModelSplitEventCandidates(
     const sharedVenue = !usesStructuredEvidence && extracted.shared_schedule_context.venue.applies_to_all
       ? normalizeString(extracted.shared_schedule_context.venue.value)
       : "";
-    const scheduleVenue = normalizeString(scheduleEntry.venue) || sharedVenue;
+    const scheduleVenue = cityBranch?.label ?? (normalizeString(scheduleEntry.venue) || sharedVenue);
     const rawModelTitle = cleanSplitCaptionEntryText(
       stripSplitEntryTime(scheduleEntry.title),
     );
@@ -319,7 +322,7 @@ export function extractModelSplitEventCandidates(
       rawArtists,
       post,
       additionalEvidence: sourceBillingEvidence,
-      independentlyGroundedTitle: independentlyGroundedIdentities.title,
+      independentlyGroundedTitle: cityBranch?.quotedTitle ?? independentlyGroundedIdentities.title,
       independentlyGroundedArtists: independentlyGroundedIdentities.artists,
       artistAliasConflicts: extracted.source_conflicts,
     });
@@ -371,7 +374,8 @@ export function extractModelSplitEventCandidates(
         weekdayEvidence: sourceLine,
       });
       const time = consistency.sanitizedTime;
-      const dedupeKey = `${normalizedDate.isoDate ?? occurrenceDate}:${toSearchableText(lineTitle)}:${time ?? ""}${extracted._extractionPolicyVersion === "event_quality_v1" ? `:${toSearchableText(scheduleVenue)}` : ""}`;
+      const includeVenue = usesStructuredEvidence || extracted._extractionPolicyVersion === "event_quality_v1";
+      const dedupeKey = `${normalizedDate.isoDate ?? occurrenceDate}:${toSearchableText(lineTitle)}:${time ?? ""}${includeVenue ? `:${toSearchableText(scheduleVenue)}` : ""}`;
       if (seenEntries.has(dedupeKey)) {
         continue;
       }
@@ -386,6 +390,7 @@ export function extractModelSplitEventCandidates(
         ...(time ? { time } : {}),
         rawTime,
         venue: scheduleVenue,
+        ...(cityBranch ? { cityBranch } : {}),
         dateEvidence: scheduleEntry.date_evidence,
         timeEvidence: scheduleEntry.time_evidence,
         consistencyIssues: consistency.issues,

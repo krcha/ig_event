@@ -1,3 +1,4 @@
+import { pinnedProgrammeRow } from "../independentSchedule";
 import { ConvexError, type Infer } from "convex/values";
 import type { Id, Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
@@ -67,7 +68,8 @@ export function hasNamedPendingVenueEvidence(event: Doc<"events">) {
     fields.rowSourceText.split(/\s+/u).includes(event.title) && fields.identityEvidenceVerified === true;
   if (row.title !== event.title && !billedAct) return false;
   if (fields.identityEvidenceVerified === true && !fields.moderationPendingReasons.includes("invalid_identity_evidence")) return true;
-  return fields.sourceAccountRole === "venue" && corroboratedTitle(event, matches[0], raw.schedule_entries);
+  return Boolean(pinnedProgrammeRow(event)) ||
+    (fields.sourceAccountRole === "venue" && corroboratedTitle(event, matches[0], raw.schedule_entries));
 }
 
 type Prepared = Awaited<ReturnType<typeof prepareUpcomingVenueRepair>>;
@@ -80,8 +82,12 @@ async function hasExactVenueScope(ctx: MutationCtx, prepared: Prepared) {
   const fields = parse(event.normalizedFieldsJson)!;
   const raw = parse(event.rawExtractionJson)!;
   const rows = (raw.schedule_entries as unknown[]).map(object);
-  if (!rows.every(r => r?.venue === nextEvent.venue) ||
-      normalizeHandle(String(fields.sourceGroundingInstagramHandle ?? "")) !== normalizeHandle(account.handle)) return false;
+  if (normalizeHandle(String(fields.sourceGroundingInstagramHandle ?? "")) !== normalizeHandle(account.handle)) return false;
+  const pinned = pinnedProgrammeRow(event);
+  if (pinned) return (account.role === "venue" || account.role === "promoter") &&
+    fields.sourceAccountRole === account.role && pinned.place === nextEvent.venue &&
+    pinned.address === nextEvent.venueLocation;
+  if (!rows.every(r => r?.venue === nextEvent.venue)) return false;
   if (account.role === "venue" && fields.sourceAccountRole === "venue") {
     return account.venueId === plan.venueId && normalizeHandle(account.handle) === venueHandle;
   }
