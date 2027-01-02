@@ -19,6 +19,8 @@ import { venueRequiresPhysicalDetails } from "../../lib/taxonomy/venue-types";
 import { requireAdminOrServiceSecret } from "../authz";
 import { projectPublicEvent, publicPerformerSearchFields } from "../publicEventProjection";
 import { programmeDisplay } from "./programme";
+import { programmeRefs } from "./programmeSources";
+import { programmeUpdateText } from "../../lib/events/programme-reconciliation";
 import { pairedProgrammeNotice } from "../../lib/events/programme-review";
 import { isEventPubliclyVisible, loadPublicationVenue, type PublicationVenueCache } from "../publicationPolicy";
 import {
@@ -207,7 +209,9 @@ async function projectGroundedPublicEventRows(
 ): Promise<VisibleWindowRow[]> {
   const { physicalVenueIds, publicVenueIds, venuesById } = await loadPublicVenueIdsForEvents(ctx, groundedEvents, venueCache);
   const rows: VisibleWindowRow[] = [];
-  for (const event of groundedEvents) {
+  const displayRows = display === "cards" ? await Promise.all(groundedEvents.map(event =>
+    event.programmeStart || event.reviewedSourceUpdate ? programmeDisplay(ctx, event) : event)) : groundedEvents;
+  for (const [index, event] of groundedEvents.entries()) {
     if (requirePublicVenue && (!event.venueId || !publicVenueIds.has(event.venueId))) continue;
     const linked = event.venueId ? venuesById.get(event.venueId) : undefined;
     const physical = event.venueId !== undefined && physicalVenueIds.has(event.venueId);
@@ -215,7 +219,7 @@ async function projectGroundedPublicEventRows(
       source: event,
       // Counts and search use neither the confirmed start nor the price.
       // Avoid fetching the supporting event and scraped post just for those fields.
-      event: projectPublicEvent(display === "cards" && event.programmeStart ? await programmeDisplay(ctx, event) : event, physical, linked),
+      event: projectPublicEvent(displayRows[index], physical, linked),
       physicalVenue: physical ? linked : undefined,
     });
   }
@@ -511,7 +515,8 @@ export async function getPublicApprovedEventHandler(
     if (!args.followReviewedBookmark) return null;
     const canonical = await ctx.db.get(event.reviewedDuplicateOf);
     if (!canonical || canonical.status !== "approved" || canonical.reviewedDuplicateOf ||
-      canonical.reviewedSourceUpdate?.sourceEventId !== event._id) return null;
+      (canonical.reviewedSourceUpdate?.sourceEventId !== event._id &&
+        !(await programmeRefs(ctx, canonical))?.some(ref => ref.event === eventId))) return null;
     event = canonical;
   }
   const materialized =
@@ -522,7 +527,11 @@ export async function getPublicApprovedEventHandler(
   const projected = row?.event;
   if (!projected) return null;
   const structuredDataFacts = getConfirmedEventSchemaFacts(event, projected.venueId);
-  const artistDisplayCredits = getEventArtistDisplayCredits(event);
+  if (structuredDataFacts && projected.reviewedSourceUpdate?.text === programmeUpdateText && projected.time !== event.time) {
+    if (projected.timeStatus === "confirmed" && projected.time) structuredDataFacts.time = projected.time.slice(0, 5);
+    else delete structuredDataFacts.time;
+  }
+  const artistDisplayCredits = projected.artists.length === event.artists.length ? getEventArtistDisplayCredits(event) : [];
   const discovery = args.includeEventTaxonomy
     ? await loadPublicEventDiscoveryLabels(ctx, event, true)
     : undefined;
@@ -533,6 +542,8 @@ export async function getPublicApprovedEventHandler(
     ...projected,
     ...discovery,
     ...details,
+    ...(projected.reviewedSourceUpdate?.text === programmeUpdateText && projected.ticketPrice
+      ? { ticketPrice: projected.ticketPrice } : {}),
     ...(taxonomy && !taxonomy.genres.length && ["party", "live"].includes(taxonomy.primaryCategory)
       ? { eventTaxonomy: { ...taxonomy, genres: [genre] } } : {}),
     ...(structuredDataFacts ? { structuredDataFacts } : {}),
@@ -869,7 +880,7 @@ export async function getDiscoverFeedHandler(
   const { physicalVenueIds, venuesById } = await loadPublicVenueIdsForEvents(ctx, selectedEvents, venueCache);
   const starts = new Map<Id<"events">, Doc<"events">>();
   for (const event of selectedEvents) {
-    if (event.programmeStart && !starts.has(event._id)) starts.set(event._id, await programmeDisplay(ctx, event));
+    if ((event.programmeStart || event.reviewedSourceUpdate) && !starts.has(event._id)) starts.set(event._id, await programmeDisplay(ctx, event));
   }
   const projectGroup = (events: Doc<"events">[]) =>
     events.map((event) =>

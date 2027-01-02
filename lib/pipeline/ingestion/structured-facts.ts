@@ -16,6 +16,7 @@ import { normalizeTicketPrice, resolveEventTimeFromExtractionAndEvidence } from 
 import { isVerifiedEventVenueEvidence } from "@/lib/pipeline/ingestion/structured-fact-verification";
 import { normalizeString } from "@/lib/pipeline/ingestion/values";
 import { findPositiveLocativeVenueHandleEvidence } from "@/lib/domain/venues/normalization";
+import { programmeDates, retrospectiveOnly } from "@/lib/events/programme-notice";
 import type { StructuredFactExtractionResult } from "@/lib/pipeline/ingestion/structured-fact-contracts";
 import { prepareStructuredFactsForPersistence } from "@/lib/pipeline/ingestion/structured-fact-persistence";
 import { finalizeStructuredFactVariants } from "@/lib/pipeline/ingestion/structured-fact-finalization";
@@ -171,11 +172,14 @@ function produceStructuredFactsForScope(
   const extractionContractVersion = normalizeString(extracted.extraction_contract_version);
   const usesStructuredEvidence = extractionContractVersion === "event_evidence_v2";
   const nonEventReason = normalizeString(extracted.non_event_reason);
-  if (!extracted.is_event) {
+  const caption = options.programmeCaptionForVenueConflict ?? post.caption ?? "";
+  const recap = extracted.is_event && (options.carouselSource?.rowCount ?? extracted.schedule_entries?.length ?? 0) <= 1 &&
+    retrospectiveOnly(caption) && programmeDates(caption, 2000).size <= 1;
+  if (!extracted.is_event || recap) {
     const normalizedFields: Record<string, unknown> = {
       extractionContractVersion,
       extractionIsEvent: false,
-      extractionNonEventReason: nonEventReason,
+      extractionNonEventReason: nonEventReason || (recap ? "retrospective_only" : ""),
       extractionSourceConflicts: extracted.source_conflicts,
       extractionSourceConflictCount: extracted.source_conflicts.length,
       dateEvidence: extracted.date_evidence,

@@ -1,6 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { resolveVenueClaimsForWrite } from "../venueResolver";
+import { organisationOnlyVenue } from "../../lib/domain/venues/programme-space";
 
 function object(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -38,7 +39,7 @@ export async function automaticUniqueVenueEvidenceMatchesCandidate(
   let raw: Record<string, unknown> | null;
   try { raw = object(JSON.parse(event.rawExtractionJson ?? "null")); }
   catch { return false; }
-  if (!raw) return false;
+  if (!raw || organisationOnlyVenue(text(fields.sourceGroundingInstagramHandle), event.venue, event.sourceCaption ?? "")) return false;
   const claims = automaticUniqueSourceVenueClaims(fields, raw);
   if (claims.length === 0) return true;
   const resolutions = await resolveVenueClaimsForWrite(ctx, claims);

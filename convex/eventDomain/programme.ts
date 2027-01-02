@@ -1,6 +1,8 @@
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { matchingStart } from "../../lib/events/programme-review";
+import { programmeUpdateText } from "../../lib/events/programme-reconciliation";
+import { reconciledDisplay } from "./programmeSources";
 
 type Event = Doc<"events">;
 
@@ -12,6 +14,7 @@ export function currentPoster(post: Doc<"scrapedPosts"> | null, row: Event) {
 }
 
 export async function programmeDisplay(ctx: QueryCtx, row: Event): Promise<Event> {
+  if (row.reviewedSourceUpdate?.text === programmeUpdateText) return reconciledDisplay(ctx, row);
   const proof = row.programmeStart;
   if (!proof || proof.eventVersion !== row.updatedAt) return row;
   const [support, post] = await Promise.all([ctx.db.get(proof.supportingId), ctx.db.get(proof.postId)]);

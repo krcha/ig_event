@@ -251,7 +251,9 @@ Ingestion:
    are requested for verified fresh posts missing fields or carousel slides.
 4. OpenAI extracts structured event data from captions/images.
 5. Ingestion auto-approves source-confirmed, unique events without a confidence cutoff. Scores remain informational, including low or missing scores. Evidence may come from a coherent persisted caption or the verified poster/caption extraction contract; the Convex write boundary independently checks the persisted source and exact public event payload. Non-events and proven duplicates are excluded. Missing optional details do not invalidate a real dated event: unknown start time may publish as `TBD`, and unavailable images may use verified caption evidence. Unreadable dates, materially contradictory source evidence, unresolved occurrence/venue identity, and uncertain duplicate matches still need resolution. Moderation status alone does not bypass publication or source-integrity checks.
-6. Approved duplicate automerge runs when ingestion completes.
+6. Each analyzed Instagram post schedules a bounded reconciliation of its satisfied occurrences. An independently verified venue, day and performance are required. Separate rooms, repeated sessions, non-events and unresolved conflicts stay separate. The latest explicit start and ticket price win independently by Instagram publication time. Missing values leave earlier evidence intact.
+7. The published event keeps its ID. A duplicate stays attached as a hidden source, with saved references moved to the published event. Public cards recheck the contributing post revisions. The audit records the evidence used for each decision. Only a uniquely targeted, newer notice from the venue or original organizer can withdraw a listing. A correction notice on its own cannot create an event.
+8. The existing exact-match cleanup remains available for unlinked, independently published copies. For read-only diagnostics use the internal functions `internal/programmeSync:preview` and `internal/programmeSync:previewNotice` with exact versions. The corresponding mutations re-evaluate the evidence in the write transaction.
 
 Moderation:
 

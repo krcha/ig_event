@@ -522,7 +522,11 @@ export const listCandidatesForNormalizedOccurrence = query({
           args.venueInstagramHandle,
       }),
     );
-    const result = await loadOccurrenceCandidates(ctx.db, signature, args.limit);
+    const result = await loadOccurrenceCandidates(ctx.db, signature, args.limit,
+      venueResolution.venueFields.venueId ? {
+        resolvedVenueId: venueResolution.venueFields.venueId,
+        artistFingerprint: signature.occurrenceArtistFingerprint,
+      } : undefined);
     return {
       candidates: result.candidates,
       complete: !result.truncated,

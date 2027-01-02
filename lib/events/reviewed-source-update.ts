@@ -3,6 +3,14 @@ import type { Locale } from "../../i18n/config";
 
 export function reviewedUpdateText(locale: Locale, text: string) {
   if (locale === "en") return text;
+  if (text === "Details confirmed across announcements.") return {
+    sr: "Detalji su dopunjeni iz drugih najava.",
+    ru: "Подробности дополнены по другим анонсам.",
+    de: "Details aus weiteren Ankündigungen ergänzt.",
+    fr: "Détails complétés à partir des autres annonces.",
+    es: "Detalles ampliados con otros anuncios.",
+    it: "Dettagli integrati da altri annunci.",
+  }[locale];
   const time = /^Start confirmed by the venue at (\d{2}:\d{2})\.$/u.exec(text)?.[1];
   if (time) return {
     sr: `Lokal je potvrdio početak u ${time}.`,
@@ -45,7 +53,7 @@ export function getPublicReviewedSourceUpdate(event: EventWithReviewedSourceUpda
     !text ||
     text.length > 240 ||
     !update.sourceEventId ||
-    update.sourceEventId === event._id
+    (update.sourceEventId === event._id && text !== "Details confirmed across announcements.")
   ) {
     return null;
   }

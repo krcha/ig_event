@@ -9,6 +9,8 @@ import { normalizeHandle, toSearchableText } from "../../lib/pipeline/venue-norm
 import { sourceOccurrenceProvenanceRepository } from "../repositories/sourceOccurrenceProvenance";
 import { isSupportedExtractionModel } from "./extractionModel";
 import { independentScheduleDates } from "./independentSchedule";
+import { parseStructuredFactsJson } from "../../lib/domain/occurrences/facts";
+import { programmeNotice } from "../../lib/events/programme-notice";
 import { loadPublicationRepresentative, loadPublicationSourcePosts, type PublicationSourceCache } from "./publicationSourceReads";
 
 type ReadCtx = QueryCtx | MutationCtx;
@@ -241,6 +243,54 @@ export function hasExactSourceCollisionOrdinalProof(
   );
 }
 
+// The stable representative key can be from an earlier post while the
+// complete assertion (including poster and caption) belongs to a second one.
+// Resolve the assertion only when both satisfied bindings independently
+// describe the identical physical performance. Never rewrite the receipt.
+export async function corroboratedOccurrenceKey(
+  ctx: Pick<QueryCtx, "db">, event: Doc<"events">, fields: Record<string, unknown>,
+): Promise<string | undefined> {
+  const stable = event.sourceOccurrenceKey;
+  const key = fields.sourceOccurrenceKey;
+  if (!stable || !key || typeof key !== "string") return;
+  if (key === stable) return stable;
+  if (!event.venueId || !event.title || !event.canonicalSourceUrl || event.reviewedDuplicateOf ||
+      event.dateEvidenceResolvedDate !== event.date || fields.venueEvidenceVerified !== true ||
+      fields.sourceOccurrencePlanUnverified === true || fields.sourceOccurrenceAmbiguousProvenance === true ||
+      fields.titleUsedFallback === true || event.sourceConflictFields?.length || event.dateEvidenceIsRelative !== false ||
+      typeof fields.rawVenue !== "string" || !fields.rawVenue.trim() || !event.sourceCaption ||
+      programmeNotice(event.sourceCaption)) return;
+  const rows = await ctx.db.query("sourceOccurrences").withIndex("by_canonical_event", q =>
+    q.eq("canonicalEventId", event._id)).take(9);
+  if (rows.length > 8) return;
+  const matched = rows.filter(r => r.state === "satisfied");
+  const original = matched.find(r => r.sourceOccurrenceKey === stable);
+  const current = matched.find(r => r.sourceOccurrenceKey === key);
+  if (!current || !original || current.canonicalSourceUrl !== event.canonicalSourceUrl ||
+    current.sourceFingerprint !== fields.sourceOccurrenceSourceFingerprint ||
+    current.sourceDocumentId === original.sourceDocumentId || current.canonicalSourceUrl === original.canonicalSourceUrl ||
+    new Set(matched.map(r => r.sourceOccurrenceKey)).size !== matched.length) return;
+  const bill = (names: readonly string[]) => names.map(toSearchableText).sort().join("|");
+  for (const row of [original, current]) {
+    const facts = parseStructuredFactsJson(row.factsJson);
+    if (row.venueResolutionStatus !== "resolved" || row.venueId !== event.venueId ||
+      row.occurrenceDateKey !== event.date || !facts || facts.localDate !== event.date ||
+      toSearchableText(facts.titleClaim ?? "") !== toSearchableText(event.title) ||
+      toSearchableText(facts.venueClaim ?? "") !== toSearchableText(event.venue) ||
+      bill(facts.artistClaims) !== bill(event.artists) ||
+      (facts.startTime || "TBD") !== (event.time || "TBD")) return;
+  }
+  for (const row of [original, current]) {
+    const source = await ctx.db.get(row.sourceDocumentId);
+    if (!source || source.analysisIsEvent !== true || source.analysisContractVersion !== "event_evidence_v2" ||
+      source.canonicalSourceUrl !== row.canonicalSourceUrl || source.analysisRevision !== row.sourceRevision ||
+      (source.sourceRevision ?? 1) !== row.sourceRevision || !isSupportedExtractionModel(source.analysisModel) ||
+      buildInstagramSourceOccurrenceFingerprint(source) !== row.sourceFingerprint || programmeNotice(source.caption ?? "") ||
+      row === current && (source.postId !== event.instagramPostId || source.analysisResultJson !== event.rawExtractionJson)) return;
+  }
+  return key;
+}
+
 export async function diagnoseCompleteAutomaticUniqueSourceProof(
   ctx: ReadCtx, event: Doc<"events">, asOfMs = Date.now(), sourceCache?: PublicationSourceCache,
 ): Promise<AutomaticUniqueSourceProofDiagnostic> {
@@ -253,7 +303,7 @@ export async function diagnoseCompleteAutomaticUniqueSourceProof(
   if (!fields) return result("normalized_fields_invalid");
   const handle = normalizeHandle(typeof fields.sourceGroundingInstagramHandle === "string" ? fields.sourceGroundingInstagramHandle : "");
   const postId = event.instagramPostId?.trim() ?? "";
-  const occurrenceKey = event.sourceOccurrenceKey?.trim() ?? "";
+  const stableKey = event.sourceOccurrenceKey?.trim() ?? "";
   const attestedKey = fields.sourceOccurrenceKey;
   const attestedFingerprint = fields.sourceOccurrenceSourceFingerprint;
   if (!handle || !postId) return result("source_binding_missing");
@@ -262,8 +312,9 @@ export async function diagnoseCompleteAutomaticUniqueSourceProof(
   if (sourceRows.length !== 1) return result("source_post_ambiguous");
   const source = sourceRows[0]!;
   sourcePostId = source._id; sourceRevision = source.sourceRevision ?? 1;
-  if (!occurrenceKey || typeof attestedFingerprint !== "string" || !attestedFingerprint) return result("source_binding_missing");
-  if (attestedKey !== occurrenceKey) return result("source_binding_mismatch");
+  if (!stableKey || typeof attestedFingerprint !== "string" || !attestedFingerprint) return result("source_binding_missing");
+  const occurrenceKey = attestedKey === stableKey ? stableKey : await corroboratedOccurrenceKey(ctx, event, fields);
+  if (!occurrenceKey || attestedKey !== occurrenceKey) return result("source_binding_mismatch");
   if (normalizeHandle(source.username) !== handle) return result("source_account_mismatch");
   if (source.analysisRevision !== sourceRevision) return result("source_analysis_stale");
   if (source.analysisContractVersion !== "event_evidence_v2") return result("source_analysis_contract_invalid");

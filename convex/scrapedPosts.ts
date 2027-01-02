@@ -1,7 +1,8 @@
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation, mutation, query } from "./_generated/server";
-import { paginationOptsValidator } from "convex/server";
+import { makeFunctionReference, paginationOptsValidator } from "convex/server";
+import { programmeAmendment, programmeNotice } from "../lib/events/programme-notice";
 import { v } from "convex/values";
 import { requireAdminOrServiceSecret } from "./authz";
 import { initialInstagramSourceOwner } from "./instagramSources";
@@ -3157,6 +3158,14 @@ export const recordProcessingResult = mutation({
         : undefined,
       lastProcessedAt: now,
     });
+    if (existing.analysisRevision === args.sourceRevision &&
+      (existing.analysisIsEvent === true || programmeNotice(existing.caption ?? "") || programmeAmendment(existing.caption ?? "", 0)) &&
+      (args.status === "completed" || args.outcome === "incomplete_occurrence_receipt" || args.outcome === "source_media_partial") &&
+      args.outcome !== "terminal_permanent_failure") {
+      await ctx.scheduler?.runAfter(0, makeFunctionReference<"mutation", {
+        postId: Id<"scrapedPosts">; revision: number;
+      }>("internal/programmeSync:processPost"), { postId: existing._id, revision: args.sourceRevision });
+    }
   },
 });
 

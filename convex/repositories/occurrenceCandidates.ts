@@ -1,6 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import type { OccurrenceCandidateIndexFields } from "../../lib/domain/occurrences/signature";
+import { venuesShareReviewedOccurrenceLocation } from "../../lib/domain/venues/reviewed-occurrence-locations";
 
 export const MAX_OCCURRENCE_CANDIDATES = 25;
 
@@ -28,10 +29,17 @@ export async function loadOccurrenceCandidates(
   db: DatabaseReader,
   signature: OccurrenceCandidateLookupFields,
   requestedLimit?: number,
+  scope?: { resolvedVenueId: string; artistFingerprint: string },
 ): Promise<OccurrenceCandidateResult> {
   const limit = normalizeLimit(requestedLimit);
+  // Generic holiday bills can fill the global title index across the whole
+  // city. Read one bounded window, retaining any unresolved/related places
+  // and matching bills. An incomplete window still blocks the write.
+  const seasonal = scope && signature.occurrenceVenueIdentity === "id:" + scope.resolvedVenueId &&
+    /^(?:nye|newyear|repriza|docek|novagodina|novegodine|novogodisnj|matine)/.test(signature.occurrenceTitleFamily);
+  const titleLimit = seasonal ? 64 : limit;
   const byId = new Map<string, Doc<"events">>();
-  const [exact, venueCandidates, titleCandidates] = await Promise.all([
+  const [exact, venueCandidates, byTitle] = await Promise.all([
     db
       .query("events")
       .withIndex("by_occurrenceSignatureHash", (q) =>
@@ -60,9 +68,15 @@ export async function loadOccurrenceCandidates(
               .eq("occurrenceDateKey", signature.occurrenceDateKey)
               .eq("occurrenceTitleFamily", signature.occurrenceTitleFamily),
           )
-          .take(limit + 1)
+          .take(titleLimit + 1)
       : Promise.resolve([] as Doc<"events">[]),
   ]);
+  const titleCandidates = seasonal && byTitle.length > limit && byTitle.length <= titleLimit
+    ? byTitle.filter(row => !row.venueId || row.venueId === scope.resolvedVenueId ||
+        row.occurrenceVenueIdentity !== "id:" + row.venueId ||
+        venuesShareReviewedOccurrenceLocation(scope.resolvedVenueId, row.venueId) ||
+        (scope.artistFingerprint !== "unknown-artists" && row.occurrenceArtistFingerprint === scope.artistFingerprint))
+    : byTitle;
   for (const row of [...exact, ...venueCandidates, ...titleCandidates]) {
     byId.set(String(row._id), row);
   }

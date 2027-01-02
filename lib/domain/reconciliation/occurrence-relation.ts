@@ -518,6 +518,14 @@ export function classifyOccurrenceRelationshipInvariant(options: {
     existingMinutes !== null &&
     candidateMinutes !== existingMinutes
   ) {
+    // A subsequent announcement can correct the clock. A second row in
+    // the same source, on the other hand, is independent session evidence.
+    if (!sameSource && sameVenue && candidate.venueId && candidate.venueId === existing.venueId &&
+        candidate.date && candidate.date === existing.date &&
+        Math.abs(candidateMinutes - existingMinutes) <= 180 &&
+        readConfirmedTitleSlot(candidate)?.exactDate && readConfirmedTitleSlot(existing)?.exactDate &&
+        [...candidateIdentity.artists].some(artist => artist.length >= 5 && existingIdentity.artists.has(artist)) &&
+        (sameSourceAccount || candidateIdentity.title === existingIdentity.title)) return "ambiguous";
     return "proven_distinct";
   }
 

@@ -24,6 +24,7 @@ import type * as eventDomain_moderationVenue from "../eventDomain/moderationVenu
 import type * as eventDomain_nightlifeLineup from "../eventDomain/nightlifeLineup.js";
 import type * as eventDomain_persistence from "../eventDomain/persistence.js";
 import type * as eventDomain_programme from "../eventDomain/programme.js";
+import type * as eventDomain_programmeSources from "../eventDomain/programmeSources.js";
 import type * as eventDomain_publicReads from "../eventDomain/publicReads.js";
 import type * as eventDomain_reviewedContinuationFold from "../eventDomain/reviewedContinuationFold.js";
 import type * as eventDomain_reviewedPromotionFold from "../eventDomain/reviewedPromotionFold.js";
@@ -102,6 +103,7 @@ import type * as internal_migrations_sourceOccurrenceCanonicalPayload from "../i
 import type * as internal_migrations_sourceOccurrenceTopologyAudit from "../internal/migrations/sourceOccurrenceTopologyAudit.js";
 import type * as internal_migrations_venueIdentity from "../internal/migrations/venueIdentity.js";
 import type * as internal_namedPendingVenueApproval from "../internal/namedPendingVenueApproval.js";
+import type * as internal_programmeSync from "../internal/programmeSync.js";
 import type * as internal_publicationRecheck from "../internal/publicationRecheck.js";
 import type * as internal_publicationSourceReads from "../internal/publicationSourceReads.js";
 import type * as internal_receiptTopologyCoverage from "../internal/receiptTopologyCoverage.js";
@@ -213,6 +215,7 @@ declare const fullApi: ApiFromModules<{
   "eventDomain/nightlifeLineup": typeof eventDomain_nightlifeLineup;
   "eventDomain/persistence": typeof eventDomain_persistence;
   "eventDomain/programme": typeof eventDomain_programme;
+  "eventDomain/programmeSources": typeof eventDomain_programmeSources;
   "eventDomain/publicReads": typeof eventDomain_publicReads;
   "eventDomain/reviewedContinuationFold": typeof eventDomain_reviewedContinuationFold;
   "eventDomain/reviewedPromotionFold": typeof eventDomain_reviewedPromotionFold;
@@ -291,6 +294,7 @@ declare const fullApi: ApiFromModules<{
   "internal/migrations/sourceOccurrenceTopologyAudit": typeof internal_migrations_sourceOccurrenceTopologyAudit;
   "internal/migrations/venueIdentity": typeof internal_migrations_venueIdentity;
   "internal/namedPendingVenueApproval": typeof internal_namedPendingVenueApproval;
+  "internal/programmeSync": typeof internal_programmeSync;
   "internal/publicationRecheck": typeof internal_publicationRecheck;
   "internal/publicationSourceReads": typeof internal_publicationSourceReads;
   "internal/receiptTopologyCoverage": typeof internal_receiptTopologyCoverage;

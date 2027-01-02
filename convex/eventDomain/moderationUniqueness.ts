@@ -4,6 +4,7 @@ import { isHumanApprovalIneligibleError } from "../../lib/domain/moderation/inde
 import { isSensibleEventTitleForApproval } from "../../lib/events/event-title-approval";
 import { getEventTimeSortMinutes } from "../../lib/events/event-time";
 import { sameNamedPendingRepresentativeSlot } from "../../lib/domain/reconciliation/occurrence-relation";
+import { namedRoomGroup } from "../../lib/domain/reconciliation/named-rooms";
 import {
   getEffectiveEventEvidenceV2Conflicts,
   hasUnverifiedRepeatedTitleCaptionContradiction,
@@ -450,6 +451,32 @@ export async function buildPendingModerationUniquenessReview(
       if (relation === "proven_duplicate") duplicateIds.push(other._id);
       if (relation === "ambiguous") ambiguousIds.push(other._id);
     }
+    if (options.automaticRepresentatives && dates.length === 1 && !representativeGroups.has(event._id) &&
+      event.venueId && event.timeStatus === "confirmed" && event.eventType === "nightlife") {
+      const atVenue = [...cohort.pending, ...cohort.approved].filter(row => row._id !== event._id &&
+        (row.venueId === event.venueId || duplicateIds.includes(row._id) || ambiguousIds.includes(row._id)));
+      const published = atVenue.filter(row => row.status === "approved");
+      const rooms = published.length === 1 && namedRoomGroup(event, published[0], atVenue);
+      if (rooms && rooms.length <= MAX_PENDING_REPRESENTATIVES && !rooms.some(hasPreservedReview)) {
+        let rejected = rejectedByDate.get(event.date);
+        if (!rejected) {
+          rejected = await ctx.db.query("events").withIndex("by_status_date", q =>
+            q.eq("status", "rejected").eq("date", event.date)).take(MAX_REJECTED_PER_DATE + 1);
+          rejectedByDate.set(event.date, rejected);
+        }
+        if (rejected.length <= MAX_REJECTED_PER_DATE && !rejected.some(other =>
+          rooms.some(row => couldOccupySameSlot(row, prepare(other).candidate)))) {
+          for (const member of rooms) {
+            representativeGroups.set(member._id, rooms);
+            if (!queuedIds.has(member._id)) {
+              queuedIds.add(member._id);
+              reviewedEvents.set(member._id, member);
+              reviewItems.push({ id: member._id, expectedUpdatedAt: member.updatedAt });
+            }
+          }
+        }
+      }
+    }
     if (options.automaticRepresentatives && dates.length === 1 && !representativeGroups.has(event._id) && !ambiguousIds.length) {
       const members = await findPendingRepresentativeGroup(ctx, event, duplicateIds, cohort, prepare, rejectedByDate);
       for (const member of members) {
@@ -472,7 +499,7 @@ export async function buildPendingModerationUniquenessReview(
       );
       continue;
     }
-    if (ambiguousIds.length > 0) {
+    if (ambiguousIds.length > 0 && !representativeGroups.has(event._id)) {
       classifications.push(
         buildPendingModerationUniquenessClassification(
           item,

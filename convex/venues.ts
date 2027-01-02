@@ -5,6 +5,7 @@ import { v, type Infer } from "convex/values";
 import { eventDiscoveryTaxonomy } from "./eventDiscoveryValues";
 import { loadPublicEventDiscoveryLabels } from "./eventDiscovery";
 import { resolveEventTimeProvenance } from "../lib/events/event-time";
+import { programmeDisplay } from "./eventDomain/programme";
 import { isCalendarCandidateAtPublicVenue } from "./eventDomain/publicReads";
 import { resolvePublicationReadMode } from "./publicationCutover";
 import { isProgrammeMonth } from "../lib/events/programme-month";
@@ -521,7 +522,9 @@ async function loadBoundedVenueEventCards(
       ...options, limit: MAX_PUBLIC_VENUE_EVENT_LIMIT, resultLimit: wanted,
     }, reads);
   }
-  return grounded.slice(0, wanted);
+  const displayed = await Promise.all(grounded.map(event => event.programmeStart || event.reviewedSourceUpdate
+    ? programmeDisplay(ctx, event) : event));
+  return displayed.sort(isHistory ? compareVenueEventsDesc : compareVenueEvents).slice(0, wanted);
 }
 
 function buildInstagramProfileUrl(handle: string): string {
@@ -1088,6 +1091,7 @@ export const getPublicVenueMusicEvents = query({
       .filter((_, index) => visible[index])
       .map(async event => {
         const discovery = await loadPublicEventDiscoveryLabels(ctx, event, true);
+        if (event.programmeStart || event.reviewedSourceUpdate) event = await programmeDisplay(ctx, event);
         const provenance = resolveEventTimeProvenance(event);
         const timeStatus = event.timeEvidenceKind && event.timeEvidenceKind !== "start_time_stated"
           ? "unknown" as const : provenance.status;

@@ -4,6 +4,7 @@ import { buildUnnamedScheduleFallbackTitle, venueValueAppearsInEventEvidence } f
 import { hasCorroboratedPosterVenue, hasSharedCaptionVenue, rowHasMultipleProgrammeRooms } from "@/lib/domain/venues/shared-caption-venue";
 import type { IngestionVenueResolver } from "@/lib/domain/venues/index";
 import { exactScheduleBranch } from "@/lib/pipeline/ingestion/schedule-city-branches";
+import { namedProgrammeSpace, organisationOnlyVenue } from "@/lib/domain/venues/programme-space";
 import { findPositiveLocativeVenueHandleEvidence, resolveIngestionVenue } from "@/lib/domain/venues/index";
 import type { DateNormalization, EventDateEvidenceSource, EventVariant, SplitEventCandidate } from "@/lib/pipeline/ingestion/contracts";
 import { coalesceNightlifeLineupEventVariants } from "@/lib/pipeline/ingestion/occurrence-coalescing";
@@ -692,8 +693,28 @@ export function buildStructuredFactVariants(input: BuildStructuredFactVariantsIn
         splitSourceLine: null,
         occurrencePlanUnverified: false,
       }));
+  const scopedVariants = rawEventVariants.map((variant) => {
+    if (organisationOnlyVenue(normalizedSourceHandle, variant.venue, post.caption ?? "")) {
+      return { ...variant, venue: "", venueEvidenceValue: "", venueFromSourceAccountFallback: false,
+        canonicalVenueEvidenceSource: null, canonicalVenueEvidenceHandle: null };
+    }
+    if (variant.cityBranch || variant.occurrencePlanUnverified) return variant;
+    const space = namedProgrammeSpace({
+      handle: normalizedSourceHandle,
+      claim: variant.venue,
+      row: variant.splitSourceLine,
+      caption: post.caption ?? "",
+    });
+    if (!space || variant.venue === space) return variant;
+    const matches = ingestionVenueResolver.snapshot.identityCandidates.get("name:" + normalizeVenueComparableText(space));
+    if (matches?.length !== 1 || matches[0].name !== space) return variant;
+    return {
+      ...variant, venue: space, venueFromSourceAccountFallback: false,
+      canonicalVenueEvidenceSource: null, canonicalVenueEvidenceHandle: null,
+    };
+  });
   const eventVariants = coalesceNightlifeLineupEventVariants({
-    variants: rawEventVariants,
+    variants: scopedVariants,
     extracted,
     verifiedSharedTime,
     post,

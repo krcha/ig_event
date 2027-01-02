@@ -192,6 +192,12 @@ for (const [caption, overrides, blocker] of [
   if (blocker) assert.ok(result.normalizedFields.moderationPendingReasons.includes(blocker), blocker);
 }
 const bluesAnnouncement = "Blues Night 22.10.2026 at 20:00";
+const recapCaption = jazzAnnouncement + "\nHvala što ste bili sa nama! #recap";
+const [recapOnly] = prepareEventsForInsert({ ...jazzPost, caption: recapCaption },
+  extraction([entry({ ...jazzEntry, sourceText: recapCaption })], "nightlife"),
+  IMAGE_URL, { sala: "Sala" }, {}, { sala: "Sala" }, { eventDateFilterNow: NOW, sourceRolesByHandle: { sala: "venue" } });
+assert.equal(recapOnly.kind, "skip");
+assert.equal(recapOnly.reason, "not_event");
 const splitNotice = prepare(
   { ...jazzPost, caption: jazzAnnouncement + " OTKAZANO\n" + bluesAnnouncement },
   [entry(jazzEntry), entry({

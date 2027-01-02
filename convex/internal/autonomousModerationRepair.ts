@@ -1,4 +1,5 @@
 import type { Doc, Id } from "../_generated/dataModel";
+import { makeFunctionReference } from "convex/server";
 import type { MutationCtx } from "../_generated/server";
 import { hasNamedPendingVenueEvidence } from "./eventRepairs/namedPendingVenue";
 import { recheckNamedVenue } from "./namedPendingVenueApproval";
@@ -60,6 +61,14 @@ export async function attemptAutomaticPendingRepair(
     }
   } else repairReason = "repair_attempt_limit";
   const current = repaired ? await ctx.db.get(event._id) : event;
+  // The representative may have been approved after this source arrived.
+  // Reconsider genuine overlaps under the existing per-source backoff.
+  if (!repaired && !queued && (diagnostic.holdReason === "duplicate_same_occurrence" ||
+    diagnostic.holdReason === "ambiguous_same_date_occurrence") && diagnostic.sourcePostId) {
+    await ctx.scheduler?.runAfter(0, makeFunctionReference<"mutation", {
+      id: Id<"events">; expectedUpdatedAt: number;
+    }>("internal/programmeSync:reconcile"), { id: event._id, expectedUpdatedAt: event.updatedAt });
+  }
   const value = { eventId: event._id, expectedUpdatedAt: current?.updatedAt ?? event.updatedAt,
     holdReason: diagnostic.holdReason, repairCategory: diagnostic.repairCategory,
     sourcePostId: diagnostic.sourcePostId ?? undefined, sourceRevision: diagnostic.sourceRevision ?? undefined,

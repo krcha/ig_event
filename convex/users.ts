@@ -9,6 +9,7 @@ import { compareSavedFacts, MAX_PUBLIC_SAVED_CHECK, savedFacts } from "../lib/us
 import { isAdminSubject, requireViewerIdentity } from "./authz";
 import { projectPublicEvent } from "./publicEventProjection";
 import { programmeDisplay } from "./eventDomain/programme";
+import { programmeRefs } from "./eventDomain/programmeSources";
 import { isEventPubliclyVisible } from "./publicationPolicy";
 import { canonicalizeSourceUrlOrEmpty } from "../lib/domain/source-url";
 import { getPublicTodayKey } from "../lib/events/public-date";
@@ -116,7 +117,7 @@ const MAX_USER_LIBRARY_REFERENCES = 100;
 const MAX_USER_LIBRARY_REFERENCE_SCAN = 500;
 
 async function currentListing(ctx: QueryCtx, event: Doc<"events">, venue?: Doc<"venues">) {
-  const display = event.programmeStart ? await programmeDisplay(ctx, event) : event;
+  const display = event.programmeStart || event.reviewedSourceUpdate ? await programmeDisplay(ctx, event) : event;
   const projected = projectPublicEvent(display, !!venue && venueRequiresPhysicalDetails(venue.category), venue);
   return {
     ...projected,
@@ -132,7 +133,8 @@ async function bookmarkTarget(ctx: QueryCtx, id: Id<"events">) {
   if (event.status !== "approved") return null;
   const main = await ctx.db.get(event.reviewedDuplicateOf);
   return main?.status === "approved" && !main.reviewedDuplicateOf &&
-    main.reviewedSourceUpdate?.sourceEventId === id ? main : null;
+    (main.reviewedSourceUpdate?.sourceEventId === id || (await programmeRefs(ctx, main))?.some(ref => ref.event === id))
+    ? main : null;
 }
 
 async function captureSavedFacts(ctx: MutationCtx, eventId: Id<"events">) {

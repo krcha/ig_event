@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import "./qa-programme-reconciliation.mjs";
 import { announcementChanges, duplicateProgramme, matchingStart } from "../lib/events/programme-review.ts";
 import { reorderedClubClaim } from "../convex/internal/eventRepairs/upcomingVenueRepairs.ts";
 import { programmeDisplay } from "../convex/eventDomain/programme.ts";

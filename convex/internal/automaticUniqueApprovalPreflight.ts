@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
+import { programmeNotice, retrospectiveOnly } from "../../lib/events/programme-notice";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { AUTOMATIC_UNIQUE_APPROVAL_POLICY_VERSION, AUTOMATIC_UNIQUE_APPROVAL_RULE, hasAutomaticUniqueStructuredSourceAttestation, hasHumanReviewableStructuredSourceAttestation } from "../../lib/events/event-update-precondition";
 import { buildPendingModerationUniquenessReview, type PendingModerationUniquenessBuild } from "../eventDomain/moderationUniqueness";
@@ -83,6 +84,10 @@ async function evaluateWithReview(
       return hold(reason, reason === "ineligible_source_conflict" ? "source_conflict_review" : reason === "ineligible_source_policy" ? repairCategoryForProof(proof) : "none");
     }
     if (!fields) return hold("normalized_fields_invalid");
+    if (Number(fields.splitEventTotal ?? 1) === 1 &&
+      (retrospectiveOnly(event.sourceCaption ?? "") || programmeNotice(event.sourceCaption ?? ""))) {
+      return hold("ineligible_source_policy");
+    }
     const normalizedFieldsJson = buildAutomaticFields(fields, approved.prepared.candidate.venue);
     const nextCandidate: Doc<"events"> = { ...approved.prepared.candidate, automaticUniqueApprovalPolicyVersion: AUTOMATIC_UNIQUE_APPROVAL_POLICY_VERSION, normalizedFieldsJson };
     if (VENUE_TOPOLOGY_FIELDS.some((field) => event[field] !== nextCandidate[field])) return hold("venue_identity_requires_rebind", "certified_venue_rebind");
