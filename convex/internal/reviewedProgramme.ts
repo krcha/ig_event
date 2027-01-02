@@ -1,3 +1,4 @@
+import { programmeBookmark } from "../eventDomain/programmeSources";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../_generated/server";
@@ -184,7 +185,8 @@ async function represent(ctx: MutationCtx, copy: Event, target: Event, reason: s
   if (!after || after.publicationState !== "hidden" || !await complete(ctx, after)) throw Error("Lost hidden source proof");
   await finish(ctx, after, reason);
   await writeEventAuditLog(ctx, copy._id, "reviewed_programme_reference", { actor, patch: {
-    reason, target: target._id, targetDate: target.date, source: copy.canonicalSourceUrl, bookmarks } });
+    reason, target: target._id, targetDate: target.date, source: copy.canonicalSourceUrl, bookmarks,
+    bookmark: programmeBookmark(copy, after.updatedAt, target) } });
 }
 
 export const preview = internalQuery({ args, returns, handler: async (ctx, input) => summary(await plan(ctx, input)) });

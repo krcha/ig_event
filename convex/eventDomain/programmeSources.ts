@@ -190,6 +190,30 @@ export async function attachedProgrammeSources(ctx: Reader, main: Event) {
   return sources;
 }
 
+// A verified reference need not modify the main programme's time or
+// price. It still needs a durable, one-way bookmark after the fold.
+export function programmeBookmark(copy: Event, version: number, target: Event) {
+  return { version, from: copy._id, fromKey: copy.sourceOccurrenceKey,
+    to: target._id, toKey: target.sourceOccurrenceKey, day: target.date, venue: target.venueId };
+}
+
+export async function confirmedProgrammeBookmark(ctx: Reader, copy: Event, target: Event) {
+  if (!copy.sourceOccurrenceKey || !target.sourceOccurrenceKey || !target.venueId ||
+      copy.publicationState !== "hidden" || target.publicationState !== "publishable" ||
+      copy.status !== "approved" || copy.reviewedDuplicateOf !== target._id ||
+      target.status !== "approved" || target.reviewedDuplicateOf) return false;
+  const history = await ctx.db.query("eventAuditLog").withIndex("by_event", q =>
+    q.eq("eventId", copy._id)).order("desc").take(6);
+  const log = history.find(item =>
+    item.action === "programme_reference" && item.actor === "service:programme-rows-v1" ||
+    item.action === "reviewed_programme_reference" && item.actor === "service:reviewed-programme-v1" ||
+    item.action === "official_guest_change" && item.actor === "service:official-guest-change");
+  const saved = readEventEvidenceRecord(log?.patchJson).bookmark;
+  if (!saved || typeof saved !== "object") return false;
+  const record = saved as Record<string, unknown>;
+  return Object.entries(programmeBookmark(copy, copy.updatedAt, target)).every(([key, value]) => record[key] === value);
+}
+
 export async function programmeRefs(ctx: Reader, main: Event): Promise<ProgrammeRef[] | undefined> {
   if (main.reviewedSourceUpdate?.text !== programmeUpdateText) return [];
   const audit = await ctx.db.query("eventAuditLog").withIndex("by_event", q =>

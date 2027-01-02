@@ -1,3 +1,4 @@
+import { programmeBookmark } from "../eventDomain/programmeSources";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../_generated/server";
@@ -192,7 +193,7 @@ async function represent(ctx: MutationCtx, copy: Row, main: Row, reason: string)
   const bookmarks = await reassignSavedEventReferences(ctx, copy._id, main._id);
   await refreshEventPublicationStates(ctx, [copy._id]);
   if ((await ctx.db.get(copy._id))?.publicationState !== "hidden") throw Error("Duplicate visible");
-  await writeEventAuditLog(ctx, copy._id, "programme_reference", { actor, patch: { reason, main: main._id, bookmarks } });
+  await writeEventAuditLog(ctx, copy._id, "programme_reference", { actor, patch: { reason, main: main._id, bookmarks, bookmark: programmeBookmark(copy, updatedAt, main) } });
 }
 
 async function publish(ctx: MutationCtx, event: Row) {

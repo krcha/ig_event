@@ -73,3 +73,22 @@ await attemptAutomaticPendingRepair(fake, first, diagnostic);
 assert.equal(tasks.length, 2);
 assert.deepEqual(await recheck._handler(fake, { id: first._id, expectedUpdatedAt: 2 }), { reason: "stale" });
 console.log("Programme references, split sessions, bounded reads and retry safeguards passed.");
+
+const { confirmedProgrammeBookmark, programmeBookmark } = await import("../convex/eventDomain/programmeSources.ts");
+const main = { ...primary, status: "approved", publicationState: "publishable" };
+const alias = { ...copy, sourceOccurrenceKey: "old-row", reviewedDuplicateOf: main._id,
+  status: "approved", publicationState: "hidden" };
+const stamp = programmeBookmark(alias, alias.updatedAt, main);
+const log = { actor: "service:programme-rows-v1", action: "programme_reference",
+  patchJson: JSON.stringify({ bookmark: stamp }) };
+let history = [log];
+const ledger = { db: { query: () => ({ withIndex() { return this; }, order() { return this; }, take: () => history }) } };
+assert.ok(await confirmedProgrammeBookmark(ledger, alias, main));
+for (const change of [{ updatedAt: 5 }, { status: "pending" }, { reviewedDuplicateOf: "unrelated" },
+  { sourceOccurrenceKey: "another-post" }]) assert.ok(!await confirmedProgrammeBookmark(ledger, { ...alias, ...change }, main));
+for (const change of [{ date: "2027-01-31" }, { venueId: "other" }, { publicationState: "hidden" },
+  { reviewedDuplicateOf: "chain" }]) assert.ok(!await confirmedProgrammeBookmark(ledger, alias, { ...main, ...change }));
+for (const entries of [[], [{ ...log, actor: "other" }], [{ ...log, patchJson: "invalid" }]]) {
+  history = entries;
+  assert.ok(!await confirmedProgrammeBookmark(ledger, alias, main));
+}

@@ -1,3 +1,4 @@
+import { programmeBookmark } from "../eventDomain/programmeSources";
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery, type QueryCtx } from "../_generated/server";
@@ -129,7 +130,8 @@ export const apply = internalMutation({
       if (hold) await ctx.db.patch(hold._id, { status: "resolved", expectedUpdatedAt: changes.updatedAt,
         lastRepairReason: "official_guest_change", updatedAt: Date.now() });
       await writeEventAuditLog(ctx, event._id, "official_guest_change", { actor, patch: {
-        ...summary, previousTitle: event.title, previousArtists: event.artists, bookmarks,
+        ...summary, ...(event._id !== summary.main && { bookmark: programmeBookmark(event, changes.updatedAt,
+          entries.find(row => row.event._id === summary.main)!.event) }), previousTitle: event.title, previousArtists: event.artists, bookmarks,
       } });
     }
     await refreshCanonicalEventDerivedStates(ctx, entries.map(({ event }) => event._id));

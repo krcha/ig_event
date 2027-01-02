@@ -19,7 +19,7 @@ import { venueRequiresPhysicalDetails } from "../../lib/taxonomy/venue-types";
 import { requireAdminOrServiceSecret } from "../authz";
 import { projectPublicEvent, publicPerformerSearchFields } from "../publicEventProjection";
 import { programmeDisplay } from "./programme";
-import { programmeRefs } from "./programmeSources";
+import { confirmedProgrammeBookmark, programmeRefs } from "./programmeSources";
 import { programmeUpdateText } from "../../lib/events/programme-reconciliation";
 import { pairedProgrammeNotice } from "../../lib/events/programme-review";
 import { isEventPubliclyVisible, loadPublicationVenue, type PublicationVenueCache } from "../publicationPolicy";
@@ -517,7 +517,8 @@ export async function getPublicApprovedEventHandler(
     const canonical = await ctx.db.get(event.reviewedDuplicateOf);
     if (!canonical || canonical.status !== "approved" || canonical.reviewedDuplicateOf ||
       (canonical.reviewedSourceUpdate?.sourceEventId !== event._id &&
-        !(await programmeRefs(ctx, canonical))?.some(ref => ref.event === eventId))) return null;
+        !(await programmeRefs(ctx, canonical))?.some(ref => ref.event === eventId) &&
+        !await confirmedProgrammeBookmark(ctx, event, canonical))) return null;
     event = canonical;
   }
   const materialized =
