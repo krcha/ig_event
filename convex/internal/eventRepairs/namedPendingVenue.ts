@@ -3,6 +3,7 @@ import type { Id, Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { hasSharedCaptionVenue, programmeWithdrawnOrMoved } from "../../../lib/domain/venues/shared-caption-venue";
 import { normalizeHandle, toSearchableText } from "../../../lib/domain/venues/normalization";
+import { venueRequiresPhysicalDetails } from "../../../lib/taxonomy/venue-types";
 import { exactJsonValue } from "../../../lib/events/exact-json-value";
 import { getBelgradeDayKey } from "../../../lib/pipeline/belgrade-day-key";
 import { prepareUpcomingVenueRepair, persistUpcomingVenueRepair, upcomingVenueRepairPlan } from "./upcomingVenueRepairs";
@@ -25,7 +26,7 @@ function corroboratedTitle(event: Doc<"events">, row: Record<string, unknown>, r
   const caption = toSearchableText(event.sourceCaption ?? "");
   const line = toSearchableText(String(row.source_text ?? "").replaceAll("_", " "));
   const day = object(row.date_evidence);
-  if (title.length < 8 || !(" " + caption + " ").includes(" " + title + " ") ||
+  if ((title.length < 8 && !/^\p{L}{3,} \p{L}{3,}$/u.test(title)) || !(" " + caption + " ").includes(" " + title + " ") ||
       day?.is_relative !== false || day.resolved_date !== event.date ||
       !event.dateEvidenceText?.trim() || day.exact_text !== event.dateEvidenceText ||
       event.dateEvidenceResolvedDate !== event.date ||
@@ -57,7 +58,14 @@ export function hasNamedPendingVenueEvidence(event: Doc<"events">) {
     object(r?.date_evidence)?.resolved_date === event.date);
   const source = [event.sourceCaption, fields.rowSourceText, event.title].join("\n");
   if (programmeWithdrawnOrMoved(source)) return false;
-  if (matches.length !== 1 || matches[0]?.title !== event.title) return false;
+  if (matches.length !== 1 || !matches[0]) return false;
+  const row = matches[0];
+  // A single tagged act may be the normalized title of a themed programme.
+  const billedAct = /^@[a-z0-9_.]{3,30}$/iu.test(event.title) && event.artists.length === 1 &&
+    event.artists[0] === event.title && Array.isArray(row.artists) &&
+    row.artists.length === 1 && row.artists[0] === event.title &&
+    fields.rowSourceText.split(/\s+/u).includes(event.title) && fields.identityEvidenceVerified === true;
+  if (row.title !== event.title && !billedAct) return false;
   if (fields.identityEvidenceVerified === true && !fields.moderationPendingReasons.includes("invalid_identity_evidence")) return true;
   return fields.sourceAccountRole === "venue" && corroboratedTitle(event, matches[0], raw.schedule_entries);
 }
@@ -77,14 +85,21 @@ async function hasExactVenueScope(ctx: MutationCtx, prepared: Prepared) {
   if (account.role === "venue" && fields.sourceAccountRole === "venue") {
     return account.venueId === plan.venueId && normalizeHandle(account.handle) === venueHandle;
   }
-  if (account.role !== "promoter" || fields.sourceAccountRole !== "promoter") return false;
+  if (fields.sourceAccountRole !== "promoter") return false;
+  // Match the role used at ingestion for a legacy promoter incorrectly
+  // recorded as a venue. An actual physical owner can never enter this path.
+  if (account.role !== "promoter") {
+    const legacy = account.role === "venue" && account.venueId && await ctx.db.get(account.venueId);
+    if (!legacy || normalizeHandle(legacy.instagramHandle) !== account.handle ||
+        venueRequiresPhysicalDetails(legacy.category)) return false;
+  }
   const shared = object(object(raw.shared_schedule_context)?.venue);
   const caption = event.sourceCaption ?? "";
   if (hasSharedCaptionVenue({ caption, handle: venueHandle, venue: nextEvent.venue, shared, rows })) return true;
   // A promoter can put a single explicit invitation before a dated list.
   // Artist tags in the list cannot establish the venue.
   if (!venueHandle || raw.venue !== nextEvent.venue ||
-      /📍|\b(?:adresa|address|lokacija|location|venue)\b|(?:u|na|kod|at)\s+@/iu.test(caption)) return false;
+      /📍|\b(?:adresa|address|lokacija|location|venue)\b|\b(?:u|na|kod|at)\s+@/iu.test(caption)) return false;
   if (rows.length === 1) {
     return caption.split(/\r?\n/u)[0].trim().toLowerCase() === event.title.toLowerCase() + " @" + venueHandle &&
       caption.match(/@[a-z0-9_.]+/giu)?.length === 1;

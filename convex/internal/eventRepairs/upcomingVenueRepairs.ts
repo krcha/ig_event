@@ -2,6 +2,10 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { ConvexError, v } from "convex/values";
 import { DomainError } from "../../../lib/domain/errors";
+import { parseStructuredFactsJson } from "../../../lib/domain/occurrences/facts";
+import { buildInstagramSourceOccurrenceFingerprint } from "../../../lib/domain/occurrences/source-fingerprint";
+import { adaptInstagramScrapedPostToSourceDocument } from "../../../lib/domain/source-documents";
+import { isSupportedExtractionModel } from "../extractionModel";
 import { findPositiveLocativeVenueHandleEvidence, normalizeHandle, toSearchableText } from "../../../lib/domain/venues/normalization";
 import { programmeWithdrawnOrMoved, rowHasMultipleProgrammeRooms } from "../../../lib/domain/venues/shared-caption-venue";
 import {
@@ -15,7 +19,7 @@ import { refreshCanonicalEventDerivedStates, writeEventAuditLog } from "../../ev
 import { assertApprovalCandidatePolicy, assertPersistedServiceSourcePolicy, classifyApprovalCandidates } from "../../eventDomain/sourceApproval";
 import { isCanonicallyGroundedApprovedEvent } from "../../publicEventGrounding";
 import { refreshEventPublicationStates } from "../../publicationPolicy";
-import { sourceOccurrenceProvenanceRepository } from "../../repositories/sourceOccurrenceProvenance";
+import { sourceOccurrenceProvenanceRepository, type EventOccurrenceTopology } from "../../repositories/sourceOccurrenceProvenance";
 import { buildEventOccurrenceIndexPatch } from "../../sourceOccurrences";
 import { resolveVenueClaimsForWrite } from "../../venueResolver";
 import { diagnoseCompleteAutomaticUniqueSourceProof } from "../automaticUniqueSourceProof";
@@ -68,6 +72,7 @@ export const upcomingVenueRepairPlan = v.object({
   expectedSourceLinkUpdatedAt: v.number(),
   receiptId: v.id("instagramSourceOccurrenceReceipts"),
   expectedReceiptUpdatedAt: v.number(),
+  repeatedSourceVersions: v.optional(v.string()),
 });
 
 function object(value: unknown): Record<string, unknown> | null {
@@ -204,6 +209,66 @@ async function assertNoApprovedAliasConflict(ctx: QueryCtx | MutationCtx, nextEv
   }
 }
 
+function matchingRepeatedAnnouncement(event: Doc<"events">, post: Doc<"scrapedPosts">, handle: string) {
+  if (!event.sourceCaption || post.caption !== event.sourceCaption || post.handle !== handle || post.username !== handle ||
+      !event.venue || event.timeStatus !== "confirmed" || !event.time || event.time === "TBD" ||
+      programmeWithdrawnOrMoved(post.caption) || post.analysisRevision !== (post.sourceRevision ?? 1) ||
+      post.analysisContractVersion !== "event_evidence_v2" || post.analysisIsEvent !== true ||
+      !isSupportedExtractionModel(post.analysisModel)) return false;
+  const raw = parseObject(post.analysisResultJson);
+  if (raw?.extraction_contract_version !== "event_evidence_v2" || raw.is_event !== true ||
+      !Array.isArray(raw.source_conflicts) || raw.source_conflicts.length ||
+      !Array.isArray(raw.schedule_entries) || raw.schedule_entries.length !== 1 ||
+      (text(raw.venue) && text(raw.venue) !== event.venue)) return false;
+  const row = object(raw.schedule_entries[0]), date = object(row?.date_evidence), time = object(row?.time_evidence);
+  const claims = readUpcomingVenueRepairClaims({ rowSourceText: row?.source_text }, raw);
+  const venue = toSearchableText(event.venue);
+  return Boolean(venue) && (" " + toSearchableText(post.caption) + " ").includes(" " + venue + " ") &&
+    claims?.length === 1 && claims[0] === event.venue && row?.venue === event.venue && row.time === event.time &&
+    date?.source === "caption" && date.resolved_date === event.date && date.is_relative === false &&
+    time?.source === "caption" && time.status === "start_time_stated" &&
+    [date.exact_text, time.exact_text].every(quote => Boolean(text(quote)) && event.sourceCaption!.includes(text(quote)));
+}
+
+export async function repeatedSourceVersions(ctx: QueryCtx | MutationCtx, event: Doc<"events">,
+  topology: EventOccurrenceTopology, handle: string) {
+  const count = topology.links.length;
+  if (count === 1 && topology.receipts.length === 1) return undefined;
+  if (!canRecheck(event) || count < 2 || count > 4 || topology.receipts.length !== count ||
+      topology.currentOccurrences.length !== count ||
+      new Set(topology.currentOccurrences.map(row => row.sourceDocumentId)).size !== count) {
+    throw new ConvexError("Expected separate current sources of one approved announcement.");
+  }
+  const versions = await Promise.all(topology.currentOccurrences.map(async occurrence => {
+    const link = topology.links.find(item => item.sourceIdentity === occurrence.sourceIdentity);
+    const receipt = topology.receipts.find(item => item.sourceIdentity === occurrence.sourceIdentity);
+    const expected = receipt?.expectedOccurrences?.[0];
+    const facts = parseStructuredFactsJson(occurrence.factsJson);
+    const post = await ctx.db.get(occurrence.sourceDocumentId);
+    if (!link || !receipt || !post || !matchingRepeatedAnnouncement(event, post, handle) ||
+        // After coalescing, the legacy display URL can point at the primary.
+        // The immutable source URL, identity and fingerprint must still bind this post.
+        (link.instagramPostId !== post.postId && !(link.instagramPostId === event.instagramPostId &&
+          link.instagramPostUrl === event.instagramPostUrl && post.canonicalSourceUrl &&
+          link.canonicalSourceUrl === post.canonicalSourceUrl && occurrence.canonicalSourceUrl === post.canonicalSourceUrl)) ||
+        link.sourceOccurrenceKey !== occurrence.sourceOccurrenceKey ||
+        receipt.expectedKeys.length !== 1 || receipt.expectedOccurrences?.length !== 1 ||
+        receipt.satisfiedOccurrences.length !== 1 || receipt.deferredChildCount || receipt.deferredChildKeys.length ||
+        expected?.venue !== event.venue || expected.date !== event.date || expected.time !== event.time ||
+        occurrence.venueId || occurrence.venueResolutionStatus !== "unresolved" ||
+        facts?.venueClaim !== event.venue || facts.localDate !== event.date ||
+        facts.timeRelation !== "exact" || facts.startTime !== event.time ||
+        occurrence.sourceRevision !== (post.sourceRevision ?? 1) ||
+        occurrence.sourceFingerprint !== buildInstagramSourceOccurrenceFingerprint(post) ||
+        occurrence.sourceIdentity !== adaptInstagramScrapedPostToSourceDocument(post).sourceIdentity) {
+      throw new ConvexError("Repeated announcements need identical current source, venue, date and time evidence.");
+    }
+    return [post._id, post.updatedAt, occurrence.sourceRevision, occurrence.sourceFingerprint, occurrence._id,
+      occurrence.updatedAt, link._id, link.updatedAt, receipt._id, receipt.updatedAt];
+  }));
+  return JSON.stringify(versions.sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+}
+
 export async function prepareUpcomingVenueRepair(
   ctx: QueryCtx | MutationCtx,
   args: { id: Id<"events">; expectedUpdatedAt: number },
@@ -230,10 +295,12 @@ export async function prepareUpcomingVenueRepair(
     throw new ConvexError(`Current occurrence proof is incomplete (${proof.reason}).`);
   }
   const topology = await sourceOccurrenceProvenanceRepository.loadAndAssertEventOccurrenceTopology(ctx, event._id);
-  const [link] = topology.links;
-  const [receipt] = topology.receipts;
+  const versions = await repeatedSourceVersions(ctx, event, topology, sourceHandle);
+  const link = topology.links.find(item => item.sourceOccurrenceKey === event.sourceOccurrenceKey &&
+    item.sourceFingerprint === fields.sourceOccurrenceSourceFingerprint);
+  const receipt = topology.receipts.find(item => item.sourceIdentity === link?.sourceIdentity);
   const sourcePost = await ctx.db.get(proof.sourcePostId);
-  if (!link || !receipt || topology.links.length !== 1 || topology.receipts.length !== 1 || !sourcePost) {
+  if (!link || !receipt || !sourcePost) {
     throw new ConvexError("Venue repair needs one exact saved source and receipt.");
   }
   if (rowHasMultipleProgrammeRooms(sourcePost.caption ?? "", text(fields.rowSourceText) || text(fields.splitSourceLine))) {
@@ -337,6 +404,7 @@ export async function prepareUpcomingVenueRepair(
     expectedSourceLinkUpdatedAt: link.updatedAt,
     receiptId: receipt._id,
     expectedReceiptUpdatedAt: receipt.updatedAt,
+    ...(versions ? { repeatedSourceVersions: versions } : {}),
   } as const;
   return { event, nextEvent, plan, venuePatch: resolved.venueFields, venueHandle };
 }

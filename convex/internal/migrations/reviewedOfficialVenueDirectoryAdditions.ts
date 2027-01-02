@@ -79,6 +79,7 @@ const NOVEMBER_PROGRAMME_VENUES: readonly ReviewedVenueSpec[] = [
   },
 ];
 
+const BRANCH_KEY = "block-radnicki-january-2027-v1";
 const JANUARY_PROGRAMME_KEY = "reviewed-january-programme-venues-2027-v1";
 // A promoter's account is never a branch's identity. A blank handle keeps
 // the venue searchable by name without attaching the wrong Instagram profile.
@@ -203,6 +204,7 @@ const originalReview: DirectoryReview = {
 };
 
 function auditNote(spec: ReviewedVenueSpec, actor: string): string {
+  if (actor === BRANCH_KEY) return "Branch and city confirmed. No street or map pin inferred. " + spec.evidenceUrl;
   if (actor === JANUARY_PROGRAMME_KEY) {
     return `Source-verified physical venue address. Instagram ingestion remains disabled. Source: ${spec.evidenceUrl}`;
   }
@@ -582,6 +584,20 @@ export async function addReviewedNovemberProgrammeVenuesHandler(
     specs: NOVEMBER_PROGRAMME_VENUES,
   });
 }
+
+// The artist explicitly announces a new branch. Do not copy the old
+// Tošin bunar street address or pin to a different site.
+export const addJanuaryBranch = internalMutation({
+  args: eventDomainMigrationBatchArgs,
+  returns: eventDomainMigrationBatchResult,
+  handler: (ctx, args) => applyDirectoryReview(ctx, args, {
+    key: BRANCH_KEY,
+    specs: [{
+      name: "Block Bar Radnički", location: "Beograd", aliases: [], instagramHandle: "",
+      evidenceUrl: "https://www.instagram.com/p/DhTcDxgIZaZ/",
+    }],
+  }),
+});
 
 export const addReviewedJanuaryProgrammeVenues = internalMutation({
   args: eventDomainMigrationBatchArgs,

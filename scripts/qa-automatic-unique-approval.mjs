@@ -25,7 +25,7 @@ import { isSupportedExtractionModel } from "../convex/internal/extractionModel.t
 import { buildVenueIdentityClaims } from "../lib/domain/venues/venue-resolver.ts";
 import { automaticUniqueSourceVenueClaims } from "../convex/internal/automaticUniqueVenueEvidence.ts";
 import { apply as applyVenueRepair, preview as previewVenueRepair } from "../convex/upcomingVenueRepairs.ts";
-import { readUpcomingVenueRepairClaims, reviewedProgrammeVenue } from "../convex/internal/eventRepairs/upcomingVenueRepairs.ts";
+import { readUpcomingVenueRepairClaims, reviewedProgrammeVenue, repeatedSourceVersions } from "../convex/internal/eventRepairs/upcomingVenueRepairs.ts";
 
 const supportedExtractionModels = [
   "gpt-5-mini",
@@ -1339,6 +1339,54 @@ try {
 
 try {
   Date.now = () => Date.parse("2027-01-02T12:00:00Z");
+  {
+    const sourceCaption = "15.01.2035 | 23h | 📍 QA Hall";
+    const candidate = { ...proofEvent, sourceCaption, date: "2035-01-15", venue: "QA Hall", time: "23:00",
+      timeStatus: "confirmed", publicationState: "pending_verification", publicationReason: "venue_unresolved" };
+    const entry = { date: candidate.date, venue: candidate.venue, time: candidate.time, source_text: sourceCaption,
+      date_evidence: { exact_text: "15.01.2035", resolved_date: candidate.date, source: "caption", is_relative: false },
+      time_evidence: { exact_text: "23h", status: "start_time_stated", source: "caption" } };
+    const analysisResultJson = JSON.stringify({ extraction_contract_version: "event_evidence_v2", is_event: true,
+      source_conflicts: [], schedule_entries: [entry] });
+    const posts = [0, 1].map(i => ({ ...proofSource, _id: i, caption: sourceCaption, analysisResultJson,
+      postId: "repeat" + i, instagramPostUrl: "https://www.instagram.com/p/repeat" + i + "/", updatedAt: 1 }));
+    const topology = { links: [], receipts: [], currentOccurrences: [] };
+    for (const post of posts) {
+      const sourceIdentity = adaptInstagramScrapedPostToSourceDocument(post).sourceIdentity;
+      const sourceOccurrenceKey = "source-" + post._id;
+      const factsJson = JSON.stringify({ localDate: candidate.date, titleClaim: "QA title", artistClaims: [], evidence: [],
+        venueClaim: candidate.venue, startTime: candidate.time, timeRelation: "exact",
+        policy: { approvalDisposition: "approved", pendingReasons: [], signals: [], structuredEvidenceVerified: true } });
+      topology.links.push({ sourceIdentity, sourceOccurrenceKey, instagramPostId: post.postId });
+      topology.receipts.push({ ...basePartialReceipt, sourceIdentity, expectedKeys: [sourceOccurrenceKey], expectedOccurrences: [entry] });
+      topology.currentOccurrences.push({ sourceIdentity, sourceOccurrenceKey, venueResolutionStatus: "unresolved", factsJson,
+        sourceDocumentId: post._id, sourceRevision: 1, sourceFingerprint: buildInstagramSourceOccurrenceFingerprint(post) });
+    }
+    const version = () => repeatedSourceVersions({ db: { get: async id => posts[id] } }, candidate, topology, proofSource.handle);
+    const initial = await version();
+    const savedLink = topology.links[1];
+    Object.assign(candidate, { instagramPostId: posts[0].postId, instagramPostUrl: posts[0].instagramPostUrl });
+    posts[1].canonicalSourceUrl = posts[1].instagramPostUrl;
+    topology.currentOccurrences[1].canonicalSourceUrl = posts[1].canonicalSourceUrl;
+    topology.links[1] = { ...savedLink, instagramPostId: candidate.instagramPostId, instagramPostUrl: candidate.instagramPostUrl,
+      canonicalSourceUrl: posts[1].canonicalSourceUrl };
+    assert.equal(await version(), initial);
+    topology.links[1].canonicalSourceUrl = posts[0].instagramPostUrl;
+    await assert.rejects(version);
+    topology.links[1] = savedLink;
+    posts[1].updatedAt++;
+    assert.notEqual(await version(), initial);
+    for (const changes of [{ caption: "Changed" }, { handle: "other" }, { sourceRevision: 2 }]) {
+      const original = posts[1];
+      posts[1] = { ...original, ...changes };
+      await assert.rejects(version);
+      posts[1] = original;
+    }
+    for (const change of [{ venue: "Another hall" }, { time: "23:30" }, { date: "2035-01-16" }]) {
+      topology.receipts[1].expectedOccurrences = [{ ...entry, ...change }];
+      await assert.rejects(version);
+    }
+  }
   const reviewed = (postId, handle, caption, locationName, entries, change = {}) => {
     const [row] = entries;
     const raw = { source_conflicts: [], schedule_entries: entries };

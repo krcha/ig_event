@@ -72,11 +72,28 @@ export function reviewedTitleEvidenceMatchesBoundScheduleRow(args: {
     value.normalize("NFKC").replace(/\s+/gu, " ").trim();
   const foldLetters = (value: string) =>
     normalizeWhitespace(value).normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("sr-Latn");
-  return (
-    sourceText === args.currentFields.rowSourceText &&
-    normalizeWhitespace(sourceText) === args.titleEvidence &&
-    foldLetters(sourceText).includes(foldLetters(args.nextTitle))
-  );
+  if (sourceText !== args.currentFields.rowSourceText) return false;
+  if (normalizeWhitespace(sourceText) === args.titleEvidence &&
+      foldLetters(sourceText).includes(foldLetters(args.nextTitle))) return true;
+
+  // A single performance can have its name in the caption and only the
+  // date, time and address printed on the selected schedule line.
+  const { currentFields: fields, rawExtraction: raw, nextTitle } = args;
+  const date = row.date_evidence;
+  const caption = fields.sourceGroundingSourceCaption;
+  if (!Array.isArray(scheduleEntries) || scheduleEntries.length !== 1 || fields.splitEventTotal !== 1 ||
+      raw.is_event !== true || !nextTitle || nextTitle !== args.titleEvidence ||
+      raw.title !== nextTitle || row.title !== nextTitle ||
+      !reviewedScheduleDateMatchesEventDate(raw.date, args.eventDate) ||
+      fields.dateEvidenceVerified !== true || fields.dateEvidenceResolvedDate !== args.eventDate ||
+      date?.source !== "caption" || date.is_relative !== false || date.resolved_date !== args.eventDate ||
+      typeof date.exact_text !== "string" || !date.exact_text.trim() || date.exact_text !== fields.dateEvidenceText ||
+      typeof caption !== "string" || typeof raw.source_caption !== "string" ||
+      normalizeWhitespace(raw.source_caption) !== normalizeWhitespace(caption) ||
+      !sourceText.includes(date.exact_text) || !caption.includes(date.exact_text)) return false;
+  const literal = nextTitle.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  return new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}_])${literal}(?=$|[^\\p{L}\\p{M}\\p{N}_])`, "u")
+    .test(normalizeWhitespace(caption));
 }
 
 export function assertReviewedCaptionVenueCorrection(

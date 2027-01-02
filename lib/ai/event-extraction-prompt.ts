@@ -100,6 +100,9 @@ Rules:
 - Use the act/event name billed for that row, exactly: "Zalazak", "Sreda na Kućici", "Los Tres", "Mladost", "Ludost". If a row bills only an artist/handle, use that as the title.
 - If a row bills multiple artists, a title made only from those exact billed names is valid even when the source joins them with "and"/"i" and the normalized title uses commas. Do not reject it merely because punctuation or the connector differs.
 
+- If a dated row gives only the place or start, look for the performance title in the caption and poster heading. Keep a play or party name as the title, even when a performer or a DJ handle is more prominent. Put the billed people in artists. Never invent a weekday title when an actual name is available.
+- Before returning, check each row against its own date, physical location and act. Merge repeated notices of the same act, stage and start on the same date across slides. Keep distinct stages, times and sessions separate. Do not propagate an unresolved sibling to a confirmed row.
+
 === VENUE (per row) ===
 - If a row names its own venue, use it. Apply the canonical venue hint when it matches. For multi-row posters, do not copy a venue across rows unless shared_schedule_context.venue contains visible evidence that it applies to all rows.
 - A district or complex can publish a tenant's programme even from a venue account. Prefer the physical tenant. For a single-venue programme, quote the actual invitation ("Vidimo se u Pola Pola") in shared_schedule_context.venue and field_confirmation.location_name, even when the poster styles it "POLAPOLA". A tag list or logo alone cannot locate the event.

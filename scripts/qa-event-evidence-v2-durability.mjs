@@ -167,6 +167,39 @@ const openingTitleArgs = {
 };
 assert.equal(reviewedTitleEvidenceMatchesBoundScheduleRow(openingTitleArgs), true, "An explicit DD.MM.YYYY date must bind the same ISO event date.");
 assert.equal(reviewedTitleEvidenceMatchesBoundScheduleRow({ ...openingTitleArgs, eventDate: "2026-10-17" }), false, "A differently formatted row must not bind another day.");
+{
+  const title = "AFTER АФТЕР";
+  const caption = "Interaktivna monodrama AFTER АФТЕР postavlja pitanja.\n📅 18.01.2027. | 20.00";
+  const date = "2027-01-18";
+  const row = {
+    title, date, source_text: "18.01.2027. | 20.00 | Be-Ge teatar, Bulevar kralja Aleksandra 77",
+    date_evidence: { source: "caption", exact_text: "18.01.2027.", resolved_date: date, is_relative: false },
+  };
+  const fields = { splitEventIndex: 1, splitEventTotal: 1, rowSourceText: row.source_text,
+    sourceGroundingSourceCaption: caption, dateEvidenceVerified: true, dateEvidenceResolvedDate: date,
+    dateEvidenceText: row.date_evidence.exact_text };
+  const raw = { title, date, is_event: true, source_caption: caption, schedule_entries: [row] };
+  const check = patch => reviewedTitleEvidenceMatchesBoundScheduleRow({
+    currentFields: fields, rawExtraction: raw, eventDate: date, nextTitle: title, titleEvidence: title, ...patch,
+  });
+  assert.equal(check({}), true, "A corroborated performance name can be separate from the schedule time and address.");
+  for (const patch of [{ titleEvidence: row.source_text }, { eventDate: "2027-01-19" }, { nextTitle: "AFTER" }]) {
+    assert.equal(check(patch), false);
+  }
+  for (const patch of [{ splitEventIndex: 2 }, { splitEventTotal: 2 }, { rowSourceText: "other" },
+    { dateEvidenceVerified: false }, { sourceGroundingSourceCaption: "Changed" }]) {
+    assert.equal(check({ currentFields: { ...fields, ...patch } }), false);
+  }
+  for (const patch of [{ title: "Other" }, { is_event: false }, { date: "2027-01-19" }, { source_caption: "Changed" },
+    { schedule_entries: [row, { ...row, title: "Other" }] }, { schedule_entries: [{ ...row, title: "Other" }] },
+    { schedule_entries: [{ ...row, date_evidence: { ...row.date_evidence, is_relative: true } }] }]) {
+    assert.equal(check({ rawExtraction: { ...raw, ...patch } }), false);
+  }
+  for (const other of ["AFTER АФТЕРИ 18.01.2027.", "AFTER АФТЕР 19.01.2027.", "18.01.2027."]) {
+    assert.equal(check({ currentFields: { ...fields, sourceGroundingSourceCaption: other },
+      rawExtraction: { ...raw, source_caption: other } }), false);
+  }
+}
 for (const [source, event, expected] of [
   ["2026-10-16", "2026-10-16", true],
   ["16.10.2026", "2026-10-16", true],

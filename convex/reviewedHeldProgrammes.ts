@@ -12,6 +12,9 @@ import { sha256Hex } from "../lib/domain/reconciliation/evidence-digest";
 // Each reviewed pair binds both event revisions, both posts, date and decision.
 // No ingestion path can add pairs or suppress arbitrary matching titles.
 const reviewed = new Set([
+  // January 16. The promoter calendar and lineup slide are both covered by the CK13 venue post.
+  "68d5e19c00a1ab49d22eb5dda131dd6054e5450c62af1f201023e4113b1ef9f6",
+  "13e8450b413257ea647cbe0cfb4e7bf4fa9617de6bec42709fa1d6fc6049f861",
   "454ef4a431dcb81f5b3a93cb2781a1cc686b7df025b6423b49765e9ede9403d5", // 2026-12-19 DgXzO83KfuU -> DhBXjYtKW_5
   "1a6b129113828e117e91bc8b83797da0b6450648132f2ded6378add64bf7bdc9", // 2026-12-19 DgaogywAA7D -> Dg7Lpwxtzuc
   "067b6e8ff83ac68f586d4b8bb47742f09f029c79b72fec212cffeb28b9c99fa2", // 2026-12-19 Dg-jygsAdZB -> DhBZPbpDeVT
@@ -102,7 +105,7 @@ export const apply = internalMutation({
   },
 });
 
-// These ten verified pairs include bilingual schedules, separate slides of one
+// These verified pairs include bilingual schedules, separate slides of one
 // carousel, and a promoter supplement to a venue's own announcement. Bind the
 // decision to immutable source evidence so an intervening venue rebind is safe.
 const programmeEvidence = new Set([
@@ -112,7 +115,6 @@ const programmeEvidence = new Set([
   "35270d1609e2cd3b95584f6dc7bffb42bb4e12aef7b364700f38c2e1247ab7cd", // Lovefest at Beogradsko brodogradilište with Chris Stassy, 14:00.
   "7b74f984b5cf219273818c99700f0ec89b5be2a04f1662945623f1f8dfb9d463", // Chris Stassy teaser from the same Lovefest account for January 16.
   "ac8cba6ce6981c34c2023c6a5dc670f0b0c217b3a07376f9190d066b71dd84d1", // Zona Komfora with Nenad Barić Beli at Svaštara at 19:00, 1000 RSD.
-  "a4a40cf6db9b853c2b2fe7451b5bd4fd35317f835c5c35d7054c153b09ee9726", // CK13 concert. The Jan 16 lineup and 800 RSD price are on the dedicated slide.
   "c0e9e3f5201bab4fc07811fea4e2147d15c08febebb89c5ba4f1f547a4417301", // Bilingual announcement of Senjak tennis school at Match and Play, January 15.
   "80999fc3324bb8745045486685d6f58d536a0f3fa681150f9732cf0ce6a7b786", // AFTER АФТЕР at Be-Ge Teatar on January 18, 20:00.
   "358e511636856508caa6889fc94db31e0bf3338256d9aacc2370bf00aff8607d", // BEGE FANT on the Prošlost stage at 22:00, separate from the Budućnost stage.
