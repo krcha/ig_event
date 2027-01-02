@@ -4,6 +4,7 @@ import { buildInstagramSourceOccurrenceFingerprint } from "../../lib/domain/occu
 import { readEventEvidenceRecord } from "../../lib/events/confirmed-event-schema-facts";
 import { programmeFacts } from "../../lib/events/programme-review";
 import { programmeAmendment, type ProgrammeAmendment } from "../../lib/events/programme-notice";
+import { terminalSupplement } from "../../lib/events/programme-supplement";
 import { programmeAnnouncement, programmeUpdateText, reconcileProgramme, samePerformance, sourceSpace } from "../../lib/events/programme-reconciliation";
 import { isSupportedExtractionModel } from "../internal/extractionModel";
 import { corroboratedOccurrenceKey, hasExactSourceCollisionOrdinalProof } from "../internal/automaticUniqueSourceProof";
@@ -13,7 +14,7 @@ type Post = Doc<"scrapedPosts">;
 type Occurrence = Doc<"sourceOccurrences">;
 type Reader = Pick<QueryCtx, "db">;
 export const PROGRAMME_ACTOR = "system:programme-reconciliation-v1";
-export const PROGRAMME_LIMIT = 8;
+export const PROGRAMME_LIMIT = 12;
 export type ProgrammeRef = {
   occurrence?: Id<"sourceOccurrences">;
   post: Id<"scrapedPosts">;
@@ -21,6 +22,7 @@ export type ProgrammeRef = {
   event?: Id<"events">;
   version?: number;
   parent?: Id<"events">;
+  fingerprint?: string;
 };
 export type ProgrammeSource = { event: Event; ref: ProgrammeRef; amendment?: ProgrammeAmendment };
 
@@ -139,8 +141,10 @@ export async function readProgrammeSource(ctx: Reader, main: Event, ref: Program
     const post = await ctx.db.get(ref.post);
     if (!post?.caption || !post.postedAt || post.processingStatus !== "completed" ||
       (post.sourceRevision ?? 1) !== ref.revision || post.analysisRevision !== ref.revision ||
-      post.analysisIsEvent !== false || !post.canonicalSourceUrl) return;
-    const amendment = programmeAmendment(post.caption, Date.parse(post.postedAt));
+      !post.canonicalSourceUrl || ref.fingerprint && ref.fingerprint !== buildInstagramSourceOccurrenceFingerprint(post)) return;
+    const amendment = post.analysisIsEvent === false
+      ? programmeAmendment(post.caption, Date.parse(post.postedAt))
+      : ref.fingerprint && isSupportedExtractionModel(post.analysisModel) ? terminalSupplement(main, post) : undefined;
     if (!amendment) return;
     return { ref, amendment, event: { ...main, sourcePostedAt: post.postedAt,
       canonicalSourceUrl: post.canonicalSourceUrl, instagramPostUrl: post.instagramPostUrl } };

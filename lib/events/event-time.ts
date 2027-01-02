@@ -301,6 +301,14 @@ function buildEventTimeCandidate(options: {
     const endTokenOffset = options.rawMatch.lastIndexOf(options.endToken);
     const endTokenStart = options.index + Math.max(0, endTokenOffset);
     const endTokenEnd = endTokenStart + options.endToken.length;
+    // A poster often separates the start and the date with a dash. The
+    // range regex can consume the day in "20:00 — 03/01" as a bare hour.
+    const tail = options.sourceText.slice(endTokenStart, endTokenStart + 16);
+    if (timeTokenHasExplicitMarker(options.startToken) &&
+        /^(?:0?[1-9]|[12]\d|3[01])\s*[/.]\s*(?:0?[1-9]|1[0-2])(?=$|[^\d:h])/iu.test(tail)) {
+      return { evidence: options.startToken.trim(), index: tokenStart, rawStartToken: options.startToken,
+        score: options.score - 10, startLabel };
+    }
     if (
       hasDateLikeDotTimeToken(options.endToken) ||
       hasRejectedTimeTokenContext(options.sourceText, endTokenStart, endTokenEnd)

@@ -4,7 +4,7 @@ import { buildUnnamedScheduleFallbackTitle, venueValueAppearsInEventEvidence } f
 import { hasCorroboratedPosterVenue, hasSharedCaptionVenue, rowHasMultipleProgrammeRooms } from "@/lib/domain/venues/shared-caption-venue";
 import type { IngestionVenueResolver } from "@/lib/domain/venues/index";
 import { exactScheduleBranch } from "@/lib/pipeline/ingestion/schedule-city-branches";
-import { namedProgrammeSpace, organisationOnlyVenue } from "@/lib/domain/venues/programme-space";
+import { namedProgrammeSpace, organisationOnlyVenue, programmeHeadingOnly } from "@/lib/domain/venues/programme-space";
 import { findPositiveLocativeVenueHandleEvidence, resolveIngestionVenue } from "@/lib/domain/venues/index";
 import type { DateNormalization, EventDateEvidenceSource, EventVariant, SplitEventCandidate } from "@/lib/pipeline/ingestion/contracts";
 import { coalesceNightlifeLineupEventVariants } from "@/lib/pipeline/ingestion/occurrence-coalescing";
@@ -56,6 +56,7 @@ type BuildStructuredFactVariantsInput = {
 
 function hasPhysicalVenuePlacement(venue: string, evidence: string): boolean {
   const venueTokens = toSearchableText(venue).split(" ").filter(Boolean);
+  if (venueTokens[0] === "program" && programmeHeadingOnly(venue, evidence)) return false;
   const evidenceTokens = toSearchableText(evidence).split(" ").filter(Boolean);
   if (venueTokens.length === 0 || evidenceTokens.length === 0) return false;
   const placementCues = new Set(["at", "in", "u", "kod", "na", "venue", "lokacija", "location"]);

@@ -72,6 +72,7 @@ export function programmeNotice(caption: string) {
 
 export type ProgrammeAmendment = {
   postedAt: number;
+  artists?: string[];
   start?: string;
   quote?: string;
   price?: string;
@@ -83,14 +84,24 @@ export function programmeAmendment(caption: string, postedAt: number): Programme
   const text = toSearchableText(caption);
   if (!Number.isFinite(postedAt) || caption.length > 1600 || /[?]/u.test(caption) ||
     /\b(?:ne|nije|ako|not|if|maybe|samo|povracaj|refund|recap|otkaz\w*|odloz\w*|cancel\w*|postpon\w*|rasprodat\w*|sold out|giveaway|konkurs|poklanjamo|new date|novi datum|vip|pretprodaj\w*|presale|before|early bird|na ulazu|za sto|po osobi|rezervacij\w*|doors|vrata|otvaranje|afterparty|dodatn\w* termin\w*)\b/.test(text)) return;
-  const value = caption.normalize("NFKC");
-  const start = [...value.matchAll(/\b(?:novi po[čc]etak|novi start|nova satnica|new start(?: time)?|updated start(?: time)?)\s*[:–—-]?\s*(?:(?:je|je u|u|at)\s+)?([01]?\d|2[0-3])(?::([0-5]\d)\s*h?|h)(?![\d:-])/giu)];
-  const ticket = [...value.matchAll(/\b(?:nova cena (?:karte|ulaznice|ulaza)|new ticket price)\s*[:–—-]?\s*(?:je\s+)?([1-9]\d{0,4}|[1-9]\d?[. ]\d{3})\s*(rsd|din\.?|eur|€)(?!\p{L})/giu)];
+  if (/\b(?:ili|or|unless|moguc\w*|mozda|ukoliko|pojedin\w*|razlicit\w*|do ponoci|ranije|kasnije|earlier|later|po grupi|nova lokacija)\b/.test(text)) return;
+  const literal = caption.normalize("NFKC");
+  // Keep character offsets for the audit quote and punctuation for prices
+  // and hours. The Serbian labels below only use single-letter equivalents.
+  const value = literal.replace(/[čćšž\u0400-\u04ff]/giu, ch => {
+    const letter = toSearchableText(ch);
+    return letter.length === 1 ? letter : ch;
+  });
+  const start = [...value.matchAll(/\b(?:novi pocetak|novi start|nova satnica|pocetak (?:je )?pomeren na|pomeramo pocetak na|new start(?: time)?|updated start(?: time)?)\s*[:–—-]?\s*(?:(?:je u|je|u|at)\s+)?([01]?\d|2[0-3])(?::([0-5]\d)(?:\s*(?:h|c(?:asova)?))?|\s*(?:h|c(?:asova)?))(?![\p{L}\d:-])/giu)];
+  const ticket = [...value.matchAll(/\b(?:nova cena (?:karte|ulaznice|ulaza)|cena (?:karte|ulaznice|ulaza) (?:je )?(?:sada|od sada)|new ticket price)\s*[:–—-]?\s*(?:je\s+)?([1-9]\d{0,4}|[1-9]\d?[. ]\d{3})\s*(rsd|din\.?|eur|€)(?!\p{L})/giu)];
   if (start.length > 1 || ticket.length > 1 || !start.length && !ticket.length ||
+    start.length && (/\d\s*(?:h|c|:\d\d)\s*[-–—/]\s*\d/iu.test(value) ||
+      (value.match(/\b(?:[01]?\d|2[0-3])(?::[0-5]\d|\s*(?:h|c(?:asova)?)\b)/giu)?.length ?? 0) !== 1) ||
     ticket.length && (value.match(/(?:rsd|din\b|eur|€)/giu)?.length !== 1 || /\d\s*(?:–|—|-|\/)\s*\d+\s*(?:rsd|din|eur|€)/iu.test(value))) return;
   return {
     postedAt,
-    ...(start.length ? { start: start[0][1].padStart(2, "0") + ":" + (start[0][2] ?? "00"), quote: start[0][0] } : {}),
+    ...(start.length ? { start: start[0][1].padStart(2, "0") + ":" + (start[0][2] ?? "00"),
+      quote: literal.slice(start[0].index, start[0].index! + start[0][0].length) } : {}),
     ...(ticket.length ? { price: ticket[0][1].replace(/[. ]/g, "") + (/rsd|din/i.test(ticket[0][2]) ? " RSD" : " EUR") } : {}),
   };
 }

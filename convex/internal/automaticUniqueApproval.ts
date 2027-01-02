@@ -66,9 +66,9 @@ export async function persistAutomaticUniqueApproval(
     },
   });
   const sync = "internal/programmeSync:reconcile" as unknown as FunctionReference<
-    "mutation", "internal", { id: Doc<"events">["_id"]; expectedUpdatedAt?: number }
+    "mutation", "internal", { id: Doc<"events">["_id"]; expectedUpdatedAt?: number; checkNotices?: boolean }
   >;
-  await ctx.scheduler?.runAfter(0, sync, { id: event._id });
+  await ctx.scheduler?.runAfter(0, sync, { id: event._id, checkNotices: true });
   for (const other of preflight.corroborating ?? []) {
     await ctx.scheduler?.runAfter(100, sync, { id: other.eventId, expectedUpdatedAt: other.updatedAt });
   }

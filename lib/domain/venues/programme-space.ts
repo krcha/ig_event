@@ -9,6 +9,15 @@ const mainStage = /\b(?:main (?:stage|stejdz)|glavn(?:a bina|oj bini)|(?:stage|s
 const restaurant = /\b(?:cher[iy] (?:belgrade|lozionica|restaurant|restoran|bar|at lozionica)|(?:u|at|restoran|restoranu) cher[iy](?:ju|u)?)\b/;
 const complex = /\b(?:lozionic[aiu]|lozionice)\b/;
 
+// "Na programu su dela..." introduces a repertoire. A second occurrence,
+// address, or actual handle remains independent evidence for the venue.
+export function programmeHeadingOnly(name: string, caption: string) {
+  if (!/^(?:program|program belgrade)$/.test(toSearchableText(name))) return false;
+  const text = toSearchableText(caption);
+  const rest = text.replace(/\b(?:na programu (?:su|je|ce biti|vas ocekuju|mozete cuti)|program (?:ce upotpuniti|upotpunjuje|obuhvata|cine|ukljucuje))\b/g, " ");
+  return text !== rest && !/\bprogram(?:u|a|om)?\b/.test(rest);
+}
+
 export function organisationOnlyVenue(handle: string, claim: string, caption: string) {
   if (toSearchableText(claim) !== "kuca" || normalizeHandle(handle) === "kuca_record_store") return false;
   const text = toSearchableText(caption);

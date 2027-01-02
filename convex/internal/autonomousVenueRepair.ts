@@ -4,6 +4,8 @@ import { hasHumanReviewableStructuredSourceAttestation, nextEventUpdatedAt } fro
 import { normalizeHandle } from "../../lib/pipeline/venue-normalization";
 import { loadPublicVenueSnapshot, resolveVenueFromSnapshot } from "../venueResolver";
 import { hasCompleteAutomaticUniqueSourceProof } from "./automaticUniqueSourceProof";
+import { programmeHeadingCorrection } from "./automaticUniqueVenueEvidence";
+import { toSearchableText } from "../../lib/domain/venues/normalization";
 import { sourceOccurrenceProvenanceRepository } from "../repositories/sourceOccurrenceProvenance";
 import { rebindCanonicalVenueProvenance } from "../eventDomain/moderationVenue";
 import { assertPersistedServiceSourcePolicy } from "../eventDomain/sourceApproval";
@@ -31,13 +33,19 @@ export async function repairAutomaticVenueAlias(
     return { repaired: false, reason: "venue_evidence_not_certified" };
   }
   const snapshot = await loadPublicVenueSnapshot(ctx);
-  const resolved = resolveVenueFromSnapshot(snapshot, event.venue);
+  const corrected = programmeHeadingCorrection(event, fields);
+  const resolved = resolveVenueFromSnapshot(snapshot, corrected ?? event.venue);
   const venue = resolved.venueFields.venueId ? snapshot.venueById.get(resolved.venueFields.venueId) : null;
   const sourceHandle = normalizeHandle(typeof fields.sourceGroundingInstagramHandle === "string" ? fields.sourceGroundingInstagramHandle : "");
   if (!venue || resolved.resolution.status !== "resolved" || !sourceHandle ||
       normalizeHandle(venue.instagramHandle) !== sourceHandle ||
-      (event.venueId !== undefined && event.venueId !== venue._id) ||
-      (event.venueInstagramHandle !== undefined && normalizeHandle(event.venueInstagramHandle) !== sourceHandle)) {
+      (corrected ? (
+        !event.venueId || snapshot.venueById.get(event.venueId)?.instagramHandle !== event.venueInstagramHandle ||
+        toSearchableText(venue.name) !== toSearchableText(corrected) || event.venueId === venue._id
+      ) : (
+        (event.venueId !== undefined && event.venueId !== venue._id) ||
+        (event.venueInstagramHandle !== undefined && normalizeHandle(event.venueInstagramHandle) !== sourceHandle)
+      ))) {
     return { repaired: false, reason: "venue_alias_not_exact_source_mapping" };
   }
   const sources = await ctx.db.query("instagramSources")

@@ -5,9 +5,11 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { nextEventUpdatedAt } from "../../lib/events/event-update-precondition";
 import { beforeModerationStatusChange, isReviewedVenueNotice, PUBLICATION_POLICY_VERSION } from "../../lib/domain/publication/policy";
 import { programmeFacts } from "../../lib/events/programme-review";
+import { buildInstagramSourceOccurrenceFingerprint } from "../../lib/domain/occurrences/source-fingerprint";
+import { terminalSupplement } from "../../lib/events/programme-supplement";
 import { programmeAmendment, programmeDates, programmeNotice } from "../../lib/events/programme-notice";
 import {
-  noticeIdentifies, programmeAnnouncement, programmeUpdateText, samePerformance, sourceSpace,
+  noticeIdentifies, programmeAnnouncement, programmeStreet, programmeUpdateText, samePerformance, sameStreetProgramme, sourceSpace,
 } from "../../lib/events/programme-reconciliation";
 import { readEventEvidenceRecord } from "../../lib/events/confirmed-event-schema-facts";
 import { toSearchableText } from "../../lib/domain/venues/normalization";
@@ -119,11 +121,39 @@ async function confirmedHeadliner(ctx: Reader, main: Event, seed: Event) {
   return false;
 }
 
+async function addressBill(ctx: Reader, item: Event) {
+  const street = programmeStreet(item);
+  if (!street) return;
+  // Pay for this scan only for an exact street, city and start with no
+  // registered venue. A truncated day cannot establish uniqueness.
+  const day = await ctx.db.query("events").withIndex("by_publicationState_date", q =>
+    q.eq("publicationState", "publishable").eq("date", item.date)).take(65);
+  if (day.length > 64) return;
+  const candidates = day.filter(e => e.time?.slice(0, 5) === item.time?.slice(0, 5) &&
+    e.venueLocation && toSearchableText(e.venueLocation.split(",")[0]) === street);
+  if (candidates.length !== 1 || !candidates[0].venueId || !usable(candidates[0])) return;
+  const main = candidates[0];
+  const venue = await ctx.db.get(main.venueId!);
+  if (!venue || !isVenuePublic(venue) || !venueRequiresPhysicalDetails(venue.category) ||
+      !venue.location || toSearchableText(venue.location.split(",")[0]) !== street) return;
+  const refs = await programmeRefs(ctx, main);
+  if (!refs) return;
+  const others: Event[] = [];
+  for (const ref of refs) {
+    const proof = await readProgrammeSource(ctx, main, ref);
+    if (!proof) return;
+    if (!proof.amendment) others.push(proof.event);
+  }
+  return sameStreetProgramme(main, item, others) ? main : undefined;
+}
+
 async function plan(ctx: Reader, id: Id<"events">, expected?: number) {
   const original = await ctx.db.get(id);
   if (!original || expected !== undefined && original.updatedAt !== expected) return { outcome: "stale" };
   if (!usable(original)) return { outcome: "insufficient_evidence" };
-  const seed = await withVenue(ctx, original);
+  const resolved = await withVenue(ctx, original);
+  const address = resolved ? undefined : await addressBill(ctx, original);
+  const seed = address ? { ...original, venue: address.venue, venueId: address.venueId } : resolved;
   if (!seed?.venueId) return { outcome: "unknown_space" };
   const venueId = seed.venueId;
   const [publicRows, pending] = await Promise.all((["approved", "pending"] as const).map(status =>
@@ -133,7 +163,8 @@ async function plan(ctx: Reader, id: Id<"events">, expected?: number) {
   const matches: Event[] = [];
   for (const event of publicRows) {
     if (event.publicationState !== "publishable" || !usable(event)) continue;
-    if (event._id === id || samePerformance(event, seed) || await confirmedHeadliner(ctx, event, seed)) matches.push(event);
+    if (address ? event._id === address._id :
+      event._id === id || samePerformance(event, seed) || await confirmedHeadliner(ctx, event, seed)) matches.push(event);
   }
   matches.sort(stable);
   if (!matches.length) return { outcome: "no_published_match" };
@@ -221,11 +252,16 @@ export const preview = internalQuery({
 });
 
 export const reconcile = internalMutation({
-  args: input, returns: result,
+  args: { ...input, checkNotices: v.optional(v.boolean()) }, returns: result,
   handler: async (ctx, args) => {
     const { outcome, payload } = await plan(ctx, args.id, args.expectedUpdatedAt);
-    if (!payload) return { outcome };
-    return persist(ctx, payload);
+    const result = payload ? await persist(ctx, payload) : { outcome };
+    if (args.checkNotices && outcome !== "stale") {
+      const published = await ctx.db.get(payload?.main._id ?? args.id);
+      if (published?.status === "approved" && published.publicationState === "publishable" &&
+          published.date >= getBelgradeDayKey() && usable(published)) await revisitNotices(ctx, published);
+    }
+    return result;
   },
 });
 
@@ -288,10 +324,17 @@ async function noticeTarget(ctx: Reader, input: NoticeInput) {
       post.processingStatus !== "completed" || post.processingOutcome === "terminal_permanent_failure") return;
   const at = Date.parse(post.postedAt);
   const correction = post.analysisIsEvent === false && programmeAmendment(post.caption, at);
-  const reason = programmeNotice(post.caption) ?? (correction ? "programme_amendment" as const : undefined);
+  const terminal = post.analysisIsEvent === true && post.processingOutcome === "terminal_canonical_duplicate";
+  const reason = programmeNotice(post.caption) ?? (correction || terminal ? "programme_amendment" as const : undefined);
   if (!reason || !Number.isFinite(at) || at > Date.now() + 60_000) return;
   const day = getBelgradeDayKey(at);
-  const dates = programmeDates(post.caption, Number(day.slice(0, 4)));
+  // The caption may repeat a date first without a year and later with one.
+  // Use the extracted year only for venue supplements. The raw row, date
+  // evidence and literal caption must independently agree on the day below.
+  const printed = terminal && reason === "programme_amendment"
+    ? readEventEvidenceRecord(post.analysisResultJson).date : undefined;
+  const anchor = typeof printed === "string" && /^20\d\d-\d\d-\d\d$/.test(printed) ? printed : day;
+  const dates = programmeDates(post.caption, Number(anchor.slice(0, 4)));
   if (dates.size !== 1) return;
   let [date] = dates;
   if (date < day && day.slice(5, 7) === "12" && date.slice(5, 7) === "01" && !/\b20\d\d\b/.test(post.caption)) {
@@ -302,6 +345,7 @@ async function noticeTarget(ctx: Reader, input: NoticeInput) {
     q.eq("instagramHandle", post.handle)).take(2);
   if (venues.length > 1) return;
   const owner = venues[0];
+  if (terminal && !owner) return;
   const space = namedProgrammeSpace({ handle: post.handle, caption: post.caption, claim: owner?.name ?? "" });
   let scope = owner?._id;
   if (space && space !== owner?.name) {
@@ -316,7 +360,8 @@ async function noticeTarget(ctx: Reader, input: NoticeInput) {
   if (rows.length > (scope ? 24 : 96)) return;
   const candidates = rows.filter(row => row.publicationState === "publishable" && !row.reviewedDuplicateOf &&
     row.status === "approved" && row.venueId && (row.venueId === owner?._id || programmeFacts(row).handle === post.handle) &&
-    row.instagramPostId !== post.postId && noticeIdentifies(row, post.caption!));
+    row.instagramPostId !== post.postId && (terminal && reason === "programme_amendment"
+      ? row.venueId === owner?._id && !!terminalSupplement(row, post) : noticeIdentifies(row, post.caption!)));
   if (candidates.length !== 1) return;
   const event = candidates[0];
   const place = await ctx.db.get(event.venueId!);
@@ -340,12 +385,16 @@ async function noticeTarget(ctx: Reader, input: NoticeInput) {
   }
   if (reason === "programme_amendment") {
     if (linked.length >= PROGRAMME_LIMIT) return;
-    const source = await readProgrammeSource(ctx, event, { post: post._id, revision: input.revision });
-    if (!source?.amendment || linked.some(s => Date.parse(s.event.sourcePostedAt!) === at)) return;
+    const source = await readProgrammeSource(ctx, event, { post: post._id, revision: input.revision,
+      fingerprint: buildInstagramSourceOccurrenceFingerprint(post) });
+    if (!source?.amendment || linked.some(s => s.ref.post === post._id ||
+        s.event.canonicalSourceUrl === post.canonicalSourceUrl || Date.parse(s.event.sourcePostedAt!) === at)) return;
     const previous = combinedProgramme(event, linked);
     linked.unshift(source);
+    linked.sort((a, b) => Date.parse(b.event.sourcePostedAt!) - Date.parse(a.event.sourcePostedAt!));
     const updated = combinedProgramme(event, linked);
-    if (previous.time === updated.time && previous.ticketPrice === updated.ticketPrice) return;
+    if (previous.time === updated.time && previous.ticketPrice === updated.ticketPrice &&
+        previous.artists.length === updated.artists.length) return;
   }
   return { event, reason, post, linked };
 }
@@ -380,9 +429,34 @@ export const handleNotice = internalMutation({
   },
 });
 
-const reconcileRef = "internal/programmeSync:reconcile" as unknown as FunctionReference<"mutation", "internal", { id: Id<"events"> }>;
+const reconcileRef = "internal/programmeSync:reconcile" as unknown as FunctionReference<"mutation", "internal", { id: Id<"events">; checkNotices: boolean }>;
 const noticeRef = "internal/programmeSync:handleNotice" as unknown as FunctionReference<"mutation", "internal", NoticeInput>;
 const pageRef = "internal/programmeSync:processPost" as unknown as FunctionReference<"mutation", "internal", NoticeInput & { cursor?: string }>;
+
+// A correction may finish extraction before the original announcement. Only
+// check the two accounts already authorized for this event, off the read path.
+// handleNotice rechecks revision, scope, ambiguity and chronology at write time.
+async function revisitNotices(ctx: MutationCtx, event: Event) {
+  const since = Date.parse(event.sourcePostedAt ?? "");
+  if (!Number.isFinite(since)) return;
+  const handles = new Set([programmeFacts(event).handle, event.venueInstagramHandle]);
+  const candidates: Doc<"scrapedPosts">[] = [];
+  for (const handle of handles) {
+    if (!handle) continue;
+    const posts = await ctx.db.query("scrapedPosts").withIndex("by_handle_postedAtMs", q =>
+      q.eq("handle", handle).gt("postedAtMs", since)).order("desc").take(6);
+    for (const post of posts) {
+      if (!post.caption || !post.postedAt || post.processingStatus !== "completed" ||
+          (post.sourceRevision ?? 1) !== post.analysisRevision ||
+          !(noticeIdentifies(event, post.caption) || terminalSupplement(event, post))) continue;
+      candidates.push(post);
+    }
+  }
+  candidates.sort((a, b) => Date.parse(b.postedAt!) - Date.parse(a.postedAt!));
+  for (const [index, post] of candidates.entries()) {
+    await ctx.scheduler.runAfter(index * 200, noticeRef, { postId: post._id, revision: post.sourceRevision ?? 1 });
+  }
+}
 
 // Triggered from the processing fence. Use small retriable transactions, one
 // per event, rather than periodically loading the entire moderation queue.
@@ -391,7 +465,8 @@ export const processPost = internalMutation({
   handler: async (ctx, { postId, revision, cursor }) => {
     const post = await ctx.db.get(postId);
     if (!post || (post.sourceRevision ?? 1) !== revision || post.analysisRevision !== revision) return 0;
-    if (programmeNotice(post.caption ?? "") || (post.analysisIsEvent === false && programmeAmendment(post.caption ?? "", 0))) {
+    if (programmeNotice(post.caption ?? "") || (post.analysisIsEvent === false && programmeAmendment(post.caption ?? "", 0)) ||
+        post.analysisIsEvent === true && post.processingOutcome === "terminal_canonical_duplicate") {
       await ctx.scheduler.runAfter(0, noticeRef, { postId, revision });
       return 1;
     }
@@ -404,7 +479,7 @@ export const processPost = internalMutation({
     }
     let delay = 0;
     for (const id of ids) {
-      await ctx.scheduler.runAfter(delay, reconcileRef, { id });
+      await ctx.scheduler.runAfter(delay, reconcileRef, { id, checkNotices: true });
       delay += 100;
     }
     if (!page.isDone) await ctx.scheduler.runAfter(delay, pageRef, { postId, revision, cursor: page.continueCursor });

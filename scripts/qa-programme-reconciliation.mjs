@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
 import { buildInstagramSourceOccurrenceFingerprint } from "../lib/domain/occurrences/source-fingerprint.ts";
-import { namedProgrammeSpace, organisationOnlyVenue, CHERI, PROSLOST } from "../lib/domain/venues/programme-space.ts";
+import { namedProgrammeSpace, organisationOnlyVenue, programmeHeadingOnly, CHERI, PROSLOST } from "../lib/domain/venues/programme-space.ts";
+import { programmeHeadingCorrection } from "../convex/internal/automaticUniqueVenueEvidence.ts";
 import { corroboratedOccurrenceKey } from "../convex/internal/automaticUniqueSourceProof.ts";
 import { auditorium, distinctStageProgrammes, namedRoomGroup } from "../lib/domain/reconciliation/named-rooms.ts";
 import { programmeAmendment, programmeDates, programmeNotice, retrospectiveOnly } from "../lib/events/programme-notice.ts";
+import { terminalSupplement } from "../lib/events/programme-supplement.ts";
+import { extractEventTimeEvidenceFromText, resolveEventTimeDisplay } from "../lib/events/event-time.ts";
 import {
-  noticeIdentifies, programmeAnnouncement, programmeUpdateText, reconcileProgramme, samePerformance, sourceSpace,
+  noticeIdentifies, programmeAnnouncement, programmeStreet, programmeUpdateText, reconcileProgramme, samePerformance, sameStreetProgramme, sourceSpace,
 } from "../lib/events/programme-reconciliation.ts";
 import { programmeDisplay } from "../convex/eventDomain/programme.ts";
 import { PROGRAMME_ACTOR } from "../convex/eventDomain/programmeSources.ts";
 import { loadOccurrenceCandidates } from "../convex/repositories/occurrenceCandidates.ts";
-import { processPost } from "../convex/internal/programmeSync.ts";
+import { processPost, reconcile } from "../convex/internal/programmeSync.ts";
 import { matchesPrintedBill } from "../convex/internal/listedProgramme.ts";
 import { eventEvidenceConflictIsBenign as benign } from "../lib/events/event-evidence-conflict-policy.ts";
 
@@ -64,6 +67,72 @@ function example(id, day, time, price, options = {}) {
 const a = example("firstShow", 10, "21:00", "900 RSD");
 const b = example("newerShow", 13, "22:00", "1200 RSD");
 const c = example("finalPost", 15, undefined, "1500 RSD");
+const concertName = "Божићни концерт хора";
+const museumName = "Етнографски музеј у Београду";
+const institutionCaption = concertName + " 02.01.2027 у Етнографском музеју у Београду. На програму су дела Мокрањца. Програм ће употпунити и гости.";
+assert.equal(programmeHeadingOnly("Program", institutionCaption), true);
+assert.equal(programmeHeadingOnly("Program", "Na programu je koncert u klubu Program."), false);
+assert.equal(programmeHeadingOnly("Program", "Na programu su gosti. Lokacija @program.belgrade"), false);
+assert.equal(programmeHeadingOnly("Program", "Večeras u Programu"), false);
+assert.equal(programmeHeadingOnly("Other club", "Na programu je koncert"), false);
+const misbound = { ...a, status: "pending", title: concertName, sourceCaption: institutionCaption,
+  venue: "program.belgrade", venueInstagramHandle: "program.belgrade",
+  rawExtractionJson: JSON.stringify({ is_event: true, source_caption: institutionCaption, source_url: a.canonicalSourceUrl,
+    date: a.date, venue: museumName, source_conflicts: [],
+    schedule_entries: [{ venue: museumName, title: concertName, date: a.date, source_text: concertName }] }) };
+const institutionFields = { ...JSON.parse(a.normalizedFieldsJson), rawVenue: museumName, venueEvidenceVerified: false,
+  sourceGroundingSourceCaption: institutionCaption, rowSourceText: concertName };
+assert.equal(programmeHeadingCorrection(misbound, institutionFields), museumName);
+for (const patch of [{ status: "approved" }, { date: "2027-01-03" }, { venueInstagramHandle: "other" },
+  { venueId: undefined }, { sourceCaption: institutionCaption + " @program.belgrade" }, { sourceConflictFields: ["date"] }])
+  assert.equal(programmeHeadingCorrection({ ...misbound, ...patch }, institutionFields), undefined);
+for (const patch of [{ sourceAccountRole: "promoter" }, { splitEventTotal: 2 }, { venueEvidenceVerified: true },
+  { sourceGroundingTitleVerified: false }, { rawVenue: "Club" }, { dateEvidenceVerified: false }])
+  assert.equal(programmeHeadingCorrection(misbound, { ...institutionFields, ...patch }), undefined);
+for (const value of ["20:00 — 03/01", "20:00 – 03.01.2027", "НАЧАЛО В 20:00 — 03/01"]) {
+  assert.deepEqual(extractEventTimeEvidenceFromText(value), { evidence: "20:00", time: "20:00" });
+}
+for (const value of ["20:00 — 03", "20:00 — 03h", "20:00 — 03:00"]) {
+  assert.equal(extractEventTimeEvidenceFromText(value)?.time, "20:00-03:00");
+}
+const truncated = { ...b, time: "20:00", timeEvidenceText: "20:00 — 03", date: "2027-01-03",
+  normalizedFieldsJson: JSON.stringify({ ...JSON.parse(b.normalizedFieldsJson), rowSourceText: "НАЧАЛО В 20:00 — 03/01" }) };
+assert.equal(resolveEventTimeDisplay(reconcileProgramme({ ...a, date: truncated.date }, [truncated])).label, "20:00");
+function credited(event, caption, handle, fields = {}) {
+  return { ...event, sourceCaption: caption, normalizedFieldsJson: JSON.stringify({
+    ...JSON.parse(event.normalizedFieldsJson), sourceGroundingInstagramHandle: handle, sourceGroundingSourceCaption: caption,
+    venueEvidenceVerified: true, city: "Belgrade", ...fields,
+  }) };
+}
+const captionPair = "Pozivamo vas na još jedno druženje 02.01.2027. u 22h sa nama i našim gostima @firstdj i @seconddj u @club.";
+const confirmedNames = credited({ ...b, artists: ["@firstdj", "@seconddj"] }, captionPair, "nightlife");
+const uncertainNames = credited({ ...a, artists: ["DJ Uno", "@firstdj", "@seconddj"], sourceConflictFields: ["artists"],
+  status: "pending", time: "22:00", ticketPrice: b.ticketPrice, sourcePostedAt: "2026-12-13T11:59:55Z" }, captionPair, "nightlife");
+assert.equal(samePerformance(confirmedNames, uncertainNames), true);
+assert.deepEqual(reconcileProgramme(confirmedNames, [uncertainNames]).artists, confirmedNames.artists);
+for (const change of [{ time: "20:00" }, { ticketPrice: "2000 RSD" }, { sourceCaption: captionPair + " VIP" },
+  { artists: ["DJ Uno"] }, { sourcePostedAt: a.sourcePostedAt }, { sourceConflictFields: ["artists", "time"] }]) {
+  assert.equal(samePerformance(confirmedNames, { ...uncertainNames, ...change }), false);
+}
+const organizer = credited({ ...b, publicationState: "publishable", title: "Winter Beat Festival", venueLocation: "Savski nasip, Novi Beograd" },
+  "Winter Beat Festival 02.01.2027.", "festival.rs", { sourceAccountRole: "promoter" });
+const addressPost = credited({ ...example("reminder", 12, "22:00"), status: "pending", venue: "Savski nasip", venueId: undefined,
+  artists: [], title: "Party" }, "#WinterBeatFestival 02.01. Start 22h", "festival.rs", {
+    sourceAccountRole: "promoter", rawVenue: "Savski nasip", rowSourceText: "02.01. Savski nasip 22h", titleUsedFallback: true,
+  });
+assert.equal(programmeStreet(addressPost), "savski nasip");
+assert.equal(sameStreetProgramme(organizer, addressPost, []), true);
+for (const change of [{ venue: "Other" }, { time: "20:00" }, { date: "2027-01-03" }, { artists: ["Other Artist"] },
+  { status: "approved" }, { sourceCaption: "Afterparty" }, { ticketPrice: "2 RSD" }, { venueId: "different" }])
+  assert.equal(sameStreetProgramme(organizer, { ...addressPost, ...change }, []), false);
+const ticketSeller = credited({ ...addressPost, title: "Texas Flood", artists: ["Texas Flood"] },
+  "@festival.rs presents Texas Flood at Savski nasip", "tickets", {
+    sourceAccountRole: "unknown", rowSourceText: "Texas Flood, Savski nasip, 22h", titleUsedFallback: false,
+  });
+assert.equal(sameStreetProgramme(organizer, ticketSeller, []), true);
+assert.equal(sameStreetProgramme({ ...organizer, artists: [] }, ticketSeller, []), false);
+assert.equal(sameStreetProgramme({ ...organizer, venueLocation: "Savski nasip 42" }, ticketSeller, []), false);
+assert.equal(sameStreetProgramme(organizer, credited(ticketSeller, "@festival.rs.other presents Texas Flood", "tickets"), []), false);
 const provisional = { ...b, timeStatus: "inferred", reviewedBy: "service:reviewed-source-start" };
 assert.equal(reconcileProgramme(provisional, [a]).time, "22:00");
 assert.equal(reconcileProgramme(provisional, [example("revision", 14, "22:30", undefined)]).time, "22:30");
@@ -278,9 +347,17 @@ const edit = programmeAmendment(correction, Date.parse("2026-12-16T00:00:00Z"));
 assert.equal(noticeIdentifies(a, correction), true);
 assert.equal(edit.start, "23:00");
 assert.equal(edit.price, "1800 RSD");
+const cyrillic = "Texas Flood, 2. јануара. Нови почетак је у 22:15 ч. Нова цена карте 2.000 РСД";
+assert.deepEqual(programmeAmendment(cyrillic, 123), {
+  start: "22:15", quote: "Нови почетак је у 22:15 ч", price: "2000 RSD", postedAt: 123,
+});
+assert.equal(noticeIdentifies(a, cyrillic), true);
+assert.deepEqual(programmeAmendment("Početak je pomeren na 23h, cena ulaznice je sada 1.500 din", 1),
+  { start: "23:00", quote: "Početak je pomeren na 23h", price: "1500 RSD", postedAt: 1 });
 assert.equal(reconcileProgramme(a, [b, c], [edit]).ticketPrice, "1800 RSD");
 assert.equal(reconcileProgramme(a, [b, c], [{ ...edit, postedAt: 1 }]).ticketPrice, "1500 RSD");
 for (const text of ["Nova satnica: 32:76", "Nova cena karte: 1500 RSD / 2600 RSD", "Novi početak: 21h ili novi početak 23h",
+  "Početak je pomeren za 2h", "Novi početak 2h ranije", "Novi početak 21h ili 22h", "Novi početak 21h, drugi od 23h",
   "Otvaranje vrata, novi početak 20h", "VIP nova cena karte: 8000 RSD", "Nova cena ulaznice: 0 RSD",
   "Nova cena karte: 900 RSD, rasprodato"]) assert.equal(programmeAmendment(text, 123), undefined, text);
 
@@ -365,6 +442,74 @@ rows.set("post", { ...post, caption: notice, analysisIsEvent: false });
 assert.equal(await processPost._handler({ ...ctx, scheduler: { runAfter: (...args) => jobs.push(args) } },
   { postId: "post", revision: 1 }), 1);
 assert.deepEqual(jobs[0][2], { postId: "post", revision: 1 });
+
+// A correction processed before the original can be found once the latter
+// is approved. Sweep-only reconciliations must not repeat the indexed scan.
+const late = { ...a, publicationState: "publishable", date: "2099-01-02", dateEvidenceText: "02.01.2099", dateEvidenceResolvedDate: "2099-01-02" };
+const cancellation = { ...post, caption: "Koncert Texas Flood 02.01.2099. otkazan.", processingStatus: "completed", analysisIsEvent: false };
+const scans = [], replayed = [];
+const delayed = { db: { get: async () => late, query: table => ({
+  withIndex(name, select) {
+    if (table === "scrapedPosts") {
+      assert.equal(name, "by_handle_postedAtMs");
+      select({ eq(k, v) { scans.push([k, v]); return this; }, gt(k, v) { scans.push([k, v]); return this; } });
+    }
+    return this;
+  }, order() { return this; }, take: async n => {
+    if (table !== "scrapedPosts") return table === "events" ? [late] : [];
+    assert.equal(n, 6);
+    return [cancellation, { ...cancellation, sourceRevision: 2 }, { ...cancellation, caption: "Vidimo se 02.01.2099." },
+      { ...cancellation, caption: "Koncert Texas Flood 03.01.2099. otkazan." }];
+  },
+}) }, scheduler: { runAfter: (...args) => replayed.push(args) } };
+await reconcile._handler(delayed, { id: late._id });
+assert.equal(scans.length, 0);
+await reconcile._handler(delayed, { id: late._id, checkNotices: true });
+assert.deepEqual(scans, [["handle", "club"], ["postedAtMs", Date.parse(a.sourcePostedAt)]]);
+assert.deepEqual(replayed.map(job => job[2]), [{ postId: post._id, revision: 1 }]);
+
+const textUpdate = "JAN 2 | Texas Flood with West Wind. Start 22:00. Presale 1200 RSD.\nEntrance 1800 RSD.";
+const extracted = {
+  title: "Texas Flood", artists: ["Texas Flood", "West Wind", "Never announced", "@westwind"],
+  date: a.date, time: "22:00", venue: a.venue,
+};
+const analysis = {
+  ...extracted, extraction_contract_version: "event_evidence_v2", is_event: true, source_conflicts: [],
+  source_url: post.canonicalSourceUrl, source_caption: textUpdate, schedule_entries: [extracted],
+  date_evidence: { source: "caption", exact_text: "JAN 2", is_relative: false, resolved_date: a.date },
+  time_evidence: { source: "caption", status: "start_time_stated", exact_text: "Start 22:00" },
+  price: "Presale 1200 RSD, entrance 1800 RSD",
+  field_confirmation: { price: { evidence_snippets: [{ source: "caption", text: "Presale 1200 RSD. Entrance 1800 RSD." }] } },
+};
+const priorDuplicate = { ...post, caption: textUpdate, analysisResultJson: JSON.stringify(analysis),
+  processingStatus: "completed", processingOutcome: "terminal_canonical_duplicate" };
+const detailed = terminalSupplement(a, priorDuplicate);
+assert.deepEqual(detailed.artists, ["Texas Flood", "West Wind"]);
+assert.equal(detailed.price, analysis.price);
+assert.equal(detailed.start, "22:00");
+const amended = reconcileProgramme(a, [], [detailed]);
+assert.deepEqual(amended.artists, detailed.artists);
+assert.equal(amended.ticketPrice, detailed.price);
+assert.equal(amended.time, "22:00");
+assert.equal(reconcileProgramme({ ...a, time: "22:00-01:00" }, [], [detailed]).time, "22:00-01:00");
+assert.equal(terminalSupplement({ ...a, eventType: "theatre" }, priorDuplicate), undefined);
+assert.equal(terminalSupplement({ ...a, title: "Another act" }, priorDuplicate), undefined);
+for (const change of [{ sourceRevision: 2 }, { processingOutcome: "terminal_no_event" }, { username: "other" },
+  { handle: "other" }, { caption: textUpdate + " Photo recap" }, { postedAt: a.sourcePostedAt }]) {
+  assert.equal(terminalSupplement(a, { ...priorDuplicate, ...change }), undefined);
+}
+const rewritten = partial => ({ ...priorDuplicate, analysisResultJson: JSON.stringify({ ...analysis, ...partial }) });
+for (const change of [{ source_conflicts: [{}] }, { date_evidence: { ...analysis.date_evidence, is_relative: true } },
+  { source_url: "https://www.instagram.com/p/other/" }, { schedule_entries: [extracted, extracted] },
+  { date: "2027-01-03" }, { venue: "Other Club" }, { source_caption: "" }, { is_event: false }]) {
+  assert.equal(terminalSupplement(a, rewritten(change)), undefined);
+}
+assert.equal(terminalSupplement(a, rewritten({ price: "1900 RSD" })).price, undefined);
+const umbrella = credited({ ...a, eventType: "learning", title: "UrbanFest", artists: [], timeStatus: "unknown" },
+  "UrbanFest, 2.1.2027.", "festival");
+const talk = credited({ ...b, eventType: "learning", title: "Urban space", artists: ["Mary Example"] },
+  "UrbanFest, 2.1.2027. Mary Example discusses public space.", "festival");
+assert.equal(samePerformance(umbrella, talk), false);
 
 const signature = { occurrenceTitleFamily: "newyearseve", occurrenceVenueIdentity: "id:venue" };
 const scope = { resolvedVenueId: "venue", artistFingerprint: "texasflood" };

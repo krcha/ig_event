@@ -6,7 +6,7 @@ import { printedDayLists } from "./printed-day-lists";
 import { readEventEvidenceRecord } from "./confirmed-event-schema-facts";
 import { programmeAmendment, programmeDates, programmeNotice, retrospectiveOnly, type ProgrammeAmendment } from "./programme-notice";
 import { programmeFacts } from "./programme-review";
-import { extractEventTimeFromText } from "./event-time";
+import { extractEventTimeEvidenceFromText, extractEventTimeFromText } from "./event-time";
 
 type Event = Doc<"events">;
 type Listing = Pick<Event, "title" | "artists">;
@@ -172,6 +172,31 @@ function repeatedBillOnListedDay(e: Event) {
   });
 }
 
+// An unresolved performer alias is not evidence for an artist, time or price.
+// It can only be retained as a copy of the same account's verbatim repost.
+function unconfirmedCredits(e: Event) {
+  return e.sourceConflictFields?.length === 1 && e.sourceConflictFields[0] === "artists" &&
+    (e.status === "pending" || !!e.reviewedDuplicateOf) && e.timeStatus === "confirmed" &&
+    evidence(e).f.splitEventTotal === 1 && evidence(e).f.venueEvidenceVerified === true;
+}
+
+function verbatimCreditCopy(main: Event, copy: Event) {
+  const caption = main.sourceCaption ?? "";
+  if (main.status !== "approved" || main.sourceConflictFields?.length || !unconfirmedCredits(copy) ||
+      main.eventType !== copy.eventType || main.timeStatus !== "confirmed" || main.time !== copy.time ||
+      posted(main) < posted(copy) || posted(main) - posted(copy) > 120_000 ||
+      evidence(main).facts.handle !== evidence(copy).facts.handle || !main.venueInstagramHandle ||
+      caption.length < 90 || caption !== copy.sourceCaption || !caption.includes("@" + main.venueInstagramHandle) ||
+      main.artists.length < 2 || main.ticketPrice !== copy.ticketPrice) return false;
+  return [main, copy].every(item => {
+    const { f } = evidence(item);
+    return f.sourceGroundingSourceCaption === caption && f.splitEventTotal === 1 &&
+      f.timeEvidenceVerified === true && f.dateEvidenceVerified === true && f.venueEvidenceVerified === true &&
+      main.artists.every(name => name.startsWith("@") && name.length >= 5 &&
+        caption.includes(name) && item.artists.includes(name));
+  });
+}
+
 export function programmeAnnouncement(e: Event) {
   const { f, raw, facts } = evidence(e);
   const caption = fold(e.sourceCaption ?? "");
@@ -184,7 +209,7 @@ export function programmeAnnouncement(e: Event) {
     f.dateRangeExpanded === true || !e.title.trim() || !facts.row.trim() ||
     organisationOnlyVenue(facts.handle, e.venue, e.sourceCaption ?? "") || retrospectiveOnly(e.sourceCaption ?? "") ||
     wrongKind.test(additional ? caption.replace("otvorili smo novi datum", "") : caption) || programmeNotice(e.sourceCaption ?? "") ||
-    e.sourceConflictFields?.some(k => !["price", "ticketPrice", "time"].includes(k))) return false;
+    (e.sourceConflictFields?.some(k => !["price", "ticketPrice", "time"].includes(k)) && !unconfirmedCredits(e))) return false;
   if (e.dateEvidenceResolvedDate !== e.date) return repeatedBillOnListedDay(e);
   const days = programmeDates(e.dateEvidenceText, Number(e.date.slice(0, 4)));
   if ((days.size > 1 || f.dateEvidenceVerified !== true) && captionConfirmsRow(e, days)) return true;
@@ -357,6 +382,12 @@ export function samePerformance(a: Event, b: Event, attached = false) {
   if (roomA === "mixed" || roomB === "mixed" || roomA && roomB && roomA !== roomB) return false;
   const leftRoom = stage(a), rightRoom = stage(b);
   if (leftRoom && rightRoom && leftRoom !== rightRoom || leftRoom.includes(",") || rightRoom.includes(",")) return false;
+  // A lecture can mention the festival hosting it. Its name alone does
+  // not make it a duplicate of the overall festival programme.
+  if (titleKey(a.title) !== titleKey(b.title) && [a, b].some(row => !row.artists.length &&
+      /fest(?:ival)?\b/.test(fold(row.title))) && [a, b].some(row => row.eventType === "learning" ||
+      row.timeStatus !== "confirmed")) return false;
+  if (unconfirmedCredits(a) || unconfirmedCredits(b)) return verbatimCreditCopy(a, b) || verbatimCreditCopy(b, a);
   if (separate.test(fold(a.title)) !== separate.test(fold(b.title))) return false;
   if (lineupPost(a, b) || lineupPost(b, a)) return true;
   if (transcribedHeadliner(a, b) || transcribedHeadliner(b, a)) return true;
@@ -407,6 +438,17 @@ function clockQuote(e: Event) {
     /^(?:[01]\d|2[0-3]):[0-5]\d(?:-(?:[01]\d|2[0-3]):[0-5]\d)?$/.test(e.time ?? "");
   if (!valid) return;
   const expected = e.time?.slice(0, 5);
+  // Older extractions may have stopped in the middle of a printed date.
+  // Recover the literal start from the original row for the public card.
+  const quote = e.timeEvidenceText!.trim();
+  if (/[-–—]\s*\d{1,2}$/u.test(quote)) {
+    const at = facts.row.indexOf(quote);
+    const tail = at >= 0 && facts.row.slice(at + quote.length).match(/^\s*[/.]\s*(?:0?[1-9]|1[0-2])\b/u);
+    if (tail) {
+      const start = extractEventTimeEvidenceFromText(quote + tail[0]);
+      return start?.time === expected ? start?.evidence : undefined;
+    }
+  }
   if (extractEventTimeFromText(e.timeEvidenceText)?.slice(0, 5) === expected) return e.timeEvidenceText;
   const quoted = facts.row.match(/\b(?:svirka|nastup|show|concert|koncert|start|pocetak|početak|program)\s*(?:od|at|u|:)?\s*(\d{1,2}(?::\d\d)?h?)(?!\d)/iu);
   if (quoted && extractEventTimeFromText(quoted[1])?.slice(0, 5) === expected) return quoted[0];
@@ -414,6 +456,53 @@ function clockQuote(e: Event) {
 
 function verifiedClock(e: Event) {
   return !!clockQuote(e);
+}
+
+// A street printed in place of a venue is useful only for corroboration.
+// It must never become a permanent alias or establish a new public listing.
+export function programmeStreet(e: Event) {
+  const { f, facts } = evidence(e);
+  const street = fold(e.venue);
+  if (e.status !== "pending" || e.venueId || e.sourceConflictFields?.length || e.ticketPrice ||
+      f.splitEventTotal !== 1 || f.venueEvidenceVerified !== true || f.dateEvidenceVerified !== true ||
+      f.identityEvidenceVerified !== true || !f.city || !e.sourceCaption || f.sourceGroundingSourceCaption !== e.sourceCaption ||
+      !/^(?:unknown|promoter)$/.test(String(f.sourceAccountRole)) || !facts.row || !facts.handle ||
+      !verifiedClock(e) || street.length < 10 || street !== fold(facts.proposedVenue) ||
+      !/\b(?:ulica|ul|trg|kej|nasip|bulevar|put|avenue|street|road)\b/.test(street) ||
+      !/\b(?:ulic[aiu]|ul|trg\w*|kej\w*|nasip\w*|bulevar\w*|put\w*|avenue|street|road)\b/.test(fold(facts.row)) ||
+      /\b(?:selimo|promena|umesto|new venue|afterparty|warm up|matine\w*|raspored)\b/.test(fold(e.sourceCaption))) return;
+  return street;
+}
+
+export function sameStreetProgramme(main: Event, item: Event, supporting: Event[]) {
+  const street = programmeStreet(item);
+  const bill = evidence(main), seed = evidence(item);
+  const organizer = bill.facts.handle;
+  if (!street || !main.venueId || main.status !== "approved" || main.publicationState !== "publishable" ||
+      main.date !== item.date || main.timeStatus !== "confirmed" || main.time?.slice(0, 5) !== item.time?.slice(0, 5) ||
+      !main.venueLocation || fold(main.venueLocation.split(",")[0]) !== street ||
+      !organizer || bill.f.sourceAccountRole !== "promoter" || bill.f.splitEventTotal !== 1 ||
+      bill.f.city !== seed.f.city || !realTitle(main.title) || !programmeAnnouncement(main) || !programmeAnnouncement(item) ||
+      stage(main) || stage(item) || separate.test(fold(main.title)) || separate.test(fold(item.title))) return false;
+  const own = organizer === seed.facts.handle;
+  const tags = item.sourceCaption!.toLowerCase().match(/@[a-z0-9_.]+/g) ?? [];
+  if (!own && !tags.some(tag => tag.replace(/\.+$/, "") === "@" + organizer)) return false;
+  const sameSlot = supporting.filter(row => row.date === main.date && row.venueId === main.venueId &&
+    row.timeStatus === "confirmed" && row.time?.slice(0, 5) === main.time?.slice(0, 5) &&
+    !row.sourceConflictFields?.length && !stage(row) && row.canonicalSourceUrl !== item.canonicalSourceUrl);
+  if (item.artists.length) {
+    const headliner = titleKey(item.title);
+    return item.artists.length === 1 && headliner.length >= 7 && compact(seed.facts.row).includes(headliner) &&
+      compact(item.sourceCaption!).includes(headliner) && [main, ...sameSlot].some(row =>
+        evidence(row).facts.handle === organizer && row.artists.some(name => actKey(name) === headliner && supports(row, name)));
+  }
+  if (seed.f.titleUsedFallback !== true) return false;
+  if (titleKey(main.title).length >= 9 && compact(item.sourceCaption!).includes(titleKey(main.title))) return true;
+  // A secondary source that only quotes the promoter must also have its
+  // own independently bound, named announcement for this very programme.
+  return !own && seed.f.sourceAccountRole === "promoter" && sameSlot.some(row =>
+    evidence(row).facts.handle === seed.facts.handle && titleKey(row.title) === titleKey(main.title) &&
+    compact(row.sourceCaption ?? "").includes(titleKey(main.title)));
 }
 
 function verifiedPrice(e: Event) {
@@ -433,7 +522,8 @@ function verifiedPrice(e: Event) {
 }
 
 export function reconcileProgramme(main: Event, others: readonly Event[], changes: ProgrammeAmendment[] = []): Event {
-  const sources = [main, ...others].sort((a, b) => posted(b) - posted(a) || String(a._id).localeCompare(String(b._id)));
+  const sources = [main, ...others.filter(e => !unconfirmedCredits(e))]
+    .sort((a, b) => posted(b) - posted(a) || String(a._id).localeCompare(String(b._id)));
   const clock = sources.find(item => item === main
     ? item.timeStatus === "confirmed" || item.timeStatus === "inferred" && item.reviewedBy === "service:reviewed-source-start"
     : verifiedClock(item));
@@ -441,7 +531,13 @@ export function reconcileProgramme(main: Event, others: readonly Event[], change
   const edits = [...changes].sort((a, b) => b.postedAt - a.postedAt);
   const timeEdit = edits.find(edit => edit.start && (!clock || edit.postedAt > posted(clock)));
   const priceEdit = edits.find(edit => edit.price && (!price || edit.postedAt > posted(price)));
+  const range = timeEdit ? [clock?.time, main.time].find(t => t?.startsWith(timeEdit.start + "-")) : undefined;
   const artists = [...main.artists];
+  for (const edit of edits) {
+    for (const name of edit.artists ?? []) {
+      if (artists.length < 16 && !artists.some(current => actKey(current) === actKey(name))) artists.push(name);
+    }
+  }
   for (const item of sources) {
     if (item === main || item.sourceConflictFields?.length || evidence(item).f.identityEvidenceVerified !== true) continue;
     for (const name of item.artists) {
@@ -464,7 +560,7 @@ export function reconcileProgramme(main: Event, others: readonly Event[], change
     } : {}),
     ...(price && price !== main ? { ticketPrice: price.ticketPrice, programmePriceFloorAt: undefined } : {}),
     ...(timeEdit ? {
-      time: timeEdit.start, timeEvidenceText: timeEdit.quote, timeSource: "caption", timeConfidence: undefined,
+      time: range ?? timeEdit.start, timeEvidenceText: timeEdit.quote, timeSource: "caption", timeConfidence: undefined,
       timeStatus: "confirmed", timeEvidenceKind: "start_time_stated",
     } as const : {}),
     ...(priceEdit ? { ticketPrice: priceEdit.price, programmePriceFloorAt: undefined } : {}),
