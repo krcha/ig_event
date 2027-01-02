@@ -9,8 +9,10 @@ import { normalizeHandle, toSearchableText } from "../../lib/pipeline/venue-norm
 import { sourceOccurrenceProvenanceRepository } from "../repositories/sourceOccurrenceProvenance";
 import { isSupportedExtractionModel } from "./extractionModel";
 import { independentScheduleDates } from "./independentSchedule";
+import { reviewedTourOccurrenceKey, reviewedTourReceiptMatches } from "./reviewedTourProof";
 import { parseStructuredFactsJson } from "../../lib/domain/occurrences/facts";
 import { programmeNotice } from "../../lib/events/programme-notice";
+import { namedRoomGroup } from "../../lib/domain/reconciliation/named-rooms";
 import { loadPublicationRepresentative, loadPublicationSourcePosts, type PublicationSourceCache } from "./publicationSourceReads";
 
 type ReadCtx = QueryCtx | MutationCtx;
@@ -253,6 +255,7 @@ export async function corroboratedOccurrenceKey(
   const stable = event.sourceOccurrenceKey;
   const key = fields.sourceOccurrenceKey;
   if (!stable || !key || typeof key !== "string") return;
+  if (fields.reviewedTourLocation) return reviewedTourOccurrenceKey(ctx, event);
   if (key === stable) return stable;
   if (!event.venueId || !event.title || !event.canonicalSourceUrl || event.reviewedDuplicateOf ||
       event.dateEvidenceResolvedDate !== event.date || fields.venueEvidenceVerified !== true ||
@@ -275,8 +278,14 @@ export async function corroboratedOccurrenceKey(
     const facts = parseStructuredFactsJson(row.factsJson);
     if (row.venueResolutionStatus !== "resolved" || row.venueId !== event.venueId ||
       row.occurrenceDateKey !== event.date || !facts || facts.localDate !== event.date ||
-      toSearchableText(facts.titleClaim ?? "") !== toSearchableText(event.title) ||
-      toSearchableText(facts.venueClaim ?? "") !== toSearchableText(event.venue) ||
+      (toSearchableText(facts.titleClaim ?? "") !== toSearchableText(event.title) &&
+        !(fields.sourceAccountRole === "venue" && event.venueInstagramHandle === fields.sourceGroundingInstagramHandle &&
+          event.title.length >= 18 && toSearchableText(facts.titleClaim ?? "").replace(/\bsajmu?\b/, "sajam") ===
+            toSearchableText(event.title).replace(/\bsajmu?\b/, "sajam"))) ||
+      (toSearchableText(facts.venueClaim ?? "") !== toSearchableText(event.venue) &&
+        !(typeof fields.verifiedCalendarCity === "string" && facts.venueClaim && event.venueLocation &&
+          toSearchableText(event.venueLocation).split(" ").includes(toSearchableText(fields.verifiedCalendarCity)) &&
+          toSearchableText(facts.venueClaim + " " + fields.verifiedCalendarCity) === toSearchableText(event.venue))) ||
       bill(facts.artistClaims) !== bill(event.artists) ||
       (facts.startTime || "TBD") !== (event.time || "TBD")) return;
   }
@@ -313,7 +322,8 @@ export async function diagnoseCompleteAutomaticUniqueSourceProof(
   const source = sourceRows[0]!;
   sourcePostId = source._id; sourceRevision = source.sourceRevision ?? 1;
   if (!stableKey || typeof attestedFingerprint !== "string" || !attestedFingerprint) return result("source_binding_missing");
-  const occurrenceKey = attestedKey === stableKey ? stableKey : await corroboratedOccurrenceKey(ctx, event, fields);
+  const occurrenceKey = attestedKey === stableKey && !fields.reviewedTourLocation
+    ? stableKey : await corroboratedOccurrenceKey(ctx, event, fields);
   if (!occurrenceKey || attestedKey !== occurrenceKey) return result("source_binding_mismatch");
   if (normalizeHandle(source.username) !== handle) return result("source_account_mismatch");
   if (source.analysisRevision !== sourceRevision) return result("source_analysis_stale");
@@ -326,9 +336,29 @@ export async function diagnoseCompleteAutomaticUniqueSourceProof(
   try { sourceIdentity = adaptInstagramScrapedPostToSourceDocument(source).sourceIdentity; } catch { return result("source_identity_invalid"); }
   const fingerprint = buildInstagramSourceOccurrenceFingerprint(source);
   if (attestedFingerprint !== fingerprint) return result("source_fingerprint_stale");
+  // The corroborating room's original post must still identify this bill.
+  // Look up just the supporting source, never follow a chain of corrections.
+  const correction = fields.preciseConflict;
+  if (correction && typeof correction === "object" && "rule" in correction && correction.rule === "paired_room") {
+    const marker = correction as Record<string, unknown>;
+    if (!event.venueId || typeof marker.roomEventId !== "string") return result("source_binding_mismatch");
+    const peer = await loadPublicationRepresentative(ctx, marker.roomEventId as Id<"events">, sourceCache);
+    if (!peer || peer._id === event._id || !peer.instagramPostId || peer.instagramPostId === postId ||
+        peer.canonicalSourceUrl !== marker.roomSource || peer.sourceCaption !== marker.roomCaption ||
+        !namedRoomGroup({ ...event, status: "pending" }, peer, [])) return result("source_binding_mismatch");
+    const peers = await loadPublicationSourcePosts(ctx, handle, peer.instagramPostId, sourceCache);
+    const other = peers[0];
+    if (!other || peers.length !== 1 || other.analysisIsEvent !== true ||
+        other.analysisRevision !== (other.sourceRevision ?? 1) || peer.sourceCaption !== other.caption ||
+        peer.rawExtractionJson !== other.analysisResultJson ||
+        parseFields(peer.normalizedFieldsJson)?.sourceOccurrenceSourceFingerprint !== buildInstagramSourceOccurrenceFingerprint(other))
+      return result("source_fingerprint_stale");
+  }
   let topology: Awaited<ReturnType<typeof sourceOccurrenceProvenanceRepository.loadAndAssertEventOccurrenceTopology>>;
   try { topology = await sourceOccurrenceProvenanceRepository.loadAndAssertEventOccurrenceTopology(ctx, event._id, sourceCache?.receipts); }
   catch { return result("occurrence_topology_invalid"); }
+  if (fields.reviewedTourLocation && (topology.receipts.length !== 2 ||
+      !topology.receipts.every(reviewedTourReceiptMatches))) return result("source_occurrence_receipt_mismatch");
   const links = topology.links.filter((link) => link.sourceIdentity === sourceIdentity && link.sourceOccurrenceKey === occurrenceKey && link.sourceFingerprint === fingerprint && link.eventId === event._id);
   const receipts = topology.receipts.filter((receipt) => receipt.sourceIdentity === sourceIdentity && receipt.sourceFingerprint === fingerprint);
   if (links.length !== 1) return result("source_occurrence_link_mismatch");
@@ -340,7 +370,8 @@ export async function diagnoseCompleteAutomaticUniqueSourceProof(
   const missing = expected.filter((item) => !satisfiedKeys.has(item.key));
   const own = expected.find(item => item.key === occurrenceKey);
   const separateDates = (missing.length || receipt.deferredChildCount) && own?.date === event.date
-    ? independentScheduleDates(event, fingerprint, own.factsJson, receipt.deferredChildCount)
+    ? independentScheduleDates(fields.reviewedTourLocation ? { ...event, sourceOccurrenceKey: occurrenceKey } : event,
+        fingerprint, own.factsJson, receipt.deferredChildCount)
     : null;
   if (receipt.deferredChildCount !== 0 || receipt.deferredChildKeys.length !== 0) {
     if (!separateDates || receipt.deferredChildCount !== receipt.deferredChildKeys.length ||

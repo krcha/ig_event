@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 import "../convex/events.ts";
+import "./qa-tour-rows.mjs";
 import { EVENT_EXTRACTION_POLICY_VERSION, parseExtractedEventData } from "../lib/ai/extract-event-data.ts";
 import { findScopedBranchVenueEvidence } from "../lib/pipeline/ingestion/scoped-branch-venue-evidence.ts";
 import { getDayScopedSourceBlocks, sourceIdentityMatchesSelectedDay } from "../lib/pipeline/ingestion/day-scoped-identity-evidence.ts";
@@ -235,6 +236,16 @@ const [recapOnly] = prepareEventsForInsert({ ...jazzPost, caption: recapCaption 
   IMAGE_URL, { sala: "Sala" }, {}, { sala: "Sala" }, { eventDateFilterNow: NOW, sourceRolesByHandle: { sala: "venue" } });
 assert.equal(recapOnly.kind, "skip");
 assert.equal(recapOnly.reason, "not_event");
+const repeatRecap = "Festival je počeo! Otvorio je bend. Vidimo se svaki dan naredna 4 dana!";
+const inventedDays = [21, 22, 23, 24].map(day => {
+  const row = entry({ date: "2026-10-" + day, dateText: "svaki dan naredna 4 dana", source: "caption",
+    sourceText: repeatRecap, title: "Festival", venue: "Sala" });
+  row.date_evidence.is_relative = true;
+  return row;
+});
+const recapDays = prepareEventsForInsert({ ...jazzPost, caption: repeatRecap }, extraction(inventedDays),
+  IMAGE_URL, { sala: "Sala" }, {}, { sala: "Sala" }, { eventDateFilterNow: NOW, sourceRolesByHandle: { sala: "venue" } });
+assert.deepEqual(recapDays.map(row => row.reason), ["not_event"]);
 const splitNotice = prepare(
   { ...jazzPost, caption: jazzAnnouncement + " OTKAZANO\n" + bluesAnnouncement },
   [entry(jazzEntry), entry({

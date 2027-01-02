@@ -99,28 +99,28 @@ export function getIsoDateInTimeZone(timeZone: string, now = new Date(Date.now()
   return `${year}-${month}-${day}`;
 }
 
-export function getEventDateFilterContext(now = new Date(Date.now())): {
+export function getEventDateFilterContext(now = new Date(Date.now()), maxDaysAhead: 90 | 365 = MAX_EVENT_DAYS_AHEAD): {
   todayIsoDate: string;
   maxFutureIsoDate: string;
   maxDaysAhead: number;
   timeZone: string;
 } {
   const maxFutureDate = new Date(
-    now.getTime() + MAX_EVENT_DAYS_AHEAD * 24 * 60 * 60 * 1000,
+    now.getTime() + maxDaysAhead * 24 * 60 * 60 * 1000,
   );
   const timeZone = getConfiguredEventTimezone();
   try {
     return {
       todayIsoDate: getIsoDateInTimeZone(timeZone, now),
       maxFutureIsoDate: getIsoDateInTimeZone(timeZone, maxFutureDate),
-      maxDaysAhead: MAX_EVENT_DAYS_AHEAD,
+      maxDaysAhead,
       timeZone,
     };
   } catch {
     return {
       todayIsoDate: now.toISOString().slice(0, 10),
       maxFutureIsoDate: maxFutureDate.toISOString().slice(0, 10),
-      maxDaysAhead: MAX_EVENT_DAYS_AHEAD,
+      maxDaysAhead,
       timeZone: "UTC",
     };
   }
@@ -540,11 +540,11 @@ export function hasExplicitDateText(text: string): boolean {
     return true;
   }
   const dayMonthPattern = new RegExp(
-    String.raw`\b\d{1,2}(?:st|nd|rd|th)?(?:\.\s*|\s+)${DATE_MONTH_WORD_PATTERN}\b`,
+    String.raw`\b\d{1,2}(?:st|nd|rd|th)?(?:\.\s*|\s+)${DATE_MONTH_WORD_PATTERN}(?![\p{L}\p{N}_])`,
     "iu",
   );
   const monthDayPattern = new RegExp(
-    String.raw`\b${DATE_MONTH_WORD_PATTERN}\s+\d{1,2}(?:st|nd|rd|th)?\b`,
+    String.raw`(?<![\p{L}\p{N}_])${DATE_MONTH_WORD_PATTERN}\s+\d{1,2}(?:st|nd|rd|th)?\b`,
     "iu",
   );
   return dayMonthPattern.test(normalizedText) || monthDayPattern.test(normalizedText);
@@ -640,7 +640,7 @@ export function collectDateCandidates(
 
   for (const match of normalizedText.matchAll(
     new RegExp(
-      String.raw`\b(\d{1,2})(?:st|nd|rd|th)?(?:\.\s*|\s+)(${DATE_MONTH_WORD_PATTERN})(?:\s*,?\s*(\d{4}))?\b`,
+      String.raw`\b(\d{1,2})(?:st|nd|rd|th)?(?:\.\s*|\s+)(${DATE_MONTH_WORD_PATTERN})(?:\s*,?\s*(\d{4}))?(?![\p{L}\p{N}_])`,
       "giu",
     ),
   )) {
@@ -663,7 +663,7 @@ export function collectDateCandidates(
 
   for (const match of normalizedText.matchAll(
     new RegExp(
-      String.raw`\b(${DATE_MONTH_WORD_PATTERN})\s+(\d{1,2})(?!\s*[-–—]\s*\d{1,2}\s*h\b)(?:st|nd|rd|th)?(?:\s*,?\s*(\d{4}))?\b`,
+      String.raw`(?<![\p{L}\p{N}_])(${DATE_MONTH_WORD_PATTERN})\s+(\d{1,2})(?!\s*[-–—]\s*\d{1,2}\s*h\b)(?:st|nd|rd|th)?(?:\s*,?\s*(\d{4}))?\b`,
       "giu",
     ),
   )) {

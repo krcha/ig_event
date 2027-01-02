@@ -28,6 +28,9 @@ const cityViews: Record<Exclude<CityFilter, "all" | "other">, [number, number]> 
   krusevac: [43.584, 21.346], nis: [43.32, 21.9], arandjelovac: [44.308, 20.561],
   sombor: [45.771, 19.113], cacak: [43.892, 20.348], palic: [46.091, 19.779],
   pancevo: [44.873, 20.64], sarajevo: [43.857, 18.414], sofia: [42.697, 23.322],
+  uzice: [43.856, 19.844], valjevo: [44.269, 19.887], zrenjanin: [45.378, 20.39],
+  pozarevac: [44.619, 21.188], vranje: [42.547, 21.906], vrsac: [45.129, 21.311],
+  "velika-gorica": [45.719, 16.072],
   sopot: [44.479, 20.528], obrenovac: [44.685, 20.202], zagreb: [45.799, 15.971], paris: [48.861, 2.351],
 };
 

@@ -8,6 +8,14 @@ const title = (name: string) => fold(name).replace(/^the /, "").replace(/\bnite\
 const heading = /^(gornji klub|donji klub|upper floor|lower floor|main stage|second stage) (.+)$/;
 const named = (text: string, key: string) => title(text) === key || title(text).startsWith(key + " by ");
 
+// A dedicated room poster may give only the start while the venue-wide
+// schedule also gives a closing hour. Two explicit, differing ends still fail.
+function alignedRoomStarts(a?: string, b?: string) {
+  const range = /^([01]\d|2[0-3]):[0-5]\d(?:-(?:[01]\d|2[0-3]):[0-5]\d)?$/u;
+  return !!a && !!b && range.test(a) && range.test(b) && a.slice(0, 5) === b.slice(0, 5) &&
+    (a.length === 5 || b.length === 5 || a === b);
+}
+
 // A theatre's monthly repertoire often names the auditorium in the heading
 // and prints only the play and day in each poster row. A mixed heading is
 // intentionally unusable unless the row itself specifies the stage.
@@ -77,10 +85,15 @@ export function namedRoomGroup(target: Event, published: Event, conflicts: Event
       event.reviewedAt || event.reviewedBy || event.moderationNote || event.reviewedDuplicateOf) return;
     const key = title(event.title);
     if (key === old) continue;
-    if (key !== next || (event.timeStatus === "confirmed" && event.time !== published.time)) return;
+    if (key !== next || (event.timeStatus === "confirmed" && !alignedRoomStarts(event.time, published.time))) return;
     const lines = (event.sourceCaption ?? "").split(/\r?\n/).map(fold);
-    const statesRoom = lines.includes(other[0]![1]) && !lines.includes(prior[0]![1]);
-    if (statesRoom && event.timeStatus === "confirmed" && event.time === published.time &&
+    const inline = (event.sourceCaption ?? "").split(/\r?\n/)[0].split(/\s+[-–—|]\s+/u).map(fold);
+    const ownHeading = inline.length >= 3 && inline[1] === other[0]![1] &&
+      (inline[0] === fold(event.venue) || inline[0] === "klub " + fold(event.venue)) &&
+      !inline.includes(prior[0]![1]) && named(lines[1] ?? "", next) &&
+      lines.some(line => line === prior[0]![1] + " " + old);
+    const statesRoom = (lines.includes(other[0]![1]) || ownHeading) && !lines.includes(prior[0]![1]);
+    if (statesRoom && event.timeStatus === "confirmed" && alignedRoomStarts(event.time, published.time) &&
       lines.some(line => title(line).startsWith(next))) group.push(event);
   }
   if (!group.some(event => event._id === target._id) ||

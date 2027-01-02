@@ -44,7 +44,8 @@ export function isSensibleEventTitleForApproval(options: {
     return false;
   }
   if (
-    BROKEN_SENTENCE_PREFIX.test(title) ||
+    (BROKEN_SENTENCE_PREFIX.test(title) &&
+      !/^A (?:[A-Z][a-zA-Z'-]+ ){1,6}[A-Z][a-zA-Z'-]+$/u.test(title)) ||
     BROKEN_SERBIAN_CONTINUATION.test(title) ||
     GENERIC_ONLY_TITLE.test(title)
   ) {

@@ -20,7 +20,7 @@ const rescheduling = /\b(?:postponed|rescheduled|relocated|moved to (?:another|a
 const genericChange = /^(?:(?:the )?(?:event|show|concert|koncert|nastup|dogadjaj) (?:(?:has been|is|je) )?)?(?:postponed|rescheduled|relocated|odlozen[aoie]?|odlaze se|odlazemo|pomeren[aoie]?|premesten[aoie]?|promena (?:termina|lokacije))\b/u;
 const globalNotice = /\b(?:all (?:events|shows|concerts|performances)|svi (?:dogadjaji|koncerti|nastupi)|sve (?:predstave|svirke))\b/u;
 const genericNotice = /^(?:(?:the )?(?:event|show|concert|koncert|nastup|dogadjaj) (?:(?:has been|is|je) )?)?(?:cancelled|canceled|otkazan[aoie]?|otkazujemo|otkazuje se|otkazuju se)(?:$| (?:due to|zbog|until|do)\b)|\bcancell?ed the (?:event|show|concert)\b/u;
-const localCity = /\b(?:belgrade|beograd[au]?|belgrad[aeu]?)\b/u;
+const localCity = /\b(?:belgrade|beograd[au]?|belgrad[aeu]?|zemun[au]?)\b/u;
 const localCountry = /^(?:rs|srb|serbia|srbija|srbiji)$/u;
 
 function isNotice(text: string, pattern: RegExp): boolean {

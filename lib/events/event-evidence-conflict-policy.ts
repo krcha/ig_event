@@ -1,5 +1,6 @@
 import { normalizeEventTime } from "./event-time.ts";
 import { programmeDates } from "./programme-notice.ts";
+import { preciseReadingMatches } from "./precise-conflict.ts";
 
 export type EventEvidenceSourceConflict = {
   field: string;
@@ -9,6 +10,11 @@ export type EventEvidenceSourceConflict = {
 };
 
 export type EventEvidenceConflictContext = {
+  carouselProgrammeDay?: string;
+  preciseRule?: string;
+  rawPosterTitle?: string;
+  pairedRoomCaption?: string;
+  twoPosterSlides?: boolean;
   artists: string[];
   selectedTime?: string;
   timeEvidenceVerified?: boolean;
@@ -762,6 +768,11 @@ export function eventEvidenceConflictIsBenign(
   conflict: EventEvidenceSourceConflict,
   context: EventEvidenceConflictContext,
 ): boolean {
+  if (preciseReadingMatches(context, conflict)) return true;
+  if (conflict.field === "date" && context.carouselProgrammeDay &&
+      context.carouselProgrammeDay === context.resolvedDate && context.sourceAccountRole === "venue" &&
+      context.dateEvidenceVerified && context.timeEvidenceVerified && context.venueEvidenceVerified &&
+      context.identityEvidenceVerified && context.singleOccurrenceSource) return true;
   if (conflict.field === "date") return dateConflictIsBenign(conflict, context) || otherPrintedDay(conflict, context);
   if (conflict.field === "time") {
     return timesAreCompatible(conflict.poster_value, conflict.caption_value) || doorsAndPerformanceTimesAreSeparate(conflict, context) ||

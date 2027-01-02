@@ -19,8 +19,8 @@ import { getNonExpiringPublicEventImageUrl } from "@/lib/images/public-event-ima
 import type {
   EventDateEvidenceSource,
   EventTimeEvidenceKind,
-  EventVariant,
 } from "@/lib/pipeline/ingestion/contracts";
+import type { TourVariant } from "@/lib/pipeline/ingestion/tour-schedule";
 import { buildExtractionScorecard, buildSkippedExtractionScorecard } from "@/lib/pipeline/ingestion/extraction-scorecard";
 import type { getEventDateFilterContext } from "@/lib/pipeline/ingestion/parsing-date";
 import { evaluateCoreEventSourceGrounding, getNonEventAutoApprovalBlockers } from "@/lib/pipeline/ingestion/parsing-source-evidence";
@@ -35,7 +35,7 @@ import type { InstagramScrapedPost } from "@/lib/scraper/instagram-scraper";
 
 type FinalizeStructuredFactVariantsInput = {
   allowMissingImageForModeration: boolean;
-  carouselSource?: { post: InstagramScrapedPost; rowCount: number };
+  carouselSource?: { post: InstagramScrapedPost; rowCount: number; verifiedDay?: string };
   candidateDates: readonly string[];
   canonicalVenueEvidenceSource: "evidence_handle" | "evidence_name" | null;
   confidence: number | null;
@@ -45,8 +45,9 @@ type FinalizeStructuredFactVariantsInput = {
   description: string;
   effectiveVenueSource: string | null;
   eventDateFilter: ReturnType<typeof getEventDateFilterContext>;
+  tourDateFilter?: ReturnType<typeof getEventDateFilterContext>;
   eventType: string;
-  eventVariants: readonly EventVariant[];
+  eventVariants: readonly TourVariant[];
   extracted: ExtractedEventData;
   extractionMode: "poster" | "caption_only";
   independentPostTextEvidence: string;
@@ -79,6 +80,7 @@ export function finalizeStructuredFactVariants({
   description,
   effectiveVenueSource,
   eventDateFilter,
+  tourDateFilter,
   eventType,
   eventVariants,
   extracted,
@@ -115,6 +117,7 @@ export function finalizeStructuredFactVariants({
 
   for (const [index, variant] of eventVariants.entries()) {
     const date = variant.dateNormalization.isoDate;
+    const tour = variant.tourStop;
     const variantRawVenue =
       normalizeString(variant.venueEvidenceValue) || rawModelVenue;
     const variantRawVenueMatchesConfiguredLocation = Boolean(
@@ -231,7 +234,7 @@ export function finalizeStructuredFactVariants({
         ? [calendarContext, ...carouselMonthHeadings].filter(Boolean).join("\n") : calendarContext,
       allowBareDayWithMonthHeading: carouselMonthHeadings.length > 0,
     });
-    const identityEvidenceVerified = (variant.cityBranch?.quotedTitle === variant.title && !variant.titleUsedFallback &&
+    const identityEvidenceVerified = Boolean(tour) || (variant.cityBranch?.quotedTitle === variant.title && !variant.titleUsedFallback &&
       !variant.artists.length) || isVerifiedEventIdentityEvidence({
       extracted,
       resolvedDate: date,
@@ -247,7 +250,7 @@ export function finalizeStructuredFactVariants({
       lineupSourceEvidence: variant.lineupSourceEvidence,
       lineupTimingMode: variant.lineupScheduleTimingMode,
     });
-    const venueEvidenceVerified = isVerifiedEventVenueEvidence({
+    const venueEvidenceVerified = Boolean(tour) || isVerifiedEventVenueEvidence({
       venue: variant.venue,
       rawEvidenceValue: variant.venueEvidenceValue,
       extracted,
@@ -305,6 +308,7 @@ export function finalizeStructuredFactVariants({
         carouselTextEvidence: carouselDateRow.text_evidence,
       } : {}),
     }, extracted);
+    if (carouselDateRow && carouselSource?.verifiedDay === date) sourceConflictContext.carouselProgrammeDay = date;
     const sourceConflictPartition = partitionEventEvidenceSourceConflicts(
       extracted.source_conflicts,
       sourceConflictContext,
@@ -348,9 +352,9 @@ export function finalizeStructuredFactVariants({
       title: variant.title,
       date,
       venue: variant.venue,
-      city: variant.cityBranch?.city ? cities[variant.cityBranch.city].sr : extracted.city,
-      country: extracted.country,
-      configuredVenueLocation,
+      city: tour ? tour.city : variant.cityBranch?.city ? cities[variant.cityBranch.city].sr : extracted.city,
+      country: tour ? cities[tour.cityKey].country : extracted.country,
+      configuredVenueLocation: tour ? variant.tourLocation ?? "" : configuredVenueLocation,
       singleOccurrence: exactSingleOccurrenceSource && (carouselSource?.rowCount ?? 1) === 1,
       posterQuotes,
     });
@@ -422,9 +426,13 @@ export function finalizeStructuredFactVariants({
         autoApprovalBlockers,
       }),
     );
+    const tourFilter = tour && structuredEvidenceVerified ? tourDateFilter : undefined;
     const normalizedFields: Record<string, unknown> = {
       ...normalizedFieldsCommon,
       ...(variant.cityBranch?.city ? { city: cities[variant.cityBranch.city].sr } : {}),
+      ...(tour ? { tourStop: tour, city: cities[tour.cityKey].sr, country: cities[tour.cityKey].country,
+        canonicalVenueLocation: variant.tourLocation ?? null } : {}),
+      ...(tourFilter ? { filterMaxDaysAhead: tourFilter.maxDaysAhead, filterDateMaxFuture: tourFilter.maxFutureIsoDate } : {}),
       sourceConflictResolutionVersion: 1,
       materialSourceConflicts: sourceConflictPartition.material,
       materialSourceConflictCount: sourceConflictPartition.material.length,
@@ -599,7 +607,7 @@ export function finalizeStructuredFactVariants({
       });
       continue;
     }
-    if (date > eventDateFilter.maxFutureIsoDate) {
+    if (date > (tourFilter ?? eventDateFilter).maxFutureIsoDate) {
       structuredResults.push({
         kind: "skip",
         reason: "far_future",

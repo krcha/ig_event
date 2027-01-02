@@ -2,6 +2,7 @@ import { toSearchableText } from "../../lib/domain/venues/normalization";
 import { programmeWithdrawnOrMoved } from "../../lib/domain/venues/shared-caption-venue";
 import type { Doc } from "../_generated/dataModel";
 import { parseStructuredFactsJson } from "../../lib/domain/occurrences/facts";
+import { reviewedTourPendingRows } from "./reviewedTourProof";
 
 type Occurrence = Doc<"sourceOccurrences">;
 
@@ -108,6 +109,7 @@ export function hasIndependentScheduleOccurrence(
   if (!event.venueId || !outstanding.length || attached.some(row => row.state !== "satisfied" ||
       row.venueResolutionStatus !== "resolved" || row.venueId !== event.venueId ||
       row.occurrenceDateKey !== event.date || row.canonicalEventId !== event._id)) return false;
+  if (attached.length === 2 && outstanding.length === 2 && reviewedTourPendingRows(event, attached, outstanding)) return true;
   const primary = attached.filter(row => row.sourceOccurrenceKey === event.sourceOccurrenceKey &&
     row.canonicalSourceUrl === (event.canonicalSourceUrl ?? event.instagramPostUrl));
   if (primary.length !== 1) return false;

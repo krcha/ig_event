@@ -11,6 +11,8 @@ const locatives: Partial<Record<CityKey, string>> = {
   belgrade: "Beogradu", "novi-sad": "Novom Sadu", nis: "Nišu", kragujevac: "Kragujevcu",
   krusevac: "Kruševcu", arandjelovac: "Aranđelovcu", sombor: "Somboru", cacak: "Čačku",
   palic: "Paliću", sopot: "Sopotu", obrenovac: "Obrenovcu", pancevo: "Pančevu",
+  uzice: "Užicu", valjevo: "Valjevu", zrenjanin: "Zrenjaninu", pozarevac: "Požarevcu",
+  vranje: "Vranju", vrsac: "Vršcu", "velika-gorica": "Velikoj Gorici",
   sarajevo: "Sarajevu", sofia: "Sofiji", zagreb: "Zagrebu", paris: "Parizu",
 };
 const names = new Map(cityKeys.flatMap(key =>

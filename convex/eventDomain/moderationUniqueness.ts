@@ -1,3 +1,5 @@
+import { programmeReference, separateProgrammes, doubleSession } from "../../lib/events/programme-context";
+import { isUpdatedBill } from "../../lib/events/reviewed-calendar-date";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { isHumanApprovalIneligibleError } from "../../lib/domain/moderation/index";
@@ -464,6 +466,18 @@ export async function buildPendingModerationUniquenessReview(
         prepared.candidate,
         prepare(other).candidate,
       );
+      if (options.automaticRepresentatives && (relation === "proven_duplicate" || relation === "ambiguous")) {
+        if (other.reviewedDuplicateOf === event._id && other.publicationState === "hidden" &&
+          other.venueId === event.venueId && other.date === event.date && other.timeStatus === "unknown" &&
+          (cohort.pending.some(late => doubleSession(event, late)) || isUpdatedBill(event, other))) continue;
+        if (other.reviewedDuplicateOf && cohort.approved.some(x => x._id === other.reviewedDuplicateOf &&
+          x.publicationState === "publishable" && x.date === other.date && x.venueId === other.venueId)) continue;
+        if (other.status === "pending" && !hasPreservedReview(other) &&
+            programmeReference(other, event)) continue;
+        if (relation === "ambiguous" && separateProgrammes(event, other)) continue;
+        if (other.status === "pending" && !hasPreservedReview(other) && doubleSession(event, other)) continue;
+        if (other.status === "approved" && doubleSession(other, event)) continue;
+      }
       if (relation === "proven_duplicate") duplicateIds.push(other._id);
       if (relation === "ambiguous" && !distinctStageProgrammes(event, other)) ambiguousIds.push(other._id);
     }

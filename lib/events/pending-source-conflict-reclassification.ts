@@ -5,6 +5,8 @@ import {
   type EventEvidenceSourceConflict,
 } from "./event-evidence-conflict-policy.ts";
 import { HUMAN_REVIEW_REQUIRED_REASON } from "../domain/moderation/policy.ts";
+import { carouselProgrammeDays } from "./carousel-calendar.ts";
+import { reviewedScreeningDay } from "./reviewed-calendar-date.ts";
 
 export type PendingConflictEvent = {
   artists: string[];
@@ -80,12 +82,17 @@ function readBoundCarouselConflictRow(
   if (typeof index !== "number" || !Number.isSafeInteger(index) || index < 0 || index >= 64) return null;
   const row = asRecord(raw.schedule_entries[index]);
   const date = asRecord(row?.date_evidence);
+  const correction = asRecord(fields.preciseConflict);
+  const detail = correction?.rule === "dated_detail_slide" && date?.source === "poster" &&
+    date?.exact_text === correction.previousDateQuote && typeof date?.exact_text === "string" &&
+    fields.dateEvidenceSource === "caption" && fields.dateEvidenceText === correction.dateQuote;
   if (!row || !date || typeof row.source_text !== "string" || !row.source_text.trim() ||
       row.source_text !== fields.carouselSourceText ||
       !sameStoredArray(row.source_slide_indexes, fields.carouselSourceSlideIndexes) ||
       !sameStoredArray(row.poster_evidence, fields.carouselPosterEvidence) ||
       !sameStoredArray(row.text_evidence, fields.carouselTextEvidence) ||
-      (date.resolved_date ? date.resolved_date !== event.date : date.exact_text !== fields.dateEvidenceText)) return null;
+      (date.resolved_date ? date.resolved_date !== event.date && !reviewedScreeningDay(event.date, fields, raw, row, date)
+        : date.exact_text !== fields.dateEvidenceText && !detail)) return null;
   return row;
 }
 
@@ -292,6 +299,15 @@ export function buildPendingSourceConflictContext(
       }
   }
   const role = fields.sourceAccountRole;
+  const repair = asRecord(fields.preciseConflict);
+  const posterTitles = asRecord(asRecord(raw.field_confirmation)?.title)?.evidence_snippets;
+  const posterTitle = Array.isArray(posterTitles) && posterTitles.length === 1 &&
+    posterTitles[0]?.source === "poster" && typeof posterTitles[0].text === "string" ? posterTitles[0].text : undefined;
+  const slides = carouselRow?.poster_evidence;
+  const twoPosterSlides = Array.isArray(slides) && slides.length === 2 &&
+    slides.every(slide => Number.isSafeInteger(slide?.slide_index) && slide.slide_index >= 0 &&
+      Array.isArray(carouselRow?.source_slide_indexes) && carouselRow.source_slide_indexes.includes(slide.slide_index)) &&
+    slides[0].slide_index !== slides[1].slide_index;
   const supplement = fields.focusedSourceConflictReview;
   if (supplement && typeof supplement === "object" && !Array.isArray(supplement)) {
     const marker = supplement as Record<string, unknown>;
@@ -300,7 +316,17 @@ export function buildPendingSourceConflictContext(
       for (const value of marker.posterTexts) if (value && typeof value === "object" && !Array.isArray(value)) add((value as Record<string, unknown>).text);
     }
   }
+  const calendarIndex = fields.carouselProgrammeDay === date && Array.isArray(fields.carouselSourceRowIndexes)
+    ? fields.carouselSourceRowIndexes[0] : undefined;
+  const carouselProgrammeDay = typeof calendarIndex === "number" && carouselRow && carouselRow.time === time &&
+    carouselRow.title === title && carouselRow.venue === venue && sameStoredArray(carouselRow.artists, event.artists) &&
+    fields.extractionMode === "poster" && typeof event.sourcePostedAt === "string"
+    ? carouselProgrammeDays(raw, sourceCaption, event.sourcePostedAt)?.[calendarIndex] : undefined;
   return {
+    carouselProgrammeDay,
+    preciseRule: repair?.version === 1 && typeof repair.rule === "string" ? repair.rule : undefined,
+    pairedRoomCaption: repair?.version === 1 && typeof repair.roomCaption === "string" ? repair.roomCaption : undefined,
+    rawPosterTitle: posterTitle, twoPosterSlides,
     artists: Array.isArray(event.artists) ? event.artists.filter((value): value is string => typeof value === "string") : [],
     dateEvidenceVerified: fields.dateEvidenceVerified === true, identityEvidenceVerified: fields.identityEvidenceVerified === true,
     resolvedDate: date, selectedTitle: title, selectedVenue: venue, selectedTime: time,

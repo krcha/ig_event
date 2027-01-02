@@ -1,4 +1,8 @@
+import "./qa-reviewed-tour-locations.mjs";
+import "./qa-programme-context.mjs";
 import assert from "node:assert/strict";
+import "./qa-precise-conflict.mjs";
+import "./qa-schedule-venue-repair.mjs";
 import { buildInstagramSourceOccurrenceFingerprint } from "../lib/domain/occurrences/source-fingerprint.ts";
 import { namedProgrammeSpace, organisationOnlyVenue, programmeHeadingOnly, CHERI, PROSLOST } from "../lib/domain/venues/programme-space.ts";
 import { programmeHeadingCorrection } from "../convex/internal/automaticUniqueVenueEvidence.ts";

@@ -21,6 +21,7 @@ import type { StructuredFactExtractionResult } from "@/lib/pipeline/ingestion/st
 import { prepareStructuredFactsForPersistence } from "@/lib/pipeline/ingestion/structured-fact-persistence";
 import { finalizeStructuredFactVariants } from "@/lib/pipeline/ingestion/structured-fact-finalization";
 import { buildStructuredFactVariants } from "@/lib/pipeline/ingestion/structured-fact-variants";
+import { bindTourVariants } from "@/lib/pipeline/ingestion/tour-schedule";
 import { produceCarouselStructuredFacts } from "@/lib/pipeline/ingestion/carousel-structured-facts";
 export { CAPTION_ONLY_VIDEO_AUTO_APPROVE_MIN_CONFIDENCE } from "@/lib/pipeline/ingestion/structured-fact-policy";
 
@@ -141,11 +142,11 @@ export function produceStructuredFactsForInsert(
   if (extracted._carouselContractVersion === "carousel_evidence_v1") {
     const options = args[6] ?? {};
     const rawExtractionJson = options.rawExtractionJson ?? JSON.stringify(extracted);
-    return produceCarouselStructuredFacts({ post, extracted, prepare: (scopedPost, scopedExtracted, scopedImageUrl) =>
+    return produceCarouselStructuredFacts({ post, extracted, prepare: (scopedPost, scopedExtracted, scopedImageUrl, verifiedDay) =>
       produceStructuredFactsForScope(scopedPost, scopedExtracted, scopedImageUrl,
         args[3], args[4], args[5], { ...options, rawExtractionJson,
           programmeCaptionForVenueConflict: post.caption,
-          carouselSource: { post, rowCount: extracted.schedule_entries.length } }) });
+          carouselSource: { post, rowCount: extracted.schedule_entries.length, verifiedDay } }) });
   }
   return produceStructuredFactsForScope(...args);
 }
@@ -165,7 +166,7 @@ function produceStructuredFactsForScope(
     canonicalVenueLocationsByHandle?: Record<string, string>;
     venueResolverSnapshot?: IngestionVenueResolverSnapshotInput;
     rawExtractionJson?: string;
-    carouselSource?: { post: InstagramScrapedPost; rowCount: number };
+    carouselSource?: { post: InstagramScrapedPost; rowCount: number; verifiedDay?: string };
     programmeCaptionForVenueConflict?: string | null;
   } = {},
 ): StructuredFactExtractionResult[] {
@@ -173,8 +174,19 @@ function produceStructuredFactsForScope(
   const usesStructuredEvidence = extractionContractVersion === "event_evidence_v2";
   const nonEventReason = normalizeString(extracted.non_event_reason);
   const caption = options.programmeCaptionForVenueConflict ?? post.caption ?? "";
-  const recap = extracted.is_event && (options.carouselSource?.rowCount ?? extracted.schedule_entries?.length ?? 0) <= 1 &&
-    retrospectiveOnly(caption) && programmeDates(caption, 2000).size <= 1;
+  // A recap saying "see you over the next four days" is not four
+  // separate performances. Preserve any independently dated row or poster.
+  const schedule = extracted.schedule_entries;
+  const repeatRecap = !options.carouselSource && Array.isArray(schedule) && schedule.length > 1 &&
+    schedule.every(r => r?.date_evidence?.source === "caption" && r.date_evidence.is_relative &&
+      !!r.date_evidence.exact_text && r.date_evidence.exact_text === schedule[0].date_evidence.exact_text &&
+      r.source_text === schedule[0].source_text && r.title === schedule[0].title &&
+      !r.time && !r.artists?.length && !r.poster_evidence?.length) &&
+    /\b(?:otvorio je|otvorila je|pocetak festa|bilo nam je|recap|opening night was)\b/.test(toSearchableText(caption)) &&
+    /\b(?:naredn\w*|sledec\w*|next) \d+ (?:dan\w*|days)\b/.test(toSearchableText(schedule[0].date_evidence.exact_text)) &&
+    programmeDates(caption, 2000).size === 0;
+  const recap = extracted.is_event && (repeatRecap || ((options.carouselSource?.rowCount ?? schedule?.length ?? 0) <= 1 &&
+    retrospectiveOnly(caption) && programmeDates(caption, 2000).size <= 1));
   if (!extracted.is_event || recap) {
     const normalizedFields: Record<string, unknown> = {
       extractionContractVersion,
@@ -354,7 +366,10 @@ function produceStructuredFactsForScope(
         eventType,
         normalizedVenue,
       );
-  if (malformedCombinedSchedule) {
+  // An unresolved carousel date cannot turn a single performance into
+  // daily sessions across every day of a shared festival range.
+  if (malformedCombinedSchedule || (options.carouselSource && !rawExtractedDate &&
+      candidateDates.length > 1 && extracted.source_conflicts.some(conflict => conflict.field === "date"))) {
     candidateDates = [];
   }
   const usesSplitEventCandidates = splitEventCandidates.length > 0;
@@ -703,6 +718,7 @@ function produceStructuredFactsForScope(
       venueNormalization,
     });
 
+  const boundVariants = bindTourVariants(eventVariants, post, extracted, ingestionVenueResolver, options);
   return finalizeStructuredFactVariants({
     allowMissingImageForModeration,
     carouselSource: options.carouselSource,
@@ -715,8 +731,10 @@ function produceStructuredFactsForScope(
     description,
     effectiveVenueSource,
     eventDateFilter,
+    tourDateFilter: boundVariants.some(variant => variant.tourStop)
+      ? getEventDateFilterContext(options.eventDateFilterNow, 365) : undefined,
     eventType,
-    eventVariants,
+    eventVariants: boundVariants,
     extracted,
     extractionMode,
     independentPostTextEvidence,

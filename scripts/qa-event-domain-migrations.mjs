@@ -25,6 +25,7 @@ import {
   REVIEWED_OFFICIAL_VENUE_DIRECTORY_ADDITIONS_KEY,
   VENUE_COMPATIBILITY_SEED_AUDIT_KEY,
 } from "../convex/internal/migrations/eventDomain.ts";
+import { addReviewedRegionalProgrammeVenues } from "../convex/internal/migrations/reviewedOfficialVenueDirectoryAdditions.ts";
 import { buildEventOccurrenceIndexPatch } from "../convex/sourceOccurrences.ts";
 import { parseCanonicalEventPayload } from "../lib/domain/occurrences/canonical-event-payload.ts";
 import { serializeStructuredFacts } from "../lib/domain/occurrences/facts.ts";
@@ -1121,6 +1122,46 @@ function makeCanonicalPayloadMigrationState() {
   const blocked = await addReviewedNovemberProgrammeVenues._handler(
     { db: collision.db }, { cursor: null, dryRun: false, limit: 3 },
   );
+  assert.ok(blocked.mismatchCount > 0);
+  assert.equal(collision.tables.venues.size, 1);
+  assert.equal(collision.tables.venueAuditLog.size, 0);
+}
+
+{
+  const state = makeDb();
+  const add = (dryRun) => addReviewedRegionalProgrammeVenues._handler({ db: state.db }, { dryRun });
+  const preview = await add(true);
+  assert.equal(preview.mismatchCount, 0);
+  assert.equal(state.tables.venues.size, 0);
+  assert.equal((await add(false)).updatedCount, preview.updatedCount);
+  assert.equal((await add(true)).unchangedCount, preview.scannedCount);
+  const venues = [...state.tables.venues.values()];
+  const snapshot = buildConvexVenueSnapshot(venues, [...state.tables.venueIdentities.values()]);
+  const venue = (value) => resolveVenueFromSnapshot(snapshot, value).venueFields;
+  const name = (value) => state.tables.venues.get(venue(value).venueId)?.name;
+  assert.equal(name("@mochvara"), "Močvara");
+  assert.equal(venue("Klub Močvara").venueId, venue("@mochvara").venueId);
+  assert.equal(name("@club.pave.sofia"), "Club Pave");
+  assert.notEqual(venue("@club.pave.sofia").venueId, venue("@mochvara").venueId);
+  assert.equal(name("SKC Novi Sad"), "SKCNS");
+  assert.equal(venue("Fabrika").venueId, undefined);
+  assert.equal(venue("SKCNS Fabrika").venueId, undefined);
+  assert.equal(name("Dvorana Apolo"), "Dvorana Apolo");
+  assert.equal(venue("Dvorana Apolo").venueInstagramHandle, undefined);
+  assert.equal(venue("@domomladinepancevo").venueId, undefined);
+  assert.equal(venue("@changeover.festival").venueId, undefined);
+  assert.equal(venue("Centar za kulturu").venueId, undefined);
+  assert.equal(name("CZK Valjevo"), "Centar za kulturu Valjevo");
+  assert.equal(name("CK Požarevac"), "Centar za kulturu Požarevac");
+  assert.equal(venues.every(v => !v.scrapeActive && v.latitude > 42 && v.latitude < 46 &&
+    v.longitude > 15 && v.longitude < 24), true);
+  assert.equal(state.tables.venueAuditLog.size, venues.length);
+  assert.ok([...state.tables.venueAuditLog.values()].every(row => row.note.includes("Map reference https://")));
+  const changed = state.tables.venues.get(venue("@mochvara").venueId);
+  changed.latitude += 1;
+  assert.ok((await add(true)).mismatchCount > 0);
+  const collision = makeDb({ venues: [{ _id: "other", name: "Other", aliases: ["Klub Močvara"], instagramHandle: "" }] });
+  const blocked = await addReviewedRegionalProgrammeVenues._handler({ db: collision.db }, { dryRun: false });
   assert.ok(blocked.mismatchCount > 0);
   assert.equal(collision.tables.venues.size, 1);
   assert.equal(collision.tables.venueAuditLog.size, 0);

@@ -1,3 +1,4 @@
+import { withVenueReadScope } from "../venueResolver";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { programmeNotice, retrospectiveOnly } from "../../lib/events/programme-notice";
@@ -109,6 +110,7 @@ export async function evaluateAutomaticUniqueApproval(
   ctx: QueryCtx | MutationCtx, event: Doc<"events">,
   options: { asOfMs?: number; prebuiltReview?: PendingModerationUniquenessBuild } = {},
 ): Promise<AutomaticUniqueApprovalPreflight> {
+  ctx = withVenueReadScope(ctx);
   const asOfMs = options.asOfMs ?? Date.now();
   if (event.reviewedAt !== undefined || event.reviewedBy !== undefined) return evaluateWithReview(ctx, event, asOfMs);
   let review = options.prebuiltReview;

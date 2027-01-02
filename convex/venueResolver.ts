@@ -189,7 +189,30 @@ function excludePromoterVenueIdentities(
   };
 }
 
+// Only opt in during a read-only phase of one transaction. Never share
+// directory state across invocations or across changes to venue identities.
+const resolutionScope = Symbol("venue read scope");
+type ResolverScope = {
+  [resolutionScope]?: Map<boolean, Promise<BoundedPublicVenueResolverRows>>;
+};
+export function withVenueReadScope<T extends QueryCtx | MutationCtx>(ctx: T): T {
+  return { ...ctx, [resolutionScope]: new Map() };
+}
+
 export async function loadBoundedPublicVenueResolverRows(
+  ctx: QueryCtx | MutationCtx,
+  options: { includePending?: boolean } = {},
+): Promise<BoundedPublicVenueResolverRows> {
+  const cache = (ctx as ResolverScope)[resolutionScope];
+  const key = !!options.includePending;
+  const hit = cache?.get(key);
+  if (hit) return hit;
+  const read = readBoundedPublicVenueResolverRows(ctx, options);
+  cache?.set(key, read);
+  return read;
+}
+
+async function readBoundedPublicVenueResolverRows(
   ctx: QueryCtx | MutationCtx,
   options: { includePending?: boolean } = {},
 ): Promise<BoundedPublicVenueResolverRows> {

@@ -42,6 +42,10 @@ for (const [address, slug] of [
   ["Ulica grada Vukovara 68, Zagreb, Hrvatska", "zagreb"], ["Test 2, Сомбор", "sombor"],
   ["Cara Dušana 2V, Aranđelovac", "arandjelovac"], ["Test 2, 18000 Niš", "nis"],
   ["Karađorđeva 7, 32000 Čačak, Srbija", "cacak"], ["Test bb, Palić", "palic"],
+  ["Panonska 53-55, Vršac", "vrsac"], ["Bulevar patrijarha Pavla 1, Врање", "vranje"],
+  ["Trg Svetog Save 11, Užice", "uzice"], ["Čika Ljubina 5, Valjevo", "valjevo"],
+  ["Narodne omladine 1, Зрењанин", "zrenjanin"], ["Jovana Šerbanovića 1, Pozarevac", "pozarevac"],
+  ["Ulica kralja Stjepana Tomaševića 21, 10410 Velika Gorica, Hrvatska", "velika-gorica"],
 ]) {
   assert.equal(resolveEventCity({ venueLocation: address, venueLatitude: 44.81, venueLongitude: 20.46 }), slug);
   assert.equal(citySelection(slug), slug);

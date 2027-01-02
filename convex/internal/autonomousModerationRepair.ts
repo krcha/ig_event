@@ -69,6 +69,25 @@ export async function attemptAutomaticPendingRepair(
       id: Id<"events">; expectedUpdatedAt: number;
     }>("internal/programmeSync:reconcile"), { id: event._id, expectedUpdatedAt: event.updatedAt });
   }
+  // Row resolution may need a second cohort read. Keep it out of the
+  // batch transaction. Each job re-reads the immutable source and version,
+  // so the first successful fix invalidates all other jobs for that row.
+  if (!repaired && event.status === "pending" && event.instagramPostId && event.sourceOccurrenceKey &&
+      event.reviewedAt === undefined && event.reviewedBy === undefined && !event.moderationNote &&
+      diagnostic.expectedUpdatedAt === event.updatedAt && !event.reviewedDuplicateOf) {
+    const schedule = async (path: string, delay: number) => ctx.scheduler?.runAfter(delay,
+      makeFunctionReference<"mutation", { id: Id<"events">; expectedUpdatedAt: number }>(path),
+      { id: event._id, expectedUpdatedAt: event.updatedAt });
+    const conflict = diagnostic.repairCategory === "source_conflict_review";
+    if (conflict) await schedule("internal/preciseConflict:apply", 100);
+    if (conflict || diagnostic.repairCategory === "certified_venue_rebind" ||
+        diagnostic.holdReason === "persisted_source_policy_failed")
+      await schedule("internal/scheduleVenueRepair:apply", 250);
+    if (!conflict && ["duplicate_same_occurrence", "ambiguous_same_date_occurrence", "ineligible_source_policy",
+      "source_proof_incomplete", "persisted_source_policy_failed", "venue_identity_requires_rebind",
+      "structured_source_attestation_invalid", "automatic_source_attestation_invalid"].includes(diagnostic.holdReason))
+      await schedule("internal/programmeDecisions:apply", 500);
+  }
   const value = { eventId: event._id, expectedUpdatedAt: current?.updatedAt ?? event.updatedAt,
     holdReason: diagnostic.holdReason, repairCategory: diagnostic.repairCategory,
     sourcePostId: diagnostic.sourcePostId ?? undefined, sourceRevision: diagnostic.sourceRevision ?? undefined,

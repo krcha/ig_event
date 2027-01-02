@@ -35,6 +35,7 @@ type ReviewedVenueSpec = {
   location: string;
   name: string;
   evidenceUrl?: string;
+  pin?: { latitude: number; longitude: number; source: string };
 };
 
 export const REVIEWED_OFFICIAL_VENUE_DIRECTORY_ADDITIONS = [
@@ -197,6 +198,95 @@ const JANUARY_PROGRAMME_VENUES = [
   },
 ] as const satisfies readonly (ReviewedVenueSpec & { evidenceUrl: string })[];
 
+const TOUR_PROGRAMME_KEY = "reviewed-regional-programme-venues-2027-01-v1";
+// Avoid generic aliases like "Centar za kulturu". Only the physical venue
+// can claim an Instagram identity, never a touring artist or ticket office.
+const TOUR_PROGRAMME_VENUES = [
+  {
+    name: "Močvara", aliases: ["Klub Močvara", "Močvara Zagreb"],
+    instagramHandle: "mochvara", location: "Trnjanska struga 34, Zagreb, Hrvatska",
+    evidenceUrl: "https://mochvara.hr/",
+    pin: { latitude: 45.791, longitude: 15.97622, source: "https://mapcarta.com/N5035774994" },
+  },
+  {
+    name: "Club Pave", aliases: ["Клуб Паве", "Club Pave Sofia"],
+    instagramHandle: "club.pave.sofia", location: "William Gladstone 68, Sofija, Bugarska",
+    evidenceUrl: "https://rockradar.bg/venue/club-pave?lang=en",
+    pin: { latitude: 42.6917327, longitude: 23.3239905, source: "https://www.oink.bg/biz/klub_pave" },
+  },
+  // The campus building is distinct from Fabrika, which has the same operator.
+  {
+    name: "SKCNS", aliases: ["Studentski kulturni centar Novi Sad", "SKC Novi Sad", "SKC NS"],
+    instagramHandle: "skc.ns", location: "Vladimira Perića Valtera 5, Novi Sad",
+    evidenceUrl: "https://skcns.org/contact/",
+    pin: { latitude: 45.24454, longitude: 19.85219, source: "https://mapcarta.com/W222832766" },
+  },
+  // Dom omladine Pančevo also runs other rooms. Leave its account unassigned.
+  {
+    name: "Dvorana Apolo", aliases: ["Dvorana Apolo Pančevo", "Apolo Pančevo"],
+    instagramHandle: "", location: "Maksima Gorkog 6, Pančevo",
+    evidenceUrl: "https://domomladinepancevo.rs/?page_id=6021",
+    pin: { latitude: 44.868994, longitude: 20.643534, source: "https://www.planplus.rs/dvorana-apolo/66465" },
+  },
+  {
+    name: "Hotel Izvor", aliases: ["Hotel Izvor Aranđelovac"],
+    instagramHandle: "hotelizvor", location: "Mišarska 2b, Aranđelovac",
+    evidenceUrl: "https://a-hotel-izvor.com/rs/hotel-izvor/kontakt.html",
+    pin: { latitude: 44.3085437, longitude: 20.5497464, source: "https://a-hotel-izvor.com/rs/hotel-izvor/kontakt.html" },
+  },
+  {
+    name: "Kulturni centar Čačak", aliases: ["Kulturni centar „Bora Đorđević” Čačak", "Dom kulture Čačak", "KC Čačak"],
+    instagramHandle: "kulturnicentarcacak", location: "Trg narodnog ustanka 2, Čačak",
+    evidenceUrl: "https://kulturnicentarcacak.org/?page_id=1965",
+    pin: { latitude: 43.892064, longitude: 20.349409, source: "https://www.planplus.rs/dom-kulture-cacak/111" },
+  },
+  {
+    name: "Sportska hala Vranje", aliases: [],
+    instagramHandle: "", location: "Bulevar patrijarha Pavla 1, Vranje",
+    evidenceUrl: "https://www.sportskahalavranje.rs/kontakt/",
+    pin: { latitude: 42.546687, longitude: 21.905612, source: "https://www.planplus.rs/sportska-hala-vranje/25519" },
+  },
+  {
+    name: "Svečana sala Hilston", aliases: ["Svečana sala Hilston Vršac"],
+    instagramHandle: "", location: "Panonska 53-55, Vršac",
+    evidenceUrl: "https://webtrag.rs/sala-za-bankete/vrsac",
+    pin: { latitude: 45.1285296, longitude: 21.3113047, source: "https://restaurantguru.com/Svecana-sala-HILSTON-Vrsac" },
+  },
+  {
+    name: "Srednjoškolski centar Velika Gorica", aliases: ["Srednja strukovna škola Velika Gorica"],
+    instagramHandle: "", location: "Ulica kralja Stjepana Tomaševića 21, Velika Gorica, Hrvatska",
+    evidenceUrl: "https://ss-strukovna-velikagorica.skole.hr/kontakti/",
+    pin: { latitude: 45.71941, longitude: 16.07226, source: "https://mapcarta.com/N1329560913" },
+  },
+  {
+    name: "Gradski kulturni centar Užice", aliases: ["GKC Užice"],
+    instagramHandle: "gkcuzice", location: "Trg Svetog Save 11, Užice",
+    evidenceUrl: "https://uzice.rs/javne_sluzbe/gradski-kulturni-centar/",
+    pin: { latitude: 43.85647, longitude: 19.84354, source: "https://mapcarta.com/W196929881" },
+  },
+  {
+    name: "Centar za kulturu Valjevo", aliases: ["CZK Valjevo"],
+    instagramHandle: "", location: "Čika Ljubina 5, Valjevo",
+    evidenceUrl: "https://czk.rs/kontakt/",
+    pin: { latitude: 44.269298, longitude: 19.887207, source: "https://www.planplus.rs/centar-za-kulturu-valjevo/9867" },
+  },
+  {
+    name: "Kulturni centar Zrenjanina", aliases: ["Kulturni centar Zrenjanin", "KC Zrenjanin"],
+    instagramHandle: "kulturnicentarzr", location: "Narodne omladine 1, Zrenjanin",
+    evidenceUrl: "https://kczr.org/kontakt/",
+    pin: { latitude: 45.378315, longitude: 20.389778, source: "https://www.planplus.rs/kulturni-centar-zrenjanina/13589" },
+  },
+  {
+    name: "Centar za kulturu Požarevac", aliases: ["CZK Požarevac", "CK Požarevac"],
+    instagramHandle: "kulturapozarevac", location: "Jovana Šerbanovića 1, Požarevac",
+    evidenceUrl: "https://czkpo.rs/",
+    pin: { latitude: 44.61905, longitude: 21.187624, source: "https://www.planplus.rs/centar-za-kulturu-pozarevac/16120" },
+  },
+] as const satisfies readonly (ReviewedVenueSpec & {
+  pin: NonNullable<ReviewedVenueSpec["pin"]>;
+  evidenceUrl: string;
+})[];
+
 type DirectoryReview = { key: string; specs: readonly ReviewedVenueSpec[] };
 const originalReview: DirectoryReview = {
   key: REVIEWED_OFFICIAL_VENUE_DIRECTORY_ADDITIONS_KEY,
@@ -204,6 +294,9 @@ const originalReview: DirectoryReview = {
 };
 
 function auditNote(spec: ReviewedVenueSpec, actor: string): string {
+  if (actor === TOUR_PROGRAMME_KEY && spec.pin) {
+    return `Reviewed venue address ${spec.evidenceUrl}. Map reference ${spec.pin.source}. Instagram ingestion remains disabled.`;
+  }
   if (actor === BRANCH_KEY) return "Branch and city confirmed. No street or map pin inferred. " + spec.evidenceUrl;
   if (actor === JANUARY_PROGRAMME_KEY) {
     return `Source-verified physical venue address. Instagram ingestion remains disabled. Source: ${spec.evidenceUrl}`;
@@ -239,6 +332,7 @@ function expectedVenueRecord(spec: ReviewedVenueSpec) {
     instagramHandle: handle,
     location: spec.location,
     name: spec.name,
+    ...(spec.pin ? { latitude: spec.pin.latitude, longitude: spec.pin.longitude } : {}),
     ...(handle ? { normalizedInstagramHandle: handle } : {}),
     publicStatus: "published" as const,
     scrapeActive: false,
@@ -260,6 +354,7 @@ function exactVenueRecord(
     venue.instagramHandle === expected.instagramHandle &&
     venue.normalizedInstagramHandle === expected.normalizedInstagramHandle &&
     venue.location === expected.location &&
+    (!spec.pin || (venue.latitude === spec.pin.latitude && venue.longitude === spec.pin.longitude)) &&
     venue.publicStatus === expected.publicStatus &&
     venue.scrapeActive === expected.scrapeActive &&
     JSON.stringify(venue.aliases ?? []) === JSON.stringify(expected.aliases)
@@ -632,6 +727,15 @@ export const addReviewedJanuaryProgrammeVenues = internalMutation({
   handler: (ctx, args) => applyDirectoryReview(ctx, args, {
     key: JANUARY_PROGRAMME_KEY,
     specs: JANUARY_PROGRAMME_VENUES,
+  }),
+});
+
+export const addReviewedRegionalProgrammeVenues = internalMutation({
+  args: eventDomainMigrationBatchArgs,
+  returns: eventDomainMigrationBatchResult,
+  handler: (ctx, args) => applyDirectoryReview(ctx, args, {
+    key: TOUR_PROGRAMME_KEY,
+    specs: TOUR_PROGRAMME_VENUES,
   }),
 });
 

@@ -62,6 +62,59 @@ function assertApproved(result, count) {
   }))));
 }
 
+// Cover carries last year's date. The complete set of daily slides and the
+// caption agree on this year. Every reading belongs to exactly one day.
+function printedProgramme(change = () => {}) {
+  const images = Array.from({ length: 6 }, (_, slideIndex) => ({ slideIndex,
+    sourceUrl: `https://example.com/readings-${slideIndex}.jpg`, checksumSha256: String(slideIndex + 1).repeat(64) }));
+  const caption = "Од 18. до 22. јануара 2027. године";
+  const source = { ...post(caption), postedAt: "2026-12-29T08:27:43.000Z", imageSlideCount: images.length,
+    imageUrl: images[0].sourceUrl, imageUrls: images.map(image => image.sourceUrl),
+    imageSlides: images.map(image => ({ index: image.slideIndex, imageUrls: [image.sourceUrl] })) };
+  const rows = ["Понедељак", "Уторак", "Среда", "Четвртак", "Петак"].flatMap((weekday, i) =>
+    ["19:00", "19:30", "20:00"].map((time, j) => {
+      const title = `Veče poezije ${["Kiša", "Reka", "Pesak", "Talas", "Nebo"][i]} ${["Prvi", "Drugi", "Treći"][j]}`;
+      const sourceText = `${time} ${title}`;
+      return row({ title, date: "", dateText: `${weekday} ${18 + i}. јануар`, time, sourceText,
+        category: "arts & culture", slide: i + 1, slides: [0, i + 1],
+        posterEvidence: [{ slide_index: i + 1, text: sourceText },
+          ...(i === 0 && j === 0 ? [{ slide_index: 0, text: "18 – 22. јануар 2026" }] : [])],
+        textEvidence: [{ source: "caption", text: caption }],
+        conflicts: [{ field: "date", poster_value: "18–22. јануар 2026",
+          caption_value: "18. до 22. јануара 2027. године", reason: "Conflicting years" }] });
+    }));
+  change(rows);
+  const data = { ...extraction(rows, images, images.length), source_caption: caption,
+    source_url: source.instagramPostUrl, category: "arts & culture" };
+  const raw = JSON.stringify(data);
+  const prepared = prepareEventsForInsert(source, data, source.imageUrl,
+    { qa_carousel_venue: "QA Venue" }, {}, { qa_carousel_venue: "QA Venue" }, {
+      eventDateFilterNow: new Date("2027-01-02T10:00:00Z"), sourceRolesByHandle: { qa_carousel_venue: "venue" },
+      rawExtractionJson: raw,
+    });
+  assert.equal(JSON.stringify(data), raw);
+  return { results: bindSourceOccurrenceMetadata(source, prepared), rows, raw };
+}
+
+const programme = printedProgramme();
+assertApproved(programme, 15);
+for (const [i, event] of events(programme).entries()) {
+  assert.equal(event.date, `2027-01-${18 + Math.floor(i / 3)}`);
+  assert.equal(event.time, programme.rows[i].time);
+  assert.equal(event.title, programme.rows[i].title);
+  assert.equal(event.rawExtractionJson, programme.raw);
+  assert.deepEqual(getEffectiveEventEvidenceV2Conflicts(JSON.parse(event.normalizedFieldsJson), event), []);
+}
+for (const change of [
+  rows => { rows[0].date_evidence.exact_text = "Уторак 18. јануар"; },
+  rows => { rows[0].poster_evidence.pop(); },
+  rows => { rows.splice(-3); },
+]) {
+  const uncertain = printedProgramme(change);
+  assert.ok(events(uncertain).length <= uncertain.rows.length, "Never multiply printed rows by all dates in a shared range");
+  assert.ok(!events(uncertain).some(event => event.status === "approved"));
+}
+
 const jazz = "Jazz Night 21.10.2026 at 19:00";
 const jazzRow = { title: "Jazz Night", date: "2026-10-21", dateText: "21.10.2026", time: "19:00", source: "caption", sourceText: jazz };
 const blues = "Blues Night 22.10.2026 at 20:00";

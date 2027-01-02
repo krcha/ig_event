@@ -1,4 +1,5 @@
 import "./qa-reviewed-programme-bookmarks.mjs";
+import "./qa-agape-correction.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 

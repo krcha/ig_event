@@ -403,6 +403,75 @@ export async function assertReconciliationReceiptSatisfiable(options: {
   }
 }
 
+function sourceLinkFields(
+  eventId: Id<"events">,
+  occurrence: Doc<"sourceOccurrences">,
+  sourceDocument: ReconciliationSourceDocument,
+  now: number,
+) {
+  return {
+    canonicalSourceUrl: occurrence.canonicalSourceUrl,
+    eventId,
+    instagramPostId: sourceDocument.provenanceProjection.externalDocumentId,
+    instagramPostUrl: sourceDocument.provenanceProjection.externalDocumentUrl,
+    sourceFingerprint: occurrence.sourceFingerprint,
+    sourceHandle: sourceDocument.provenanceProjection.accountReference,
+    sourceIdentity: occurrence.sourceIdentity,
+    sourceOccurrenceId: occurrence._id,
+    sourceOccurrenceKey: occurrence.sourceOccurrenceKey,
+    updatedAt: now,
+  };
+}
+
+type ProgrammeBinding = { eventId: Id<"events">; occurrence: Doc<"sourceOccurrences"> };
+
+// Bind a complete, previously unlinked programme in one transaction. Reading
+// the full receipt once per slot can exceed the transaction read limit.
+export async function bindNewReconciliationProgramme(options: {
+  ctx: MutationCtx;
+  sourceDocument: ReconciliationSourceDocument;
+  bindings: readonly ProgrammeBinding[];
+}): Promise<void> {
+  const { ctx, sourceDocument, bindings } = options;
+  const { sourceIdentity } = sourceDocument;
+  const receipt = await ctx.db.query("instagramSourceOccurrenceReceipts")
+    .withIndex("by_sourceIdentity", (q) => q.eq("sourceIdentity", sourceIdentity)).unique();
+  if (!receipt || !bindings.length || bindings.length > MAX_PUBLICATION_REFRESH_EVENTS ||
+      bindings.length > MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE ||
+      new Set(bindings.map(({ eventId }) => eventId)).size !== bindings.length ||
+      receipt.expectedKeys.length !== bindings.length || receipt.expectedOccurrences?.length !== bindings.length ||
+      receipt.deferredChildCount || receipt.deferredChildKeys.length ||
+      receipt.satisfiedOccurrences.length || receipt.satisfiedKeys.length ||
+      await ctx.db.query("instagramEventSources")
+        .withIndex("by_source_occurrence", (q) => q.eq("sourceIdentity", sourceIdentity)).first()) {
+    throw new DomainError("RECONCILIATION_CONFLICT", "Expected a new, complete programme receipt.");
+  }
+  assertExistingSourceOccurrenceReceiptWithinBounds(receipt);
+  const expected = receipt.expectedOccurrences;
+  const satisfiedOccurrences = bindings.map(({ eventId, occurrence }, i) => {
+    const key = occurrence.sourceOccurrenceKey;
+    if (occurrence.sourceIdentity !== sourceIdentity || occurrence.sourceDocumentId !== sourceDocument.id ||
+        occurrence.sourceRevision !== sourceDocument.sourceRevision || occurrence.canonicalSourceUrl !== sourceDocument.canonicalSource.canonicalUrl ||
+        occurrence.state !== "expected" || occurrence.canonicalEventId ||
+        occurrence.sourceFingerprint !== receipt.sourceFingerprint ||
+        key !== receipt.expectedKeys[i] || key !== expected[i]?.key ||
+        !receiptExpectedMatchesOccurrenceFacts(expected[i]!, occurrence)) {
+      throw new DomainError("SOURCE_REVISION_CHANGED", "Programme row does not match its receipt.");
+    }
+    return { eventId, key };
+  });
+  const now = Date.now();
+  const patch = { satisfiedOccurrences, satisfiedKeys: satisfiedOccurrences.map(({ key }) => key), updatedAt: now };
+  assertExistingSourceOccurrenceReceiptWithinBounds({ ...receipt, ...patch });
+  for (const { eventId, occurrence } of bindings) {
+    await ctx.db.insert("instagramEventSources", {
+      ...sourceLinkFields(eventId, occurrence, sourceDocument, now),
+      linkedAt: now,
+    });
+  }
+  await ctx.db.patch(receipt._id, patch);
+}
+
 export async function upsertReconciliationProvenance(options: {
   ctx: MutationCtx;
   eventId: Id<"events">;
@@ -432,18 +501,7 @@ export async function upsertReconciliationProvenance(options: {
     );
   }
   const now = Date.now();
-  const linkPatch = {
-    canonicalSourceUrl: occurrence.canonicalSourceUrl,
-    eventId,
-    instagramPostId: sourceDocument.provenanceProjection.externalDocumentId,
-    instagramPostUrl: sourceDocument.provenanceProjection.externalDocumentUrl,
-    sourceFingerprint: occurrence.sourceFingerprint,
-    sourceHandle: sourceDocument.provenanceProjection.accountReference,
-    sourceIdentity: occurrence.sourceIdentity,
-    sourceOccurrenceId: occurrence._id,
-    sourceOccurrenceKey: occurrence.sourceOccurrenceKey,
-    updatedAt: now,
-  };
+  const linkPatch = sourceLinkFields(eventId, occurrence, sourceDocument, now);
   const receipts = await ctx.db
     .query("instagramSourceOccurrenceReceipts")
     .withIndex("by_sourceIdentity", (q) =>

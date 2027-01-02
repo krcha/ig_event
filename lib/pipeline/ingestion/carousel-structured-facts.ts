@@ -1,5 +1,6 @@
 import { parseExtractedEventData, type ExtractedEventData } from "@/lib/ai/extract-event-data";
 import { CAROUSEL_EXTRACTION_CONTRACT_VERSION } from "@/lib/ai/carousel-media-contract";
+import { carouselProgrammeDays } from "@/lib/events/carousel-calendar";
 import { buildNightlifeLineupCoalescingPlan, titleContainsOnlyBilledArtists } from "@/lib/events/nightlife-lineup-coalescing";
 import { toSearchableText } from "@/lib/pipeline/venue-normalization";
 import type { InstagramScrapedPost } from "@/lib/scraper/instagram-scraper";
@@ -258,7 +259,7 @@ function coalesceExplicitPartySlots(results: StructuredFactExtractionResult[]): 
 export function produceCarouselStructuredFacts(options: {
   post: InstagramScrapedPost;
   extracted: ExtractedEventData;
-  prepare: (post: InstagramScrapedPost, extracted: ExtractedEventData, imageUrl: string | null) => StructuredFactExtractionResult[];
+  prepare: (post: InstagramScrapedPost, extracted: ExtractedEventData, imageUrl: string | null, verifiedDay?: string) => StructuredFactExtractionResult[];
 }): StructuredFactExtractionResult[] {
   const extracted = parseExtractedEventData(options.extracted);
   if (extracted._carouselContractVersion !== CAROUSEL_EXTRACTION_CONTRACT_VERSION || !extracted._carouselMedia) {
@@ -267,20 +268,25 @@ export function produceCarouselStructuredFacts(options: {
   if (!extracted.is_event || extracted.schedule_entries.length === 0) {
     return options.prepare(options.post, { ...extracted, _carouselContractVersion: undefined, _carouselMedia: undefined }, null);
   }
+  const programmeDays = carouselProgrammeDays(extracted, options.post.caption, options.post.postedAt);
   const results = extracted.schedule_entries.flatMap((row, rowIndex) => {
-    const scoped = buildScopedRow(options.post, extracted, row);
+    const verifiedDay = programmeDays?.[rowIndex];
+    const scoped = buildScopedRow(options.post, extracted, verifiedDay ? {
+      ...row, date: verifiedDay, date_evidence: { ...row.date_evidence, resolved_date: verifiedDay },
+    } : row);
     const slideIndexes = [...(row.source_slide_indexes ?? [])].sort((left, right) => left - right);
     const displayIndex = row.date_evidence.source === "poster" ? row.date_evidence.slide_index
       : slideIndexes[0] ?? extracted._carouselMedia!.images[0].slideIndex;
     const image = extracted._carouselMedia!.images.find((binding) => binding.slideIndex === displayIndex);
     if (!image) throw new Error("Carousel display image is outside the retained analysis.");
-    return options.prepare(scoped.post, scoped.extracted, slideIndexes.length ? image.sourceUrl : null).map((result) => {
+    return options.prepare(scoped.post, scoped.extracted, slideIndexes.length ? image.sourceUrl : null, verifiedDay).map((result) => {
       const normalizedFields = {
         ...result.normalizedFields, extractionCarouselContractVersion: CAROUSEL_EXTRACTION_CONTRACT_VERSION,
         carouselSourceSlideIndexes: slideIndexes, carouselSourceRowIndexes: [rowIndex],
         carouselDisplaySlideIndex: displayIndex,
         carouselSourceText: row.source_text, carouselPosterEvidence: row.poster_evidence,
         carouselTextEvidence: row.text_evidence,
+        ...(verifiedDay ? { carouselProgrammeDay: verifiedDay } : {}),
         sourceGroundingSourceCaption: options.post.caption ?? null,
         postAltText: options.post.altText ?? null,
       };
