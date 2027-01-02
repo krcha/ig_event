@@ -34,6 +34,31 @@ export function programmeWithdrawnOrMoved(text: string) {
   return /(?:cancel(?:led|ed|lation)|postponed|rescheduled|relocated|moved to|otkaz[au]|odlo[žz]|pomeren|preme[šs]ten|nov[ao] lokacij|promena lokacij|gostujemo|отказ[ау]|одлож|померен|премештен|гостујемо)/iu.test(text);
 }
 
+// A wordmark may omit spaces (POLAPOLA). Require a separate location quote
+// in the caption and one consistent venue across the poster's dated rows.
+export function hasCorroboratedPosterVenue(options: {
+  caption: string; shared: SharedVenue; rows: readonly ProgrammeRow[];
+  locationQuotes: readonly { source: string; text: string }[];
+}) {
+  const { caption, shared, rows, locationQuotes } = options;
+  if (shared.source !== "poster" || shared.applies_to_all !== true ||
+      typeof shared.value !== "string" || typeof shared.evidence !== "string" ||
+      rows.length < 2 || rows.length > 64 || programmeWithdrawnOrMoved(caption)) return false;
+  const venue = toSearchableText(shared.value);
+  const compact = venue.replaceAll(" ", "");
+  if (!venue.includes(" ") || compact.length < 6 || compact !== toSearchableText(shared.evidence) ||
+      rows.some(row => !row.source_text || typeof row.venue !== "string" || toSearchableText(row.venue) !== venue)) return false;
+  return locationQuotes.some(({ source, text }) => {
+    if (source !== "caption" || !text.trim()) return false;
+    const index = caption.indexOf(text);
+    if (index < 0 || !/(?:^|\n)[\s\p{Extended_Pictographic}\uFE0F]*$/u.test(caption.slice(0, index)) ||
+        !/^(?:[.,!?\s]*$|[.,!?\n]|\s*\p{Extended_Pictographic})/u.test(caption.slice(index + text.length))) return false;
+    const quote = toSearchableText(text);
+    return ["vidimo se u", "vidimo se kod", "see you at", "join us at", "venue", "lokacija", "location"]
+      .some(cue => quote === cue + " " + venue);
+  });
+}
+
 export function hasSharedCaptionVenue(options: {
   caption: string; handle: string; venue: string; shared: SharedVenue | null; rows: readonly (ProgrammeRow | null)[];
 }) {

@@ -1,7 +1,7 @@
 import type { ExtractedEventData } from "@/lib/ai/extract-event-data";
 import type { EventTimeProvenance } from "@/lib/events/event-time";
 import { buildUnnamedScheduleFallbackTitle, venueValueAppearsInEventEvidence } from "@/lib/events/unnamed-schedule-fallback";
-import { hasSharedCaptionVenue, rowHasMultipleProgrammeRooms } from "@/lib/domain/venues/shared-caption-venue";
+import { hasCorroboratedPosterVenue, hasSharedCaptionVenue, rowHasMultipleProgrammeRooms } from "@/lib/domain/venues/shared-caption-venue";
 import type { IngestionVenueResolver } from "@/lib/domain/venues/index";
 import { findPositiveLocativeVenueHandleEvidence, resolveIngestionVenue } from "@/lib/domain/venues/index";
 import type { DateNormalization, EventDateEvidenceSource, EventVariant, SplitEventCandidate } from "@/lib/pipeline/ingestion/contracts";
@@ -109,7 +109,11 @@ export function buildStructuredFactVariants(input: BuildStructuredFactVariantsIn
     post,
     hasPosterEvidence,
     "venue",
-  );
+  ) || (usesStructuredEvidence && hasPosterEvidence && extracted._extractionPolicyVersion === "event_quality_v1" &&
+    !extracted.source_conflicts.length && hasCorroboratedPosterVenue({
+      caption: post.caption ?? "", shared: extracted.shared_schedule_context.venue,
+      rows: extracted.schedule_entries, locationQuotes: extracted.field_confirmation.location_name.evidence_snippets,
+    }));
   const verifiedSharedTime = hasVerifiedSharedScheduleContext(
     extracted.shared_schedule_context.time,
     post,

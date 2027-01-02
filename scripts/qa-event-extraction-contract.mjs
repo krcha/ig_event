@@ -33,6 +33,8 @@ import { buildIngestionVenueResolver } from "../lib/domain/venues/index.ts";
 import { extractSplitEventCandidates } from "../lib/pipeline/ingestion/parsing-schedule.ts";
 import { getEventDateFilterContext } from "../lib/pipeline/ingestion/parsing-date.ts";
 import { buildStructuredFactVariants } from "../lib/pipeline/ingestion/structured-fact-variants.ts";
+import { isVerifiedDateEvidence } from "../lib/pipeline/ingestion/structured-fact-verification.ts";
+import { hasCorroboratedPosterVenue } from "../lib/domain/venues/shared-caption-venue.ts";
 import { EVENT_EXTRACTION_SYSTEM_PROMPT } from "../lib/ai/event-extraction-prompt.ts";
 
 assert.match(EVENT_EXTRACTION_SYSTEM_PROMPT, /Include confirmed events outside Belgrade/);
@@ -2512,6 +2514,84 @@ function runSemanticNormalizationQa() {
       assert.equal(result.kind, "ok");
       assert.equal(result.event.venue, "");
       assert.equal(result.normalizedFields.normalizedVenue, "");
+    }
+  });
+
+  runCase("complex and promoter announcements bind the tenant and keep each poster row's own act", () => {
+    const publisher = "gastrosor.rs";
+    const postedAt = "2026-12-23T13:00:00.000Z";
+    const venues = [
+      { id: "district", name: "Gastrošor", instagramHandle: publisher, aliases: [] },
+      { id: "tenant-1", name: "Pola Pola Gastrošor", instagramHandle: "polapola.bg", aliases: ["Pola Pola", "Polapola"] },
+      { id: "tenant-2", name: "Vespa Bar", instagramHandle: "vespa_bar_gastrosor", aliases: ["Vespa"] },
+    ];
+    const names = Object.fromEntries(venues.map(v => [v.instagramHandle, v.name]));
+    const aliases = Object.fromEntries(venues.map(v => [v.instagramHandle, v.aliases]));
+    const invite = "Vidimo se u Pola Pola";
+    const range = "Od 01.01. do 02.01. dve večeri žurki u Vespi.";
+    for (const festival of [false, true]) {
+      const venue = festival ? "Vespa" : "Pola Pola";
+      const title = festival ? "VESPA FEST" : "";
+      const caption = festival ? "VESPA FEST IS ON!\n\n" + range + "\nUlaz slobodan." : invite + ", uživamo zajedno!\n@gastrosor.rs @artist";
+      const post = makePost({ caption, postedAt, username: publisher, postId: "qa-tenant-" + Number(festival) });
+      const rows = ["01.01.", "02.01."].map((day, i) => {
+        const act = festival ? ["Baila Fuego", "Dolce Vita"][i] : ["VLASAC", "GILIĆ"][i];
+        const rowTitle = title || ["PETAK", "DEBAKL"][i];
+        const date = "2027-01-0" + (i + 1);
+        return {
+          date, title: rowTitle, venue, artists: [act], description: "", time: festival ? "21:00" : "",
+          source_text: day + (festival ? " 21h " : " " + rowTitle + " ") + act,
+          date_evidence: { source: "poster", exact_text: day, resolved_date: date, is_relative: false },
+          time_evidence: festival ? { source: "poster", exact_text: "21h", status: "start_time_stated" } :
+            { source: "unknown", exact_text: "", status: "not_stated" },
+        };
+      });
+      const shared = { applies_to_all: true, value: venue, evidence: festival ? range : "POLAPOLA",
+        source: festival ? "caption" : "poster" };
+      const extracted = makeEventExtraction({
+        caption, postUrl: post.instagramPostUrl, title, venue, date: "", dateEvidenceText: "",
+        price: festival ? "Ulaz slobodan" : "", schedule_entries: rows,
+        shared_schedule_context: { ...emptySharedScheduleContext(), venue: shared },
+      });
+      extracted._extractionPolicyVersion = "event_quality_v1";
+      extracted.field_confirmation.location_name = confirmation(festival ? "žurki u Vespi" : invite);
+      const ingest = (role, data = extracted) => prepareEventsForInsert(post, data, "https://example.org/qa.jpg", names, {}, names, {
+        eventDateFilterNow: new Date("2026-12-24T12:00:00Z"), sourceRolesByHandle: { [publisher]: role },
+        canonicalVenueAliasesByHandle: aliases, venueResolverSnapshot: { venues, identities: [] },
+      });
+      for (const role of ["venue", "promoter"]) {
+        const results = ingest(role);
+        assert.equal(results.length, 2);
+        const result = results.at(-1);
+        assert.equal(result.kind, "ok");
+        assert.equal(result.event.date, "2027-01-02");
+        assert.equal(result.event.title, festival ? "VESPA FEST" : "DEBAKL");
+        assert.equal(result.event.venue, festival ? "Vespa Bar" : "Pola Pola Gastrošor");
+        assert.deepEqual(result.event.artists, festival ? ["Dolce Vita"] : ["GILIĆ"]);
+        assert.equal(result.event.time, festival ? "21:00" : TBD_EVENT_TIME);
+        if (festival) assert.equal(result.event.ticketPrice, "Ulaz slobodan");
+        assert.equal(result.normalizedFields.sourceGroundingInstagramHandle, publisher);
+        assert.equal(result.normalizedFields.structuredEvidenceVerified, true);
+        assert.equal(result.event.status, "approved");
+      }
+      if (!festival) {
+        const options = { caption, rows, shared, locationQuotes: [{ source: "caption", text: invite }] };
+        assert.equal(hasCorroboratedPosterVenue(options), true);
+        assert.equal(hasCorroboratedPosterVenue({ ...options, caption: "@polapola.bg" }), false);
+        assert.equal(hasCorroboratedPosterVenue({ ...options, caption: invite + " Dva!" }), false);
+        assert.equal(hasCorroboratedPosterVenue({ ...options, rows: [rows[0], { ...rows[1], venue: "Vespa" }] }), false);
+      } else {
+        const borrowed = structuredClone(extracted);
+        borrowed.schedule_entries[1].artists = ["Baila Fuego"];
+        assert.equal(ingest("promoter", borrowed).at(-1).normalizedFields.identityEvidenceVerified, false);
+        for (const [clock, valid] of [["21h", true], ["21:30", true], ["21", false], ["2021", false]]) {
+          const sourceRow = "02.01. " + clock + " Dolce Vita";
+          assert.equal(isVerifiedDateEvidence({
+            evidence: rows[1].date_evidence, resolvedDate: rows[1].date, post, sourceRow,
+            hasPoster: true, posterQuotes: [sourceRow], calendarContext: sourceRow, enforceCalendarConsistency: true,
+          }), valid, sourceRow);
+        }
+      }
     }
   });
 

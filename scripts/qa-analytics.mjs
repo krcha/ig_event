@@ -24,7 +24,8 @@ delete process.env.ANALYTICS_COUNTRY_HEADER;
 
 function compile(file, mocks, extra = "") {
   const source = ts.transpileModule(readFileSync(file, "utf8") + extra, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+    fileName: file,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const vmModule = { exports: {} };
   new Function("require", "exports", "module", source)((name) => mocks[name] ?? require(name), vmModule.exports, vmModule);
@@ -216,6 +217,100 @@ try {
   assert.equal(historic.totals.views, 0);
   assert.equal(historic.activeVisitors, 1, "live activity remains current for historical periods");
 
+  // Read disjoint periods with independent cursors. Force a click and the same
+  // visitor's first view onto different pages on both sides of the comparison.
+  const paged = database();
+  const today = localDay(now);
+  const args = { start: today, end: today, group: "hour" };
+  const range = getAnalyticsRange(today, today, args.group, now);
+  for (const start of [range.previousFrom, range.from]) {
+    for (let i = 0; i < 2_005; i++) {
+      paged.rows.push({ ...base, kind: i === 0 ? "click" : "pageview", at: start + i,
+        visitorId: i === 0 || i === 2_004 ? "across-pages" : "other" });
+    }
+  }
+  paged.rows.push({ ...base, at: range.previousTo + 1 });
+  const reads = [];
+  const pagedReport = await report._handler({
+    ...actionCtx("user_owner"),
+    runQuery: (_ref, options) => {
+      reads.push(options);
+      return readPage._handler(paged, options);
+    },
+  }, args);
+  assert.equal(reads.length, 4);
+  assert.ok(reads.every(({ from, to }) => to <= range.previousTo || from >= range.from), "skip incomparable traffic");
+  assert.deepEqual(pagedReport.previous, pagedReport.totals);
+  assert.deepEqual(pagedReport.totals, { views: 2_004, clicks: 1, visitors: 2, sessions: 1, clickers: 1, conversion: 50 });
+  assert.equal(pagedReport.buttons[0].visitors, 1);
+  assert.equal(pagedReport.series[0].visitors, 2);
+  assert.equal(pagedReport.pages[0].visitors, 2);
+  assert.equal(JSON.stringify(pagedReport).includes("across-pages"), false);
+  await assert.rejects(report._handler({
+    ...actionCtx("user_owner"),
+    runQuery: async (_ref, { from, paginationOpts }) => {
+      const page = Number(paginationOpts.cursor ?? 0) + 1;
+      const events = Array(paginationOpts.numItems).fill({ ...base, at: from });
+      return { events, cursor: String(page), done: page === 26 };
+    },
+  }, args), /shorter date range/, "the traffic cap is shared across concurrent windows");
+  try {
+    Date.now = () => range.from + 60_000;
+    const midnight = database();
+    midnight.rows.push({ ...base, at: range.from - 1 }, { ...base, visitorId: "after", at: range.from });
+    const result = await report._handler({
+      ...actionCtx("user_owner"),
+      runQuery: (_ref, options) => readPage._handler(midnight, options),
+    }, args);
+    assert.equal(result.totals.views, 1);
+    assert.equal(result.previous.views, 0);
+    assert.equal(result.activeVisitors, 2);
+    assert.equal(result.activity.at(-1).views, 2, "the live hour crosses midnight");
+  } finally { Date.now = () => now; }
+
+  // Exercise the streamed owner page with the real dashboard and mocked auth.
+  const css = { "./analytics.module.css": {} };
+  const model = await import("../lib/analytics/model.ts");
+  const dashboard = compile("components/admin/analytics-dashboard.tsx", {
+    ...css, "next/dynamic": () => () => null,
+    "./analytics-charts": compile("components/admin/analytics-charts.tsx", css),
+    "./travel-metrics": compile("components/admin/travel-metrics.tsx", css),
+    "@/lib/analytics/model": model,
+  });
+  let userId = "user_other";
+  let clients = 0;
+  const calls = [];
+  const page = compile("app/(dashboard)/admin/analytics/page.tsx", {
+    "next/navigation": { notFound() { throw new Error("not found"); } },
+    "@clerk/nextjs/server": { auth: async () => ({ userId }) },
+    "@/lib/utils/env": { hasClerkEnv: () => true },
+    "@/components/admin/admin-page-shell": { AdminPageShell: ({ children }) => children },
+    "@/components/admin/analytics-dashboard": dashboard,
+    "@/lib/analytics/access": await import("../lib/analytics/access.ts"),
+    "@/lib/analytics/model": model,
+    "@/convex/_generated/api": { api: { analytics: { report: "traffic", travelReport: "travel" } } },
+    "@/lib/convex/server": { createAuthenticatedConvexHttpClient: async () => {
+      clients++;
+      return {
+        action: async (ref, params) => { calls.push([ref, params]); return report._handler(actionCtx(userId), params); },
+        query: async (ref, params) => { calls.push([ref, params]); return []; },
+      };
+    } },
+  });
+  await assert.rejects(page.default(), /not found/);
+  assert.equal(clients, 0);
+  userId = "user_owner";
+  const stream = await require("react-dom/server").renderToReadableStream(await page.default());
+  await stream.allReady;
+  const html = await new Response(stream).text();
+  assert.equal(clients, 1, "both panels share a request-scoped authenticated client");
+  assert.deepEqual(calls, [
+    ["travel", { start: "2026-10-01", end: today }],
+    ["traffic", { start: "2026-10-01", end: today, group: "day" }],
+  ]);
+  assert.ok(html.includes("Traffic summary") && html.includes("Mobile performance"), "dashboard arrives in HTML");
+  assert.ok(!html.includes("visitor-a") && !html.includes("session-a"));
+
   let apiAccess = { ok: true, userId: "user_owner" };
   let backendCalls = 0;
   const adminApi = compile("app/api/admin/analytics/route.ts", {
@@ -320,7 +415,7 @@ try {
   }
   for (const ms of [511, 201, 501, 100_001]) assert.equal((await collector.POST(request({ ...travelSample, ms }))).status, 204);
   for (const outcome of ["error", "retry"]) await collector.POST(request({ kind: "travel", stage: "programmes", outcome }));
-  assert.deepEqual(collected.days.map(({ _id, _creationTime, ...row }) => Object.keys(row).sort()),
+  assert.deepEqual(collected.days.map(row => Object.keys(row).filter(key => key !== "_id" && key !== "_creationTime").sort()),
     Array(2).fill(["buckets", "day", "errors", "retries", "stage"]));
   const reportCtx = { db: collected.db, auth: { getUserIdentity: async () => ({ subject: "user_owner" }) } };
   const travelRows = await travelReport._handler(reportCtx, { start: "2026-10-31", end: "2026-10-31" });
@@ -400,4 +495,4 @@ try {
   for (const key of Object.keys(process.env)) if (!(key in savedEnv)) delete process.env[key];
   Object.assign(process.env, savedEnv);
 }
-console.log("Visitor analytics QA passed: owner isolation, DST, distinct counts, collection-to-report flow, privacy, deduplication, rate limits, trusted countries, country access, and retention.");
+console.log("Visitor analytics QA passed for streamed owner reports, pagination, DST, distinct counts, collection, privacy, deduplication, rate limits, country access and retention.");

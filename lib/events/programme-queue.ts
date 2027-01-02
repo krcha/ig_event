@@ -5,6 +5,19 @@ export const queueFilters = {
   holds: "On hold", changes: "Possible changes", times: "Start times", pairs: "Possible duplicates",
 } as const;
 export type ProgrammeFilter = keyof typeof queueFilters;
+export function programmeReasonLabel(reason: string) {
+  switch (reason) {
+    case "venue_unresolved": return "Match the venue in the announcement to a place in the directory.";
+    case "venue_ambiguous": return "Several places match. Check the address or room in the announcement.";
+    case "venue_unavailable": return "The linked venue is hidden or unavailable. Check its profile.";
+    case "occurrence_incomplete": return "Some listings in this post could not be verified. Compare the dates and acts with the programme.";
+    case "reconciliation_ambiguous": return "Another listing may cover this event. Compare the dates, acts and rooms.";
+    case "canonical_source_grounding_missing": return "The event could not be verified against the original post.";
+    case "derived_state_refresh_deferred": return "Publication checks are queued. Refresh shortly.";
+    case "verification": return "Check the date and venue against the original announcement.";
+    default: return reason.replaceAll("_", " ");
+  }
+}
 export function isProgrammeFilter(value: unknown): value is ProgrammeFilter {
   return typeof value === "string" && Object.hasOwn(queueFilters, value);
 }
@@ -18,6 +31,7 @@ export type ProgrammeRow = {
   handle: string;
   reason: string;
   detail: string;
+  summary?: string;
 };
 export type ProgrammePage = { rows: ProgrammeRow[]; next: string | null };
 

@@ -15,8 +15,10 @@ import {
 } from "../lib/pipeline/follow-discovery.ts";
 import { isCompleteFollowingSnapshot } from "../lib/pipeline/instagram-ingestion-durability.ts";
 import {
+  bindDiscoveredOwners,
   getByHandle,
   getIngestionContextsByHandles,
+  initialInstagramSourceOwner,
   syncFollowingSnapshot,
 } from "../convex/instagramSources.ts";
 
@@ -283,6 +285,7 @@ try {
     ],
     instagramFollowingSyncState: [],
     venues: [],
+    venueIdentities: [],
   };
   let nextId = 1;
   const ctx = {
@@ -324,7 +327,7 @@ try {
         assert.ok(row, `Missing row ${id}`);
         Object.assign(row, patch);
       },
-      get: async () => null,
+      get: async id => Object.values(tables).flat().find(row => row._id === id) ?? null,
     },
   };
   const baseArgs = {
@@ -467,6 +470,55 @@ try {
     lastCompleteSyncAt,
     "an empty snapshot must retain the last complete synchronization watermark",
   );
+  const catalog = handle => {
+    const venue = { _id: "venue-" + handle, instagramHandle: handle, normalizedInstagramHandle: handle,
+      category: "bar", name: "Catalogue " + handle, location: "QA 14, Beograd", publicStatus: "published", scrapeActive: true };
+    const identity = { kind: "provider_account", provider: "instagram", normalizedValue: handle, active: true, venueId: venue._id };
+    tables.venues.push(venue);
+    tables.venueIdentities.push(identity);
+    return { venue, identity };
+  };
+  const { venue, identity } = catalog("new.bar");
+  for (const patch of [{ publicStatus: "hidden" }, { category: "promoter" }, { location: "" },
+    { scrapeActive: false }, { instagramHandle: "other" }]) {
+    const original = { ...venue };
+    Object.assign(venue, patch);
+    assert.deepEqual(await initialInstagramSourceOwner(ctx, "new.bar"), { role: "unknown" });
+    Object.assign(venue, original);
+  }
+  tables.venues.push({ ...venue, _id: "second-owner" });
+  assert.deepEqual(await initialInstagramSourceOwner(ctx, "new.bar"), { role: "unknown" });
+  tables.venues.pop();
+  tables.venueIdentities.push({ ...identity, venueId: "different" });
+  assert.deepEqual(await initialInstagramSourceOwner(ctx, "new.bar"), { role: "unknown" });
+  tables.venueIdentities.pop();
+  identity.active = false;
+  assert.deepEqual(await initialInstagramSourceOwner(ctx, "new.bar"), { role: "unknown" });
+  identity.active = true;
+  catalog("source.a");
+  catalog("source.new");
+  discoveredSource.role = "promoter";
+  catalog("later.bar");
+  catalog("changed.bar");
+  const scheduled = [];
+  ctx.scheduler = { runAfter: async (_delay, _ref, args) => { scheduled.push(args); } };
+  const handles = ["source.a", "source.new", "new.bar", ...Array.from({ length: 24 }, (_, i) => "blank." + i),
+    "later.bar", "changed.bar"];
+  await syncFollowingSnapshot._handler(ctx, { ...baseArgs, accounts: handles.map(handle => ({ handle })),
+    snapshotComplete: true, rawItemCount: handles.length, malformedItemCount: 0, maxItems: 100 });
+  const find = handle => tables.instagramSources.find(row => row.handle === handle);
+  assert.equal(find("source.a").role, "unknown", "Existing role decisions remain unchanged.");
+  assert.equal(find("source.new").role, "promoter");
+  assert.equal(find("new.bar").role, "venue");
+  assert.equal(find("new.bar").venueId, venue._id);
+  assert.equal(find("blank.0").role, "unknown");
+  assert.equal(scheduled.length, 1);
+  assert.equal(scheduled[0].ids.length, 2);
+  find("changed.bar").updatedAt++;
+  await bindDiscoveredOwners._handler(ctx, scheduled[0]);
+  assert.equal(find("changed.bar").role, "unknown", "An intervening edit invalidates delayed ownership.");
+  assert.equal(find("later.bar").venueId, "venue-later.bar");
+  assert.equal(find("later.bar").role, "venue");
 } finally {
   if (previousCronSecret === undefined) delete process.env.CRON_SECRET;
   else process.env.CRON_SECRET = previousCronSecret;

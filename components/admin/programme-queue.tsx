@@ -3,7 +3,7 @@
 import { ExternalLink } from "lucide-react";
 import { useMemo, useState } from "react";
 import { parseDateKeyToUtcNoon } from "@/lib/events/nightlife-date";
-import { programmeDays, type ProgrammePage } from "@/lib/events/programme-queue";
+import { programmeDays, programmeReasonLabel, type ProgrammePage } from "@/lib/events/programme-queue";
 
 const format = new Intl.DateTimeFormat("en-GB", {
   day: "numeric", month: "short", year: "numeric", weekday: "short", timeZone: "Europe/Belgrade",
@@ -53,7 +53,7 @@ export function ProgrammeQueue({ day, initial, loadPageAction }: {
           {[...group.sources.values()].map(source => (
             <article key={source.key} className="divide-y divide-border rounded-xl border border-border bg-card px-4">
               <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 text-sm">
-                <span>{source.handle ? "@" + source.handle : "Source account unavailable"}</span>
+                <span className="text-muted-foreground">{source.handle ? "Posted by @" + source.handle : "Publisher unavailable"}</span>
                 {source.url ? (
                   <a className="inline-flex min-h-11 items-center gap-1 font-medium text-primary underline underline-offset-4"
                     href={source.url} target="_blank" rel="noopener noreferrer">
@@ -63,9 +63,16 @@ export function ProgrammeQueue({ day, initial, loadPageAction }: {
               </header>
               {source.listings.map(row => (
                 <div key={JSON.stringify([row.id, row.reason, row.detail])} className="space-y-1 break-words py-3">
-                  <h3 className="font-semibold">{row.title} · {row.venue}</h3>
-                  <p className="text-sm font-medium text-primary">{row.reason.replaceAll("_", " ")}</p>
-                  {row.detail ? <p dir="auto" className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{row.detail}</p> : null}
+                  <h3 className="font-semibold">{row.title}</h3>
+                  {row.venue ? (
+                    <p className="text-sm">
+                      <span className="text-muted-foreground">{row.reason === "venue_unresolved" || row.reason === "venue_ambiguous" ? "Proposed venue" : "Venue"} · </span>
+                      {row.venue}
+                    </p>
+                  ) : <p className="text-sm text-muted-foreground">Venue missing from this listing</p>}
+                  {row.summary ? <p className="text-sm">{row.summary}</p> : null}
+                  <p className="text-sm font-medium text-primary">{programmeReasonLabel(row.reason)}</p>
+                  {row.detail ? <p dir="auto" className="whitespace-pre-wrap border-l-2 border-border pl-3 text-sm leading-6 text-muted-foreground">{row.detail}</p> : null}
                 </div>
               ))}
             </article>

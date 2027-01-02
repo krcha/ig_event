@@ -25,7 +25,7 @@ import { isSupportedExtractionModel } from "../convex/internal/extractionModel.t
 import { buildVenueIdentityClaims } from "../lib/domain/venues/venue-resolver.ts";
 import { automaticUniqueSourceVenueClaims } from "../convex/internal/automaticUniqueVenueEvidence.ts";
 import { apply as applyVenueRepair, preview as previewVenueRepair } from "../convex/upcomingVenueRepairs.ts";
-import { readUpcomingVenueRepairClaims } from "../convex/internal/eventRepairs/upcomingVenueRepairs.ts";
+import { readUpcomingVenueRepairClaims, reviewedProgrammeVenue } from "../convex/internal/eventRepairs/upcomingVenueRepairs.ts";
 
 const supportedExtractionModels = [
   "gpt-5-mini",
@@ -345,6 +345,36 @@ function proofContext(
 const originalProofNow = Date.now;
 try {
   Date.now = () => Date.parse("2035-01-15T00:00:00.000Z");
+  {
+    const future = { ...pastExpected, date: "2035-01-20", title: "Later show" };
+    const deferred = { ...pastExpected, date: "2035-05-21", title: "Summer show" };
+    const schedule_entries = [ownExpected, future, deferred].map(row => ({
+      ...row, source_text: row.date + " " + row.title,
+      date_evidence: { resolved_date: row.date, exact_text: row.date, source: "poster", is_relative: false },
+    }));
+    const factsJson = JSON.stringify({
+      localDate: ownExpected.date, titleClaim: ownExpected.title, artistClaims: ownExpected.artists,
+      evidence: [], sourceRowIdentity: schedule_entries[0].source_text,
+      policy: { approvalDisposition: "pending", pendingReasons: [], signals: [], structuredEvidenceVerified: false },
+    });
+    const source = { ...proofSource, caption: event.sourceCaption,
+      analysisResultJson: JSON.stringify({ ...JSON.parse(proofRaw), schedule_entries }) };
+    const fingerprint = buildInstagramSourceOccurrenceFingerprint(source);
+    const row = { ...proofEvent, venueId: "qa-hall-id", sourceCaption: source.caption, rawExtractionJson: source.analysisResultJson,
+      dateEvidenceResolvedDate: event.date, dateEvidenceSource: "poster", dateEvidenceText: event.date, dateEvidenceIsRelative: false,
+      normalizedFieldsJson: JSON.stringify({ ...JSON.parse(proofFields), sourceOccurrenceDeferredChildCount: 1,
+        sourceGroundingSourceCaption: source.caption, sourceOccurrenceSourceFingerprint: fingerprint }) };
+    const receipt = { ...basePartialReceipt, sourceFingerprint: fingerprint,
+      expectedOccurrences: [{ ...ownExpected, factsJson }, future],
+      deferredChildCount: 1, deferredChildKeys: ["instagram-source-child-v1:later"] };
+    const check = (candidate, current = source) => hasCompleteAutomaticUniqueSourceProof(
+      proofContext(receipt, current, candidate, null, { ...proofLink, sourceFingerprint: fingerprint }), candidate);
+    assert.equal(await check(row), true, "A complete row can be verified independently of later dates.");
+    assert.equal(await check({ ...row, dateEvidenceIsRelative: true }), false);
+    assert.equal(await check({ ...row, sourceConflictFields: ["date"] }), false);
+    const sameDay = JSON.stringify({ ...JSON.parse(proofRaw), schedule_entries: [...schedule_entries, schedule_entries[0]] });
+    assert.equal(await check({ ...row, rawExtractionJson: sameDay }, { ...source, analysisResultJson: sameDay }), false);
+  }
   {
     const ctx = proofContext();
     const cache = { posts: new Map(), representatives: new Map(), receipts: new Map() };
@@ -1149,6 +1179,21 @@ try {
     { date: "2000-01-01" }, { rawExtractionJson: "{}" }]) {
     assert.equal(hasNamedPendingVenueEvidence({ ...named.row, ...patch }), false);
   }
+  // An owner can corroborate a schedule title in both the poster row and the caption.
+  const heading = structuredClone(named.row);
+  const headingFields = JSON.parse(heading.normalizedFieldsJson);
+  const headingRaw = JSON.parse(heading.rawExtractionJson);
+  const headline = "Kako sam naučila da vozim";
+  const line = "16.01._16h " + headline;
+  Object.assign(heading, { title: headline, dateEvidenceText: "16.01.", dateEvidenceResolvedDate: heading.date,
+    sourceCaption: "Na programu je predstava „Kako sam naučila da vozim”." });
+  heading.normalizedFieldsJson = JSON.stringify({ ...headingFields, title: headline, rowSourceText: line, identityEvidenceVerified: false,
+    sourceAccountRole: "venue", moderationPendingReasons: ["missing_venue", "invalid_identity_evidence"] });
+  const headingEntry = { title: headline, source_text: line, date_evidence: { is_relative: false, resolved_date: heading.date, exact_text: "16.01." } };
+  heading.rawExtractionJson = JSON.stringify({ ...headingRaw, schedule_entries: [headingEntry] });
+  assert.equal(hasNamedPendingVenueEvidence(heading), true);
+  assert.equal(hasNamedPendingVenueEvidence({ ...heading, sourceCaption: "Druga predstava." }), false);
+  assert.equal(hasNamedPendingVenueEvidence({ ...heading, rawExtractionJson: JSON.stringify({ ...headingRaw, schedule_entries: [headingEntry, headingEntry] }) }), false);
   const namedPlan = (await previewVenueRepair._handler(named.ctx, repairArgs)).plan;
   const namedArgs = { plan: namedPlan, serviceSecret: repairArgs.serviceSecret };
   assert.equal((await recheckNamed._handler(named.ctx, { ...namedArgs, plan: { ...namedPlan, expectedReceiptUpdatedAt: -1 } })).outcome, "stale");
@@ -1208,10 +1253,15 @@ try {
   assert.equal(dueForReview(held, Date.now(), false), true);
   for (const patch of [{ status: "pending" }, { status: "rejected" }, { publicationState: "hidden" },
     { publicationReason: "reviewed_venue_cancellation" }, { sourceConflictFields: ["time"] },
-    { date: "2035-01-14" }, { date: "2035-02-30" }, { time: "TBD" }, { time: "12:59" }, { time: "13:00" }]) {
+    { date: "2035-01-14" }, { date: "2035-02-30" }, { time: "TBD", timeStatus: "confirmed" },
+    { time: "invalid", timeStatus: "unknown" }, { time: "12:59" }, { time: "13:00" }]) {
     assert.equal(canRecheck({ ...held, ...patch }), false, JSON.stringify(patch));
   }
   assert.equal(canRecheck({ ...held, time: "13:01" }), true);
+  for (const time of ["TBD", undefined]) {
+    assert.equal(canRecheck({ ...held, time, timeStatus: "unknown" }), true);
+    assert.equal(canRecheck({ ...held, time, timeStatus: "unknown", date: "2035-01-14" }), false);
+  }
   assert.equal(canRecheck({ ...held, date: "2035-01-16", time: "TBD" }), true);
   assert.equal(await recheck._handler(recheckCase.ctx, { ...target, version: target.version + 1 }), false);
   assert.equal(recheckCase.writes.length, 0);
@@ -1285,6 +1335,45 @@ try {
   promoter.tables.get("instagramSources").set(repairAccount._id, { ...repairAccount, role: "promoter" });
   await assert.rejects(() => previewVenueRepair._handler(promoter.ctx, repairArgs), /does not resolve to one exact venue/);
   assert.equal(promoter.writes.length, 0);
+} finally { Date.now = originalHappyNow; }
+
+try {
+  Date.now = () => Date.parse("2027-01-02T12:00:00Z");
+  const reviewed = (postId, handle, caption, locationName, entries, change = {}) => {
+    const [row] = entries;
+    const raw = { source_conflicts: [], schedule_entries: entries };
+    const analysisResultJson = JSON.stringify(raw);
+    const post = { postId, handle, username: handle, caption, locationName, analysisResultJson, ...change };
+    return reviewedProgrammeVenue({
+      date: row.date_evidence.resolved_date, dateEvidenceResolvedDate: row.date_evidence.resolved_date,
+      dateEvidenceSource: row.date_evidence.source, dateEvidenceIsRelative: false, dateEvidenceText: row.date_evidence.exact_text,
+      title: row.title, venue: row.venue, status: "approved", publicationState: "pending_verification",
+      publicationReason: "venue_unresolved", instagramPostId: postId, rawExtractionJson: analysisResultJson,
+      sourceCaption: caption,
+    }, post, { sourceGroundingInstagramHandle: handle, sourceAccountRole: "promoter", rawVenue: row.venue,
+      locationName, rowSourceText: row.source_text }, raw);
+  };
+  const rows = ["01-21", "01-28", "02-04", "02-11", "02-18", "03-04", "03-11", "03-18", "03-25"]
+    .map((day, index) => {
+      const title = index === 8 ? "Final Screening of the Antifilm Workshop" : "Workshop " + index;
+      return { title, venue: index === 8 ? "Društveni centar KROV" : "",
+        source_text: "Session " + (index + 1) + ", " + day + " | " + title,
+        date_evidence: { exact_text: day, source: "poster", resolved_date: "2027-" + day, is_relative: false } };
+    });
+  const workshop = change => reviewed("4062191849870771632", "viz.antrop", "ANTIFILM- workshop", "Društveni centar KROV", rows, change);
+  assert.equal(workshop(), "Društveni centar Krov");
+  for (const mismatch of [{ postId: "different" }, { username: "other" }, { locationName: "Other" }, { analysisResultJson: "{}" }]) {
+    assert.equal(workshop(mismatch), null);
+  }
+  rows[3].venue = "Another hall";
+  assert.equal(workshop(), null);
+  const row = { title: "Sjaj zvezda na plafonu", venue: "Poslovni centar NIS",
+    source_text: "27.01. u 20.00 – „Sjaj zvezda na plafonu“\nPoslovni centar NIS",
+    date_evidence: { exact_text: "27.01.", source: "caption", resolved_date: "2027-01-27", is_relative: false } };
+  const nis = city => reviewed("4057677287444317107", "vecernjascena.radovic",
+    "Ovog meseca vidimo se i u " + city + "!\n👉🏻 " + row.source_text, "", [row]);
+  assert.equal(nis("Novom Sadu"), "Poslovni centar NIS – Novi Sad");
+  assert.equal(nis("Beogradu"), null);
 } finally { Date.now = originalHappyNow; }
 
 console.log("QA passed: automatic unique approval diagnostics are read-only, authenticated, exact-versioned, source-grounded, and match the approval sweep.");

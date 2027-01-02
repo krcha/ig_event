@@ -34,7 +34,11 @@ function calendarQuoteMatchesSource(
   const pattern = new RegExp("(?<!\\d)" + escapeRegExp(quote) + "(?!\\d)", "gu");
   for (const match of text.matchAll(pattern)) {
     if (expected !== "start_time" && /(?:^| )\d{1,2}[./-]\d{1,2}$/u.test(quote)) {
-      const year = text.slice(match.index + quote.length).match(/^[./-](\d{4}|\d{2})(?!\d)/u)?.[1];
+      // Whitespace folding joins "02.01. 21h" into "02.01.21h". Only a
+      // marked clock can disqualify a trailing two-digit year.
+      const suffix = text.slice(match.index + quote.length);
+      const markedClock = /^[./-](?:[01]\d|2[0-3])(?:\s*h(?:[0-5]\d)?\b|:[0-5]\d(?:h)?\b)/u.test(suffix);
+      const year = !markedClock && suffix.match(/^[./-](\d{4}|\d{2})(?!\d)/u)?.[1];
       if (year && normalizeYear(year) !== Number(expected.date.slice(0, 4))) continue;
     }
     return true;
@@ -510,6 +514,24 @@ export function isVerifiedEventIdentityEvidence(options: {
     sharedIdentitySourceText,
   );
   const scheduleDateSet = new Set(scheduleDates.filter((date): date is string => Boolean(date)));
+  const containsExactScheduleDateSet = (dates: Set<string>): boolean =>
+    dates.size === scheduleDateSet.size &&
+    [...scheduleDateSet].every((date) => dates.has(date));
+  // A caption can title a dated festival while each poster row bills different
+  // acts. Scope only the title to the exact announced range. Artist evidence
+  // must still come from the individual row.
+  const sharedVenue = options.extracted.shared_schedule_context.venue;
+  const firstCaptionLine = options.post.caption?.trim().split(/\r?\n/u, 1)[0] ?? "";
+  const sharedProgrammeTitle = options.extracted._extractionPolicyVersion === "event_quality_v1" &&
+    options.hasPoster && options.splitEvidenceSource === "poster" && Boolean(options.splitSourceLine) &&
+    options.artists.length > 0 && scheduleDateSet.size > 1 && scheduleDateSet.size === scheduleDates.length &&
+    options.extracted.title === options.title && options.extracted.source_conflicts.length === 0 &&
+    sharedVenue.source === "caption" && hasVerifiedSharedScheduleContext(sharedVenue, options.post, true, "venue") &&
+    options.extracted.schedule_entries.every(row => row.title === options.title && row.venue === sharedVenue.value &&
+      row.date_evidence.source === "poster") &&
+    titleSnippets.some(snippet => snippet.source === "caption" && firstCaptionLine.includes(snippet.text) &&
+      supportsTitle(snippet.text)) &&
+    containsExactScheduleDateSet(new Set(expandNormalizedDateRange(sharedVenue.evidence, options.post.postedAt) ?? []));
   const segmentDates = (segment: string): Set<string> =>
     new Set([
       ...collectSupportedDates(segment, options.post.postedAt),
@@ -518,9 +540,6 @@ export function isVerifiedEventIdentityEvidence(options: {
   const dateBearingSegments = sharedIdentitySourceSegments
     .map((segment) => ({ segment, dates: segmentDates(segment) }))
     .filter(({ dates }) => [...dates].some((date) => scheduleDateSet.has(date)));
-  const containsExactScheduleDateSet = (dates: Set<string>): boolean =>
-    dates.size === scheduleDateSet.size &&
-    [...scheduleDateSet].every((date) => dates.has(date));
   const identityAppliesToAllCue =
     /\b(?:ovog\s+vikenda|this\s+weekend|oba\s+dana|obe\s+ve[čc]eri|both\s+(?:days|nights)|svak(?:og|e)\s+(?:dana|ve[čc]eri)|every\s+(?:day|night))\b/iu;
   const sharedIdentitySegmentVerified = sharedIdentitySourceSegments.some((segment) => {
@@ -604,7 +623,7 @@ export function isVerifiedEventIdentityEvidence(options: {
       !isNonBillingEvidenceClause(snippet.text) && artistIdentityAppearsInText(snippet.text, artist) &&
       artistHasPerformanceEvidence(snippet.text, snippet.source, artist) &&
       identityMatchesSourceDay(snippet.source, artist)));
-  const boundTitleEvidence = carouselArtistTitleEvidence || boundEvidence.some((snippet) =>
+  const boundTitleEvidence = sharedProgrammeTitle || carouselArtistTitleEvidence || boundEvidence.some((snippet) =>
     supportsTitle(snippet.text) && (sharedMultiDateIdentityVerified ||
       identityMatchesSourceDay(snippet.source, options.title)));
   if (!boundTitleEvidence) return false;

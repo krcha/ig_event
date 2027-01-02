@@ -82,6 +82,7 @@ import type * as internal_eventRepairs_upcomingVenueRepairs from "../internal/ev
 import type * as internal_eventVenueBindingCoverage from "../internal/eventVenueBindingCoverage.js";
 import type * as internal_extractionModel from "../internal/extractionModel.js";
 import type * as internal_focusedConflictReviewProof from "../internal/focusedConflictReviewProof.js";
+import type * as internal_independentSchedule from "../internal/independentSchedule.js";
 import type * as internal_legacySourceOccurrenceAdmissionProof from "../internal/legacySourceOccurrenceAdmissionProof.js";
 import type * as internal_migrations_campaignLineage from "../internal/migrations/campaignLineage.js";
 import type * as internal_migrations_canonicalFields from "../internal/migrations/canonicalFields.js";
@@ -269,6 +270,7 @@ declare const fullApi: ApiFromModules<{
   "internal/eventVenueBindingCoverage": typeof internal_eventVenueBindingCoverage;
   "internal/extractionModel": typeof internal_extractionModel;
   "internal/focusedConflictReviewProof": typeof internal_focusedConflictReviewProof;
+  "internal/independentSchedule": typeof internal_independentSchedule;
   "internal/legacySourceOccurrenceAdmissionProof": typeof internal_legacySourceOccurrenceAdmissionProof;
   "internal/migrations/campaignLineage": typeof internal_migrations_campaignLineage;
   "internal/migrations/canonicalFields": typeof internal_migrations_canonicalFields;

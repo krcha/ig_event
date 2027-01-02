@@ -1477,8 +1477,9 @@ const jsonResponse = (body, status = 200) => new Response(JSON.stringify(body), 
 const queueLoaderSource = ts.transpileModule(section(
   dashboardSource, "const fetchEvents = useCallback", "  useEffect(() => {\n    void fetchEvents();",
 ), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
-for (const [response, expected] of [
+for (const [response, expected, includePast = false] of [
   [jsonResponse({ events: [], eventListComplete: true, pendingUniquenessComplete: true }), true],
+  [jsonResponse({ events: [], eventListComplete: true, pendingUniquenessComplete: true }), true, true],
   [new Response("<!DOCTYPE html>", { status: 404, headers: { "content-type": "text/html" } }), false],
   [new Response("<!DOCTYPE html>", { headers: { "content-type": "application/json" } }), false],
   [{ redirected: true }, false],
@@ -1491,9 +1492,12 @@ for (const [response, expected] of [
     "setIsDuplicateContextDegraded", "setIsDuplicateContextTruncated",
   ].map((key) => [key, (value) => { states[key] = value; }]));
   const context = {
-    ...setters, useCallback: (callback) => callback, status: "pending", MODERATION_QUEUE_FETCH_LIMIT,
+    ...setters, useCallback: (callback) => callback, status: "pending", includePast, MODERATION_QUEUE_FETCH_LIMIT,
     fetchRequestGenerationRef: { current: 0 }, fetchAbortControllerRef: { current: null },
-    readModerationResponse, fetch: async () => response,
+    readModerationResponse, fetch: async url => {
+      assert.equal(new URL(url, "https://example.com").searchParams.get("scope"), includePast ? null : "upcoming");
+      return response;
+    },
   };
   const loader = new Function(...Object.keys(context), `${queueLoaderSource}\nreturn fetchEvents;`)(...Object.values(context));
   assert.equal(await loader(), expected, "The actual queue loader must report whether it loaded usable current data.");

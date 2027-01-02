@@ -1,6 +1,6 @@
 import type { Doc } from "../../_generated/dataModel";
 import { getBelgradeDayKey } from "../../../lib/pipeline/belgrade-day-key";
-import { getEventTimeSortMinutes } from "../../../lib/events/event-time";
+import { getEventTimeSortMinutes, isTbdEventTime } from "../../../lib/events/event-time";
 import { isCrossPostCampaignLineageEvent } from "../../../lib/events/cross-post-campaign-aggregate-attestation";
 
 const allowed = new Set(["venue_unresolved", "occurrence_incomplete", "canonical_source_grounding_missing"]);
@@ -14,9 +14,14 @@ export function canRecheck(event: Doc<"events">, now = Date.now()) {
   const day = getBelgradeDayKey(now);
   if (event.date !== day) return event.date > day;
   const start = getEventTimeSortMinutes(event.time);
+  // An announcement without a start time remains relevant for its local day.
+  if (start === null) {
+    return (!event.time?.trim() || isTbdEventTime(event.time)) &&
+      (!event.timeStatus || event.timeStatus === "unknown");
+  }
   const local = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Belgrade", hourCycle: "h23", hour: "2-digit", minute: "2-digit",
   }).format(now);
   const [hour, minute] = local.split(":").map(Number);
-  return start !== null && start > hour * 60 + minute;
+  return start > hour * 60 + minute;
 }

@@ -7,7 +7,7 @@ import { travelStages } from "../lib/analytics/travel-metrics";
 import { analyticsEventFields, analyticsGroup, analyticsReport, travelStage, travelReportRow } from "./analyticsValidators";
 import { isAnalyticsOwner } from "../lib/analytics/access";
 import { addTravelTiming, isTravelMeasurement, summarizeTravelTimings } from "../lib/analytics/travel-metrics";
-import { buildAnalyticsReport } from "../lib/analytics/aggregate";
+import { createAnalyticsReport } from "../lib/analytics/aggregate";
 import { ANALYTICS_RETENTION_DAYS, DAY_MS, getAnalyticsRange, localDay, shiftDay, isPublicAnalyticsPath, type AnalyticsEvent } from "../lib/analytics/model";
 
 export const record = mutation({
@@ -31,13 +31,20 @@ export const record = mutation({
   },
 });
 
+const PAGE_SIZE = 2_000;
+
 export const readPage = internalQuery({
   args: { from: v.number(), to: v.number(), paginationOpts: paginationOptsValidator },
   returns: v.object({ events: v.array(v.object(analyticsEventFields)), cursor: v.string(), done: v.boolean() }),
   handler: async (ctx, args) => {
+    const options = {
+      ...args.paginationOpts,
+      numItems: Math.min(args.paginationOpts.numItems, PAGE_SIZE),
+      maximumBytesRead: 1_500_000,
+    };
     const result = await ctx.db.query("analyticsEvents")
       .withIndex("by_at", (q) => q.gte("at", args.from).lt("at", args.to))
-      .paginate({ ...args.paginationOpts, numItems: Math.min(args.paginationOpts.numItems, 500) });
+      .paginate(options);
     return {
       events: result.page.map(({ _id, _creationTime, ...event }) => { void _id; void _creationTime; return event; }),
       cursor: result.continueCursor, done: result.isDone,
@@ -52,25 +59,33 @@ export const report = action({
     const identity = await requireViewerIdentity(ctx);
     if (!isAnalyticsOwner(identity.subject, process.env)) throw new Error("Analytics owner access required.");
     const now = Date.now();
-    const range = getAnalyticsRange(args.start, args.end, args.group, now);
-    const events: AnalyticsEvent[] = [];
-    let cursor: string | null = null;
+    const accumulator = createAnalyticsReport(args.start, args.end, args.group, now);
+    const { range } = accumulator;
+    let read = 0;
     const readWindow = async (from: number, to: number) => {
-      cursor = null;
+      let cursor: string | null = null;
       for (let page = 0; page < 250; page++) {
         const result: { events: AnalyticsEvent[]; cursor: string; done: boolean } = await ctx.runQuery(internal.analytics.readPage, {
-          from, to, paginationOpts: { cursor, numItems: 500 },
+          from, to, paginationOpts: { cursor, numItems: PAGE_SIZE },
         });
-        events.push(...result.events);
-        if (events.length > 100_000) throw new Error("This range contains too much traffic. Choose a shorter date range.");
+        read += result.events.length;
+        if (read > 100_000) throw new Error("This range contains too much traffic. Choose a shorter date range.");
+        accumulator.add(result.events);
         if (result.done) return;
         cursor = result.cursor;
       }
       throw new Error("This range contains too much traffic. Choose a shorter date range.");
     };
-    await readWindow(range.previousFrom, range.to);
-    if (range.to < now + 1) await readWindow(Math.max(range.to, now - 3_600_000), now + 1);
-    return buildAnalyticsReport(events, args.start, args.end, args.group, now);
+    // Read only the comparable portion of the previous period. The live hour
+    // may span midnight or sit entirely outside a historical report.
+    const liveFrom = now - 3_600_000;
+    const currentFrom = Math.min(range.from, liveFrom);
+    await Promise.all([
+      readWindow(range.previousFrom, Math.min(range.previousTo, currentFrom)),
+      readWindow(currentFrom, range.to),
+      ...(range.to < now + 1 ? [readWindow(Math.max(range.to, liveFrom), now + 1)] : []),
+    ]);
+    return accumulator.result();
   },
 });
 

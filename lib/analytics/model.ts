@@ -50,6 +50,9 @@ const hourFormatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: ANALYTICS_TIMEZONE, hour: "2-digit", hourCycle: "h23",
 });
 
+const longOffset = new Intl.DateTimeFormat("en-GB", { timeZone: ANALYTICS_TIMEZONE, timeZoneName: "longOffset" });
+const shortOffset = new Intl.DateTimeFormat("en-GB", { timeZone: ANALYTICS_TIMEZONE, timeZoneName: "shortOffset" });
+
 export function localDay(at: number): string {
   const parts = dayFormatter.formatToParts(at);
   const part = (name: string) => parts.find((item) => item.type === name)?.value;
@@ -69,11 +72,8 @@ export function validDay(day: string): boolean {
 export function localMidnight(day: string): number {
   const base = Date.parse(`${day}T00:00:00Z`);
   let at = base;
-  const formatter = new Intl.DateTimeFormat("en-GB", {
-    timeZone: ANALYTICS_TIMEZONE, timeZoneName: "longOffset",
-  });
   for (let i = 0; i < 3; i++) {
-    const offset = formatter.formatToParts(at).find((part) => part.type === "timeZoneName")?.value ?? "GMT";
+    const offset = longOffset.formatToParts(at).find((part) => part.type === "timeZoneName")?.value ?? "GMT";
     const match = offset.match(/GMT([+-])(\d{2}):(\d{2})/);
     const minutes = match ? (Number(match[2]) * 60 + Number(match[3])) * (match[1] === "+" ? 1 : -1) : 0;
     at = base - minutes * 60_000;
@@ -106,7 +106,7 @@ export function bucketKey(at: number, group: AnalyticsGroup): string {
   const day = localDay(at);
   if (group === "month") return day.slice(0, 7);
   if (group === "day") return day;
-  const offset = new Intl.DateTimeFormat("en-GB", { timeZone: ANALYTICS_TIMEZONE, timeZoneName: "shortOffset" })
+  const offset = shortOffset
     .formatToParts(at).find((part) => part.type === "timeZoneName")?.value ?? "GMT";
   return `${day} ${hourFormatter.format(at)}:00 ${offset}`;
 }

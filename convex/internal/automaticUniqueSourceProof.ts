@@ -8,6 +8,7 @@ import { getBelgradeDayKey } from "../../lib/pipeline/belgrade-day-key";
 import { normalizeHandle, toSearchableText } from "../../lib/pipeline/venue-normalization";
 import { sourceOccurrenceProvenanceRepository } from "../repositories/sourceOccurrenceProvenance";
 import { isSupportedExtractionModel } from "./extractionModel";
+import { independentScheduleDates } from "./independentSchedule";
 import { loadPublicationRepresentative, loadPublicationSourcePosts, type PublicationSourceCache } from "./publicationSourceReads";
 
 type ReadCtx = QueryCtx | MutationCtx;
@@ -285,20 +286,30 @@ export async function diagnoseCompleteAutomaticUniqueSourceProof(
   const expected = receipt.expectedOccurrences ?? [];
   const expectedKeys = new Set(receipt.expectedKeys);
   const satisfiedKeys = new Set(receipt.satisfiedKeys);
+  const missing = expected.filter((item) => !satisfiedKeys.has(item.key));
+  const own = expected.find(item => item.key === occurrenceKey);
+  const separateDates = (missing.length || receipt.deferredChildCount) && own?.date === event.date
+    ? independentScheduleDates(event, fingerprint, own.factsJson, receipt.deferredChildCount)
+    : null;
   if (receipt.deferredChildCount !== 0 || receipt.deferredChildKeys.length !== 0) {
-    missingOccurrenceKeys = [...receipt.deferredChildKeys]; return result("source_receipt_deferred_children");
+    if (!separateDates || receipt.deferredChildCount !== receipt.deferredChildKeys.length ||
+        new Set(receipt.deferredChildKeys).size !== receipt.deferredChildCount ||
+        receipt.deferredChildKeys.some(key => !key.startsWith("instagram-source-child-v1:") || expectedKeys.has(key))) {
+      missingOccurrenceKeys = [...receipt.deferredChildKeys]; return result("source_receipt_deferred_children");
+    }
   }
   if (expected.length === 0 || expected.length !== expectedKeys.size || expected.some((item) => !expectedKeys.has(item.key)) ||
       satisfiedKeys.size !== receipt.satisfiedKeys.length || receipt.satisfiedOccurrences.length !== satisfiedKeys.size ||
       receipt.satisfiedKeys.some((key) => !expectedKeys.has(key)) ||
       receipt.satisfiedOccurrences.some((item) => !expectedKeys.has(item.key) || !satisfiedKeys.has(item.key))) return result("source_receipt_bindings_invalid");
-  const missing = expected.filter((item) => !satisfiedKeys.has(item.key));
   missingOccurrenceKeys = missing.map((item) => item.key);
-  const currentBelgradeDay = missing.length > 0 ? getBelgradeDayKey(asOfMs) : "";
-  if ((fields.sourceOccurrenceAmbiguousProvenance === true && missing.length > 0) ||
-      missing.some((item) => !isValidPastBelgradeDate(item.date, currentBelgradeDay) || item.date >= event.date)) return result("source_receipt_missing_occurrences");
-  if (missing.length > 0 && !skippedPastBindingsMatchCurrentSourceRows(source.analysisResultJson, source.caption, source.altText, expected, new Set(missing.map((item) => item.key))))
-    return result("source_receipt_past_occurrence_unverified");
+  if (missing.length > 0 && !missing.every(item => separateDates?.has(item.date))) {
+    const currentBelgradeDay = getBelgradeDayKey(asOfMs);
+    if (fields.sourceOccurrenceAmbiguousProvenance === true ||
+        missing.some((item) => !isValidPastBelgradeDate(item.date, currentBelgradeDay) || item.date >= event.date)) return result("source_receipt_missing_occurrences");
+    if (!skippedPastBindingsMatchCurrentSourceRows(source.analysisResultJson, source.caption, source.altText, expected, new Set(missingOccurrenceKeys)))
+      return result("source_receipt_past_occurrence_unverified");
+  }
   for (const binding of expected.filter((item) => satisfiedKeys.has(item.key))) {
     const satisfactions = receipt.satisfiedOccurrences.filter((item) => item.key === binding.key);
     if (satisfactions.length !== 1) return result("source_receipt_bindings_invalid");

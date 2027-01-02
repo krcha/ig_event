@@ -9,7 +9,7 @@ import { getPublicTodayKey } from "@/lib/events/public-date";
 import { isProgrammeFilter, queueFilters, type ProgrammePage } from "@/lib/events/programme-queue";
 
 const help = {
-  holds: "Resolve conflicting evidence before releasing a listing.",
+  holds: "These events passed moderation but are still hidden from visitors. A missing start time or price alone does not block publication.",
   changes: "Check the complete announcement. A mention of a cancellation or price change may refer to a different date.",
   times: "Check the billed start time. Doors, venue hours and reservation cutoffs are separate.",
   pairs: "Compare the exact acts, times and rooms before treating two listings as the same event.",

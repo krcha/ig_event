@@ -27,6 +27,7 @@ const cityViews: Record<Exclude<CityFilter, "all" | "other">, [number, number]> 
   belgrade: BELGRADE_CENTER, "novi-sad": [45.255, 19.845], kragujevac: [44.012, 20.911],
   krusevac: [43.584, 21.346], nis: [43.32, 21.9], arandjelovac: [44.308, 20.561],
   sombor: [45.771, 19.113], cacak: [43.892, 20.348], palic: [46.091, 19.779],
+  pancevo: [44.873, 20.64], sarajevo: [43.857, 18.414], sofia: [42.697, 23.322],
   sopot: [44.479, 20.528], obrenovac: [44.685, 20.202], zagreb: [45.799, 15.971], paris: [48.861, 2.351],
 };
 

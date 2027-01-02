@@ -85,6 +85,74 @@ function text(value: unknown): string {
   return typeof value === "string" ? value.normalize("NFKC").trim() : "";
 }
 
+const workshopDates = [
+  "2027-01-21", "2027-01-28", "2027-02-04", "2027-02-11", "2027-02-18",
+  "2027-03-04", "2027-03-11", "2027-03-18", "2027-03-25",
+];
+const workshopVenue = "Društveni centar Krov";
+const screeningTitle = "Final Screening of the Antifilm Workshop";
+const nisNoviSad = "Poslovni centar NIS – Novi Sad";
+
+// Two reviewed announcements. Neither the publisher nor an unqualified
+// corporate name is a reusable alias for the physical venue.
+export function reviewedProgrammeVenue(
+  event: Doc<"events">,
+  post: Doc<"scrapedPosts">,
+  fields: Record<string, unknown>,
+  raw: Record<string, unknown>,
+): string | null {
+  if (!canRecheck(event) || event.instagramPostId !== post.postId || post.username !== post.handle ||
+      fields.sourceGroundingInstagramHandle !== post.handle || event.sourceCaption !== post.caption ||
+      !post.caption || programmeWithdrawnOrMoved(post.caption) || !event.rawExtractionJson ||
+      event.rawExtractionJson !== post.analysisResultJson || text(raw.venue) || text(raw.city) ||
+      text(object(object(raw.shared_schedule_context)?.venue)?.value) ||
+      !Array.isArray(raw.source_conflicts) || raw.source_conflicts.length ||
+      event.dateEvidenceResolvedDate !== event.date || event.dateEvidenceIsRelative !== false ||
+      !Array.isArray(raw.schedule_entries)) return null;
+  const rows = raw.schedule_entries.map(object);
+  const matches = rows.filter(row => row?.source_text === fields.rowSourceText);
+  const row = matches[0], date = object(row?.date_evidence);
+  if (!row || matches.length !== 1 || date?.resolved_date !== event.date ||
+      date.source !== event.dateEvidenceSource || date.exact_text !== event.dateEvidenceText ||
+      date.is_relative !== false || toSearchableText(text(row.title)) !== toSearchableText(event.title)) return null;
+  if (post.postId === "4057677287444317107" && post.handle === "vecernjascena.radovic" &&
+      event.date === "2027-01-27" && event.title === "Sjaj zvezda na plafonu" && date.source === "caption" &&
+      !post.locationName && !fields.locationName && event.venue === "Poslovni centar NIS" &&
+      row.venue === event.venue && fields.rawVenue === event.venue &&
+      post.caption.includes("Ovog meseca vidimo se i u Novom Sadu!\n👉🏻 " + text(row.source_text)) &&
+      text(row.source_text).endsWith("\n" + event.venue)) return nisNoviSad;
+  if (post.postId !== "4062191849870771632" || post.handle !== "viz.antrop" ||
+      fields.sourceAccountRole !== "promoter" || event.venue || fields.rawVenue || row.venue !== "" ||
+      !post.caption.startsWith("ANTIFILM-") || fields.locationName !== post.locationName ||
+      toSearchableText(post.locationName ?? "") !== toSearchableText(workshopVenue) ||
+      rows.length !== workshopDates.length || rows.at(-1)?.title !== screeningTitle ||
+      !rows.every((entry, index) => {
+        const evidence = object(entry?.date_evidence);
+        return evidence?.resolved_date === workshopDates[index] && evidence?.source === "poster" &&
+          evidence.is_relative === false && text(entry?.source_text).startsWith(`Session ${index + 1}, ${text(evidence.exact_text)} | `) &&
+          (index === rows.length - 1 ? toSearchableText(text(entry?.venue)) === toSearchableText(workshopVenue) :
+            entry?.venue === "");
+      })) return null;
+  return workshopVenue;
+}
+
+async function assertWorkshopScreening(ctx: QueryCtx | MutationCtx, event: Doc<"events">, venueId: Id<"venues">) {
+  const siblings = await ctx.db.query("events").withIndex("by_instagramPostId",
+    q => q.eq("instagramPostId", event.instagramPostId)).take(workshopDates.length + 1);
+  const screening = siblings.find(row => row.date === workshopDates.at(-1));
+  if (siblings.length !== workshopDates.length || new Set(siblings.map(row => row.date)).size !== workshopDates.length ||
+      siblings.some(row => !workshopDates.includes(row.date) || row.rawExtractionJson !== event.rawExtractionJson ||
+        row.sourceCaption !== event.sourceCaption || row.sourceConflictFields?.length ||
+        parseObject(row.normalizedFieldsJson)?.sourceGroundingInstagramHandle !== "viz.antrop" ||
+        (row.venueId && row.venueId !== venueId) ||
+        (row.venue && toSearchableText(row.venue) !== toSearchableText(workshopVenue))) ||
+      !screening || screening.status !== "approved" || screening.publicationState !== "publishable" ||
+      screening.title !== screeningTitle || screening.venueId !== venueId ||
+      !await isCanonicallyGroundedApprovedEvent(ctx, screening)) {
+    throw new ConvexError("The workshop's verified screening and location are required.");
+  }
+}
+
 export function readUpcomingVenueRepairClaims(
   fields: Record<string, unknown>,
   raw: Record<string, unknown>,
@@ -121,7 +189,7 @@ async function assertNoApprovedAliasConflict(ctx: QueryCtx | MutationCtx, nextEv
   ))) {
     throw new ConvexError("Another programme for this owner or room requires separate session evidence.");
   }
-  const unbound = rows.filter((row) => row._id !== nextEvent._id && !row.venueId && row.venue.trim());
+  const unbound = rows.filter((row) => row._id !== nextEvent._id && row.reviewedDuplicateOf !== nextEvent._id && !row.venueId && row.venue.trim());
   const claims = [...new Set(unbound.map((row) => row.venue.trim()))];
   if (claims.length > 64) throw new ConvexError("Unbound venue names exceed the safe venue review bound.");
   if (claims.length === 0) return;
@@ -153,9 +221,9 @@ export async function prepareUpcomingVenueRepair(
   }
   const fields = parseObject(event.normalizedFieldsJson);
   const raw = parseObject(event.rawExtractionJson);
-  const claims = fields && raw ? readUpcomingVenueRepairClaims(fields, raw) : null;
+  const sourceClaims = fields && raw ? readUpcomingVenueRepairClaims(fields, raw) : null;
   const sourceHandle = normalizeHandle(text(fields?.sourceGroundingInstagramHandle));
-  if (!fields || !claims || !sourceHandle) throw new ConvexError("The saved occurrence has no exact venue evidence.");
+  if (!fields || !raw || !sourceClaims || !sourceHandle) throw new ConvexError("The saved occurrence has no exact venue evidence.");
 
   const proof = await diagnoseCompleteAutomaticUniqueSourceProof(ctx, event);
   if (!proof.complete || !proof.sourcePostId || proof.sourceRevision === null) {
@@ -177,8 +245,10 @@ export async function prepareUpcomingVenueRepair(
   if (accountRows.length > 1) throw new ConvexError("The posting account identity is ambiguous.");
   const sourceAccount = accountRows[0];
   const accountClaim = `@${sourceHandle}`;
-  const storedVenue = text(event.venue);
-  const savedClaims = [...new Set([...claims, storedVenue, ...(!claims.length ? [text(fields.rawVenue)] : [])].filter(Boolean))];
+  const reviewedVenue = reviewedProgrammeVenue(event, sourcePost, fields, raw);
+  const claims = reviewedVenue ? [reviewedVenue] : sourceClaims;
+  const savedClaims = reviewedVenue ? claims :
+    [...new Set([...claims, text(event.venue), ...(!claims.length ? [text(fields.rawVenue)] : [])].filter(Boolean))];
   const resolutions = await resolveVenueClaimsForWrite(ctx, [...savedClaims, accountClaim]);
   const explicit = savedClaims.map((claim) => resolutions.get(claim));
   const accountResolution = resolutions.get(accountClaim);
@@ -224,6 +294,13 @@ export async function prepareUpcomingVenueRepair(
     throw new ConvexError("The source venue is unavailable or contradicts an existing handle.");
   }
 
+  if (reviewedVenue === workshopVenue) {
+    if (venueHandle !== "dc.krov") throw new ConvexError("Expected the reviewed physical workshop venue.");
+    await assertWorkshopScreening(ctx, event, venueId);
+  }
+  if (reviewedVenue === nisNoviSad && venue.location !== "Narodnog fronta 12, Novi Sad") {
+    throw new ConvexError("Expected the Novi Sad office from the announcement.");
+  }
   const nextEvent: Doc<"events"> = {
     ...event,
     ...resolved.venueFields,

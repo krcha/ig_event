@@ -122,7 +122,8 @@ export function reviewedProgrammeBinding(
   const payload = parseCanonicalEventPayload(expected.canonicalEventJson);
   if (!binding || !facts || !payload || !facts.policy.structuredEvidenceVerified ||
       event.publicationState !== "publishable" || event.status !== "approved" ||
-      event.venueId !== venue._id || event.venue !== venue.name || binding.venue !== venue.name ||
+      event.venueId !== venue._id || event.venue.normalize("NFC") !== venue.name.normalize("NFC") ||
+      binding.venue.normalize("NFC") !== venue.name.normalize("NFC") ||
       !hasExactVenueClaim(venue, expected.venue) || binding.date !== expected.date ||
       event.date !== expected.date || event.dateEvidenceResolvedDate !== expected.date ||
       event.dateEvidenceIsRelative !== false || !text(event.dateEvidenceText) ||
@@ -178,7 +179,7 @@ async function loadRepair(ctx: ReadCtx, args: Pick<Target, "id" | "sourceIdentit
     throw new Error("Choose an upcoming hidden approved event with a canonical venue.");
   }
   const venue = await ctx.db.get(event.venueId);
-  if (!venue || !isVenuePublic(venue) || event.venue !== venue.name ||
+  if (!venue || !isVenuePublic(venue) || event.venue.normalize("NFC") !== venue.name.normalize("NFC") ||
       !(await isCanonicallyGroundedApprovedEvent(ctx, event))) {
     throw new ConvexError("Approved event lacks current canonical venue or source proof.");
   }

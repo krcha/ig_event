@@ -7,7 +7,8 @@ import { reasons } from "../lib/reports/copy.ts";
 import { readSmallJson, reporterDigest, sameOrigin } from "../lib/reports/request.ts";
 import { compareSavedFacts, savedFacts } from "../lib/user-library/saved-changes.ts";
 import { checkGuestSaves } from "../lib/user-library/check-guest-saves.ts";
-import { isProgrammeFilter, programmeDays } from "../lib/events/programme-queue.ts";
+import { isProgrammeFilter, programmeDays, programmeReasonLabel } from "../lib/events/programme-queue.ts";
+import { queue as programmeQueue } from "../convex/programmeReview.ts";
 
 const id = "a".repeat(32);
 const venueId = "v".repeat(32);
@@ -174,6 +175,33 @@ for (const [publicationReason, kind] of [
 assert.equal(isProgrammeFilter("toString"), false);
 assert.equal(isProgrammeFilter(["holds"]), false);
 assert.equal(isProgrammeFilter("pairs"), true);
+{
+  const held = {
+    ...event, _id: "held", status: "approved", date: "2027-01-02", title: "DEBAKL", artists: ["GILIĆ"],
+    venueId: undefined, venue: "", venueInstagramHandle: undefined, time: "TBD", ticketPrice: undefined,
+    publicationState: "pending_verification", publicationReason: "venue_unresolved",
+    normalizedFieldsJson: JSON.stringify({
+      sourceGroundingInstagramHandle: "gastrosor.rs", rowSourceText: "02.01. SUBOTA DEBAKL GILIĆ",
+      sharedScheduleContext: { venue: { applies_to_all: true, value: "Pola Pola", evidence: "POLAPOLA" } },
+    }),
+  };
+  tables.events.push(held, {
+    ...held, _id: "second", title: "VESPA FEST", venue: "Vespa", artists: ["Dolce Vita"],
+    timeStatus: "confirmed", time: "21:00", ticketPrice: "Ulaz slobodan",
+    normalizedFieldsJson: JSON.stringify({ sourceGroundingInstagramHandle: "gastrosor.rs", rowSourceText: "02.01. 21h Dolce Vita" }),
+  });
+  const args = { day: held.date, filter: "holds" };
+  await assert.rejects(programmeQueue._handler(member, args), /Admin access/);
+  const { rows } = await programmeQueue._handler(admin, args);
+  const first = rows.find(row => row.id === held._id);
+  assert.equal(first.handle, "gastrosor.rs");
+  assert.equal(first.venue, "Pola Pola");
+  assert.ok(first.detail.includes("POLAPOLA"));
+  assert.equal(first.summary, "GILIĆ");
+  assert.equal(rows.find(row => row.id === "second").summary, "21:00 · Dolce Vita · Ulaz slobodan");
+  assert.match(programmeReasonLabel(first.reason), /directory/);
+  assert.match(programmeReasonLabel("occurrence_incomplete"), /dates and acts/);
+}
 const row = { id, title: "Act A", handle: "@qa", source: "https://instagram.com/p/QAPost/?tracking=private", day: "2027-01-21", reason: "time", detail: "" };
 const rows = [
   { ...row, id: "later", day: "2027-01-28" },

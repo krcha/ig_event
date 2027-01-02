@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 import { apply, preview } from "../convex/approvedPublicationRepairs.ts";
+import { recheck } from "../convex/internal/publicationRecheck.ts";
 import { reviewedProgrammeBinding, reviewedReceiptRepresentativeBinding, unresolvedProgrammeOverlap } from "../convex/internal/eventRepairs/approvedPublicationRepairs.ts";
 import { ownerConfirmsPremises } from "../convex/internal/eventRepairs/upcomingVenueRepairs.ts";
 
@@ -667,7 +668,7 @@ function makeLegacyVenueRefreshContext() {
   Date.now = () => Date.parse("2026-11-09T12:00:00.000Z");
   process.env.CRON_SECRET = "qa-approved-publication-repair";
   const table = (rows) => new Map(rows.map((row) => [row._id, row]));
-  const venue = { _id: "repair-venue", name: "QA Theater", instagramHandle: "qa_theater", category: "culture", publicStatus: "published", updatedAt: 1 };
+  const venue = { _id: "repair-venue", name: "QA Theater Š", instagramHandle: "qa_theater", category: "culture", publicStatus: "published", updatedAt: 1 };
   const expected = (key, date, title, day, artists = []) => {
     const sourceLine = `${day} November, 20:00: ${title}`;
     return {
@@ -802,6 +803,60 @@ function makeLegacyVenueRefreshContext() {
   try {
     const args = { id: a.event._id, serviceSecret: process.env.CRON_SECRET };
     await assert.rejects(() => preview._handler(ctx, { ...args, serviceSecret: "incorrect" }), /Authentication required/u);
+    {
+      const snapshot = structuredClone(tables);
+      const raw = JSON.parse(a.event.rawExtractionJson);
+      for (const row of raw.schedule_entries) row.date_evidence.is_relative = false;
+      const rawExtractionJson = JSON.stringify(raw);
+      const held = { ...a.event, rawExtractionJson, dateEvidenceIsRelative: false,
+        dateEvidenceSource: "caption", dateEvidenceResolvedDate: primary.date, dateEvidenceText: "10 November" };
+      tables.events.set(held._id, held);
+      await ctx.db.patch(a.post._id, { analysisResultJson: rawExtractionJson });
+      for (const occurrence of a.occurrences) {
+        await ctx.db.patch(occurrence._id, { occurrenceDateKey: JSON.parse(occurrence.factsJson).localDate });
+      }
+      const evaluate = (patch = {}) => evaluateEventPublication(ctx, { ...held, ...patch });
+      assert.equal((await evaluate()).state, "publishable", "Other dates must not suppress a verified programme row.");
+      for (const patch of [{ sourceConflictFields: ["date"] }, { dateEvidenceResolvedDate: missing.date },
+        { dateEvidenceText: "" }, { venueId: undefined }, { sourceOccurrenceKey: expired.key }]) {
+        assert.notEqual((await evaluate(patch)).state, "publishable");
+      }
+      const other = tables.sourceOccurrences.get("occurrence-missing");
+      for (const patch of [{ occurrenceDateKey: primary.date }, { sourceRevision: 2 }, { sourceFingerprint: "changed" },
+        { state: "satisfied", canonicalEventId: "deleted" }, { sourceOccurrenceKey: primary.key }]) {
+        tables.sourceOccurrences.set(other._id, { ...other, ...patch });
+        assert.equal((await evaluate()).reason, "occurrence_incomplete", JSON.stringify(patch));
+      }
+      tables.sourceOccurrences.set(other._id, other);
+      const secondary = { ...tables.sourceOccurrences.get("occurrence-primary"), _id: "cross-post",
+        sourceIdentity: "other-post", sourceDocumentId: "other-document", sourceOccurrenceKey: "other-primary",
+        canonicalSourceUrl: "https://www.instagram.com/p/other/" };
+      tables.sourceOccurrences.set(secondary._id, secondary);
+      tables.sourceOccurrences.set("other-expired", { ...tables.sourceOccurrences.get("occurrence-expired"),
+        _id: "other-expired", sourceIdentity: secondary.sourceIdentity, sourceDocumentId: secondary.sourceDocumentId,
+        canonicalSourceUrl: secondary.canonicalSourceUrl });
+      assert.equal((await evaluate()).state, "publishable", "An expired cross-post sibling must not block this event.");
+      const deferredKey = "instagram-source-child-v1:future";
+      await ctx.db.patch(other._id, { state: "deferred", sourceOccurrenceKey: deferredKey, occurrenceDateKey: "unknown-date",
+        venueResolutionStatus: "unresolved", venueId: undefined, factsJson: JSON.stringify({ deferred: true, key: deferredKey }) });
+      assert.equal((await evaluate()).reason, "occurrence_incomplete", "Deferred metadata must match the stored evidence.");
+      await ctx.db.patch(held._id, { normalizedFieldsJson: JSON.stringify({
+        ...JSON.parse(held.normalizedFieldsJson), sourceOccurrenceDeferredChildCount: 1,
+      }) });
+      await ctx.db.patch(a.receipt._id, { expectedKeys: [expired.key, primary.key], expectedOccurrences: [expired, primary],
+        deferredChildCount: 1, deferredChildKeys: [deferredKey] });
+      const before = structuredClone([tables.instagramSourceOccurrenceReceipts, tables.sourceOccurrences]);
+      const target = { id: held._id, version: held.updatedAt };
+      await ctx.db.patch(venue._id, { name: "QA Theater S" });
+      assert.equal(await recheck._handler(ctx, target), false);
+      await ctx.db.patch(venue._id, { name: venue.name.normalize("NFD") });
+      assert.equal(await recheck._handler(ctx, target), true);
+      assert.equal(await recheck._handler(ctx, target), false);
+      assert.equal(await isEventPubliclyVisible(ctx, tables.events.get(held._id)), true);
+      assert.deepEqual([tables.instagramSourceOccurrenceReceipts, tables.sourceOccurrences], before);
+      for (const name of Object.keys(tables)) delete tables[name];
+      Object.assign(tables, snapshot);
+    }
     const proposed = await preview._handler(ctx, args);
     assert.deepEqual(proposed.missing.map((row) => [row.key, row.outcome, row.representativeId]),
       [[expired.key, "expired", null], [missing.key, "attach", b.event._id]]);

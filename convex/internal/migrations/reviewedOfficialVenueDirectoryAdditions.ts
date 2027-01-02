@@ -1,5 +1,5 @@
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import { internalMutation, type MutationCtx } from "../../_generated/server";
 import {
   buildVenueIdentityClaims,
   type VenueIdentityClaim,
@@ -10,6 +10,8 @@ import {
 } from "../../../lib/pipeline/venue-normalization";
 import { upsertClaim } from "../../venueIdentities";
 import {
+  eventDomainMigrationBatchArgs,
+  eventDomainMigrationBatchResult,
   recordEventDomainMigrationProgress,
   type EventDomainMigrationBatchArgs,
   type EventDomainMigrationBatchCounts,
@@ -77,13 +79,133 @@ const NOVEMBER_PROGRAMME_VENUES: readonly ReviewedVenueSpec[] = [
   },
 ];
 
+const JANUARY_PROGRAMME_KEY = "reviewed-january-programme-venues-2027-v1";
+// A promoter's account is never a branch's identity. A blank handle keeps
+// the venue searchable by name without attaching the wrong Instagram profile.
+const JANUARY_PROGRAMME_VENUES = [
+  {
+    name: "Prošlost – Klub Budućnost", aliases: ["Prošlost"], instagramHandle: "",
+    location: "Bulevar vojvode Bojovića 30, Beton hala, Beograd",
+    evidenceUrl: "https://www.instagram.com/p/DhimRcth2hJ/",
+  },
+  {
+    name: "Troika Bar", aliases: ["Troika"], instagramHandle: "troika.bg",
+    location: "Njegoševa 10, Beograd",
+    evidenceUrl: "https://www.beogradnocu.com/barovi-u-beogradu/troika-bar/",
+  },
+  {
+    name: "Klub Barba", aliases: ["Club Barba"], instagramHandle: "",
+    location: "Cara Dušana 6, Zemun, Beograd",
+    evidenceUrl: "https://barba.rs/",
+  },
+  {
+    name: "Klub Feedback", aliases: ["Feedback"], instagramHandle: "",
+    location: "Balkanska 2a, Niš",
+    evidenceUrl: "https://afterglow.rs/en/events/53718354-158e-4833-a019-91d5bb499e0d",
+  },
+  {
+    name: "Pivo i Kobaja Garage", aliases: ["PiK Garage"], instagramHandle: "",
+    location: "Bulevar umetnosti 4, Novi Beograd",
+    evidenceUrl: "https://pivoikobaja.rs/kontakt/",
+  },
+  {
+    name: "Wild Cherry", aliases: [], instagramHandle: "",
+    location: "Braće Krsmanović 8, Beograd",
+    evidenceUrl: "https://www.instagram.com/p/Dhitm0it3H9/",
+  },
+  {
+    name: "Delice", aliases: ["Delice Vračar"], instagramHandle: "",
+    location: "Molerova 16, Beograd",
+    evidenceUrl: "https://www.instagram.com/p/DhiZUfUgEeR/",
+  },
+  {
+    name: "Lasta Gradski Club", aliases: ["Gradski klub Lasta", "Lasta Club"],
+    instagramHandle: "lasta_gradski_club", location: "Beton hala, Karađorđeva 2-4, Beograd",
+    evidenceUrl: "https://lastabelgrade.com/kontakt/",
+  },
+  {
+    name: "Opservatorijum", aliases: ["Opservatorium"], instagramHandle: "opservatorijum_",
+    location: "Karađorđeva 44, prvi sprat, Beograd",
+    evidenceUrl: "https://www.instagram.com/p/DhgPyvEKqb8/",
+  },
+  {
+    name: "Ledena dvorana Pionir", aliases: ["Hala Pionir, ledena dvorana"], instagramHandle: "",
+    location: "Čarlija Čaplina 39, Beograd",
+    evidenceUrl: "https://www.danubeogradu.rs/2026/10/ledena-dvorana-pionir-klizanje-2026-27-termini-cene-ulaznica-i-skola-klizanja/",
+  },
+  {
+    name: "Studio GOBO", aliases: ["Gobo"], instagramHandle: "studio_gobo",
+    location: "Kralja Aleksandra 14, Novi Sad",
+    evidenceUrl: "https://photostudiogobo.com/contacts",
+  },
+  {
+    name: "TK Match and Play", aliases: ["Match and Play hall", "Match'n Play"], instagramHandle: "",
+    location: "Bulevar vojvode Mišića 24, Beograd",
+    evidenceUrl: "https://match-n-play.rs/gallery/table-tennis/",
+  },
+  {
+    name: "Peti Kupe", aliases: [], instagramHandle: "",
+    location: "Trnjanska 5, Zagreb, Hrvatska",
+    evidenceUrl: "https://petikupe.com/kontakt/",
+  },
+  {
+    name: "Gerila Bar", aliases: ["Gerila Novi Sad"], instagramHandle: "",
+    location: "Trifkovićev trg 3, Novi Sad",
+    evidenceUrl: "https://www.planplus.rs/bar-gerila/42526",
+  },
+  {
+    name: "KUD Gradimir", aliases: [], instagramHandle: "",
+    location: "Mileševska 42a, Beograd",
+    evidenceUrl: "https://kudgradimir.org.rs/",
+  },
+  {
+    name: "Toplocentrala", aliases: ["Топлоцентрала"], instagramHandle: "",
+    location: "5 Emil Bersinski Str., Sofia, Bulgaria",
+    evidenceUrl: "https://toplocentrala.bg/en/contact",
+  },
+  {
+    name: "SKC Baza", aliases: [], instagramHandle: "skc.baza",
+    location: "Cetinjska 15, Beograd",
+    evidenceUrl: "https://ra.co/clubs/286950",
+  },
+  {
+    name: "Kulturni centar Pančeva", aliases: ["Kulturni centar Pančevo"], instagramHandle: "",
+    location: "Miloša Crnjanskog 2, Pančevo",
+    evidenceUrl: "https://www.kulturnicentarpanceva.rs/sr/",
+  },
+  {
+    // The NIS offices in Belgrade and Novi Sad share the same generic label.
+    name: "Poslovni centar NIS – Novi Sad", aliases: [], instagramHandle: "",
+    location: "Narodnog fronta 12, Novi Sad",
+    evidenceUrl: "https://www.nis.rs/kontakt",
+  },
+  {
+    name: "ICIKUM", aliases: [], instagramHandle: "",
+    location: "Kemala Kapetanovića 17, Sarajevo, Bosna i Hercegovina",
+    evidenceUrl: "https://icikum.ba/kontakt/",
+  },
+  {
+    name: "Hala Jezero", aliases: ["Sportska hala Jezero"], instagramHandle: "",
+    location: "Grada Sirena 15, Kragujevac",
+    evidenceUrl: "https://halajezero.com/kontakt/",
+  },
+  {
+    name: "Novosadski sajam – Master hala", aliases: ["Master hala", "Master hala Novosadskog sajma"], instagramHandle: "",
+    location: "Hajduk Veljkova 11, Novi Sad",
+    evidenceUrl: "https://sajam.net/sr/kongres/cenovnik-i-prijava",
+  },
+] as const satisfies readonly (ReviewedVenueSpec & { evidenceUrl: string })[];
+
 type DirectoryReview = { key: string; specs: readonly ReviewedVenueSpec[] };
 const originalReview: DirectoryReview = {
   key: REVIEWED_OFFICIAL_VENUE_DIRECTORY_ADDITIONS_KEY,
   specs: REVIEWED_OFFICIAL_VENUE_DIRECTORY_ADDITIONS,
 };
 
-function auditNote(spec: ReviewedVenueSpec): string {
+function auditNote(spec: ReviewedVenueSpec, actor: string): string {
+  if (actor === JANUARY_PROGRAMME_KEY) {
+    return `Source-verified physical venue address. Instagram ingestion remains disabled. Source: ${spec.evidenceUrl}`;
+  }
   return spec.evidenceUrl ? `${AUDIT_NOTE} Physical address: ${spec.evidenceUrl}` : AUDIT_NOTE;
 }
 
@@ -304,7 +426,7 @@ function exactAuditRows(
   return (
     matches.length === 1 &&
     matches[0].actor === actor &&
-    matches[0].note === auditNote(spec) &&
+    matches[0].note === auditNote(spec, actor) &&
     matches[0].beforeJson === beforeAuditJson() &&
     matches[0].afterJson === afterAuditJson(venueId, spec, claims)
   );
@@ -461,6 +583,15 @@ export async function addReviewedNovemberProgrammeVenuesHandler(
   });
 }
 
+export const addReviewedJanuaryProgrammeVenues = internalMutation({
+  args: eventDomainMigrationBatchArgs,
+  returns: eventDomainMigrationBatchResult,
+  handler: (ctx, args) => applyDirectoryReview(ctx, args, {
+    key: JANUARY_PROGRAMME_KEY,
+    specs: JANUARY_PROGRAMME_VENUES,
+  }),
+});
+
 async function applyDirectoryReview(
   ctx: MutationCtx,
   args: EventDomainMigrationBatchArgs,
@@ -511,7 +642,7 @@ async function applyDirectoryReview(
         ),
         beforeJson: beforeAuditJson(),
         createdAt: now,
-        note: auditNote(specInspection.spec),
+        note: auditNote(specInspection.spec, review.key),
         venueId,
       });
     }

@@ -1,3 +1,6 @@
+import type { Doc } from "./_generated/dataModel";
+import { prepareUpcomingVenueRepair, persistUpcomingVenueRepair } from "./internal/eventRepairs/upcomingVenueRepairs";
+import { withNovember2026ReadCache } from "./internal/eventRepairs/reviewedNovember2026Repairs";
 import { v } from "convex/values";
 import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
 import { reassignSavedEventReferences, writeEventAuditLog } from "./eventDomain/persistence";
@@ -96,5 +99,84 @@ export const apply = internalMutation({
       });
     }
     return { main: main._id, held: held._id, saved };
+  },
+});
+
+// These ten verified pairs include bilingual schedules, separate slides of one
+// carousel, and a promoter supplement to a venue's own announcement. Bind the
+// decision to immutable source evidence so an intervening venue rebind is safe.
+const programmeEvidence = new Set([
+  "e757042ade6d9d3eccf5c1275034fd43c646514c0cfa60ba0c0e9da80738d947", // Vespa Fest, Dolce Vita closing night with DJ Djanluka, 21:00.
+  "016bdc0492caa2e71c03ed34a100d9719f146305ded7e73962779863598aaff0", // Gastrošor schedule confirms Dolce Vita, Vespa Bar, free entry, 21:00.
+  "d351ac404f513dc8396a1b9e22275e4a60550c26b014d414346aadf3db086b49", // KULT owner lineup includes Mihai Popoviciu, also in the Grotto ticket giveaway.
+  "35270d1609e2cd3b95584f6dc7bffb42bb4e12aef7b364700f38c2e1247ab7cd", // Lovefest at Beogradsko brodogradilište with Chris Stassy, 14:00.
+  "7b74f984b5cf219273818c99700f0ec89b5be2a04f1662945623f1f8dfb9d463", // Chris Stassy teaser from the same Lovefest account for January 16.
+  "ac8cba6ce6981c34c2023c6a5dc670f0b0c217b3a07376f9190d066b71dd84d1", // Zona Komfora with Nenad Barić Beli at Svaštara at 19:00, 1000 RSD.
+  "a4a40cf6db9b853c2b2fe7451b5bd4fd35317f835c5c35d7054c153b09ee9726", // CK13 concert. The Jan 16 lineup and 800 RSD price are on the dedicated slide.
+  "c0e9e3f5201bab4fc07811fea4e2147d15c08febebb89c5ba4f1f547a4417301", // Bilingual announcement of Senjak tennis school at Match and Play, January 15.
+  "80999fc3324bb8745045486685d6f58d536a0f3fa681150f9732cf0ce6a7b786", // AFTER АФТЕР at Be-Ge Teatar on January 18, 20:00.
+  "358e511636856508caa6889fc94db31e0bf3338256d9aacc2370bf00aff8607d", // BEGE FANT on the Prošlost stage at 22:00, separate from the Budućnost stage.
+]);
+const programmePair = {
+  primary: v.id("events"), secondary: v.id("events"),
+  primaryVersion: v.number(), secondaryVersion: v.number(),
+};
+function occurrenceEvidence(e: Doc<"events">) {
+  return [e._id, e.canonicalSourceUrl, e.date, e.time, e.title, e.artists, e.sourceOccurrenceKey, e.sourceCaption];
+}
+
+export const reconcileProgramme = internalMutation({
+  args: { ...programmePair, digest: v.string(), apply: v.boolean() },
+  handler: async (ctx, args) => {
+    const [main, other] = await Promise.all([ctx.db.get(args.primary), ctx.db.get(args.secondary)]);
+    if (!main || !other || main.updatedAt !== args.primaryVersion || other.updatedAt !== args.secondaryVersion ||
+        main.date !== other.date || main.date < getBelgradeDayKey() ||
+        main.reviewedDuplicateOf || main.programmeStart || other.programmeStart || other.reviewedSourceUpdate ||
+        (main.venueId && other.venueId && main.venueId !== other.venueId) ||
+        [main, other].some(e => e.status !== "approved" || e.sourceConflictFields?.length ||
+          e.reviewedBy || e.reviewedAt || e.moderationNote || e.promotionTier)) {
+      throw new Error("Changed programme or existing review.");
+    }
+    const digest = sha256Hex(JSON.stringify([occurrenceEvidence(other), occurrenceEvidence(main)]));
+    if (digest !== args.digest || !programmeEvidence.has(digest)) throw new Error("Unverified programme pair.");
+    if (other.reviewedDuplicateOf === main._id && other.publicationState === "hidden" &&
+        main.publicationState === "publishable") return { state: "already_applied" };
+    if (other.reviewedDuplicateOf) throw new Error("Already linked to another listing.");
+    const free = !main.ticketPrice && other.ticketPrice === "Ulaz slobodan" &&
+      other.sourceCaption?.includes("Ulaz slobodan.") && other.time === main.time &&
+      other.artists.some(artist => main.artists.includes(artist));
+    if (!args.apply) return { state: "preview", digest, date: main.date, title: main.title, free: !!free };
+    const actor = "internal:programme-review";
+    await ctx.db.patch(other._id, { reviewedDuplicateOf: main._id, updatedAt: nextEventUpdatedAt(other.updatedAt) });
+    await refreshEventPublicationStates(ctx, [other._id]);
+    if (!main.venueId) {
+      // The unbound duplicate no longer blocks its own primary. If the
+      // primary fails any source or uniqueness check the whole pair rolls back.
+      const prepared = await prepareUpcomingVenueRepair(withNovember2026ReadCache(ctx), {
+        id: main._id, expectedUpdatedAt: main.updatedAt,
+      });
+      await persistUpcomingVenueRepair(ctx, prepared, actor);
+    } else if (free && other.canonicalSourceUrl && !main.reviewedSourceUpdate) {
+      await ctx.db.patch(main._id, { updatedAt: nextEventUpdatedAt(main.updatedAt),
+        ticketPrice: other.ticketPrice, reviewedSourceUpdate: {
+          sourceEventId: other._id, sourceUrl: other.canonicalSourceUrl, text: "Ulaz slobodan.",
+        } });
+    }
+    await refreshEventPublicationStates(ctx, [main._id]);
+    const primary = await ctx.db.get(main._id);
+    if (!primary || primary.publicationState !== "publishable" || !primary.venueId ||
+        (other.venueId && other.venueId !== primary.venueId) ||
+        !(await isEventPubliclyVisible(ctx, primary)) ||
+        (await evaluateEventPublication(ctx, primary)).state !== "publishable" ||
+        (await ctx.db.get(other._id))?.publicationState !== "hidden") {
+      throw new Error("The programme cannot be represented by one public listing.");
+    }
+    const saved = await reassignSavedEventReferences(ctx, other._id, main._id);
+    for (const e of [main, other]) {
+      await writeEventAuditLog(ctx, e._id, "reviewed_held_duplicate", {
+        actor, patch: { ...args, saved, priceSource: free ? other.canonicalSourceUrl : null },
+      });
+    }
+    return { state: "linked", title: primary.title, venue: primary.venue, saved };
   },
 });

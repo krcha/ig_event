@@ -11,6 +11,7 @@ import {
 } from "@/lib/events/moderation-duplicate-context";
 import { buildSameDateModerationBatches } from "@/lib/events/moderation-uniqueness-batches";
 import { canonicalizeEventType } from "@/lib/taxonomy/venue-types";
+import { getBelgradeDayKey } from "@/lib/pipeline/belgrade-day-key";
 import type { AutomaticApprovalHoldView } from "@/lib/events/automatic-approval-view";
 
 type EventStatus = "pending" | "approved" | "rejected";
@@ -18,6 +19,7 @@ type PromotionTier = "featured" | "promoted";
 
 type EventListPaginatedQuery = {
   status: EventStatus;
+  fromDate?: string;
   paginationOpts: {
     cursor: string | null;
     numItems: number;
@@ -299,6 +301,10 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const status = parseStatus(searchParams.get("status"));
+  // Match the date boundary used by pending approval. Apply it on the index
+  // before pagination so old listings cannot crowd out upcoming events.
+  const fromDate = status === "pending" && searchParams.get("scope") === "upcoming"
+    ? getBelgradeDayKey() : undefined;
   const limitParam = Number(searchParams.get("limit") ?? 50);
   const limit = Number.isFinite(limitParam)
     ? Math.max(1, Math.min(MAX_MODERATION_EVENTS, limitParam))
@@ -320,6 +326,7 @@ export async function GET(request: Request) {
       const pageSize = Math.min(MODERATION_PAGE_SIZE, limit - events.length);
       const pageResult = (await convex.query(listByStatusPaginatedQuery, {
         status,
+        ...(fromDate ? { fromDate } : {}),
         paginationOpts: {
           cursor,
           numItems: pageSize,

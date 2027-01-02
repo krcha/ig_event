@@ -434,7 +434,7 @@ export async function assertApprovalCandidatePolicy(
   }> = [];
   let ambiguousConflict = false;
   for (const event of sameDateEvents) {
-    if (excluded.has(event._id)) continue;
+    if (excluded.has(event._id) || (event.reviewedDuplicateOf && excluded.has(event.reviewedDuplicateOf))) continue;
     const sameVenue =
       (candidate.venueId !== undefined &&
         event.venueId !== undefined &&

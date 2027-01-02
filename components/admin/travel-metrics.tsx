@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { type summarizeTravelTimings } from "@/lib/analytics/travel-metrics";
 import styles from "./analytics.module.css";
 
@@ -10,6 +10,7 @@ const names = { places: "First venue", programmes: "Programme ready", reference:
   otherRoute: "Alternative · route ready", morePlaces: "Another place · taps",
   taxiIntent: "Opened taxi link", streetRoute: "Street route requests", routeRejected: "Route no longer eligible" };
 type Rows = ReturnType<typeof summarizeTravelTimings>;
+export type InitialTravel = Promise<Rows | null>;
 
 function Outcomes({ rows }: { rows: Rows }) {
   const count = (stage: Rows[number]["stage"]) => rows.find(row => row.stage === stage)?.samples ?? 0;
@@ -23,11 +24,15 @@ function Outcomes({ rows }: { rows: Rows }) {
   </p>;
 }
 
-export function TravelMetrics({ start, end, refresh }: { start: string; end: string; refresh: number }) {
-  const [data, setData] = useState<Rows | "error" | null>(null);
+export function TravelMetrics({ start, end, refresh, initial }: { start: string; end: string; refresh: number; initial?: InitialTravel }) {
+  const rows = initial ? use(initial) : null;
+  const [data, setData] = useState<Rows | "error" | null>(rows);
+  const seed = useRef(rows ? { start, end } : null);
   const tooLong = Date.parse(end) - Date.parse(start) > 30 * 86_400_000;
   useEffect(() => {
     if (tooLong) return;
+    if (seed.current?.start === start && seed.current.end === end && !refresh) return;
+    seed.current = null;
     const controller = new AbortController();
     setData(null);
     void fetch("/api/admin/analytics?" + new URLSearchParams({ view: "travel", start, end }), { signal: controller.signal, cache: "no-store" })

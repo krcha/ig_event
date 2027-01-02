@@ -4,6 +4,7 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { requireAdminOrServiceSecret } from "./authz";
+import { initialInstagramSourceOwner } from "./instagramSources";
 import {
   assertRecordedCarouselMedia,
   parseCarouselInputs,
@@ -2503,7 +2504,7 @@ export const claimPaidFetchLease = mutation({
       } else {
         await ctx.db.insert("instagramSources", {
           handle,
-          role: "unknown",
+          ...(await initialInstagramSourceOwner(ctx, handle)),
           active: true,
           discoveredAt: now,
           activatedAt: now,
@@ -2591,7 +2592,7 @@ export const markPaidFetchRequestStarted = mutation({
     } else {
       await ctx.db.insert("instagramSources", {
         handle,
-        role: "unknown",
+        ...(await initialInstagramSourceOwner(ctx, handle)),
         active: true,
         discoveredAt: now,
         activatedAt: now,
@@ -2731,7 +2732,7 @@ export const recordPaidFetchWindowSuccess = mutation({
     } else {
       await ctx.db.insert("instagramSources", {
         handle,
-        role: "unknown",
+        ...(await initialInstagramSourceOwner(ctx, handle)),
         active: true,
         discoveredAt: now,
         activatedAt: now,

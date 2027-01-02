@@ -5,6 +5,9 @@ import type { AnalyticsPoint, AnalyticsRow } from "@/lib/analytics/model";
 import styles from "./analytics.module.css";
 
 const number = new Intl.NumberFormat("en-GB");
+const time = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Belgrade", hour: "2-digit", minute: "2-digit" });
+const month = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Belgrade", month: "short", year: "2-digit" });
+const day = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Belgrade", day: "numeric", month: "short" });
 const colors = ["#a59bff", "#63b8d2", "#67c8a5", "#e3b56f", "#df91b3", "#8d99ae"];
 
 export function TrafficChart({ points, label, activity = false }: { points: AnalyticsPoint[]; label: string; activity?: boolean }) {
@@ -20,10 +23,10 @@ export function TrafficChart({ points, label, activity = false }: { points: Anal
   const y = (value: number) => bottom - (bottom - 10) * value / ceiling;
   const line = (kind: "views" | "clicks") => points.map((point, index) => `${x(index)},${y(point[kind])}`).join(" ");
   const pointLabel = (key: string) => {
-    if (activity) return new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Belgrade", hour: "2-digit", minute: "2-digit" }).format(Number(key));
+    if (activity) return time.format(Number(key));
     if (key.includes(" ")) return key.slice(11);
     const date = new Date(`${key.length === 7 ? `${key}-01` : key}T12:00:00Z`);
-    return new Intl.DateTimeFormat("en-GB", key.length === 7 ? { month: "short", year: "2-digit" } : { day: "numeric", month: "short" }).format(date);
+    return (key.length === 7 ? month : day).format(date);
   };
   const selected = hover === null ? null : points[hover];
   return (

@@ -19,6 +19,7 @@ import {
   normalizeVenueComparableText,
 } from "../lib/pipeline/venue-normalization";
 import { hasCompleteEventVenueBindingCoverage } from "./internal/eventVenueBindingCoverage";
+import { hasIndependentScheduleOccurrence } from "./internal/independentSchedule";
 
 const MAX_SOURCE_IDENTITIES_PER_EVENT = 12;
 const MAX_SOURCE_OCCURRENCES_PER_IDENTITY = 64;
@@ -139,12 +140,12 @@ export async function evaluateEventPublication(
           .filter((representative): representative is Doc<"events"> => representative !== null)
           .map((representative) => representative._id),
       );
-      occurrenceComplete = currentOccurrences.every(
-        (occurrence) =>
-          occurrence.state === "satisfied" &&
-          occurrence.canonicalEventId !== undefined &&
-          existingRepresentativeIds.has(occurrence.canonicalEventId),
+      const outstanding = currentOccurrences.filter(
+        (occurrence) => occurrence.state !== "satisfied" ||
+          !occurrence.canonicalEventId || !existingRepresentativeIds.has(occurrence.canonicalEventId),
       );
+      occurrenceComplete = outstanding.length === 0 ||
+        hasIndependentScheduleOccurrence(event, currentAttachedOccurrences, outstanding);
     }
   }
   const venue = event.venueId

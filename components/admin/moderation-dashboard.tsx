@@ -930,7 +930,8 @@ export function ModerationDashboard() {
   const [actionInFlightFor, setActionInFlightFor] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortMode, setSortMode] = useState<ModerationSortMode>("event_date");
-  const [reviewView, setReviewView] = useState<"ready" | "needs_review" | "duplicates" | "all">("ready");
+  const [reviewView, setReviewView] = useState<"ready" | "needs_review" | "duplicates" | "all">("all");
+  const [includePast, setIncludePast] = useState(false);
   const [filterMode, setFilterMode] = useState<ModerationFilterMode>("all");
   const [confidenceFilter, setConfidenceFilter] =
     useState<ConfidenceFilterMode>("all");
@@ -944,10 +945,10 @@ export function ModerationDashboard() {
   const fetchAbortControllerRef = useRef<AbortController | null>(null);
 
   const emptyStateLabel = useMemo(() => {
-    if (status === "pending") return "No pending events for moderation.";
+    if (status === "pending") return includePast ? "No pending events for moderation." : "No pending events for today or later.";
     if (status === "approved") return "No approved events found.";
     return "No rejected events found.";
-  }, [status]);
+  }, [status, includePast]);
 
   const fetchEvents = useCallback(async () => {
     const requestGeneration = fetchRequestGenerationRef.current + 1;
@@ -971,7 +972,7 @@ export function ModerationDashboard() {
     setIsDuplicateContextTruncated(false);
     try {
       const response = await fetch(
-        `/api/admin/events?status=${status}&limit=${MODERATION_QUEUE_FETCH_LIMIT}&duplicateContext=1`,
+        `/api/admin/events?status=${status}&limit=${MODERATION_QUEUE_FETCH_LIMIT}&duplicateContext=1${status === "pending" && !includePast ? "&scope=upcoming" : ""}`,
         {
           cache: "no-store",
           signal: requestController.signal,
@@ -1020,7 +1021,7 @@ export function ModerationDashboard() {
         setIsLoading(false);
       }
     }
-  }, [status]);
+  }, [status, includePast]);
 
   useEffect(() => {
     void fetchEvents();
@@ -1660,6 +1661,14 @@ export function ModerationDashboard() {
 
         {status === "pending" ? (
           <>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="text-muted-foreground">{includePast ? "All dates" : "Today and upcoming"}</span>
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
+                <input type="checkbox" checked={includePast} disabled={isAnyActionInFlight}
+                  onChange={event => setIncludePast(event.target.checked)} />
+                Include past events
+              </label>
+            </div>
             <div aria-label="Pending review views" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
               {([
                 ["ready", "Ready to approve", stats.uniquePending],

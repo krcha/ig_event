@@ -1,14 +1,18 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import dynamic from "next/dynamic";
+import { Suspense, useEffect, useId, useRef, useState } from "react";
 import { Activity, ArrowDownToLine, ArrowDownRight, ArrowUpRight, CalendarDays, Globe2, LockKeyhole, MonitorSmartphone, MousePointer2, RefreshCw } from "lucide-react";
 import { DeviceBreakdown, TrafficChart } from "./analytics-charts";
-import { TravelMetrics } from "./travel-metrics";
-import { AnalyticsWorldMap } from "./analytics-world-map";
+import { TravelMetrics, type InitialTravel } from "./travel-metrics";
 import { getAnalyticsRange, localDay, shiftDay, type AnalyticsGroup, type AnalyticsReport, type AnalyticsRow } from "@/lib/analytics/model";
 import styles from "./analytics.module.css";
 
 const number = new Intl.NumberFormat("en-GB");
+const AnalyticsWorldMap = dynamic(() => import("./analytics-world-map").then(module => module.AnalyticsWorldMap), {
+  ssr: false,
+  loading: () => <div className={styles.map} aria-hidden="true" style={{ aspectRatio: "720 / 315", minHeight: 180 }} />,
+});
 type Range = { start: string; end: string };
 function presetRange(preset: string): Range {
   const today = localDay(Date.now());
@@ -56,15 +60,21 @@ function exportReport(report: AnalyticsReport) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function AnalyticsDashboard() {
+export function AnalyticsDashboard({ initialReport, initialTravel }: {
+  initialReport?: AnalyticsReport;
+  initialTravel?: InitialTravel;
+}) {
   const [preset, setPreset] = useState("month");
-  const [range, setRange] = useState<Range>(() => presetRange("month"));
+  const [range, setRange] = useState<Range>(() => initialReport
+    ? { start: initialReport.start, end: initialReport.end } : presetRange("month"));
   const [draft, setDraft] = useState(range);
-  const [group, setGroup] = useState<AnalyticsGroup>("day");
-  const [report, setReport] = useState<AnalyticsReport | null>(null);
+  const [group, setGroup] = useState<AnalyticsGroup>(initialReport?.group ?? "day");
+  const [lastReport, setReport] = useState<AnalyticsReport | null>(initialReport ?? null);
+  const report = lastReport?.start === range.start && lastReport.end === range.end && lastReport.group === group ? lastReport : null;
+  const seed = useRef(initialReport);
   const [error, setError] = useState("");
   const [rangeError, setRangeError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialReport);
   const [refresh, setRefresh] = useState(0);
   const today = localDay(Date.now());
 
@@ -84,13 +94,14 @@ export function AnalyticsDashboard() {
   useEffect(() => {
     const controller = new AbortController();
     let inFlight = false;
-    setReport(null);
     const load = async () => {
       if (inFlight || controller.signal.aborted) return;
+      seed.current = undefined;
       inFlight = true;
       setLoading(true); setError("");
       try {
         const response = await fetch(`/api/admin/analytics?${new URLSearchParams({ ...range, group })}`, { signal: controller.signal, cache: "no-store" });
+        if ((response.status === 401 || response.status === 403) && !controller.signal.aborted) setReport(null);
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Analytics could not be loaded. Please try again.");
         if (!controller.signal.aborted) setReport(data);
@@ -101,7 +112,9 @@ export function AnalyticsDashboard() {
         if (!controller.signal.aborted) setLoading(false);
       }
     };
-    void load();
+    const initial = seed.current;
+    if (!initial || refresh || initial.start !== range.start || initial.end !== range.end ||
+        initial.group !== group || Date.now() - initial.generatedAt >= 60_000) void load();
     const interval = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 60_000);
     return () => { controller.abort(); clearInterval(interval); };
   }, [range, group, refresh]);
@@ -171,7 +184,9 @@ export function AnalyticsDashboard() {
         </div>
         <section className={styles.panel}><div className={styles.panelHeading}><h2><MonitorSmartphone size={16} aria-hidden="true" />Devices & browsers</h2><span>By page views</span></div><div className={styles.devices}><DeviceBreakdown title="Device type" rows={report.devices} total={totals.views} /><DeviceBreakdown title="Browsers" rows={report.browsers} total={totals.views} /><DeviceBreakdown title="Operating systems" rows={report.operatingSystems} total={totals.views} /></div><p className={styles.footnote}>Estimated from browser information. Unique visitors are counted once across the selected period.</p></section>
         <div className={styles.tablesGrid}><DataTable title="Traffic sources" rows={report.sources} total={totals.views} firstColumn="Source / campaign" showClicks /><DataTable title="Top pages" rows={report.pages} total={totals.views} firstColumn="Page" showClicks /></div>
-        <TravelMetrics {...range} refresh={refresh} />
+        <Suspense fallback={<p role="status">Loading mobile timings…</p>}>
+          <TravelMetrics {...range} refresh={refresh} initial={report === initialReport ? initialTravel : undefined} />
+        </Suspense>
         <DataTable title="Link & button performance" rows={report.buttons} metric="clicks" total={totals.clicks} firstColumn="Link / button" />
         <footer className={styles.footer}><span><MousePointer2 size={13} aria-hidden="true" />Visitor statistics · 400-day retention</span><span aria-live="polite">{loading ? "Refreshing…" : `Updated ${new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Belgrade", hour: "2-digit", minute: "2-digit" }).format(report.generatedAt)} · refreshes every minute`}</span></footer>
       </>}

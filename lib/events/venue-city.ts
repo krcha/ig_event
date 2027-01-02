@@ -15,6 +15,9 @@ export const cities = {
   palic: { sr: "Palić", en: "Palić", ru: "Палич", de: "Palić", fr: "Palić", es: "Palić", it: "Palić", country: "RS", name: /^(?:pali[ćc]|палић|палич)$/iu },
   sopot: { sr: "Sopot", en: "Sopot", ru: "Сопот", de: "Sopot", fr: "Sopot", es: "Sopot", it: "Sopot", country: "RS", name: /^(?:sopot|сопот)$/iu },
   obrenovac: { sr: "Obrenovac", en: "Obrenovac", ru: "Обреновац", de: "Obrenovac", fr: "Obrenovac", es: "Obrenovac", it: "Obrenovac", country: "RS", name: /^(?:obrenovac|обреновац)$/iu },
+  pancevo: { sr: "Pančevo", en: "Pančevo", ru: "Панчево", de: "Pančevo", fr: "Pančevo", es: "Pančevo", it: "Pančevo", country: "RS", name: /^(?:pan[čc]evo|панчево)$/iu },
+  sarajevo: { sr: "Sarajevo", en: "Sarajevo", ru: "Сараево", de: "Sarajevo", fr: "Sarajevo", es: "Sarajevo", it: "Sarajevo", country: "BA", name: /^(?:sarajevo|сарајево|сараево)$/iu },
+  sofia: { sr: "Sofija", en: "Sofia", ru: "София", de: "Sofia", fr: "Sofia", es: "Sofía", it: "Sofia", country: "BG", name: /^(?:sofija|sofia|софия|софија)$/iu },
   zagreb: { sr: "Zagreb", en: "Zagreb", ru: "Загреб", de: "Zagreb", fr: "Zagreb", es: "Zagreb", it: "Zagabria", country: "HR", name: /^(?:zagreb|загреб)$/iu },
   paris: { sr: "Pariz", en: "Paris", ru: "Париж", de: "Paris", fr: "Paris", es: "París", it: "Parigi", country: "FR", name: /^(?:pari[sz]|париз|париж)$/iu },
 };

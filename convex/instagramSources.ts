@@ -1,7 +1,8 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import { requireAdminOrServiceSecret } from "./authz";
 import {
   isCompleteFollowingSnapshot,
@@ -29,6 +30,7 @@ const MAX_FOLLOWING_SNAPSHOT_ACCOUNTS = 2_000;
 const MAX_FOLLOWING_ACTIVE_SOURCE_SWEEP = 2_000;
 const MAX_INSTAGRAM_SOURCE_QUERY_PAGE_SIZE = 200;
 const MAX_INSTAGRAM_SOURCE_BACKFILL_PAGE_SIZE = 100;
+const DISCOVERY_OWNER_BATCH_SIZE = 25;
 
 const followingAccountValidator = v.object({
   handle: v.string(),
@@ -48,6 +50,45 @@ function roleForLegacyVenue(venue: Doc<"venues">): InstagramSourceRole {
   if (!venueRequiresPhysicalDetails(venue.category)) return "promoter";
   return isVenuePublic(venue) ? "venue" : "unknown";
 }
+
+// Only new sources may inherit the catalogue's current physical owner. A
+// display name, historical handle or promoter alias is never enough.
+export async function initialInstagramSourceOwner(ctx: MutationCtx, handle: string) {
+  const unknown = { role: "unknown" } as const;
+  const claims = await ctx.db.query("venueIdentities")
+    .withIndex("by_provider_normalized", q => q.eq("provider", "instagram").eq("normalizedValue", handle))
+    .take(2);
+  const claim = claims[0];
+  if (claims.length !== 1 || !claim?.active || claim.kind !== "provider_account") return unknown;
+  const [normalized, exact] = await Promise.all([
+    ctx.db.query("venues").withIndex("by_normalizedInstagramHandle", q => q.eq("normalizedInstagramHandle", handle)).take(2),
+    ctx.db.query("venues").withIndex("by_instagramHandle", q => q.eq("instagramHandle", handle)).take(2),
+  ]);
+  const matches = [...normalized, ...exact];
+  const venue = matches[0];
+  if (!venue || matches.some(row => row._id !== claim.venueId) ||
+      normalizeInstagramHandle(venue.instagramHandle) !== handle || !venue.location?.trim() ||
+      !isVenueScrapeActive(venue) || roleForLegacyVenue(venue) !== "venue") return unknown;
+  return { role: "venue", venueId: venue._id } as const;
+}
+
+export const bindDiscoveredOwners = internalMutation({
+  args: { ids: v.array(v.id("instagramSources")), discoveredAt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { ids, discoveredAt }) => {
+    if (ids.length > DISCOVERY_OWNER_BATCH_SIZE) throw new Error("Discovery owner batch is too large.");
+    for (const id of ids) {
+      const source = await ctx.db.get(id);
+      if (!source?.active || source.role !== "unknown" || source.venueId || source.manualDaily !== undefined ||
+          source.createdAt !== discoveredAt || source.discoveredAt !== discoveredAt || source.updatedAt !== discoveredAt) continue;
+      const owner = await initialInstagramSourceOwner(ctx, source.handle);
+      if (owner.role === "venue") {
+        await ctx.db.patch(id, { ...owner, updatedAt: Math.max(Date.now(), discoveredAt + 1) });
+      }
+    }
+    return null;
+  },
+});
 
 function effectiveIngestionRole(
   source: Doc<"instagramSources"> | null,
@@ -611,6 +652,7 @@ export const syncFollowingSnapshot = mutation({
     const presentHandles = new Set(handles);
 
     if (complete) {
+      const deferredOwners: Id<"instagramSources">[] = [];
       const activeSources = await ctx.db
         .query("instagramSources")
         .withIndex("by_active", (q) => q.eq("active", true))
@@ -645,7 +687,8 @@ export const syncFollowingSnapshot = mutation({
           if (reactivated) activatedCount += 1;
           if (reactivated) activatedHandles.push(handle);
         } else {
-          await ctx.db.insert("instagramSources", {
+          const defer = discoveredCount >= DISCOVERY_OWNER_BATCH_SIZE;
+          const sourceId = await ctx.db.insert("instagramSources", {
             handle,
             ...(observedDisplayName
               ? {
@@ -653,7 +696,7 @@ export const syncFollowingSnapshot = mutation({
                   observedDisplayNameUpdatedAt: now,
                 }
               : {}),
-            role: "unknown",
+            ...(defer ? { role: "unknown" as const } : await initialInstagramSourceOwner(ctx, handle)),
             active: true,
             discoveredAt: now,
             activatedAt: now,
@@ -661,10 +704,16 @@ export const syncFollowingSnapshot = mutation({
             createdAt: now,
             updatedAt: now,
           });
+          if (defer) deferredOwners.push(sourceId);
           discoveredCount += 1;
           activatedCount += 1;
           activatedHandles.push(handle);
         }
+      }
+      for (let i = 0; i < deferredOwners.length; i += DISCOVERY_OWNER_BATCH_SIZE) {
+        await ctx.scheduler.runAfter(0, internal.instagramSources.bindDiscoveredOwners, {
+          ids: deferredOwners.slice(i, i + DISCOVERY_OWNER_BATCH_SIZE), discoveredAt: now,
+        });
       }
       for (const source of activeSources) {
         if (presentHandles.has(source.handle)) continue;

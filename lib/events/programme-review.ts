@@ -23,14 +23,19 @@ export function programmeFacts(e: Event) {
   try {
     const fields = JSON.parse(e.normalizedFieldsJson ?? "{}");
     const handle = fields.sourceGroundingInstagramHandle;
+    const shared = fields.sharedScheduleContext?.venue;
+    const sharedVenue = shared?.applies_to_all === true && typeof shared.value === "string" ? shared.value.trim() : "";
+    const rawVenue = typeof fields.rawVenue === "string" ? fields.rawVenue.trim() : "";
     return {
       owner: fields.sourceAccountRole === "venue" && !!handle && handle === e.venueInstagramHandle,
       handle: typeof handle === "string" ? handle : "",
       row: typeof fields.rowSourceText === "string" ? fields.rowSourceText : "",
+      proposedVenue: sharedVenue || rawVenue,
+      venueEvidence: sharedVenue && typeof shared.evidence === "string" ? shared.evidence.trim() : "",
       onlyOverlap: fields.moderationPendingReasons?.length === 1 &&
         fields.moderationPendingReasons[0] === "ambiguous_approved_occurrence",
     };
-  } catch { return { owner: false, handle: "", row: "", onlyOverlap: false }; }
+  } catch { return { owner: false, handle: "", row: "", proposedVenue: "", venueEvidence: "", onlyOverlap: false }; }
 }
 
 function sameProgramme(a: Event, b: Event) {

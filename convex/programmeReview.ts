@@ -21,6 +21,7 @@ const choice = v.object({
 const compact = v.object({
   id: v.id("events"), title: v.string(), venue: v.string(), day: v.string(), source: v.string(),
   handle: v.string(), reason: v.string(), detail: v.string(),
+  summary: v.optional(v.string()),
 });
 
 async function peers(ctx: Read, row: Event, status: "approved" | "pending") {
@@ -52,9 +53,8 @@ export const queue = query({
       let reason = "", detail = facts.row;
       if (held) {
         reason = event.publicationReason ?? "verification";
-        if (reason === "venue_unresolved") {
-          detail = (facts.owner ? "Check room and branch. " : "Confirm the physical venue. ") + detail;
-        }
+        const venueEvidence = !event.venueId ? facts.venueEvidence.slice(0, 140) : "";
+        detail = [...new Set([venueEvidence, facts.row].filter(Boolean))].join("\n");
       } else if (filter === "changes") {
         const evidence = [facts.row, event.sourceCaption].filter(Boolean).join("\n");
         reason = announcementChanges(evidence).join(", ");
@@ -78,8 +78,15 @@ export const queue = query({
         }
       }
       if (reason) rows.push({
-        id: event._id, title: event.title, venue: event.venue, day: event.date,
-        source: event.canonicalSourceUrl ?? "", handle: facts.handle, reason, detail: detail.slice(0, 320),
+        id: event._id, title: event.title, day: event.date,
+        venue: event.venue.trim() || (held ? facts.proposedVenue.slice(0, 160) : ""),
+        source: event.canonicalSourceUrl || event.instagramPostUrl || "", handle: facts.handle, reason,
+        detail: detail.slice(0, 320),
+        ...(held ? { summary: [
+          event.timeStatus === "confirmed" && event.time !== "TBD" ? event.time : "",
+          event.artists.filter(artist => artist !== event.title).join(", "),
+          event.ticketPrice,
+        ].filter(Boolean).join(" · ").slice(0, 240) } : {}),
       });
     }
     return { rows, next: page.isDone ? null : page.continueCursor };
