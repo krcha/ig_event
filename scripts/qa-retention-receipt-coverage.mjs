@@ -107,6 +107,35 @@ assert.equal(auditRetentionReceiptCoverageBatch.isMutation, true);
 assert.equal(JSON.parse(auditRetentionReceiptCoverageBatch.exportReturns()).type, "object");
 
 {
+  const rows = Array.from({ length: 87 }, (_, i) => receipt("scheduled-" + i));
+  const ctx = database({ instagramSourceOccurrenceReceipts: rows });
+  const first = await audit(ctx, { scheduledAudit: true });
+  assert.equal(first.scannedCount, 80);
+  assert.equal(first.ready, false);
+  assert.equal(ctx.pages[0].maximumBytesRead, 500_000);
+  assert.equal(ctx.table("eventRetentionReceiptReferences").length, 80);
+  const rest = await audit(ctx, { scheduledAudit: true });
+  assert.equal(rest.scannedCount, 87);
+  assert.equal(rest.ready, false);
+  const done = await audit(ctx, { scheduledAudit: true });
+  assert.equal(done.ready, true);
+  assert.equal(done.indexedReferenceCount, 87);
+  const ordinary = database({ instagramSourceOccurrenceReceipts: rows });
+  const baseline = await finish(ordinary);
+  for (const key of ["scannedCount", "indexedReferenceCount", "mismatchCount", "missingEventReferenceCount", "ready"]) {
+    assert.equal(done[key], baseline[key]);
+  }
+  const dense = database({ instagramSourceOccurrenceReceipts: rows.map(row => receipt(row._id, ["event-1", "missing"])) });
+  await assert.rejects(audit(dense, { scheduledAudit: true }), error => error.data === "retention_page_too_dense");
+  assert.equal(dense.writes.length, 0);
+  assert.equal((await audit(dense)).scannedCount, 4);
+  const held = database({ instagramSourceOccurrenceReceipts: rows, eventDomainMigrationState: [
+    { _id: "hold", key: RECEIPT_COMPACTION_KEY, phase: "compaction_held", isDone: false },
+  ] });
+  assert.equal((await audit(held, { scheduledAudit: true })).scannedCount, 4);
+}
+
+{
   const ctx = database({ instagramSourceOccurrenceReceipts: [
     receipt("r-1", ["event-1", "event-1", "missing-event"]),
     ...Array.from({ length: 8 }, (_, index) => receipt(`r-${index + 2}`)),

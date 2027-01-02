@@ -15,6 +15,7 @@ crons.interval(
   {
     batchSize: 1,
     maxBatches: 5,
+    scheduledAudit: true,
   },
 );
 

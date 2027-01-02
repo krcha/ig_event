@@ -267,8 +267,12 @@ Never change event facts to release a hold. A changed row requires a new review.
 
 Expiry has its own reverse-receipt completeness check. The native action first
 resumes `internal/retentionReceiptCoverage:auditRetentionReceiptCoverageBatch`
-in at most 20 small transactions (four source receipts per transaction, or 100
-small stale index rows during the final sweep). It builds the additive
+once per five-minute tick. A scheduled page covers up to 80 receipts, with a
+500,000-byte pagination budget and a limit of 128 satisfied children. An
+oversized page retries from the same cursor with four receipts before any
+checkpoint advances. During a compaction hold the ordinary four-receipt limit
+applies. The final sweep handles up to 100 small index rows per tick.
+Manual calls default to 20 transactions of four receipts each. It builds the additive
 `eventRetentionReceiptReferences` index from actual live receipt references.
 Missing historical event IDs are counted as tombstones, not recertified or
 rewritten. Malformed or ambiguous receipts block expiry and record at most eight

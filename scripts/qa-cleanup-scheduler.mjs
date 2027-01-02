@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 import crons from "../convex/crons.ts";
 import { advance as advanceEventDiscovery } from "../convex/internal/eventDiscoveryExecutor.ts";
 import {
@@ -85,7 +86,7 @@ assert.deepEqual(jobs["approve server-verified unique events"], {
 });
 assert.deepEqual(jobs["delete expired events"], {
   name: "maintenance:deleteExpiredEventsUntilDone",
-  args: [{ batchSize: 1, maxBatches: 5 }],
+  args: [{ batchSize: 1, maxBatches: 5, scheduledAudit: true }],
   schedule: { type: "interval", minutes: 5 },
 });
 assert.deepEqual(jobs["cleanup orphaned media assets"], {
@@ -210,6 +211,29 @@ try {
   assert.equal(auditPending.auditScannedCount, 80);
   assert.equal(auditPending.stoppedReason, "audit_pending");
   assertValidatedSummary(deleteExpiredEventsUntilDone, auditPending);
+
+  const scheduledArgs = jobs["delete expired events"].args[0];
+  for (const dense of [false, true]) {
+    const calls = [];
+    const result = await deleteExpiredEventsUntilDone._handler({
+      async runMutation(ref, args) {
+        assert.equal(getFunctionName(ref), auditFunction);
+        calls.push(args);
+        if (dense && args.scheduledAudit) throw new ConvexError("retention_page_too_dense");
+        return { ready: false, isDone: false, scannedCount: dense ? 4 : 80, mismatchCount: 0 };
+      },
+    }, scheduledArgs);
+    assert.deepEqual(calls, dense ? [{ scheduledAudit: true }, {}] : [{ scheduledAudit: true }]);
+    assert.equal(result.auditBatchesRun, 1);
+    assert.equal(result.batchesRun, 0);
+    assert.equal(result.stoppedReason, "audit_pending");
+  }
+  await assert.rejects(deleteExpiredEventsUntilDone._handler({
+    async runMutation(_ref, args) {
+      assert.equal(args.scheduledAudit, true);
+      throw new ConvexError("verification_failed");
+    },
+  }, scheduledArgs), /verification_failed/);
 
   auditCalls = 0;
   const blocked = await deleteExpiredEventsUntilDone._handler({

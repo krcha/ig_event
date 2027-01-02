@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { FunctionReference } from "convex/server";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
@@ -62,7 +62,7 @@ const auditRetentionReceiptCoverageMutation = (internal as unknown as {
   internal: {
     retentionReceiptCoverage: {
       auditRetentionReceiptCoverageBatch: FunctionReference<
-        "mutation", "internal", { limit?: number }, RetentionReceiptAuditResult
+        "mutation", "internal", { limit?: number; scheduledAudit?: boolean }, RetentionReceiptAuditResult
       >;
     };
   };
@@ -188,6 +188,7 @@ export const deleteExpiredEventsUntilDone = internalAction({
     beforeDate: v.optional(v.string()),
     maxBatches: v.optional(v.number()),
     auditMaxBatches: v.optional(v.number()),
+    scheduledAudit: v.optional(v.boolean()),
   },
   returns: v.object({
     batchSize: v.number(),
@@ -222,13 +223,20 @@ export const deleteExpiredEventsUntilDone = internalAction({
     let skippedSameDayEventCount = 0;
     let sameDayExpiredEventCount = 0;
     let retainedCampaignEventCount = 0;
-    const auditMaxBatches = Number.isFinite(args.auditMaxBatches)
+    const auditMaxBatches = args.scheduledAudit ? 1 : Number.isFinite(args.auditMaxBatches)
       ? Math.max(1, Math.min(MAX_RETENTION_AUDIT_BATCHES, Math.trunc(args.auditMaxBatches!)))
       : DEFAULT_RETENTION_AUDIT_MAX_BATCHES;
     let auditBatchesRun = 0;
     let audit: RetentionReceiptAuditResult = { ready: false, isDone: false, scannedCount: 0, mismatchCount: 0 };
     while (auditBatchesRun < auditMaxBatches) {
-      audit = await ctx.runMutation(auditRetentionReceiptCoverageMutation, {});
+      try {
+        audit = await ctx.runMutation(auditRetentionReceiptCoverageMutation, args.scheduledAudit ? { scheduledAudit: true } : {});
+      } catch (error) {
+        // The larger page was declined before writing anything. Retry the same
+        // checkpoint at the ordinary limit, never a failed verification or write.
+        if (!args.scheduledAudit || !(error instanceof ConvexError) || error.data !== "retention_page_too_dense") throw error;
+        audit = await ctx.runMutation(auditRetentionReceiptCoverageMutation, {});
+      }
       auditBatchesRun += 1;
       if (audit.ready || audit.isDone) break;
     }

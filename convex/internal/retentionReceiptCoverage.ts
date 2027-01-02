@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE } from "./sourceOccurrenceLimits";
@@ -8,6 +8,11 @@ import { readSourceOccurrenceTopologyEpoch } from "./sourceOccurrenceTopologyEpo
 export const RETENTION_RECEIPT_COVERAGE_KEY = "event-retention-reverse-receipts-v1";
 export const RECEIPT_COMPACTION_KEY = "reviewed-receipt-compaction-v1";
 const RECEIPT_BATCH_SIZE = 4;
+// The five-minute job previously committed 20 checkpoints for 80 small receipts.
+// Bound both the page bytes and child fan-out before doing any writes.
+const SCHEDULED_RECEIPT_BATCH_SIZE = 80;
+const SCHEDULED_RECEIPT_PAGE_BYTES = 500_000;
+const SCHEDULED_MAX_CHILDREN = 128;
 const HELD_RECEIPT_BATCH_SIZE = 64;
 const HELD_RECEIPT_PAGE_BYTES = 1_000_000;
 const REFERENCE_SWEEP_BATCH_SIZE = 100;
@@ -138,6 +143,7 @@ export async function advanceRetentionReceiptCoverage(
 export const auditRetentionReceiptCoverageBatch = internalMutation({
   args: {
     limit: v.optional(v.number()),
+    scheduledAudit: v.optional(v.boolean()),
     heldCatchUp: v.optional(v.object({ topologyEpoch: v.number(), auditGeneration: v.number() })),
   },
   returns: v.object({
@@ -190,18 +196,20 @@ export const auditRetentionReceiptCoverageBatch = internalMutation({
     let mismatchCount = restarted ? 0 : existing!.mismatchCount;
 
     if (phase === "retention_reference_receipts") {
-      const cap = args.heldCatchUp ? HELD_RECEIPT_BATCH_SIZE : RECEIPT_BATCH_SIZE;
+      const scheduled = args.scheduledAudit && !args.heldCatchUp && !(await expiryHeld(ctx));
+      const cap = args.heldCatchUp ? HELD_RECEIPT_BATCH_SIZE : scheduled ? SCHEDULED_RECEIPT_BATCH_SIZE : RECEIPT_BATCH_SIZE;
       const limit = Number.isFinite(args.limit)
         ? Math.max(1, Math.min(cap, Math.trunc(args.limit!))) : cap;
-      const options = args.heldCatchUp
-        ? { cursor, numItems: limit, maximumBytesRead: HELD_RECEIPT_PAGE_BYTES }
+      const options = args.heldCatchUp || scheduled
+        ? { cursor, numItems: limit, maximumBytesRead: scheduled ? SCHEDULED_RECEIPT_PAGE_BYTES : HELD_RECEIPT_PAGE_BYTES }
         : { cursor, numItems: limit };
       const page = await ctx.db.query("instagramSourceOccurrenceReceipts").order("asc")
         .paginate(options);
-      if (args.heldCatchUp && (page.pageStatus === "SplitRequired" || page.page.length > limit ||
+      if ((args.heldCatchUp || scheduled) && (page.pageStatus === "SplitRequired" || page.page.length > limit ||
         (!page.isDone && (!page.page.length || !page.continueCursor || page.continueCursor === cursor)) ||
         page.page.reduce((count, row) => count + row.satisfiedOccurrences.length, 0) >
-          RECEIPT_BATCH_SIZE * MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE)) {
+          (scheduled ? SCHEDULED_MAX_CHILDREN : RECEIPT_BATCH_SIZE * MAX_SOURCE_OCCURRENCE_KEYS_PER_SOURCE))) {
+        if (scheduled) throw new ConvexError("retention_page_too_dense");
         throw new Error("Receipt catch-up cannot advance this page safely. Retry with a smaller limit.");
       }
       for (const receipt of page.page) {
